@@ -17,12 +17,10 @@ import { UserModule } from '../../../user/userModule';
 import {
   verifyOwnership,
   requireAuth,
-  requireAuthOrAppToken,
 } from '../../../../delivery/web/express/middleware/authMiddleware';
 import { standardRateLimiter } from '../../../../delivery/web/express/middleware/rateLimitMiddleware';
 import {
   createCurrentUserMiddleware,
-  createCurrentUserOrAppTokenMiddleware,
   createResolveCurrentUserMiddleware,
   currentUserId,
 } from '../../../../delivery/web/express/middleware/currentUserMiddleware';
@@ -124,9 +122,9 @@ export function createTransactionRouter(
   }
 
   // History with search and filters (FT-107): the user from authentication, never from the query.
-  // Replaces the admin list of everyone's records. The iOS app reads it with its token (FT-218).
+  // Replaces the admin list of everyone's records. The iOS app reads it with its session (#454).
   if (userModule) {
-    router.get('/', ...createCurrentUserOrAppTokenMiddleware(userModule), async (req, res) => {
+    router.get('/', ...createCurrentUserMiddleware(userModule), async (req, res) => {
       try {
         const result = await historyUseCase.execute({ userId: currentUserId(req), query: req.query as Record<string, unknown> });
         if (!result.success) return handleControllerError(result.error, res);
@@ -188,8 +186,8 @@ export function createTransactionRouter(
     }
   });
 
-  // The iOS app deletes, restores and changes the category of its owner's records with its token (FT-218)
-  router.delete('/:id', requireAuthOrAppToken, async (req, res) => {
+  // The iOS app deletes, restores and changes the category of its user's records with its session (#454)
+  router.delete('/:id', requireAuth, async (req, res) => {
     try {
       const transactionId = getStringParam(req, 'id');
 
@@ -223,7 +221,7 @@ export function createTransactionRouter(
 
   if (restoreUseCase) {
     /** «Отменить» after a delete (FT-105): the record comes back to lists, balances and totals. */
-    router.post('/:id/restore', requireAuthOrAppToken, async (req, res) => {
+    router.post('/:id/restore', requireAuth, async (req, res) => {
       try {
         const transactionId = getStringParam(req, 'id');
         if (!transactionId) {
@@ -246,7 +244,7 @@ export function createTransactionRouter(
     });
   }
 
-  router.put('/:id', requireAuthOrAppToken, async (req, res) => {
+  router.put('/:id', requireAuth, async (req, res) => {
     try {
       const transactionId = getStringParam(req, 'id');
 
