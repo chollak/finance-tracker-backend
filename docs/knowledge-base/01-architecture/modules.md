@@ -18,7 +18,7 @@ graph TD
     FM[FxModule<br/>USD rate]
     QM[QuickCaptureModule<br/>Quick capture API]
     BMM[BotMessageModule<br/>Bot record messages]
-    NM[NotificationModule<br/>Daily summary, /today, /month,<br/>goal + audit reminders,<br/>Apple Pay silence]
+    NM[NotificationModule<br/>Daily summary, /today, /month,<br/>goal + audit reminders,<br/>Apple Pay silence,<br/>iOS signature]
     EM[ExportModule<br/>All records as CSV]
     AuM[AuthModule<br/>Web login through the bot]
     AuD[AuditModule<br/>Spending audit + goals]
@@ -67,7 +67,7 @@ graph TD
 | **SubscriptionModule** | Premium подписки + Telegram Stars | UserModule через порт `GrantTargets` — premium админ выдаёт только существующему пользователю (#230; подключается в `createModules()`) | `subscriptionModule.ts` |
 | **UserModule** | Пользователи и их настройки (FT-098) | Независимый | `userModule.ts` |
 | **BotMessageModule** | Сообщения бота о записях (FT-122): какие записи показывает подтверждение и какой экран кнопок открыт — таблица `bot_messages`, кнопки и `/undo` переживают перезапуск | Независимый; записи меняет бот через use cases TransactionModule | `botMessageModule.ts` |
-| **NotificationModule** | Уведомления бота: итоги дня в выбранное время по часам Ташкента (`DEFAULT_TIME_ZONE`) и итоги для `/today` и `/month` (FT-124); напоминания после ревизии — цель на 80% и сверх лимита, подписка накануне списания, ревизия 1-го числа и «Позже» один раз (FT-133); владельцу токена Shortcut — «Два дня нет оплат Apple Pay» (#451); каждое — не больше одного раза (`notifications_log`) | TransactionModule (сервис итогов FT-103, аналитика FT-120, записи Apple Pay — порт `ApplePayPayments`), UserModule (пользователи и настройки), AuditModule (ревизия, цели и ответы на напоминания — порт `ReminderSources`) | `notificationModule.ts` |
+| **NotificationModule** | Уведомления бота: итоги дня в выбранное время по часам Ташкента (`DEFAULT_TIME_ZONE`) и итоги для `/today` и `/month` (FT-124); напоминания после ревизии — цель на 80% и сверх лимита, подписка накануне списания, ревизия 1-го числа и «Позже» один раз (FT-133); владельцу токена Shortcut — «Два дня нет оплат Apple Pay» (#451) и напоминание накануне конца подписи iOS-сборки (#450); каждое — не больше одного раза (`notifications_log`) | TransactionModule (сервис итогов FT-103, аналитика FT-120, записи Apple Pay — порт `ApplePayPayments`), UserModule (пользователи и настройки), AuditModule (ревизия, цели и ответы на напоминания — порт `ReminderSources`) | `notificationModule.ts` |
 | **AuthModule** | Вход в браузере через бота (FT-128, Д4): одноразовая ссылка `t.me/<bot>?start=login_<token>` на 5 минут, «Подтвердить» / «Это не я» в боте, сессия браузера — httpOnly-cookie; `login_tokens` | Независимый; имена для `GET /api/auth/session` — из UserModule в контроллере; сессию читает `webSessionMiddleware` в Express | `authModule.ts` |
 | **AuditModule** | Ревизия трат и цели (FT-130 правила, FT-131 хранение): ревизия прошлого месяца открывается при первом запросе и хранит кандидатов с решениями (`audits`), «Готово» делает цели (`goals`) — лимит с дня ревизии, сравнение с теми же днями прошлого месяца, подписки «Уже отменено» / «Напомнить»; неразобранное приходит в следующую ревизию | TransactionModule (записи, первая запись, курс через сервис итогов FT-103) и CategoryModule через порт `AuditSources` (подключается в `createModules()`) | `auditModule.ts` |
 | **ExportModule** | «Скачать все записи» (FT-126): CSV всех неудалённых записей и перемещений — скачивание в браузере (`GET /api/export`) или файл в чат с ботом (`POST /api/export/chat`, `sendDocument`) | TransactionModule и AccountModule через порт `ExportSources` (подключается в `createModules()`); Bot API — по токену бота | `exportModule.ts` |
@@ -378,6 +378,14 @@ new ProcessVoiceInputUseCase(
 цель); день, который бот пропустил целиком, следа не оставляет — тишина не про день, первый тик после запуска скажет о
 ней, если она ещё длится.
 
+Напоминание «Подпись Kapelka на iPhone истекает завтра в 15:15» (#450) — тоже только владельцу токена Shortcut. Дату
+конца подписи iOS-приложение шлёт с каждым запросом с токеном (`X-App-Signature-Expires`), сервер хранит последнюю в
+`app_signatures` (UserModule, `listAppSignatures`). Приходит накануне по часам Ташкента, с 10:00
+(`APP_SIGNATURE_REMINDER_RULES`), ниже — «Переподпишите сборку: подключите iPhone к маку и нажмите Run в Xcode.» Без
+кнопок. Один раз на дату: новая сборка — новая дата, новое напоминание. Не ушедшее с машины пробуется до конца своего
+дня (в нём «завтра»), потом `failed`; день, который бот пропустил целиком, на следующий день получает строку `failed`
+«не ушло: ни одной попытки», задним числом не отправляется (как подписка, FT-173).
+
 ### Состав
 - Домен — `dailySummary.ts`: часы получателя (`localClock`, у всех — Ташкент, `DEFAULT_TIME_ZONE`), когда итоги
   пора слать (`isSummaryDue`), что в них (`DaySummary`, `MonthSummary`), правила `DAILY_SUMMARY_RULES`; `notificationLog.ts` — строка журнала и порт
@@ -424,6 +432,13 @@ new ProcessVoiceInputUseCase(
   записи читает через порт `ApplePayPayments` (дни с записью Apple Pay из `getByUserIdAndDateRange`). Строка в
   `notifications_log`: `kind = 'apple_pay_silence'`, период — день последней оплаты перед тишиной. Цикл попытки — тот
   же `noticeAttempts.ts`, последний день — `lastDayToSend` (следующий день, как у цели).
+- `AppSignatureNotifier` (#450) — свой планировщик напоминания о подписи iOS-сборки, раз в минуту рядом с итогами дня;
+  есть, только если задан владелец токена Shortcut (`getAppSignature()`, иначе `undefined`). Правило —
+  `domain/appSignatureReminder.ts` (`appSignatureReminderDay`, `isAppSignatureReminderDue`); дату читает из
+  `UserModule.listAppSignatures`. Строка в `notifications_log`: `kind = 'app_signature'`, период — конец подписи
+  (ISO 8601). Цикл попытки — `noticeAttempts.ts`, последний день — день напоминания; пропущенный день — строка
+  `failed` на следующий (`closeOverdue`, как FT-173). Рисует и отправляет бот: `formatters/appSignatureMessage.ts`,
+  `handlers/appSignatureHandlers.ts`.
 - `SqliteNotificationLogRepository` — TypeORM, `INSERT OR IGNORE` + перечитывание (как FT-140); переходы между
   статусами — `transition` (`UPDATE … WHERE id = ? AND status = ?`, из двух тиков выигрывает один).
 - Отправляет и рисует бот: `summarySender` и «Да, не было» — `src/delivery/messaging/telegram/handlers/summaryHandlers.ts`,

@@ -200,6 +200,11 @@ before.
 - **Where it is kept.** `app_signatures` — one row per user, `expires_at` and `updated_at` (migration
   `AppSignatures1762800000000`); the same date is not written again, as every request of the app carries it. Not a
   setting: `GET /api/settings` does not show it.
+- **The reminder.** The day before the signature ends, from 10:00 on Tashkent's clock, the bot writes to the token's
+  owner «Подпись Kapelka на iPhone истекает завтра в 15:15» — once per date (`notifications_log`, `kind =
+  'app_signature'`, the period is the date), by the delivery rules of the other notices: tried again while its day
+  lasts, a day the bot missed kept failed the next day, nothing sent late (`AppSignatureNotifier`, FT-164, FT-173).
+  Only with `SHORTCUT_CAPTURE_TOKEN` and `SHORTCUT_CAPTURE_OWNER` set.
 
 ### User id resolution
 
@@ -958,7 +963,8 @@ Tests that pin this behavior:
   someone else's record, refusals, learning, the log, the limit, and every route of `buildServer` with the token only
   (FT-218); outside production — the FT-218 cases in `tests/localDevAuth.test.ts`
 - `tests/localDevAuth.test.ts`, `tests/allowedTelegramIds.test.ts` — the Shortcut outside production and the list
-- `tests/appSignature.test.ts` — the signature date: its format, only with the token, a wrong one ignored, the table (#450)
+- `tests/appSignature.test.ts` — the signature date: its format, only with the token, a wrong one ignored, the table (#450);
+  `tests/appSignatureReminder.test.ts` — the bot's reminder: the day before, once per date, restarts, retries, a missed day
 - `tests/quickCaptureService.test.ts` — status resolution, semantic safeguards, multi-item, debts
 - `tests/captureTimeOfInput.test.ts`, `tests/capturedAt.test.ts`, `tests/captureDay.test.ts` — the time of input, its
   limits and repeats, the day words of the fast paths, the Tashkent day before 05:00 (FT-175)
