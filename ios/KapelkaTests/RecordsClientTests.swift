@@ -136,12 +136,14 @@ struct RecordsClientTests {
         #expect(ended.value == [TestSettings.session])
     }
 
-    @Test("403 на чужую запись — не выход: сессия остаётся (#467)")
+    /// What the server answers for a record of another account: `ErrorFactory.authorization` through
+    /// `handleControllerError` (`verifyResourceOwnership`).
+    @Test("403 AUTHORIZATION_ERROR на чужую запись — не выход: сессия остаётся (#467)")
     func otherAccountsRecord() async throws {
         let ended = Sessions()
         let client = RecordsClient(
             configuration: { TestSettings().recordsAccess },
-            transport: FakeTransport([.http(403, body: #"{"success":false,"error":"Access denied","code":"ACCESS_DENIED"}"#)]),
+            transport: FakeTransport([OperationReply.otherAccountsRecord]),
             signedOut: { ended.add($0) }
         )
         await #expect(throws: RecordsFailure.refused) { try await client.delete(id) }

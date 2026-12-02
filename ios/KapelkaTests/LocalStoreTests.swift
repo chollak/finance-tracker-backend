@@ -1,0 +1,213 @@
+import Foundation
+import SQLite3
+import Testing
+@testable import Kapelka
+
+@Suite("Локальная база: копия данных на телефоне (#481)")
+struct LocalStoreTests {
+    @Test("пустая база — копии нет: курсор 0, без epoch и владельца")
+    func emptyCopy() async throws {
+        let harness = try StoreHarness()
+        let meta = try await harness.store.meta()
+        #expect(meta == CopyMeta())
+        #expect(!meta.hasCopy)
+        #expect(try await harness.store.records().isEmpty)
+    }
+
+    @Test("страница пишется вместе с курсором, epoch и владельцем; настройки и курс — целиком")
+    func pageWithCursor() async throws {
+        let harness = try StoreHarness()
+        let moment = Date(timeIntervalSince1970: 1_796_000_000)
+        let page = SyncPage(
+            epoch: "epoch-1",
+            cursor: 42,
+            transactions: [CopyFixtures.record("rec-1", seq: 40), CopyFixtures.record("rec-2", seq: 41, date: "2026-12-02")],
+            accounts: [CopyFixtures.account(seq: 1)],
+            moves: [CopyFixtures.move("move-1", seq: 2)],
+            categories: [CopyFixtures.category(CopyFixtures.food, seq: 3, name: "Продукты")],
+            settings: CopyFixtures.settings,
+            usdRate: CopyFixtures.usdRate,
+            checks: .object(["cursor": .number(42)])
+        )
+        let written = try await harness.store.apply(page, owner: CopyFixtures.owner, generation: 0, at: moment)
+
+        #expect(written)
+        let meta = try await harness.store.meta()
+        #expect(meta == CopyMeta(cursor: 42, epoch: "epoch-1", owner: CopyFixtures.owner, syncedAt: moment))
+        #expect(try await harness.store.records().map(\.id) == ["rec-2", "rec-1"])
+        #expect(try await harness.store.record("rec-1") == CopyFixtures.record("rec-1", seq: 40))
+        #expect(try await harness.store.accounts() == [CopyFixtures.account(seq: 1)])
+        #expect(try await harness.store.moves() == [CopyFixtures.move("move-1", seq: 2)])
+        #expect(try await harness.store.categories().map(\.name) == ["Продукты"])
+        #expect(try await harness.store.settings() == CopyFixtures.settings)
+        #expect(try await harness.store.usdRate() == CopyFixtures.usdRate)
+        #expect(try await harness.store.checks() == .object(["cursor": .number(42)]))
+    }
+
+    @Test("промежуточная страница не трогает время синхронизации и прежние checks")
+    func middlePage() async throws {
+        let harness = try StoreHarness()
+        let first = Date(timeIntervalSince1970: 1_796_000_000)
+        try await harness.store.apply(
+            SyncPage(epoch: "e", cursor: 5, checks: .object(["cursor": .number(5)])),
+            owner: CopyFixtures.owner, generation: 0, at: first
+        )
+        try await harness.store.apply(
+            SyncPage(epoch: "e", cursor: 7, hasMore: true, transactions: [CopyFixtures.record("rec-1", seq: 7)]),
+            owner: CopyFixtures.owner, generation: 0, at: first.addingTimeInterval(60)
+        )
+        #expect(try await harness.store.meta().syncedAt == first)
+        #expect(try await harness.store.meta().cursor == 7)
+        #expect(try await harness.store.checks() == .object(["cursor": .number(5)]))
+    }
+
+    @Test("строка из надгробия и новая версия строки заменяют старое")
+    func deletionsAndUpdates() async throws {
+        let harness = try StoreHarness()
+        try await harness.seeded()
+        let edited = CopyFixtures.record("rec-1", seq: 12, categoryId: CopyFixtures.cafe, deletedAt: "2026-12-02T10:00:00.000Z")
+        try await harness.store.apply(
+            SyncPage(
+                epoch: "epoch-1",
+                cursor: 14,
+                transactions: [edited],
+                deleted: [CopyDeletion(entity: "category", id: CopyFixtures.salary, seq: 13)]
+            ),
+            owner: CopyFixtures.owner, generation: 0, at: Date()
+        )
+        #expect(try await harness.store.record("rec-1") == edited)
+        #expect(try await harness.store.categories().map(\.id).sorted() == [CopyFixtures.cafe, CopyFixtures.food])
+    }
+
+    @Test("страница другого аккаунта в чужую копию не пишется")
+    func otherOwner() async throws {
+        let harness = try StoreHarness()
+        try await harness.seeded()
+        await #expect(throws: StoreError.otherOwner) {
+            try await harness.store.apply(
+                SyncPage(epoch: "epoch-1", cursor: 99, transactions: [CopyFixtures.record("rec-9", seq: 99)]),
+                owner: CopyFixtures.otherOwner, generation: 0, at: Date()
+            )
+        }
+        #expect(try await harness.store.record("rec-9") == nil)
+        #expect(try await harness.store.meta().cursor == 10)
+    }
+
+    @Test("стереть — ни строки, ни курсора, ни владельца; начатая до стирания синхронизация ничего не пишет")
+    func erase() async throws {
+        let harness = try StoreHarness()
+        try await harness.seeded()
+        let before = await harness.store.generation
+        try await harness.store.erase()
+
+        #expect(try await harness.store.meta() == CopyMeta())
+        #expect(try await harness.store.records().isEmpty)
+        #expect(try await harness.store.accounts().isEmpty)
+        #expect(try await harness.store.categories().isEmpty)
+        #expect(try await harness.store.settings() == nil)
+        let late = try await harness.store.apply(
+            SyncPage(epoch: "epoch-1", cursor: 11, transactions: [CopyFixtures.record("rec-2", seq: 11)]),
+            owner: CopyFixtures.owner, generation: before, at: Date()
+        )
+        #expect(!late)
+        #expect(try await harness.store.records().isEmpty)
+    }
+
+    @Test("записи фразы — в копию сразу, но только со счётом этой копии и без затирания строки сервера")
+    func captured() async throws {
+        let harness = try StoreHarness()
+        try await harness.seeded()
+        try await harness.store.putCaptured([
+            CopyFixtures.record("rec-new", seq: 0),
+            CopyFixtures.record("rec-alien", seq: 0, accountId: "acc-of-another"),
+            CopyFixtures.record("rec-1", seq: 0, amountMinor: 1),
+        ])
+        #expect(try await harness.store.record("rec-new")?.seq == 0)
+        #expect(try await harness.store.record("rec-alien") == nil)
+        #expect(try await harness.store.record("rec-1")?.amountMinor == 2_500_000)
+    }
+
+    @Test("ответ правки — в копию сразу, номер строки остаётся")
+    func answer() async throws {
+        let harness = try StoreHarness()
+        try await harness.seeded()
+        try await harness.store.putAnswer(CopyFixtures.record("rec-1", seq: 0, categoryId: CopyFixtures.cafe))
+        #expect(try await harness.store.record("rec-1") == CopyFixtures.record("rec-1", seq: 3, categoryId: CopyFixtures.cafe))
+
+        try await harness.store.markDeleted("rec-1", at: "2026-12-02T10:00:00.000Z")
+        #expect(try await harness.store.record("rec-1")?.deletedAt == "2026-12-02T10:00:00.000Z")
+    }
+
+    @Test("полная загрузка занимает место копии целиком")
+    func adopt() async throws {
+        let harness = try StoreHarness()
+        try await harness.seeded()
+        let loaded = LocalStore(fileURL: harness.folder.appending(path: "store.loading.sqlite"))
+        try await loaded.apply(
+            SyncPage(epoch: "epoch-2", cursor: 3, transactions: [CopyFixtures.record("rec-2", seq: 3)],
+                     accounts: [CopyFixtures.account(seq: 1)]),
+            owner: CopyFixtures.owner, generation: 0, at: Date()
+        )
+        let adopted = try await harness.store.adopt(loaded.fileURL, generation: 0)
+        await loaded.removeFile()
+
+        #expect(adopted)
+        #expect(try await harness.store.records().map(\.id) == ["rec-2"])
+        #expect(try await harness.store.categories().isEmpty)
+        #expect(try await harness.store.meta().epoch == "epoch-2")
+        #expect(try await harness.store.meta().cursor == 3)
+        #expect(!FileManager.default.fileExists(atPath: loaded.fileURL.path()))
+    }
+
+    /// The simulator keeps no protection class (it has no Data Protection), so the ask is checked, not the file.
+    @Test("класс защиты папки и файла — до первой разблокировки")
+    func protection() throws {
+        let folders = RecordedFolders()
+        let folder = URL(filePath: "/tmp/kapelka-protection-check")
+        try StoreFile.prepareFolder(folder, with: folders)
+        #expect(folders.asked == ["make: completeUntilFirstUserAuthentication", "set: completeUntilFirstUserAuthentication"])
+        let fileClass = SQLiteConnection.openFlags & 0x0070_0000
+        #expect(fileClass == SQLITE_OPEN_FILEPROTECTION_COMPLETEUNTILFIRSTUSERAUTHENTICATION)
+    }
+
+    @Test("база не уходит в бэкап")
+    func excludedFromBackup() async throws {
+        let harness = try StoreHarness()
+        try await harness.seeded()
+        let values = try harness.store.fileURL.resourceValues(forKeys: [.isExcludedFromBackupKey])
+        #expect(values.isExcludedFromBackup == true)
+    }
+
+    @Test("база другой схемы — копия загружается заново")
+    func oldSchema() async throws {
+        let harness = try StoreHarness()
+        try await harness.seeded()
+        let old = try SQLiteConnection(fileURL: harness.store.fileURL)
+        try old.execute("PRAGMA user_version = 0")
+        let reopened = LocalStore(fileURL: harness.store.fileURL)
+        #expect(try await reopened.meta() == CopyMeta())
+        #expect(try await reopened.records().isEmpty)
+    }
+}
+
+/// What the store asked of the file system, in order.
+private final class RecordedFolders: StoreFolderMaking, @unchecked Sendable {
+    private let lock = NSLock()
+    private var calls: [String] = []
+
+    var asked: [String] { lock.withLock { calls } }
+
+    func makeFolder(at url: URL, attributes: [FileAttributeKey: Any]) throws {
+        record("make", attributes)
+    }
+
+    func setAttributes(_ attributes: [FileAttributeKey: Any], of url: URL) throws {
+        record("set", attributes)
+    }
+
+    private func record(_ kind: String, _ attributes: [FileAttributeKey: Any]) {
+        let protection = (attributes[.protectionKey] as? FileProtectionType) == .completeUntilFirstUserAuthentication
+            ? "completeUntilFirstUserAuthentication" : "other"
+        lock.withLock { calls.append("\(kind): \(protection)") }
+    }
+}

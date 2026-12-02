@@ -46,7 +46,7 @@ final class AuthSession {
     /// (`SignInClient.signOut`). The screens forget after Keychain (#475): a refresh started in between has no session
     /// to go with.
     func signOut() async {
-        let left = client.leave()
+        let left = await client.leave()
         sessionChanged()
         await client.close(left)
         user = nil

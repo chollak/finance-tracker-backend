@@ -137,6 +137,8 @@ final class AppModel {
         Task { [auth] in await auth.learnAccount() }
         Task { [journal = services.journal] in await journal.tidy() }
         await services.queue.flush()
+        // The copy comes up to the server when the app comes on screen (#481): at most once in 10 s by itself
+        Task { [sync = services.copy.sync] in await sync.sync() }
     }
 
     /// «Записать трату» taken by the screen: the first press listens, a press while listening ends the phrase. Their

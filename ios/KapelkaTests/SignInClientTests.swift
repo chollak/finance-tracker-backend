@@ -182,7 +182,7 @@ final class SignInClientTests {
         #expect(harness.client.session == SignInReply.newerSessionSecret)
     }
 
-    @Test("стереть сессию — только ту, с которой ушёл запрос (#467)")
+    @Test("стереть сессию — только ту, с которой ушёл запрос (#467); копия при этом остаётся (#481)")
     func forgetOnlyTheSessionSent() throws {
         let forgotten = Calls()
         let harness = SignInHarness(service: Self.service, forgotten: { forgotten.add() })
@@ -190,27 +190,48 @@ final class SignInClientTests {
 
         #expect(!harness.client.forget(ifStill: SignInReply.sessionSecret))
         #expect(harness.client.session == SignInReply.newerSessionSecret)
-        #expect(forgotten.value == 0)
 
         #expect(harness.client.forget(ifStill: SignInReply.newerSessionSecret))
         #expect(harness.client.session == nil)
-        #expect(forgotten.value == 1)
+        #expect(forgotten.value == 0)
     }
 
-    @Test("стёртая сессия уносит с собой аккаунт и копию «Записей» (#465, #467)")
-    func forgetTakesAccountAndCopy() async throws {
+    @Test("сессия, закрытая сервером, уносит аккаунт из Keychain, но не копию (#481)")
+    func forgetKeepsCopy() async throws {
         let forgotten = Calls()
         let harness = SignInHarness(service: Self.service, replies: [SignInReply.started, SignInReply.opened], forgotten: {
             forgotten.add()
         })
         _ = try await harness.client.start()
         _ = try await harness.client.openSession()
-        #expect(forgotten.value == 0)
 
         harness.client.forget()
         #expect(harness.client.session == nil)
         #expect(harness.client.account == nil)
+        #expect(forgotten.value == 0)
+    }
+
+    @Test("«Выйти» стирает копию и операции сессии (#481)")
+    func leaveTakesCopy() async throws {
+        let forgotten = Calls()
+        let harness = SignInHarness(service: Self.service, forgotten: { forgotten.add() })
+        try harness.keychain.save(SignInReply.sessionSecret, as: .session)
+
+        #expect(await harness.client.leave() == SignInReply.sessionSecret)
+        #expect(harness.client.session == nil)
         #expect(forgotten.value == 1)
+    }
+
+    @Test("вход называет аккаунт копии: сначала Keychain, потом копия (#481)")
+    func signedInNamesAccount() async throws {
+        let named = Named()
+        let harness = SignInHarness(service: Self.service, replies: [SignInReply.started, SignInReply.opened], signedIn: {
+            named.add($0)
+        })
+        _ = try await harness.client.start()
+        _ = try await harness.client.openSession()
+        #expect(named.values == ["597843119"])
+        #expect(harness.client.account == "597843119")
     }
 
     @Test("«Выйти» сначала стирает Keychain, потом шлёт DELETE с прочитанной сессией (#467)")
@@ -240,6 +261,18 @@ final class SignInClientTests {
         #expect(request.httpMethod == "DELETE")
         #expect(request.url?.absoluteString == "\(Self.base)/api/auth/web-login")
         #expect(try harness.keychain.read(.login) == nil)
+    }
+}
+
+/// The accounts the client named at the sign-in, in order.
+private final class Named: @unchecked Sendable {
+    private let lock = NSLock()
+    private var names: [String] = []
+
+    var values: [String] { lock.withLock { names } }
+
+    func add(_ name: String) {
+        lock.withLock { names.append(name) }
     }
 }
 

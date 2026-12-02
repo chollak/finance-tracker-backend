@@ -8,16 +8,24 @@ struct SignInHarness {
     let keychain: SessionKeychain
     let client: SignInClient
 
-    /// `forgotten`: what goes with the session besides Keychain — in the app, the copy of «Записи» (#465).
+    /// `forgotten`: what «Выйти» takes besides Keychain — in the app, the copy and the session's operations (#481).
+    /// `signedIn`: who the server named at the sign-in.
     init(
         service: String,
         replies: [FakeTransport.Reply] = [],
         address: URL? = TestSettings.address,
-        forgotten: @escaping @Sendable () -> Void = {}
+        forgotten: @escaping @Sendable () async -> Void = {},
+        signedIn: @escaping @Sendable (String) async -> Void = { _ in }
     ) {
         transport = FakeTransport(replies)
         keychain = SessionKeychain(service: service)
-        client = SignInClient(address: { address }, transport: transport, keychain: keychain, forgotten: forgotten)
+        client = SignInClient(
+            address: { address },
+            transport: transport,
+            keychain: keychain,
+            forgotten: forgotten,
+            signedIn: signedIn
+        )
     }
 
     func clean() {

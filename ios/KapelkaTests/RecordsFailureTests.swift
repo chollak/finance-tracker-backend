@@ -37,11 +37,13 @@ struct RecordsFailureTests {
         #expect(RecordsFailure.signedOut.message == "Войдите через Telegram во вкладке «Записи»")
     }
 
-    /// The server answers 403 for a record of another account too (`verifyTransactionOwnership`) — one left in the copy
-    /// of the account before — and for an admin route: the session is fine, the request is not (#467).
+    /// The server answers 403 `AUTHORIZATION_ERROR` for a record of another account (`verifyResourceOwnership` →
+    /// `ErrorFactory.authorization`) — one left in the copy of the account before — `ACCESS_DENIED` for another
+    /// `userId` (`authMiddleware`) and 403 for an admin route: the session is fine, the request is not (#467).
     @Test(
         "другой 403 — не выход: «сервер не принял запрос»",
         arguments: [
+            OperationReply.otherAccountsRecord,
             FakeTransport.Reply.http(403, body: #"{"success":false,"error":"Access denied","code":"ACCESS_DENIED"}"#),
             .http(403, body: #"{"success":false,"error":"Admin access required","code":"ADMIN_REQUIRED"}"#),
             .http(403, body: #"{"success":false,"error":"Shortcut capture is disabled","code":"SHORTCUT_CAPTURE_DISABLED"}"#),

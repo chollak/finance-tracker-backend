@@ -73,7 +73,12 @@ final class AppModelActiveTests {
             ),
             feedback: FeedbackEntry(),
             signIn: signIn,
-            sessionEnds: SessionEnds()
+            sessionEnds: SessionEnds(),
+            copy: {
+                let store = LocalStore(fileURL: folder.appending(path: "store.sqlite"))
+                let sync = CopySync(store: store, client: SyncClient(configuration: { nil }, transport: FakeTransport()))
+                return OfflineCopy(store: store, queue: queue, sync: sync)
+            }()
         )
     }
 }

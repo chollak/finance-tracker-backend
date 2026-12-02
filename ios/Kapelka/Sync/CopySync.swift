@@ -1,0 +1,200 @@
+import Foundation
+import os
+
+/// What asked for a synchronisation (`ios-offline-sync.md`, «Когда телефон синхронизируется»).
+enum SyncTrigger: Sendable {
+    /// The app opened or came back, a new network, the queue of operations emptied, a background refresh, a sign-in:
+    /// not more often than once in `CopySync.minimumInterval`.
+    case automatic
+    /// «Потянуть вниз» in the history: whenever asked.
+    case pull
+}
+
+/// How a synchronisation ended.
+enum SyncResult: Equatable, Sendable {
+    /// The copy is up to the server's counter.
+    case synced
+    /// Not run: too soon after the last one, or the copy was erased while it ran.
+    case skipped
+    case failed(SyncFailure)
+}
+
+/// Brings the copy up to the server by `GET /api/sync`, page after page (#481, раздел 2): each page with its cursor and
+/// `epoch` in one transaction, so one cut short goes on from there; `reset` loads everything again. One at a time: a
+/// call while one runs waits for it.
+actor CopySync {
+    /// Not more often by itself: a new network and the app coming back often come together.
+    static let minimumInterval: TimeInterval = 10
+
+    private static let logger = Logger(subsystem: "kapelka", category: "copy-sync")
+
+    private let store: LocalStore
+    private let client: SyncClient
+    /// The copy of a full load, adopted whole when it is (`LocalStore.adopt`).
+    private let staging: LocalStore
+    private let now: @Sendable () -> Date
+    private let pageLimit: Int
+    /// Another account signed in on this phone: the copy is erased here, the rest of the one before by this
+    /// (`OfflineCopy.accountChanged`).
+    private let accountChanged: @Sendable (_ account: String) async -> Void
+
+    private var running: Task<SyncResult, Never>?
+    /// Calls waiting for the synchronisation that runs: they get its result.
+    private(set) var joined = 0
+    private var lastStarted: Date?
+    /// After 429: nothing before this moment.
+    private var notBefore: Date?
+
+    init(
+        store: LocalStore,
+        client: SyncClient,
+        now: @escaping @Sendable () -> Date = { Date() },
+        pageLimit: Int = SyncClient.pageLimit,
+        accountChanged: @escaping @Sendable (_ account: String) async -> Void = { _ in }
+    ) {
+        self.store = store
+        self.client = client
+        staging = LocalStore(fileURL: store.stagingURL)
+        self.now = now
+        self.pageLimit = pageLimit
+        self.accountChanged = accountChanged
+    }
+
+    /// A synchronisation runs now: «Обновляю…» for the screens.
+    var isSyncing: Bool { running != nil }
+
+    /// Brings the copy up to the server from its cursor.
+    @discardableResult
+    func sync(_ trigger: SyncTrigger = .automatic) async -> SyncResult {
+        await start(trigger, full: false)
+    }
+
+    /// Loads the whole copy again from 0 into a new file and puts it in the place of the old one (раздел 5: the
+    /// numbers did not match the server's). The screens keep the old copy until the new one is whole.
+    @discardableResult
+    func resync() async -> SyncResult {
+        await start(.pull, full: true)
+    }
+
+    /// A caller cancelled — the background out of its budget — cancels the run: it stops before its next request, the
+    /// copy at its last whole page (раздел 2).
+    private func start(_ trigger: SyncTrigger, full: Bool) async -> SyncResult {
+        if let running {
+            joined += 1
+            defer { joined -= 1 }
+            return await withTaskCancellationHandler {
+                await running.value
+            } onCancel: {
+                running.cancel()
+            }
+        }
+        let moment = now()
+        if let notBefore, notBefore > moment {
+            return .failed(.busy(after: notBefore.timeIntervalSince(moment)))
+        }
+        if trigger == .automatic, let lastStarted, moment.timeIntervalSince(lastStarted) < Self.minimumInterval {
+            return .skipped
+        }
+        lastStarted = moment
+        let run = Task { await self.run(full: full) }
+        running = run
+        let result = await withTaskCancellationHandler {
+            await run.value
+        } onCancel: {
+            run.cancel()
+        }
+        running = nil
+        if case let .failed(.busy(after)) = result {
+            notBefore = now().addingTimeInterval(after)
+        }
+        return result
+    }
+
+    private func run(full: Bool) async -> SyncResult {
+        // Before the session is read: «Выйти» forgets the session, then erases the copy, so an erase after this moment
+        // is seen by every write, and one before it left no session to read
+        var generation = await store.generation
+        guard let access = client.configuration() else { return .failed(.notConfigured) }
+        guard access.session != nil else { return .failed(.signedOut) }
+        guard let account = access.account else { return .failed(.noAccount) }
+        do {
+            var meta = try await store.meta()
+            if let owner = meta.owner, owner != account {
+                // Another account on this phone: nothing of the one before stays (раздел 1)
+                generation = try await store.erase()
+                await accountChanged(account)
+                meta = CopyMeta()
+            }
+            if full {
+                return try await loadAll(access: access, account: account, generation: generation)
+            }
+            return try await follow(meta, access: access, account: account, generation: generation)
+        } catch let failure as SyncFailure {
+            return .failed(failure)
+        } catch {
+            Self.logger.error("Sync: the copy is not writable: \(String(describing: error), privacy: .public)")
+            return .failed(.store)
+        }
+    }
+
+    /// Page after page from the copy's cursor; `reset` turns into a full load.
+    private func follow(_ meta: CopyMeta, access: RecordsAccess, account: String, generation: Int) async throws -> SyncResult {
+        var cursor = meta.cursor
+        var epoch = meta.epoch
+        while true {
+            try Self.goOn()
+            let page = try await client.page(since: cursor, epoch: epoch, limit: pageLimit, access: access)
+            if page.reset {
+                Self.logger.notice("Sync: the server asks for a full load")
+                return try await loadAll(access: access, account: account, generation: generation)
+            }
+            guard try await store.apply(page, owner: account, generation: generation, at: now()) else { return .skipped }
+            guard page.hasMore else { return .synced }
+            // A page that does not move the cursor would be asked for forever
+            guard page.cursor > cursor else { throw SyncFailure.later(.noAnswer) }
+            (cursor, epoch) = (page.cursor, page.epoch)
+        }
+    }
+
+    /// Everything from 0 into the staging file, then adopted whole. Cut short — the staging file goes, the copy stays.
+    private func loadAll(access: RecordsAccess, account: String, generation: Int) async throws -> SyncResult {
+        await staging.removeFile()
+        do {
+            let result = try await loadPages(access: access, account: account, generation: generation)
+            await staging.removeFile()
+            return result
+        } catch {
+            await staging.removeFile()
+            // Erased meanwhile: `erase` took the staging file from under the load — not a failure, nothing is wanted
+            if await store.generation != generation { return .skipped }
+            throw error
+        }
+    }
+
+    private func loadPages(access: RecordsAccess, account: String, generation: Int) async throws -> SyncResult {
+        var cursor = 0
+        var epoch: String?
+        while true {
+            try Self.goOn()
+            // Erased meanwhile: the pages of the account before are not even loaded
+            guard await store.generation == generation else { return .skipped }
+            let page = try await client.page(since: cursor, epoch: epoch, limit: pageLimit, access: access)
+            // A cursor of 0 never resets; one that does is not the server of this contract
+            guard !page.reset else { throw SyncFailure.later(.noAnswer) }
+            try await staging.apply(page, owner: account, generation: staging.generation, at: now())
+            guard page.hasMore else { break }
+            guard page.cursor > cursor else { throw SyncFailure.later(.noAnswer) }
+            (cursor, epoch) = (page.cursor, page.epoch)
+        }
+        guard try await store.adopt(staging.fileURL, generation: generation) else { return .skipped }
+        return .synced
+    }
+
+    /// Cancelled — the background's budget ran out: no next request. What is written stays, whole pages only.
+    private static func goOn() throws(SyncFailure) {
+        if Task.isCancelled {
+            logger.info("Sync: cancelled between pages")
+            throw .later(.noAnswer)
+        }
+    }
+}

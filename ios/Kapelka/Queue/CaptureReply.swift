@@ -75,6 +75,11 @@ struct CapturedRecord: Codable, Equatable, Sendable {
     /// kept, not dropped, so the id still names it — for «Удалено» and «Вернуть» (FT-221) — and a phrase whose records
     /// are all deleted does not look like «не нашёл операцию».
     let deletedAt: String?
+    /// The record's day, its meaning and its merchant (#481): what the copy needs to show the record before the next
+    /// synchronisation brings it; `nil` in a file from before.
+    var date: String? = nil
+    var semanticType: String? = nil
+    var merchant: String? = nil
 
     var isDeleted: Bool { deletedAt != nil }
 }
@@ -96,6 +101,9 @@ extension CapturedRecord {
         needsReview = try container.decodeIfPresent(Bool.self, forKey: .needsReview) ?? false
         assumptions = container.lenientList(CaptureAssumption.self, forKey: .assumptions)
         deletedAt = try container.decodeIfPresent(String.self, forKey: .deletedAt)
+        date = try? container.decodeIfPresent(String.self, forKey: .date)
+        semanticType = try? container.decodeIfPresent(String.self, forKey: .semanticType)
+        merchant = try? container.decodeIfPresent(String.self, forKey: .merchant)
     }
 }
 

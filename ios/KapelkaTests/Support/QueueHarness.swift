@@ -161,7 +161,9 @@ final class QueueHarness: Sendable {
 
     func makeQueue(
         retryWait: TestRetryWait? = nil,
-        onPass: @escaping @Sendable ([QueueEvent]) async -> Void = { _ in }
+        onPass: @escaping @Sendable ([QueueEvent]) async -> Void = { _ in },
+        operations: any OperationSending = NoOperations(),
+        hooks: QueueCopyHooks = QueueCopyHooks()
     ) -> CaptureQueue {
         let clock = clock
         let timeZone = timeZone
@@ -172,7 +174,9 @@ final class QueueHarness: Sendable {
             now: { clock.now },
             timeZone: { timeZone },
             waitForRetry: { try await retryWait.wait($0) },
-            onPass: onPass
+            onPass: onPass,
+            operations: operations,
+            hooks: hooks
         )
     }
 }

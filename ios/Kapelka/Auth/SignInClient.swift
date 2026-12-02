@@ -69,8 +69,14 @@ struct SignInClient: Sendable {
     let address: @Sendable () -> URL?
     let transport: any HTTPTransport
     let keychain: SessionKeychain
-    /// What goes with the session besides Keychain: the copy of «Записи» (#465). The queue and the token stay.
-    var forgotten: @Sendable () -> Void = {}
+    /// What «Выйти» takes besides Keychain: the copy of the user's data and the session's operations in the queue
+    /// (#481). A session the server ended takes neither: the copy is the point of working without a connection, and no
+    /// other account's sums can come into it — a sign-in of another account erases it (`signedIn`). The queue's phrases
+    /// and the token stay.
+    var forgotten: @Sendable () async -> Void = {}
+    /// Who signed in, once the server named them: the copy of another account goes before anything of the new one
+    /// (#481).
+    var signedIn: @Sendable (_ telegramId: String) async -> Void = { _ in }
 
     /// The session's secret, for the requests of the screens; nil before the sign-in and after it ended.
     var session: String? {
@@ -130,6 +136,7 @@ struct SignInClient: Sendable {
         // Without it «Записи» work, only their copy is not kept
         try? keychain.saveAccount(user.telegramId)
         try? keychain.delete(.login)
+        await signedIn(user.telegramId)
         return user
     }
 
@@ -148,6 +155,7 @@ struct SignInClient: Sendable {
         // A session opened before #467 learns whose it is — if it is still the one on the phone
         if account == nil, self.session == session {
             try? keychain.saveAccount(user.telegramId)
+            await signedIn(user.telegramId)
         }
         return user
     }
@@ -156,13 +164,15 @@ struct SignInClient: Sendable {
     /// killed while the request waits up to 15 s leaves no secret behind (#467). Without it on the phone nobody can
     /// use the session the server may still keep until its 30 days end.
     func signOut() async {
-        await close(leave())
+        await close(await leave())
     }
 
-    /// The first half of «Выйти»: the phone forgets the session; its secret, read before, is for `close`.
-    func leave() -> String? {
+    /// The first half of «Выйти»: the phone forgets the session, then the copy and the session's operations go (#481);
+    /// its secret, read before, is for `close`.
+    func leave() async -> String? {
         let session = session
         forget()
+        await forgotten()
         return session
     }
 
@@ -177,7 +187,8 @@ struct SignInClient: Sendable {
     }
 
     /// The server no longer takes the session a request went with (#467). Forgotten only if it is still the one on the
-    /// phone: an answer to a request of the session before a new sign-in must not end the new one. `true` — it was.
+    /// phone: an answer to a request of the session before a new sign-in must not end the new one. `true` — it was. The
+    /// copy and the session's operations stay: they wait for the sign-in (#481).
     @discardableResult
     func forget(ifStill sent: String) -> Bool {
         guard session == sent else { return false }
@@ -185,14 +196,14 @@ struct SignInClient: Sendable {
         return true
     }
 
-    /// Nothing of the sign-in stays on the phone, nor the copy of «Записи» (#465).
+    /// Nothing of the sign-in stays in Keychain. The copy stays: only «Выйти» (`leave`) and another account take it
+    /// (#481; until then a session the server ended erased it — #465, #473).
     func forget() {
         do {
             try keychain.deleteAll()
         } catch {
             Self.logger.error("Keychain kept the session: \(String(describing: error), privacy: .public)")
         }
-        forgotten()
     }
 
     private func call(

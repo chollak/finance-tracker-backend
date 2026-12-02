@@ -18,7 +18,7 @@ struct CaptureReplyTests {
                     currency: "UZS", categoryId: "…", category: "Продукты", accountId: "…", accountName: "Карта",
                     description: "KORZINKA 24", needsReview: false,
                     assumptions: [.category(name: "Продукты"), .account(name: "Карта", reason: .hint)],
-                    deletedAt: nil
+                    deletedAt: nil, date: "2026-10-29", semanticType: "expense", merchant: "KORZINKA 24"
                 ),
             ]
         ))
@@ -32,7 +32,8 @@ struct CaptureReplyTests {
             CapturedRecord(
                 id: "tx-1", type: .expense, amountMinor: 1_800_000, currency: "UZS", categoryId: "cat-transport",
                 category: "Транспорт", accountId: "acc-1", accountName: "Карта", description: "такси",
-                needsReview: false, assumptions: [.account(name: "Карта", reason: .byDefault)], deletedAt: nil
+                needsReview: false, assumptions: [.account(name: "Карта", reason: .byDefault)], deletedAt: nil,
+                date: "2026-09-02", semanticType: "expense", merchant: "такси"
             ),
         ])
         #expect(reply.withoutAmount.isEmpty)
@@ -82,7 +83,7 @@ struct CaptureReplyTests {
                 .account(name: "Карта", reason: .byDefault),
                 .currency(code: "USD", reason: .noUsdAccount),
             ],
-            deletedAt: nil
+            deletedAt: nil, date: "2026-10-31", semanticType: "expense"
         ))
     }
 
@@ -118,7 +119,8 @@ struct CaptureReplyTests {
                 id: CaptureReplyBodies.coffeeId, type: .expense, amountMinor: 4_500_000, currency: "UZS",
                 categoryId: "637c7a38-2079-4094-a0dd-c40c5d36c211", category: "Кафе",
                 accountId: "26da76bc-f575-46c8-74d7-8ffd3e562694", accountName: nil, description: "кофе",
-                needsReview: false, assumptions: [], deletedAt: "2026-10-31T20:58:13.433Z"
+                needsReview: false, assumptions: [], deletedAt: "2026-10-31T20:58:13.433Z",
+                date: "2026-10-31", semanticType: "expense", merchant: "кофе"
             ),
         ])
     }
