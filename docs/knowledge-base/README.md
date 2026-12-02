@@ -46,6 +46,7 @@ Finance Tracker Backend — это backend система для управле�
 
 - [**Voice → Transaction**](07-data-flow/voice-to-transaction.md) - Обработка голосового ввода
 - [**API Lifecycle**](07-data-flow/api-lifecycle.md) - HTTP request → response flow
+- [**iOS без интернета: синхронизация**](07-data-flow/ios-offline-sync.md) - договор телефон ↔ сервер: копия на телефоне, `GET /api/sync`, очередь правок, конфликты, остатки (#470)
 
 ### 🛠️ [Development Guide](08-development/)
 
