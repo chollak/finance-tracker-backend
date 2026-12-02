@@ -24,11 +24,11 @@ const CategoriesPage = lazy(() => pageLoaders.categories().then((m) => ({ defaul
 // Pastel component showcase in both themes (FT-093), not linked from the app
 const PastelShowcasePage = lazy(() => pageLoaders.pastelShowcase().then((m) => ({ default: m.PastelShowcasePage })));
 // Manual entry with the app's own keypad (FT-113), opened by the keypad button of Home's composer, by an empty month of
-// analytics (FT-121) and by «Ввести вручную» on the voice and receipt screens without a connection (FT-129)
+// analytics (FT-121) and by «Ввести вручную» on the receipt screen without a connection (FT-129)
 const ManualEntryPage = lazy(() => pageLoaders.manualEntry().then((m) => ({ default: m.ManualEntryPage })));
 // The review of the records a phrase from Home's composer made (FT-114)
 const CaptureReviewPage = lazy(() => pageLoaders.captureReview().then((m) => ({ default: m.CaptureReviewPage })));
-// Voice and receipts without a connection (FT-129): opened by the composer's microphone and camera offline
+// A receipt without a connection (FT-129): opened by the composer's camera offline
 const ReceiptOfflinePage = lazy(() => pageLoaders.captureOffline().then((m) => ({ default: m.ReceiptOfflinePage })));
 // Accounts and the rate, opened from the balance card on Home, and one account's screen (FT-118)
 const AccountsPage = lazy(() => pageLoaders.accounts().then((m) => ({ default: m.AccountsPage })));

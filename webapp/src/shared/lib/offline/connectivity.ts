@@ -23,7 +23,7 @@ export function isOffline(): boolean {
   return offlineOf(useConnectivityStore.getState());
 }
 
-/** For a screen that looks different without a connection: Home's line, the microphone, the rate row. */
+/** For a screen that looks different without a connection: Home's line, the camera, the rate row. */
 export function useIsOffline(): boolean {
   return useConnectivityStore(offlineOf);
 }

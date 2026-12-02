@@ -56,7 +56,7 @@ export interface DisplayCurrencyNotice {
   detail: string;
 }
 
-/** What pressing an unavailable «USD» says (an info toast, as the composer's microphone does). */
+/** What pressing an unavailable «USD» says (an info toast, as the composer's camera does). */
 export function usdUnavailableNotice(reason: UsdUnavailable): DisplayCurrencyNotice {
   return reason === 'missing'
     ? { title: 'Курса доллара пока нет', detail: 'Покажем в долларах, когда появится курс' }
