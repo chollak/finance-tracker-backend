@@ -4,8 +4,8 @@ import UIKit
 @testable import Kapelka
 
 /// The secondary button after Pastel (`docs/pastel/components/Button.md`, «Вторичная»): `track` with `ink`, inactive —
-/// `track` with `seg-off`, in both themes (#488). «Настройки» and «Повторить» on «Записи» were `.bordered`, whose text
-/// and background take the app's black-or-white tint.
+/// `track` with `seg-off`, in both themes (#488). «Настройки», «Повторить» and «Вернуть» were `.bordered`, whose text and
+/// background take the app's black-or-white tint.
 @Suite("Вторичная кнопка")
 struct SecondaryButtonStyleTests {
     @Test("цвет подписи — тот же, что в токенах Пастели")
@@ -31,11 +31,16 @@ struct SecondaryButtonStyleTests {
         #expect(track != background)
     }
 
-    @Test("на «Записях» нет .bordered")
-    func recordsWithoutBordered() throws {
-        let file = PastelTokens.repository.appendingPathComponent("ios/Kapelka/UI/RecordsView.swift")
-        let code = SwiftLiterals.code(of: try String(contentsOf: file, encoding: .utf8))
-        #expect(!code.contains(".bordered"))
-        #expect(code.contains(".pastelSecondary"))
+    /// `.bordered` takes the app's black-or-white tint; the secondary button is `.pastelSecondary`. `.borderedProminent`
+    /// is held off by `PrimaryButtonStyleTests`.
+    @Test("в приложении нет .bordered")
+    func noBordered() throws {
+        let files = try PastelTokens.appFiles()
+        #expect(files.count > 50)
+        let offenders = try files.filter { file in
+            let code = SwiftLiterals.code(of: try String(contentsOf: file, encoding: .utf8))
+            return code.replacingOccurrences(of: ".borderedProminent", with: "").contains(".bordered")
+        }
+        #expect(offenders.isEmpty, "\(offenders.map(\.lastPathComponent))")
     }
 }

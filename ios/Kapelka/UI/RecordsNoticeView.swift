@@ -63,7 +63,7 @@ struct RecordsNoticeView: View {
                     ProgressView()
                 }
                 Button("Вернуть", action: restore)
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.pastelSecondary)
                     .disabled(undo.isRestoring)
             }
         }

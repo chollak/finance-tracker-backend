@@ -85,7 +85,7 @@ struct CategorySheet: View {
         Button("Повторить") {
             Task { await picker.load() }
         }
-        .buttonStyle(.bordered)
+        .buttonStyle(.pastelSecondary)
     }
 
     @ViewBuilder
