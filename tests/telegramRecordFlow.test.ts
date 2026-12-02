@@ -541,6 +541,26 @@ describe('bot record messages (FT-122)', () => {
     expect((await record(id)).amountMinor).toBe(14_500_000);
   });
 
+  it('«/ 25к» is not a command: it answers «Сумму» and writes no new record (#309)', async () => {
+    const message = await write('обед с командой 145к', [lunch]);
+    const [id] = await recordIdsOf(message);
+    await press(message, 'Изменить');
+    await press(message, 'Сумму');
+
+    const reply = await write('/ 25к', [coffee]);
+
+    expect(running.capture).toHaveBeenCalledTimes(1); // only the phrase itself
+    expect((await record(id)).amountMinor).toBe(2_500_000);
+    expect(text(reply)).toBe(`Изменил: ${MINUS}25${NB}000${NB}сум · «Обед с командой»`);
+    expect(sent().some(message => message.text.includes('«Кофе»'))).toBe(false);
+    expect(await awaiting()).toBeNull();
+
+    // With no question open, the same «/» before a phrase goes to the capture
+    await write('/ 18к такси', [taxi]);
+    expect(running.capture).toHaveBeenCalledTimes(2);
+    expect(running.capture).toHaveBeenLastCalledWith(expect.objectContaining({ text: '/ 18к такси' }));
+  });
+
   it('/undo of the record whose amount is asked closes the question and cancels it', async () => {
     const message = await write('обед с командой 145к', [lunch]);
     const [id] = await recordIdsOf(message);

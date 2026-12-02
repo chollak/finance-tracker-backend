@@ -16,6 +16,7 @@ import { ExternalServiceError, StorageError } from '../../../../shared/domain/er
 import { DetectedDebt } from '../../../../modules/voiceProcessing/domain/processedTransaction';
 import { notWrittenText } from '../utils/notWrittenText';
 import { isChatClosed } from '../utils/chatClosed';
+import { COMMAND } from '../utils/command';
 import { SubscriptionModule } from '../../../../modules/subscription/subscriptionModule';
 import { UserModule } from '../../../../modules/user/userModule';
 import {
@@ -173,9 +174,6 @@ export function createRepeatedMessageGuard(userModule?: UserModule) {
     return next();
   };
 }
-
-/** A command: «/word», maybe addressed to the bot by name («/today@KapelkaBot»), alone or before a space. */
-const COMMAND = /^\/[A-Za-z0-9_]+(@\w+)?(\s|$)/;
 
 /**
  * A command no handler took — removed with the design (/budget, /week, /transactions) or never there — gets
