@@ -12,6 +12,8 @@ import { CategoryLessons } from '../domain/categoryLessons';
 import { teachCategoryCorrection } from './teachCategoryCorrection';
 import { changesRecord, RecordEdit } from '../domain/recordEdit';
 import { fieldsForUpdate } from './fieldsForUpdate';
+import { EditConflict, EditField, EditValues, missingExpected, planGroupedEdit } from '../domain/editGroups';
+import { parseExpected } from './expectedEdit';
 
 const logger = getLogger(LogCategory.TRANSACTION);
 
@@ -37,6 +39,26 @@ export interface UpdateTransactionRequest {
   merchant?: string | null;
 }
 
+/** The answer to an edit with `expected` (#480): the record as it is now, and the groups changed elsewhere. */
+export interface CheckedEditResult {
+  record: Transaction;
+  conflicts: EditConflict[];
+}
+
+/** The request's fields of each edit field, as the request sends them: `amount` is the old way to send `amountMinor`. */
+const REQUEST_FIELDS: Record<EditField, Array<keyof UpdateTransactionRequest>> = {
+  amountMinor: ['amount', 'amountMinor'],
+  currency: ['currency'],
+  accountId: ['accountId'],
+  type: ['type'],
+  semanticType: ['semanticType'],
+  categoryId: ['categoryId'],
+  needsReview: ['needsReview'],
+  description: ['description'],
+  merchant: ['merchant'],
+  date: ['date'],
+};
+
 export class UpdateTransactionUseCase {
   constructor(
     private repository: TransactionRepository,
@@ -44,6 +66,64 @@ export class UpdateTransactionUseCase {
     private accountResolver?: AccountResolver,
     private categoryLessons?: CategoryLessons
   ) {}
+
+  /**
+   * An edit made over values the client saw (#480, ios-offline-sync.md, section 4): each group of fields it sends is
+   * written only if the record still holds what `expected` says, or already holds the new values; a group changed
+   * elsewhere stays whole and comes back in `conflicts`. What is written goes the way of `execute` — resolvers, the
+   * no-op check of FT-248, the lesson of FT-184 — so a category not written teaches nothing.
+   */
+  async executeChecked(request: UpdateTransactionRequest, rawExpected: unknown): Promise<Result<CheckedEditResult>> {
+    if (!request.id?.trim()) return ResultHelper.failure(new ValidationError('Transaction ID is required'));
+    const fields = fieldsForUpdate(request);
+    if (!fields.success) return ResultHelper.failure(fields.error);
+    if (request.category !== undefined) {
+      return ResultHelper.failure(new ValidationError('With expected, a category is sent as categoryId', 'category'));
+    }
+    const expected = parseExpected(rawExpected);
+    if (!expected.success) return ResultHelper.failure(expected.error);
+
+    // Checked as `execute` checks them: the note and the merchant trimmed, none as ''
+    const sent: EditValues = {
+      ...fields.data,
+      currency: request.currency,
+      accountId: request.accountId,
+      categoryId: request.categoryId,
+    };
+    const defined = Object.fromEntries(Object.entries(sent).filter(([, value]) => value !== undefined)) as EditValues;
+    const missing = missingExpected(defined, expected.data);
+    if (missing.length > 0) {
+      return ResultHelper.failure(new ValidationError(
+        `expected must carry every field of the groups the edit changes; missing: ${missing.join(', ')}`, 'expected'
+      ));
+    }
+
+    try {
+      const existing = await this.repository.findById(request.id.trim());
+      if (!existing) return ResultHelper.failure(new NotFoundError('Transaction', request.id));
+
+      const plan = planGroupedEdit(existing, defined, expected.data);
+      const written: UpdateTransactionRequest = { id: request.id };
+      for (const field of plan.write) {
+        for (const key of REQUEST_FIELDS[field]) {
+          if (request[key] !== undefined) Object.assign(written, { [key]: request[key] });
+        }
+      }
+      if (plan.conflicts.length > 0) {
+        logger.info('Transaction edit met changes made elsewhere', {
+          transactionId: request.id, conflicts: plan.conflicts.map(conflict => conflict.field),
+        });
+      }
+      if (Object.keys(written).length === 1) return ResultHelper.success({ record: existing, conflicts: plan.conflicts });
+
+      const updated = await this.execute(written);
+      if (!updated.success) return ResultHelper.failure(updated.error);
+      return ResultHelper.success({ record: updated.data, conflicts: plan.conflicts });
+    } catch (error) {
+      logger.error('Error updating transaction over expected values', error as Error, { transactionId: request.id });
+      return ResultHelper.failure(new StorageError('Failed to update transaction'));
+    }
+  }
 
   async execute(request: UpdateTransactionRequest): Promise<Result<Transaction>> {
     const { id } = request;

@@ -275,6 +275,19 @@ export function createTransactionRouter(
         return handleControllerError(error, res);
       }
 
+      // An edit made over values the client saw (#480): groups changed elsewhere are not written and come back in
+      // `conflicts`. Only such an edit's answer has the field; without `expected` the answer is as before
+      if (req.body.expected !== undefined) {
+        const checked = await updateUseCase.executeChecked({ id: transactionId, ...updates }, req.body.expected);
+        if (!checked.success) return handleControllerError(checked.error, res);
+        return handleControllerSuccess(
+          { ...checked.data.record, conflicts: checked.data.conflicts },
+          res,
+          200,
+          SUCCESS_MESSAGES.TRANSACTION_UPDATED
+        );
+      }
+
       // Check if we have learning context
       const hasLearningContext = req.body.userId && req.body.originalText && req.body.originalParsing;
 
