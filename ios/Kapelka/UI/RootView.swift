@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The two tabs «Записать» and «Записи» with the settings sheet over them (FT-220). «Записать трату» from the Action
-/// Button opens «Записать» and listens, whichever tab was open.
+/// The tabs «Главная» (#482), «Записать» and «Записи» with the settings sheet over them (FT-220). «Записать трату» from
+/// the Action Button opens «Записать» and listens, whichever tab was open.
 struct RootView: View {
     let model: AppModel
 
@@ -11,6 +11,9 @@ struct RootView: View {
     var body: some View {
         @Bindable var navigation = navigation
         TabView(selection: $navigation.tab) {
+            homeTab
+                .tabItem { Label("Главная", systemImage: "house") }
+                .tag(AppNavigation.Tab.home)
             CaptureView(model: model, openSettings: openSettings, open: navigation.open)
                 .tabItem { Label("Записать", systemImage: "mic") }
                 .tag(AppNavigation.Tab.capture)
@@ -24,7 +27,7 @@ struct RootView: View {
             SettingsView(model: model)
         }
         .onAppear {
-            navigation.appeared(isConfigured: model.isConfigured)
+            navigation.appeared(isConfigured: model.isConfigured, isSignedIn: model.auth.isSignedIn)
             screenChanged()
         }
         .onChange(of: navigation.listenPending) { screenChanged() }
@@ -41,6 +44,20 @@ struct RootView: View {
             AccessibilityNotification.Announcement(notice.text).post()
         }
         .modifier(LastPhraseAnnouncements(model: model))
+    }
+
+    /// «Главная» counts from the copy, which comes with the session of the sign-in through the bot (#482).
+    @ViewBuilder private var homeTab: some View {
+        if model.auth.isSignedIn {
+            HomeView(
+                model: model,
+                openSettings: openSettings,
+                openRecords: { navigation.tab = .records },
+                openCapture: { navigation.tab = .capture }
+            )
+        } else {
+            SignInTab(model: model, title: "Главная", openSettings: openSettings)
+        }
     }
 
     /// «Записи» need the session of the sign-in through the bot (#454); «Записать» goes with the token and does not.
