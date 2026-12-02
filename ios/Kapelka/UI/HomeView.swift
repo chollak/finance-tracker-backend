@@ -23,6 +23,27 @@ struct HomeView: View {
     }
 
     var body: some View {
+        HomeScreen(
+            state: home.state,
+            refresh: { await home.refresh() },
+            openSettings: openSettings,
+            openRecords: openRecords,
+            openCapture: openCapture
+        )
+        .task { await home.watch() }
+        .task(id: model.queueState) { await home.queueChanged(model.queueState) }
+    }
+}
+
+/// Home as it is drawn, from its state alone: the screenshots of the boards take it without the app's services.
+struct HomeScreen: View {
+    let state: HomeModel.State
+    let refresh: () async -> Void
+    let openSettings: () -> Void
+    let openRecords: () -> Void
+    let openCapture: () -> Void
+
+    var body: some View {
         NavigationStack {
             ScrollView {
                 content
@@ -30,7 +51,7 @@ struct HomeView: View {
                     .padding(.vertical, 8)
             }
             .background(PastelColor.background.color.ignoresSafeArea())
-            .refreshable { await home.refresh() }
+            .refreshable { await refresh() }
             .navigationTitle("Главная")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -39,12 +60,10 @@ struct HomeView: View {
                 }
             }
         }
-        .task { await home.watch() }
-        .task(id: model.queueState) { await home.queueChanged(model.queueState) }
     }
 
     @ViewBuilder private var content: some View {
-        switch home.state {
+        switch state {
         case .loading:
             HomeNote(text: "Считаю остатки…")
         case .noCopy:

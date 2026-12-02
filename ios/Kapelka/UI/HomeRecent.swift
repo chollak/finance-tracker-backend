@@ -55,9 +55,12 @@ struct HomeRecent: View {
 }
 
 /// A record of Home: the category's circle with its letter, its name and the note, the amount — income green with «+».
+/// With accessibility type the amount goes under the name: beside it the name broke letter by letter.
 struct HomeRecordRow: View {
     let row: HomeSummary.Row
     let action: () -> Void
+
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         Button(action: action) {
@@ -78,13 +81,15 @@ struct HomeRecordRow: View {
                             .foregroundStyle(PastelColor.muted.color)
                             .lineLimit(2)
                     }
+                    if typeSize.isAccessibilitySize {
+                        amount
+                    }
                 }
                 Spacer(minLength: 8)
-                Text(row.amount)
-                    .font(.body.weight(.bold).monospacedDigit())
-                    .foregroundStyle((row.isIncome ? PastelColor.income : .ink).color)
-                    .lineLimit(1)
-                    .layoutPriority(1)
+                if !typeSize.isAccessibilitySize {
+                    amount
+                        .layoutPriority(1)
+                }
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 10)
@@ -94,5 +99,13 @@ struct HomeRecordRow: View {
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
         .accessibilityHint(row.needsReview ? "Категория на проверке. Открыть «Записи»" : "Открыть «Записи»")
+    }
+
+    private var amount: some View {
+        Text(row.amount)
+            .font(.body.weight(.bold).monospacedDigit())
+            .foregroundStyle((row.isIncome ? PastelColor.income : .ink).color)
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
     }
 }

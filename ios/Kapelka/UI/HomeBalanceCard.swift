@@ -7,6 +7,7 @@ struct HomeBalanceCard: View {
     let card: HomeSummary.Card
 
     @State private var expanded = false
+    @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .largeTitle) private var amountSize: CGFloat = 46
 
     var body: some View {
@@ -52,18 +53,23 @@ struct HomeBalanceCard: View {
         Button {
             withAnimation(.easeOut(duration: 0.15)) { expanded.toggle() }
         } label: {
-            HStack(spacing: 12) {
+            // With accessibility type the amount goes under the label: beside it, it broke in two
+            let layout = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 12))
+            layout {
                 Text(total.label)
                     .foregroundStyle(PastelColor.onPrimaryMuted.color)
-                Spacer(minLength: 0)
-                Text(total.value)
-                    .fontWeight(.bold)
-                    .monospacedDigit()
-                Image(systemName: "chevron.down")
-                    .font(.footnote.weight(.bold))
-                    .foregroundStyle(PastelColor.onPrimaryMuted.color)
-                    .rotationEffect(.degrees(expanded ? 180 : 0))
-                    .accessibilityHidden(true)
+                if !typeSize.isAccessibilitySize {
+                    Spacer(minLength: 0)
+                }
+                HStack(spacing: 12) {
+                    Text(total.value)
+                        .fontWeight(.bold)
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                    chevron
+                }
             }
             .font(.subheadline.weight(.semibold))
             .frame(minHeight: 44)
@@ -74,6 +80,14 @@ struct HomeBalanceCard: View {
         .accessibilityLabel("\(total.label): \(total.value.hasSuffix("USD") || total.value.hasSuffix("сум") ? total.value : "\(total.value) сум")")
         .accessibilityValue(expanded ? "открыто" : "закрыто")
         .accessibilityHint("Показать остатки по счетам")
+    }
+
+    private var chevron: some View {
+        Image(systemName: "chevron.down")
+            .font(.footnote.weight(.bold))
+            .foregroundStyle(PastelColor.onPrimaryMuted.color)
+            .rotationEffect(.degrees(expanded ? 180 : 0))
+            .accessibilityHidden(true)
     }
 
     private var accountList: some View {
