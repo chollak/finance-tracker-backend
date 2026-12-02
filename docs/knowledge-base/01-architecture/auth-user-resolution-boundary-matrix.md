@@ -12,6 +12,26 @@
 >
 > #274 (2026-11-05): the user routes — `/api/users/*` — are removed: no client called them, and `PUT /api/users/:id` answered `404` before its owner check, telling whether a UUID was someone's. A user is made only on the first request (`createCurrentUserMiddleware`, `getOrCreate`); settings change through `PATCH /api/settings`, the user taken from sign-in.
 
+## 2026-12-02 — the token reads no records; «Проверить связь» has its own route (#464)
+
+Since #454 the iOS app reads and edits records with the session of the sign-in through the bot, so the six routes the
+token opened since FT-218 had no client left but a leaked token.
+
+| Was | Now |
+|---|---|
+| `GET /api/transactions`, `GET /api/categories`, `GET /api/accounts` on `createCurrentUserOrAppTokenMiddleware`; `DELETE /api/transactions/:id`, `POST …/restore`, `PUT …/:id` on `requireAuthOrAppToken` | `createCurrentUserMiddleware` and `requireAuth`, as every other route: initData, the session cookie, `X-Dev-User-Id` outside production from this machine. The Shortcut headers are not read there: a token alone is `401 MISSING_AUTH_HEADER`, a token next to initData or a session changes nothing (before: `401 INVALID_SHORTCUT_TOKEN`) |
+| `GET /` of `/api/categories` and `/api/accounts` registered before the router's own sign-in | after it, with the other routes |
+| «Проверить связь» asked `GET /api/categories` with the token | `GET /api/quick-capture/ping` (`requireShortcutToken`): `shortcutOwnerOrRefuse` as for a capture, `200 { ok: true }`, no user made, nothing read; general limiter |
+| `shortcutOwnerOrRefuse(req, res, 'capture' \| 'records')`; outside production without an owner the records routes answered `403 SHORTCUT_OWNER_REQUIRED` through the tunnel | one use; that rule went with the records routes. The ping through the tunnel keeps the capture's FT-075 rule — it reads nothing |
+| `requireAuthOrAppToken`, `createCurrentUserOrAppTokenMiddleware` | removed |
+
+Older iOS builds (before #454) read «Записи» with the token only: they get `401` until updated and signed in.
+Tests: `tests/appTokenRoutes.test.ts` (was `appTokenRecords.test.ts`) — the six with the token only, wrong token,
+`X-Shortcut-User-Id`, the path off: `401 MISSING_AUTH_HEADER`; with initData and with the session, beside a token too:
+read and edit as before; the ping's answers; every route of `buildServer` with the token only — exactly the two capture
+routes and the ping differ. Outside production: the ping in `tests/localDevAuth.test.ts`; the signature date on the ping
+and not on a records route: `tests/appSignature.test.ts`.
+
 ## 2026-11-18 — the resolver is fail-closed: no record under a Telegram id (#315)
 
 `resolveUserIdToUUID` returned the Telegram id itself when `getOrCreate` threw (a busy database). A capture then wrote
@@ -348,7 +368,8 @@ The backend supports several identity modes:
 
 - authenticated Telegram Mini App users
 - development bypass users (`X-Dev-User-Id`) in non-production
-- the browser's session cookie (FT-128) and, on named routes, the Shortcut / iOS app token (FT-155, FT-218)
+- the browser's and the iOS app's session cookie (FT-128, #454) and, on the capture routes and its check only, the
+  Shortcut / iOS app token (FT-155, #464)
 - legacy/raw user IDs in a few compatibility paths
 
 Guest users (`guest_*`) are gone: decision Д4 in the browser, #206 in the backend.
@@ -373,14 +394,14 @@ Used for:
 - `/api/users/*` (removed in #274)
 - the `:userId` routes of transactions, budgets and debts, before `verifyOwnership` (`allowGuestMode` until #206)
 - voice text/voice input routes, before `writeAsSignedInUser` (removed in #221)
-- transaction by-id routes, before the controller's `verifyResourceOwnership` (#271; `requireAuthOrAppToken` on
-  delete, restore and edit — FT-218)
+- transaction by-id routes, before the controller's `verifyResourceOwnership` (#271; delete, restore and edit were on
+  `requireAuthOrAppToken` from FT-218 to #464)
 
 ### `optionalAuth` — removed in #271
 
 Was a loose boundary: without an auth header, or with one not in the `tma <initData>` format, the request went on
 unsigned, and the controller's `verifyResourceOwnership` refused it `403 AUTHORIZATION_ERROR` after reading the record
-(an unknown id `404`). Its last routes, a record's own, use `requireAuth` / `requireAuthOrAppToken` now: `401` before
+(an unknown id `404`). Its last routes, a record's own, use `requireAuth` now (#464): `401` before
 the record is read. The by-id routes of budgets and debts used it too until #264 and #265.
 
 ### `allowGuestMode` — removed in #206
@@ -452,10 +473,10 @@ The one resolver helper; fail-closed since #315 (see the section of 2026-11-18 a
 | Health | global | none | none | none | open |
 | User routes — removed in #274 | `GET /api/users/:telegramId`, `POST /api/users`, `PUT /api/users/:id` | — (`404`) | — | — | — |
 | Settings | `GET`, `PATCH /api/settings` | `requireAuth` | signed-in user (`createCurrentUserMiddleware`) | none — no userId taken; an unknown field (`userId`, `timezone`) is `400` | strict |
-| Transaction history, totals, frequent | `GET /api/transactions` (FT-107), `/totals`, `/frequent` | `requireAuth` (`GET /` also the app token, FT-218) | signed-in user (`createCurrentUserMiddleware`) | none — no userId taken | strict |
+| Transaction history, totals, frequent | `GET /api/transactions` (FT-107), `/totals`, `/frequent` | `requireAuth` (`GET /` also the app token from FT-218 to #464) | signed-in user (`createCurrentUserMiddleware`) | none — no userId taken | strict |
 | Transaction create | `POST /api/transactions` | `requireAuth` | signed-in user (`createResolveCurrentUserMiddleware`) | `verifyOwnership` on a body/query userId, before resolution (FT-162) | strict |
 | Transaction user-scoped list — removed in #289 | `GET /api/transactions/user/:userId` (the old analytics and the archive's two went in #273) | — (`404`) | — | — | — |
-| Transaction by-id CRUD | `/api/transactions/:id`, `POST …/restore` (the archive's three went in #273) | `requireAuth`; delete, restore, edit `requireAuthOrAppToken` (FT-218); `optionalAuth` until #271 | controller/helper | `verifyResourceOwnership` | strict |
+| Transaction by-id CRUD | `/api/transactions/:id`, `POST …/restore` (the archive's three went in #273) | `requireAuth`; delete, restore, edit `requireAuthOrAppToken` from FT-218 to #464; `optionalAuth` until #271 | controller/helper | `verifyResourceOwnership` | strict |
 | Voice text-input and upload — removed in #221 | `/api/voice/text-input`, `/api/voice/voice-input` | — (`404`) | — | — | — |
 | Quick capture | `POST /api/quick-capture`, `/payment` | `allowShortcutCapture`: `requireAuth` + `writeAsSignedInUser`, or the Shortcut token (FT-155) | controller resolver | signed-in user or `SHORTCUT_CAPTURE_OWNER` | strict |
 | Budgets — removed in #264 | `/api/budgets/users/:userId/...`, `/api/budgets/:budgetId...` | — (`404`) | — | — | — |
@@ -472,8 +493,9 @@ The column «Guest allowed» went with the guests (#206). A request without sign
   `DELETE /api/auth/session` — they start, wait for, cancel a login by its one-time token and open or close the
   browser's session; a session opens only after the owner confirmed the login in the bot. `GET /api/auth/session`
   needs sign-in.
-- Quick capture (`POST /api/quick-capture`, `/payment`) and the six FT-218 routes with the Shortcut token, which signs
-  in as `SHORTCUT_CAPTURE_OWNER` instead of Telegram.
+- Quick capture (`POST /api/quick-capture`, `/payment`) with the Shortcut token, which writes for
+  `SHORTCUT_CAPTURE_OWNER` instead of a Telegram user, and its check `GET /api/quick-capture/ping` (#464), which answers
+  only `ok`. The token signs in on no other route since #464.
 
 ## Strict vs Loose Recommendations
 

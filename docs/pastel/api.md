@@ -21,11 +21,12 @@
   `MISSING_AUTH_HEADER`, `INVALID_AUTH_FORMAT`, `INVALID_AUTH`, `INIT_DATA_EXPIRED`, `MISSING_USER_DATA`, вне production —
   `INVALID_DEV_USER_ID`. initData действует 24 часа (`INIT_DATA_MAX_AGE_SECONDS`, #316): Telegram выдаёт её при открытии
   Mini App и не обновляет, пока Mini App открыт или свёрнут.
-- **iOS-приложение (FT-218)** входит токеном `X-Shortcut-Capture-Token` как `SHORTCUT_CAPTURE_OWNER` — только на шести
-  маршрутах: `GET /api/transactions` (история), `GET /api/categories`, `GET /api/accounts` (только список),
-  `DELETE /api/transactions/:id`, `POST /api/transactions/:id/restore`, `PUT /api/transactions/:id`. Ответы те же, что
-  у Mini App, — iOS читает этот контракт, поэтому, меняя его, меняют и iOS. На остальных маршрутах токен не читается:
-  ответ как без входа. Правила токена — [`QUICK_CAPTURE_API.md`](../QUICK_CAPTURE_API.md#the-app-token-on-the-records-routes-ft-218).
+- **iOS-приложение** читает и правит записи с сессией входа через бота (#454), как браузер: `GET /api/transactions`
+  (история), `GET /api/categories`, `GET /api/accounts` (только список), `DELETE /api/transactions/:id`,
+  `POST /api/transactions/:id/restore`, `PUT /api/transactions/:id`. Ответы те же, что у Mini App, — iOS читает этот
+  контракт, поэтому, меняя его, меняют и iOS. Токен `X-Shortcut-Capture-Token` на этих маршрутах с #464 не читается
+  (с FT-218 до #464 он входил на них как `SHORTCUT_CAPTURE_OWNER`): ответ как без входа. Токен — только для записи и
+  своей проверки, [`QUICK_CAPTURE_API.md`](../QUICK_CAPTURE_API.md#checking-the-token-get-apiquick-captureping-464).
 - **Ответ** — как у всего API: `{ success: true, data, timestamp }`; ошибка — в одной из двух форм, ниже «Ошибки».
 - **Суммы** — целые в сотых долях: `*Minor` (тийины для сумов, центы для долларов). Старые маршруты
   на переходный период принимают и `amount` в сумах, а отвечают обоими полями (FT-097).
@@ -63,7 +64,7 @@
 | 401 | `INIT_DATA_EXPIRED` | плоская | initData подписана этим ботом, но старше 24 часов (#316): Mini App нужно открыть заново |
 | 401 | `MISSING_USER_DATA` | плоская | в верной initData нет `user` |
 | 401 | `INVALID_DEV_USER_ID` | плоская | вне production, с этой машины: `X-Dev-User-Id` — не Telegram id (`123abc`, #255); при заданном `ALLOWED_TELEGRAM_IDS` первым — `403 ACCESS_NOT_ALLOWED` |
-| 401 | `INVALID_SHORTCUT_TOKEN` | плоская | токен приложения пустой или неверный: шесть маршрутов iOS (FT-218) и `quick-capture` |
+| 401 | `INVALID_SHORTCUT_TOKEN` | плоская | токен приложения пустой или неверный: `quick-capture`, `/payment` и `/ping` (#464) |
 | 401 | `NOT_SIGNED_IN` | вложенная | `GET /api/auth/session`: пользователя этого входа нет |
 | 403 | `ACCESS_NOT_ALLOWED` | плоская | вошедшего нет в `ALLOWED_TELEGRAM_IDS` (FT-153) — до любого маршрута |
 | 403 | `ACCESS_NOT_ALLOWED` | вложенная | `POST /api/auth/session`: вход подтвердили, а потом id убрали из списка |
@@ -317,7 +318,7 @@
 
 `POST /api/transactions/:id/restore` возвращает запись (`200`, запись целиком). Повтор для неудалённой записи
 ничего не меняет; неизвестная — `404`, чужая — `403 AUTHORIZATION_ERROR`, без входа — `401`, как у всех маршрутов записи
-(`tests/appTokenRecords.test.ts`, `tests/transactionRoutes.test.ts`).
+(`tests/appTokenRoutes.test.ts`, `tests/transactionRoutes.test.ts`).
 
 Счётчик бесплатного лимита записей: удаление его уменьшает, восстановление увеличивает — один раз.
 

@@ -3,8 +3,9 @@
 > **Status:** describes the **shipped** implementation as of 2026-09-04 (commits `50d84ef` → `03a39a3`), plus the
 > iOS Shortcut token from `FT-075`, bound to one owner and allowed in production since `FT-155` (2026-10-27), the
 > time of input `capturedAt` from `FT-175` (2026-10-29), the Apple Pay payment route
-> `POST /api/quick-capture/payment` from `FT-176` (2026-10-30), and the same token reading and editing the owner's
-> records on six routes for the iOS app from `FT-218` (2026-10-31, [below](#the-app-token-on-the-records-routes-ft-218)).
+> `POST /api/quick-capture/payment` from `FT-176` (2026-10-30), and the token's own check
+> `GET /api/quick-capture/ping` from #464 (2026-12-02), which also took the token off the six records routes FT-218 had
+> opened ([below](#the-token-reads-no-records-464)).
 > This document is derived from the code and tests listed under [Source of truth](#source-of-truth), **not** from the
 > earlier speculative spec in `.hermes/plans/2026-09-02_130400-api-first-quick-actions-spec.md`. Where the old spec and
 > the shipped contract disagree, the shipped contract wins; the differences are listed in
@@ -55,8 +56,8 @@ Notes:
 - Authentication runs **before** the handler's own validation: a request that does not sign in gets `401` even if
   `text` is missing.
 - In production the way in is valid Telegram `initData`, the browser session, or the Shortcut's capture token, which
-  acts only for its owner: it writes (FT-155) and, on six routes, reads and edits records (FT-218). There is no other
-  API key.
+  acts only for its owner and only writes (FT-155): since #464 it reads and edits no records. There is no other API
+  key.
 - Closed access (FT-153): with `ALLOWED_TELEGRAM_IDS` set, a request signed in as anyone else gets **`403
   ACCESS_NOT_ALLOWED`** before the route, and the Shortcut owner must be on the list.
 - The owner is the signed-in user (`writeAsSignedInUser`, 2026-10-21): a body `userId` naming anyone else is `403
@@ -103,8 +104,8 @@ A request with neither header changes nothing: it signs in through `requireAuth`
 is unaffected. `X-Dev-User-Id` never counts in production, also not next to a Shortcut token: the record is the owner's.
 
 `req.telegramUser` is deliberately **not** fabricated for a capture — it needs only the owner in the body, so
-`verifyOwnership`/`requireAdmin` stay fail-closed if they are ever added to this route. The six records routes of the
-iOS app do sign the owner in ([below](#the-app-token-on-the-records-routes-ft-218)).
+`verifyOwnership`/`requireAdmin` stay fail-closed if they are ever added to this route. Since #464 the token signs
+nobody in anywhere ([below](#the-token-reads-no-records-464)).
 
 ```bash
 # the live instance, from a device in the tailnet
@@ -131,59 +132,45 @@ token stops working at once (the server keeps only the current value). Then put 
 What it still is not (decision 2026-10-26: one owner, the API only in the tailnet):
 
 - One token per server, not per user or device: no issuance, expiry or audit trail. Anyone holding the token writes
-  for the owner and, since FT-218, reads all the owner's records, deletes them and edits them. The iOS app keeps it in
-  Keychain; a Shortcut keeps it in plain text on the phone — after FT-218 such a token is replaced by a new one.
+  for the owner; it reads and edits nothing (since #464; from FT-218 until then it also read and edited the owner's
+  records). The iOS app keeps it in Keychain; a Shortcut keeps it in plain text on the phone.
 - The rate limit is still the shared per-IP AI limiter (see below); there is no separate budget for the Shortcut.
 
-### The app token on the records routes (FT-218)
+### Checking the token: `GET /api/quick-capture/ping` (#464)
 
-> **Since #454 the iOS app reads and edits records with the session of the sign-in through the bot**, as the browser
-> does (`docs/pastel/api.md`, «Вход в браузере через бота»), not with the token. The token still opens these six routes
-> on the server — nothing below changed — but the app sends it only to `POST /api/quick-capture` and `/payment`, and to
-> `GET /api/categories` for «Проверить связь».
+«Проверить связь» in the iOS app settings asks whether the server takes a token, without writing or reading anything:
 
-The iOS app showed the owner's records from the server, deletes them and changes their category with the same token
-(decision 2026-10-31; the client: `ios/Kapelka/Records/RecordsClient.swift`, FT-219). On exactly six routes, named one by
-one, the token is one more way to sign in, next to initData and the browser session:
+| Request | Answer |
+|---|---|
+| `GET /api/quick-capture/ping` with `X-Shortcut-Capture-Token` (and optionally `X-Shortcut-User-Id`) | `200 {"success":true,"data":{"ok":true},"timestamp":…}` — nothing else |
 
-| Route | Sign-in | The iOS app |
-|---|---|---|
-| `GET /api/transactions` | `createCurrentUserOrAppTokenMiddleware` | the history page by page with `cursor` (FT-107) |
-| `GET /api/categories` | `createCurrentUserOrAppTokenMiddleware` | category names and colours, hidden ones too |
-| `GET /api/accounts` | `createCurrentUserOrAppTokenMiddleware` | account names for «категория · счёт»; **only the list** — `POST`, `PATCH`, `DELETE`, `/:id/operations`, `/opening-balances` stay closed |
-| `DELETE /api/transactions/:id` | `requireAuthOrAppToken` | delete softly (FT-105) |
-| `POST /api/transactions/:id/restore` | `requireAuthOrAppToken` | «Вернуть» |
-| `PUT /api/transactions/:id` | `requireAuthOrAppToken` | `{ categoryId }`; teaches as from the Mini App (FT-184). The fields are not limited (decision): the token can read and delete anyway |
-
-- **Which request.** A token request is told apart as for a capture: `X-Shortcut-Capture-Token` (even empty) or a
-  non-blank `X-Shortcut-User-Id`. Then the token decides alone: initData, the session cookie or `X-Dev-User-Id` next to it
-  do not count, and a wrong token is `401` even beside valid initData. A request without those headers signs in exactly
-  as before (`requireAuth`; the three routes of one record were on `optionalAuth` until #271), so the Mini App path is
-  unaffected. Without any sign-in all six answer `401`.
 - **The same steps as a capture** — steps 1–5 [above](#ios-shortcut-capture), one function for both
-  (`shortcutOwnerOrRefuse`): `403 SHORTCUT_CAPTURE_DISABLED`, outside production `403 SHORTCUT_CAPTURE_TOKEN_REQUIRED`,
-  `401 INVALID_SHORTCUT_TOKEN`, `403 ACCESS_DENIED` / `SHORTCUT_OWNER_REQUIRED`, `403 ACCESS_NOT_ALLOWED`. Then the
-  request is signed in as `SHORTCUT_CAPTURE_OWNER` — `req.telegramUser` — and goes on as the owner's initData would:
-  user resolution, the record's ownership check, the handler.
-- **Outside production without an owner** one rule is stricter than for a capture (review 2026-10-31): with a token
-  but no `SHORTCUT_CAPTURE_OWNER`, `X-Shortcut-User-Id` names whom the token acts for only on a request from this
-  machine (`isLocalRequest`, as `X-Dev-User-Id`). Through the tunnel or the Wi-Fi the records routes answer
-  **`403 SHORTCUT_OWNER_REQUIRED`** after the token check: otherwise the token holder would read and edit anyone's
-  records. A capture through the tunnel keeps the FT-075 rule — the header names the owner.
-- **The Mini App's answers** ([`docs/pastel/api.md`](pastel/api.md)): the same envelopes and fields. Someone else's
-  record is `403 AUTHORIZATION_ERROR`, as it is for the Mini App; a record already deleted — `404` on delete and edit.
-  The iOS app tells the two `404 NOT_FOUND` apart by the start of the message — «Transaction not found…» on `DELETE`,
-  `PUT` and `POST …/restore`, «Category not found…» on `PUT { categoryId }` with a category the owner lacks — and
-  reads any other `404` as «сервер не ответил» (#282). `tests/appTokenRecords.test.ts` pins both texts.
-- **Everything else is closed.** No other route reads the token: there a token signs nobody in, and the answer is that of
-  a request without sign-in (`401`, or `403` from a record's ownership check). On `/api/categories` and `/api/accounts`
-  only `GET /` is registered before the router's own sign-in, which every other route of theirs goes through — a new
-  route there is closed to the token by default.
-- **Limits do not change (FT-071).** These routes are behind the general limiter, which counts a token request by
-  address, as one without sign-in: 100 requests per 15 minutes (initData: 600 per user). The token never appears in
-  the log; a refusal names the route's pattern.
-- **What the token now gives.** Whoever holds it reads all the owner's records and can delete and edit them. The API is
-  reachable only in the tailnet, and the iOS app keeps the token in Keychain.
+  (`shortcutOwnerOrRefuse`, the route's `requireShortcutToken`): `403 SHORTCUT_CAPTURE_DISABLED`, outside production
+  `403 SHORTCUT_CAPTURE_TOKEN_REQUIRED`, `401 INVALID_SHORTCUT_TOKEN`, `403 ACCESS_DENIED` / `SHORTCUT_OWNER_REQUIRED`,
+  `403 ACCESS_NOT_ALLOWED`.
+- **Only the token counts.** A request without the token header is `401 INVALID_SHORTCUT_TOKEN` too; initData or the
+  session cookie sign nobody in here. The route makes no user and reads no record.
+- **Limits.** The general limiter, by address: 100 requests per 15 minutes — not the AI limiter of the capture routes.
+- **Signature date.** A ping that carries `X-App-Signature-Expires` keeps it as a capture does
+  ([below](#the-apps-signature-date-450)); the app does not send it there today.
+
+### The token reads no records (#464)
+
+From FT-218 (2026-10-31) to #464 the same token also signed in as the owner on six routes the iOS app read and edited
+records with: `GET /api/transactions`, `GET /api/categories`, `GET /api/accounts`, `DELETE /api/transactions/:id`,
+`POST /api/transactions/:id/restore`, `PUT /api/transactions/:id`. Since #454 the app reads and edits records with the
+session of the sign-in through the bot, as the browser does (`docs/pastel/api.md`, «Вход в браузере через бота»), so
+#464 took the token off these routes: a leaked token no longer reads or edits anything.
+
+- The six routes sign in as every other route: initData, the session cookie, `X-Dev-User-Id` from this machine outside
+  production. The Shortcut headers are not read there: a token alone gets the answer of a request without sign-in,
+  `401 MISSING_AUTH_HEADER`; a token next to initData or a session changes nothing.
+- **Older iOS builds** (before #454) read «Записи» with the token only: against a server with #464 the tab gets `401`
+  and shows no records until the app is updated and signed in. Their capture, payments and the commands keep working.
+  Their «Проверить связь» asked `GET /api/categories` and now says the token was not taken, though the capture takes it.
+- The answers the app reads on these routes — `403` for someone else's record, the two `404 NOT_FOUND` texts
+  «Transaction not found…» and «Category not found…» (#282) — are unchanged; `tests/appTokenRoutes.test.ts` pins them
+  with the session.
 
 ### The app's signature date (#450)
 
@@ -951,9 +938,10 @@ Read these before changing the contract:
 - `src/modules/voiceProcessing/application/recordPayment.ts` — how a payment is written: category, account, assumptions
 - `src/modules/voiceProcessing/domain/categoryGuess.ts` — `categoryNamedBy`, the category a label or merchant names
 - `src/modules/quickCapture/presentation/controllers/quickCaptureController.ts` — HTTP validation, auth, rate limit,
-  both routes
+  both capture routes and the ping (#464)
 - `src/delivery/web/express/middleware/authMiddleware.ts` — `allowShortcutCapture` (the Shortcut token and its owner);
-  `requireAuthOrAppToken` on the records routes (FT-218; `optionalAuthOrAppToken` went in #271), over `shortcutOwnerOrRefuse`
+  `requireShortcutToken` on the ping (#464), over `shortcutOwnerOrRefuse`; the records routes' `requireAuthOrAppToken`
+  (FT-218) went in #464
 - `src/shared/domain/access/shortcutCaptureAccess.ts` — the Shortcut setting rules, also checked at start
 - `src/delivery/web/express/middleware/appSignatureMiddleware.ts` and `src/modules/user/domain/appSignature.ts` — the
   app's signature date: when it is kept, its format and limits (#450)
@@ -964,9 +952,10 @@ Tests that pin this behavior:
 
 - `tests/quickCaptureRoutes.test.ts` — HTTP validation, auth, envelope, error mapping
 - `tests/shortcutCaptureOwner.test.ts` — the Shortcut in production: owner binding, token, repeats, start checks (FT-155)
-- `tests/appTokenRecords.test.ts` — the token on the six records routes in production: answers as with initData,
-  someone else's record, refusals, learning, the log, the limit, and every route of `buildServer` with the token only
-  (FT-218); outside production — the FT-218 cases in `tests/localDevAuth.test.ts`
+- `tests/appTokenRoutes.test.ts` — the token in production (#464): the six records routes ignore it and sign in with
+  initData or the session as before, the ping's answers, the log, the limit, and every route of `buildServer` with the
+  token only — exactly the two capture routes and the ping differ; outside production — the ping cases in
+  `tests/localDevAuth.test.ts`
 - `tests/localDevAuth.test.ts`, `tests/allowedTelegramIds.test.ts` — the Shortcut outside production and the list
 - `tests/appSignature.test.ts` — the signature date: its format, only with the token, a wrong one ignored, the table (#450);
   `tests/appSignatureReminder.test.ts` — the bot's reminder: the day before, once per date, restarts, retries, a missed day
