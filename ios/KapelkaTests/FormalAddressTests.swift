@@ -17,6 +17,7 @@ struct FormalAddressTests {
         "открой", "включи", "выключи", "добавь", "сделай", "очисти", "удали", "сократи", "поправь", "подключи",
         "отметь", "листай", "разблокируй", "задай", "перезапусти", "повторяй", "введи", "войди", "зайди",
         "вернись", "отправь", "сохрани", "смотри", "посмотри", "подожди", "открывай", "пиши", "говори", "скопируй",
+        "верни", "обнови", "отмени", "оставь", "найди", "убери", "смени", "дождись",
     ]
 
     @Test("ни одной строки на «ты» в интерфейсе, уведомлениях, командах и Info.plist")
@@ -38,6 +39,37 @@ struct FormalAddressTests {
         #expect(!Self.isInformal("лишь бы не дважды"))
     }
 
+    @Test("проверка видит и эти формы (#486)", arguments: [
+        "Верни запись и обнови список", "Отмени вход", "Оставь как есть", "Найди запись", "Убери из очереди",
+        "Смени адрес", "Дождись ответа",
+    ])
+    func detectsMoreImperatives(text: String) {
+        #expect(Self.isInformal(text))
+    }
+
+    @Test("на «вы» эти же глаголы проходят")
+    func acceptsFormalImperatives() {
+        #expect(!Self.isInformal("Верните запись и обновите список"))
+        #expect(!Self.isInformal("Отмените вход, оставьте как есть, найдите, уберите, смените, дождитесь"))
+    }
+
+    @Test("строки читаются из \"\"\"…\"\"\", а не из комментариев (#486)")
+    func readsLiteralsNotComments() {
+        let source = #"""
+            let a = "Записал" // скажи "попробуй"
+            /* старое: "нажми" и /* вложенный "открой" */ */
+            let b = """
+                Верни запись \
+                и обнови список
+                """
+            let c = "Сумма \(x ? "есть" : "нет") — ок"
+            """#
+        let found = SwiftLiterals.literals(in: source)
+        #expect(found.map(\.text) == ["Записал", "Верни запись и обнови список", "Сумма — ок", "есть", "нет"])
+        #expect(found.map(\.line) == [1, 3, 7, 7, 7])
+        #expect(Self.informalStrings(in: source, file: "Пример.swift") == ["Пример.swift:3: Верни запись и обнови список"])
+    }
+
     private static func sourceFiles() throws -> [URL] {
         let app = iosFolder.appendingPathComponent("Kapelka")
         guard let walker = FileManager.default.enumerator(at: app, includingPropertiesForKeys: nil) else { return [] }
@@ -46,14 +78,15 @@ struct FormalAddressTests {
     }
 
     private static func informalStrings(in file: URL) throws -> [String] {
-        let lines = try String(contentsOf: file, encoding: .utf8).components(separatedBy: .newlines)
-        let literal = #/"((?:[^"\\]|\\.)*)"/#
-        return lines.enumerated().flatMap { index, line -> [String] in
-            if line.trimmingCharacters(in: .whitespaces).hasPrefix("//") { return [] }
-            let plistValue = file.pathExtension == "plist" ? [line] : []
-            let strings = line.matches(of: literal).map { String($0.output.1) } + plistValue
-            return strings.filter(isInformal).map { "\(file.lastPathComponent):\(index + 1): \($0)" }
-        }
+        try informalStrings(in: String(contentsOf: file, encoding: .utf8), file: file.lastPathComponent)
+    }
+
+    /// A Swift source by its string literals, comments left out (`SwiftLiterals`); `Info.plist` line by line.
+    static func informalStrings(in source: String, file: String) -> [String] {
+        let strings = file.hasSuffix(".plist")
+            ? source.components(separatedBy: .newlines).enumerated().map { (line: $0 + 1, text: $1) }
+            : SwiftLiterals.literals(in: source).map { (line: $0.line, text: $0.text) }
+        return strings.filter { isInformal($0.text) }.map { "\(file):\($0.line): \($0.text)" }
     }
 
     static func isInformal(_ text: String) -> Bool {
