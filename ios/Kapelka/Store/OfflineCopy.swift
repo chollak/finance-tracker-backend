@@ -9,6 +9,9 @@ enum CopyEditFailure: Error, Equatable, Sendable {
     case notInCopy
     /// The queue's file or the copy cannot be opened yet (before the first unlock).
     case unavailable
+    /// Archived, or deleted for an edit: the server answers `404` to it (#491); a deleted record comes back only by
+    /// «Вернуть».
+    case notEditable
 }
 
 /// The copy as the screens use it (#481; the history — #483, the main screen — #482): the server's rows with the
@@ -48,12 +51,14 @@ struct OfflineCopy: Sendable {
     /// An edit of the record as the screen shows it; a field equal to what is shown is not sent.
     func edit(_ id: String, _ changes: [EditField: EditValue]) async throws(CopyEditFailure) {
         let (record, owner) = try await editable(id)
+        guard record.isShownInHistory else { throw .notEditable }
         guard let edit = CopyEdit.make(over: record, changes: changes) else { return }
         try await enqueue(RecordOperation(id: UUID(), recordId: id, owner: owner, action: .edit(edit), queuedAt: now()))
     }
 
     func delete(_ id: String) async throws(CopyEditFailure) {
         let (record, owner) = try await editable(id)
+        guard !record.isArchived else { throw .notEditable }
         guard !record.isDeleted else { return }
         try await enqueue(RecordOperation(id: UUID(), recordId: id, owner: owner, action: .delete, queuedAt: now()))
     }
@@ -61,6 +66,7 @@ struct OfflineCopy: Sendable {
     /// «Вернуть».
     func restore(_ id: String) async throws(CopyEditFailure) {
         let (record, owner) = try await editable(id)
+        guard !record.isArchived else { throw .notEditable }
         guard record.isDeleted else { return }
         try await enqueue(RecordOperation(id: UUID(), recordId: id, owner: owner, action: .restore, queuedAt: now()))
     }

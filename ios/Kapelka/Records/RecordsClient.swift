@@ -18,6 +18,8 @@ enum RecordsFailure: Error, Equatable, Sendable {
     case later(QueueWait)
     /// 400 and the other 4xx: the server refused the request itself. Its text goes to the log (`RecordsClient`).
     case refused
+    /// The copy on the phone or the queue cannot be opened yet — before the first unlock (#483).
+    case copyUnavailable
 
     /// The short reason after «Не вернул «такси» —», in the words of the card on «Записать» (`LastPhrase`).
     var reason: String {
@@ -30,6 +32,7 @@ enum RecordsFailure: Error, Equatable, Sendable {
         case .later(.noAnswer): "сервер не ответил"
         case .later(.busy): "сервер просит подождать"
         case .refused: "сервер не принял запрос"
+        case .copyUnavailable: "записи на телефоне пока закрыты"
         }
     }
 
@@ -44,6 +47,7 @@ enum RecordsFailure: Error, Equatable, Sendable {
         case .notConfigured: "Укажите адрес сервера в настройках Kapelka"
         case .signedOut: "Войдите через Telegram во вкладке «Записи»"
         case .recordGone, .categoryGone, .refused: title
+        case .copyUnavailable: "\(title) — разблокируйте телефон и попробуйте ещё раз"
         case .later: "\(title) — попробуйте позже"
         }
     }
@@ -58,15 +62,12 @@ struct RecordsAccess: Equatable, Sendable {
     let account: String?
 }
 
-/// The records routes with the session of the sign-in through the bot (#454; FT-218 opened them to the app token,
-/// which now stays for the queue, Apple Pay and the commands) and the queue's address (`SettingsStore`): the history
-/// page by page, the categories, the account names, delete, restore and a new category
-/// (`docs/pastel/api.md`). No retries and nothing queued: an edit without a network is refused (decision 2026-10-31).
+/// The one records route the app still reads from the server itself: the accounts for «Карты → счета» of the settings
+/// (#415), with the session of the sign-in through the bot (#454). «Записи» read the copy on the phone and edit through
+/// the queue (#483); the failures here are also how the queue and the synchronisation read an answer.
 struct RecordsClient: Sendable {
     /// A read on the tailnet answers in well under a second; the screen should not wait for a minute as the queue does.
     static let timeout: TimeInterval = 15
-    /// The server's own default (FT-107).
-    static let pageSize = 50
 
     private static let logger = Logger(subsystem: "kapelka", category: "records-client")
 
@@ -76,44 +77,9 @@ struct RecordsClient: Sendable {
     /// it, if it is still the one on the phone (#467), and shows the sign-in.
     var signedOut: @Sendable (_ session: String) async -> Void = { _ in }
 
-    /// The first page without `cursor`, then `nextCursor` of the page before.
-    func page(after cursor: String? = nil, limit: Int = pageSize) async throws(RecordsFailure) -> RecordsPage {
-        try await call(.page(cursor: cursor, limit: limit), answer: RecordsPage.self)
-    }
-
-    /// All the user's categories, hidden too.
-    func categories() async throws(RecordsFailure) -> [RecordCategory] {
-        try await call(.categories, answer: LossyList<RecordCategory>.self).elements
-    }
-
-    /// All the user's accounts, hidden too: the names for the list's rows (FT-218, read only).
+    /// All the user's accounts, hidden too.
     func accounts() async throws(RecordsFailure) -> [RecordAccount] {
         try await call(.accounts, answer: RecordAccounts.self).accounts
-    }
-
-    /// Deletes softly (FT-105): `restore` brings the record back.
-    func delete(_ id: String) async throws(RecordsFailure) {
-        _ = try await call(.delete(id: id), answer: Deleted.self)
-    }
-
-    func restore(_ id: String) async throws(RecordsFailure) -> Record {
-        try await call(.restore(id: id), answer: Record.self)
-    }
-
-    /// `PUT { categoryId }` only: amount, account and date stay in the Mini App. The server learns from it (FT-184).
-    func setCategory(_ categoryId: String, of id: String) async throws(RecordsFailure) -> Record {
-        try await call(.setCategory(id: id, categoryId: categoryId), answer: Record.self)
-    }
-
-    /// «Да, верно» (FT-254): `PUT { needsReview: false }` only — «!» goes, nothing else changes. The server learns
-    /// nothing from it: no category changed.
-    func confirm(_ id: String) async throws(RecordsFailure) -> Record {
-        try await call(.confirm(id: id), answer: Record.self)
-    }
-
-    /// The same client with the settings of this moment: a page is saved under the address it came from.
-    func pinned(to configuration: RecordsAccess) -> RecordsClient {
-        RecordsClient(configuration: { configuration }, transport: transport, signedOut: signedOut)
     }
 
     private func call<Answer: Decodable>(
@@ -191,87 +157,27 @@ struct RecordsClient: Sendable {
 }
 
 private enum Route {
-    case page(cursor: String?, limit: Int)
-    case categories
     case accounts
-    case delete(id: String)
-    case restore(id: String)
-    case setCategory(id: String, categoryId: String)
-    case confirm(id: String)
 
     /// For the log: never ids, amounts or names.
-    var name: String {
-        switch self {
-        case .page: "page"
-        case .categories: "categories"
-        case .accounts: "accounts"
-        case .delete: "delete"
-        case .restore: "restore"
-        case .setCategory: "category"
-        case .confirm: "confirm"
-        }
-    }
+    var name: String { "accounts" }
 
-    /// A 404 on these is about the record.
-    var editsRecord: Bool {
-        switch self {
-        case .page, .categories, .accounts: false
-        case .delete, .restore, .setCategory, .confirm: true
-        }
-    }
+    /// A 404 here is not about a record.
+    var editsRecord: Bool { false }
 
     func request(to baseURL: URL, session: String) -> URLRequest {
-        let api = baseURL.appending(path: "api")
-        var request: URLRequest
-        switch self {
-        case let .page(cursor, limit):
-            let query = (cursor.map { [URLQueryItem(name: "cursor", value: $0)] } ?? [])
-                + [URLQueryItem(name: "limit", value: String(limit))]
-            request = URLRequest(url: api.appending(path: "transactions").appending(queryItems: query))
-            request.httpMethod = "GET"
-        case .categories:
-            request = URLRequest(url: api.appending(path: "categories"))
-            request.httpMethod = "GET"
-        case .accounts:
-            request = URLRequest(url: api.appending(path: "accounts"))
-            request.httpMethod = "GET"
-        case let .delete(id):
-            request = URLRequest(url: Self.record(id, in: api))
-            request.httpMethod = "DELETE"
-        case let .restore(id):
-            request = URLRequest(url: Self.record(id, in: api).appending(path: "restore"))
-            request.httpMethod = "POST"
-        case let .setCategory(id, categoryId):
-            request = URLRequest(url: Self.record(id, in: api))
-            request.httpMethod = "PUT"
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            request.httpBody = try? JSONEncoder().encode(["categoryId": categoryId])
-        case let .confirm(id):
-            request = URLRequest(url: Self.record(id, in: api))
-            request.httpMethod = "PUT"
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            request.httpBody = try? JSONEncoder().encode(["needsReview": false])
-        }
+        var request = URLRequest(url: baseURL.appending(path: "api").appending(path: "accounts"))
+        request.httpMethod = "GET"
         request.timeoutInterval = RecordsClient.timeout
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.send(.session, value: session)
         return request
-    }
-
-    /// The id as one path segment, «/» encoded: it cannot lead to another route.
-    private static func record(_ id: String, in api: URL) -> URL {
-        api.appending(path: "transactions").appending(component: id)
     }
 }
 
 private struct Envelope<Payload: Decodable>: Decodable {
     let success: Bool
     let data: Payload
-}
-
-/// `DELETE /api/transactions/:id` answers `{ message, id }`.
-private struct Deleted: Decodable {
-    let id: String
 }
 
 private extension ServerError {

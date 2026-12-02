@@ -137,10 +137,10 @@ struct AppSignatureTests {
     func recordsHeader() async throws {
         let settings = TestSettings()
         settings.set(Self.signed)
-        let harness = try RecordsHarness(transport: FakeTransport([.http(200, body: RecordsReply.page([]))]), settings: settings)
-        _ = try await harness.client.page()
+        let transport = FakeTransport([.http(200, body: RecordsReply.accounts([]))])
+        _ = try await RecordsClient(configuration: { settings.recordsAccess }, transport: transport).accounts()
 
-        let request = try #require(await harness.transport.requests.first)
+        let request = try #require(await transport.requests.first)
         #expect(request.value(forHTTPHeaderField: "X-App-Signature-Expires") == nil)
         #expect(request.value(forHTTPHeaderField: "X-Shortcut-Capture-Token") == nil)
         #expect(request.value(forHTTPHeaderField: "Cookie") == "daftar_session=\(TestSettings.session)")

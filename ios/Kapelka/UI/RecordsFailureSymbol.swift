@@ -13,6 +13,7 @@ extension RecordsFailure {
         case .refused: "xmark.circle"
         case .recordGone: "trash"
         case .categoryGone: "questionmark.circle"
+        case .copyUnavailable: "lock"
         }
     }
 }

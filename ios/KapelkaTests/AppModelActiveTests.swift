@@ -67,10 +67,7 @@ final class AppModelActiveTests {
             ),
             sendQueue: SendQueueCommand(queue: queue, send: {}, isConfigured: { false }, journal: commands),
             journal: commands,
-            records: RecordsFeed(
-                client: RecordsClient(configuration: { nil }, transport: FakeTransport(), signedOut: { _ in }),
-                cache: RecordsCacheFile(fileURL: folder.appending(path: "records.json"))
-            ),
+            accounts: RecordsClient(configuration: { nil }, transport: FakeTransport(), signedOut: { _ in }),
             feedback: FeedbackEntry(),
             signIn: signIn,
             sessionEnds: SessionEnds(),

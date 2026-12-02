@@ -1,9 +1,11 @@
 import SwiftUI
 
-/// The tab «Записи» (FT-220): the server's records by day, standard iOS components only. Pull to refresh; the next
-/// page comes as the list's end scrolls into view. A swipe deletes, with «Вернуть» on the bar at the bottom for 5 s;
-/// a tap opens the sheet of categories (FT-221). FT-254: the line over the list says how fresh it is, each day's
-/// header has its total, a tap on «Записал: …» scrolls to its record and lights it.
+/// The tab «Записи» (FT-220; since #483 the copy on the phone): the whole history by day, standard iOS components with
+/// Pastel's chips. The search field and the chips narrow it (boards «История · «такси» + Наличные», «История · ничего
+/// не найдено»). Pull to refresh. A swipe deletes, with «Вернуть» on the bar at the bottom for 5 s; a tap opens the
+/// sheet of categories (FT-221). FT-254: the line over the list says how fresh it is, each day's header has its total,
+/// a tap on «Записал: …» scrolls to its record and lights it. Notes about edits the server did not take as asked sit
+/// over the days.
 struct RecordsView: View {
     let list: RecordsList
     let openSettings: () -> Void
@@ -31,6 +33,11 @@ struct RecordsView: View {
             .recordsNoticeBar(list)
             // The system's indicator alone: the line over the list stays as it was
             .refreshable { await list.refresh(pulled: true) }
+            .searchable(
+                text: $list.query.text,
+                placement: .navigationBarDrawer(displayMode: .always),
+                prompt: "Такси, кафе, 25 000…"
+            )
             .sheet(item: $list.picker) { CategorySheet(picker: $0) }
             .navigationTitle("Записи")
             .toolbar {
@@ -41,10 +48,44 @@ struct RecordsView: View {
         }
     }
 
+    /// The search and the chips have something to narrow.
+    private var filters: Bool {
+        switch list.screen {
+        case .list, .nothingFound: true
+        default: false
+        }
+    }
+
     private var records: some View {
         List {
+            if filters {
+                Section {
+                    RecordsFilterChips(list: list)
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                }
+            }
+            if !list.notes.isEmpty, filters || list.screen == .empty {
+                Section {
+                    ForEach(list.notes) { note in
+                        RecordsNoteView(note: note, list: list)
+                    }
+                }
+            }
             if list.screen == .list {
-                if list.status != nil {
+                if let summary = list.summary {
+                    Section {
+                        HStack {
+                            Text(summary)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Button("Сбросить", action: list.resetQuery)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(PastelColor.ink.color)
+                        }
+                    }
+                } else if list.status != nil {
                     Section {
                         RecordsCaptionView(list: list)
                             .id(Self.top)
@@ -63,16 +104,12 @@ struct RecordsView: View {
                         DayHeader(day: day)
                     }
                 }
-                if list.hasMore {
-                    nextPageSection
-                }
             }
         }
         .animation(.easeOut(duration: 0.4), value: list.highlighted)
     }
 
-    /// Once per request: to the record, or to the top when it is not on the loaded pages. VoiceOver follows to the
-    /// record.
+    /// Once per request: to the record, or to the top when it is not in the history. VoiceOver follows to the record.
     private func scroll(_ proxy: ScrollViewProxy) {
         guard let scroll = list.scroll else { return }
         list.scrolled(scroll.number)
@@ -112,41 +149,34 @@ struct RecordsView: View {
         }
     }
 
-    /// The list's end: it asks for the next page once on screen — again for each `nextPageKey`, since the row is new.
-    private var nextPageSection: some View {
-        Section {
-            if let problem = list.moreProblem {
-                Button("Загрузить ещё") {
-                    Task { await list.loadMore() }
-                }
-                Text(problem.message)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            } else {
-                ProgressView()
-                    .frame(maxWidth: .infinity)
-                    .id(list.nextPageKey)
-                    // Not `.task`: scrolling past the end would cancel the request and show «Сервер не ответил»
-                    .onAppear {
-                        Task { await list.loadMore() }
-                    }
-            }
-        }
-    }
-
     @ViewBuilder
     private var placeholder: some View {
         switch list.screen {
         case .list:
             EmptyView()
         case .loading:
-            ProgressView()
+            VStack(spacing: 12) {
+                ProgressView()
+                Text("Загружаю записи с сервера…")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
         case .empty:
             ContentUnavailableView(
                 "Записей пока нет",
                 systemImage: "tray",
                 description: Text("Скажите или напишите трату во вкладке «Записать»")
             )
+        case let .nothingFound(text):
+            ContentUnavailableView {
+                Label(RecordsFilters.nothingFoundTitle, systemImage: "magnifyingglass")
+            } description: {
+                Text(text)
+            } actions: {
+                Button(RecordsFilters.resetAll, action: list.resetQuery)
+                    .buttonStyle(.pastelPrimary)
+                    .fixedSize()
+            }
         case .notConfigured:
             ContentUnavailableView {
                 Label("Нет адреса сервера", systemImage: "gearshape")
@@ -161,8 +191,8 @@ struct RecordsView: View {
             // A moment only: the tab shows the sign-in once the session is forgotten (#454)
             ContentUnavailableView("Нужно войти", systemImage: "person.crop.circle.badge.exclamationmark")
         case let .failed(failure):
-            // «Нет связи», «Сервер не ответил», «Сервер просит подождать» — as the card on «Записать» says it; a
-            // refusal — «Сервер не принял запрос» (#282)
+            // No copy yet, and why: «Нет связи», «Сервер не ответил», «Сервер просит подождать» — as the card on
+            // «Записать» says it; a refusal — «Сервер не принял запрос» (#282)
             ContentUnavailableView {
                 Label(failure.title, systemImage: failure.systemImage)
             } description: {
@@ -172,7 +202,7 @@ struct RecordsView: View {
                 }
             } actions: {
                 Button("Повторить") {
-                    Task { await list.refresh() }
+                    Task { await list.refresh(pulled: true) }
                 }
                 .buttonStyle(.pastelSecondary)
             }

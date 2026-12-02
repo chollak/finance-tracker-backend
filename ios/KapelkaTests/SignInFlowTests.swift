@@ -155,16 +155,19 @@ final class SignInFlowTests {
     func sessionEnded() async throws {
         let folder = try TestFolders.make()
         let queue = CaptureFileStore(fileURL: folder.appending(path: "captures.json"))
-        let copy = RecordsCacheFile(fileURL: folder.appending(path: "records.json"))
+        // What «Выйти» erases (`forgotten`): the copy on the phone
+        let copy = folder.appending(path: "store.sqlite")
         let token = KeychainTokenStore(service: Self.tokenService)
         var waiting = QueueState()
         waiting.captures = [Capture(clientId: UUID(), text: "кофе 25к", capturedAt: Date(), timeZoneIdentifier: "Asia/Tashkent")]
         try queue.save(waiting)
-        try Data("{}".utf8).write(to: copy.fileURL)
+        try Data("{}".utf8).write(to: copy)
         try token.save(TestSettings.token)
         defer { try? token.delete() }
 
-        let harness = SignInHarness(service: Self.service, replies: [SignInReply.signedOut], forgotten: { copy.delete() })
+        let harness = SignInHarness(service: Self.service, replies: [SignInReply.signedOut], forgotten: {
+            try? FileManager.default.removeItem(at: copy)
+        })
         try harness.keychain.save(SignInReply.sessionSecret, as: .session)
         let changed = Calls()
         let session = AuthSession(client: harness.client, sessionChanged: { changed.add() })
@@ -181,7 +184,7 @@ final class SignInFlowTests {
         #expect(try queue.load().captures.map(\.text) == ["кофе 25к"])
         #expect(try token.read() == TestSettings.token)
         // Only «Выйти» and another account take the copy now (#481; before it the server's 401 did — #465)
-        #expect(FileManager.default.fileExists(atPath: copy.fileURL.path()))
+        #expect(FileManager.default.fileExists(atPath: copy.path()))
     }
 
     @Test("конец прежней сессии после нового входа — приложение остаётся в новой (#467)")

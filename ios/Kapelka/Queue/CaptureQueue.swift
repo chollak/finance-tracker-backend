@@ -182,6 +182,15 @@ actor CaptureQueue {
         persist(next)
     }
 
+    /// The note closed in «Записи», or its edit asked for again (#483).
+    func dismissNote(_ id: UUID) {
+        guard loadIfNeeded() else { return }
+        var next = current
+        next.notes.removeAll { $0.id == id }
+        guard next != current else { return }
+        persist(next)
+    }
+
     private static func wroteNothing(_ capture: Capture) -> Bool {
         capture.state == .rejected || (capture.state == .sent && capture.reply?.status == "no_transaction")
     }
@@ -441,7 +450,7 @@ actor CaptureQueue {
     }
 
     private func noted(_ notes: [OperationNote], _ operation: RecordOperation, _ kind: OperationNote.Kind) -> [OperationNote] {
-        let note = OperationNote(id: operation.id, recordId: operation.recordId, kind: kind, at: now())
+        let note = OperationNote(id: operation.id, recordId: operation.recordId, kind: kind, at: now(), action: operation.action)
         return Array((notes + [note]).suffix(Self.keptFinished))
     }
 

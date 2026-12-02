@@ -72,9 +72,10 @@ struct AppNavigationTests {
 
     @Test("обновляет только возврат из фона, а не шторка или Пункт управления поверх приложения")
     func refreshOnlyAfterBackground() throws {
+        let harness = try OfflineHarness()
         let navigation = AppNavigation(listenRequest: request)
         navigation.tab = .records
-        let list = try RecordsList(feed: RecordsHarness().makeFeed())
+        let list = harness.makeList()
         let refreshes = { (phases: [ScenePhase]) in
             phases.filter { list.setOnScreen(navigation.recordsOnScreen(scenePhase: $0)) }.count
         }
