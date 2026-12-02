@@ -41,6 +41,11 @@ declare global {
       telegramUser?: TelegramInitData['user'];
       /** Whether request is authenticated */
       isAuthenticated?: boolean;
+      /**
+       * The Telegram id the iOS app's token signed in as (`shortcutOwnerOrRefuse`): set only once the token is accepted,
+       * so what the app reports by headers is kept only for the token's owner (#450).
+       */
+      appTokenOwner?: string;
     }
   }
 }
@@ -614,6 +619,7 @@ function shortcutOwnerOrRefuse(req: Request, res: Response, use: ShortcutUse): s
   }
 
   logger.debug('Shortcut token request accepted', { route, tokenRequired: Boolean(setting.token), boundOwner: setting.owner !== null });
+  req.appTokenOwner = resolved.owner;
   return resolved.owner;
 }
 

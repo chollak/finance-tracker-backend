@@ -15,6 +15,8 @@ import { SqliteFxRateRepository } from '../../../modules/fx/infrastructure/Sqlit
 import { SqliteTransactionRepository } from '../../../modules/transaction/infrastructure/persistence/SqliteTransactionRepository';
 import { SqliteUserRepository } from '../../../modules/user/infrastructure/persistence/SqliteUserRepository';
 import { SqliteUserSettingsRepository } from '../../../modules/user/infrastructure/persistence/SqliteUserSettingsRepository';
+import { AppSignatureRepository } from '../../../modules/user/domain/appSignature';
+import { SqliteAppSignatureRepository } from '../../../modules/user/infrastructure/persistence/SqliteAppSignatureRepository';
 import { SqliteDebtRepository } from '../../../modules/debt/infrastructure/SqliteDebtRepository';
 import { SqliteSubscriptionRepository } from '../../../modules/subscription/infrastructure/SqliteSubscriptionRepository';
 import { SqliteUsageLimitRepository } from '../../../modules/subscription/infrastructure/SqliteUsageLimitRepository';
@@ -44,6 +46,10 @@ export class RepositoryFactory {
 
   static createUserSettingsRepository(): UserSettingsRepository {
     return new SqliteUserSettingsRepository();
+  }
+
+  static createAppSignatureRepository(): AppSignatureRepository {
+    return new SqliteAppSignatureRepository();
   }
 
   static createDebtRepository(): DebtRepository {
