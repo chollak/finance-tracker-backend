@@ -80,10 +80,12 @@ describe('startTelegramBot', () => {
     const dailySummary = { start: jest.fn(), stop: jest.fn() };
     const reminders = { start: jest.fn(), stop: jest.fn() };
     const applePaySilence = { start: jest.fn(), stop: jest.fn() };
+    const appSignature = { start: jest.fn(), stop: jest.fn() };
     const notificationModule = {
       getDailySummary: () => dailySummary,
       getReminders: () => reminders,
       getApplePaySilence: () => applePaySilence,
+      getAppSignature: () => appSignature,
     } as any;
     const start = (options?: Parameters<typeof startTelegramBot>[10]) =>
       startTelegramBot({} as any, {} as any, userModule, {} as any, undefined, undefined, undefined, undefined, notificationModule, undefined, options);
@@ -95,6 +97,7 @@ describe('startTelegramBot', () => {
       dailySummary,
       reminders,
       applePaySilence,
+      appSignature,
       Telegraf,
       launch,
       launches,
@@ -164,6 +167,21 @@ describe('startTelegramBot', () => {
 
     launchCatch.mock.calls[0][0](new Error('401: Unauthorized'));
     expect(applePaySilence.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it('starts the app signature reminder with the daily summary, and stops it with it (#450)', async () => {
+    const { start, launch, launchCatch, appSignature } = await loadBotWithMocks();
+
+    start();
+    expect(appSignature.start).not.toHaveBeenCalled();
+    (launch.mock.calls[0] as unknown as [() => void])[0]();
+    expect(appSignature.start).toHaveBeenCalledTimes(1);
+    const [sender, options] = appSignature.start.mock.calls[0];
+    expect(sender.send).toEqual(expect.any(Function));
+    expect(options).toEqual({ firstTickInMs: 60_000 });
+
+    launchCatch.mock.calls[0][0](new Error('401: Unauthorized'));
+    expect(appSignature.stop).toHaveBeenCalledTimes(1);
   });
 
   it('polling that fails for good stops the daily summary (FT-124)', async () => {

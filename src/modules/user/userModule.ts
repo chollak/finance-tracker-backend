@@ -7,6 +7,7 @@ import { UserRepository } from './domain/userRepository';
 import { UserSettingsRepository } from './domain/userSettingsRepository';
 import { User } from './domain/userEntity';
 import { UserSettings, defaultUserSettings } from './domain/userSettings';
+import { AppSignatureRepository } from './domain/appSignature';
 import { AccountCheck, GetUserSettingsUseCase, UpdateUserSettingsUseCase } from './application/userSettingsUseCases';
 import { GetOrCreateUserUseCase } from './application/getOrCreateUserUseCase';
 import { GetUserUseCase } from './application/getUserUseCase';
@@ -19,7 +20,11 @@ export class UserModule {
   private getUserSettingsUseCase?: GetUserSettingsUseCase;
   private updateUserSettingsUseCase?: UpdateUserSettingsUseCase;
 
-  constructor(repository: UserRepository, private settingsRepository?: UserSettingsRepository) {
+  constructor(
+    repository: UserRepository,
+    private settingsRepository?: UserSettingsRepository,
+    private appSignatureRepository?: AppSignatureRepository
+  ) {
     this.repository = repository;
     this.getOrCreateUserUseCase = new GetOrCreateUserUseCase(repository);
     this.getUserUseCase = new GetUserUseCase(repository);
@@ -32,7 +37,8 @@ export class UserModule {
   static create(): UserModule {
     return new UserModule(
       RepositoryFactory.createUserRepository(),
-      RepositoryFactory.createUserSettingsRepository()
+      RepositoryFactory.createUserSettingsRepository(),
+      RepositoryFactory.createAppSignatureRepository()
     );
   }
 
@@ -103,6 +109,30 @@ export class UserModule {
     ]);
     const byUser = new Map(stored.map(settings => [settings.userId, settings]));
     return users.map(user => ({ user, settings: byUser.get(user.id) ?? defaultUserSettings(user.id) }));
+  }
+
+  /**
+   * Keep when the iOS app's signature expires, as its token's owner sent it (#450). The app sends the date with every
+   * request, so the same date is not written again.
+   */
+  async rememberAppSignature(telegramId: string, expiresAt: Date): Promise<void> {
+    if (!this.appSignatureRepository) return;
+    const user = await this.getOrCreateUserUseCase.execute({ telegramId });
+    const stored = await this.appSignatureRepository.find(user.id);
+    const date = expiresAt.toISOString();
+    if (stored?.expiresAt === date) return;
+    await this.appSignatureRepository.save({ userId: user.id, expiresAt: date });
+  }
+
+  /** Every user whose iOS app sent its signature date, with the last one sent (#450): the bot reminds the day before. */
+  async listAppSignatures(): Promise<Array<{ user: User; expiresAt: string }>> {
+    if (!this.appSignatureRepository) return [];
+    const [users, signatures] = await Promise.all([this.repository.findAll(), this.appSignatureRepository.findAll()]);
+    const byUser = new Map(users.map(user => [user.id, user]));
+    return signatures.flatMap(({ userId, expiresAt }) => {
+      const user = byUser.get(userId);
+      return user ? [{ user, expiresAt }] : [];
+    });
   }
 
   getGetUserSettingsUseCase(): GetUserSettingsUseCase {

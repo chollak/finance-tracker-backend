@@ -5,6 +5,7 @@ import { ReminderRecipientSource, RemindersNotifier } from './application/remind
 import { ReminderSources } from './domain/reminders';
 import { ApplePaySilenceNotifier, ApplePaySilenceRecipientSource } from './application/applePaySilenceNotifier';
 import { ApplePayPayments, applePaySilenceOwner } from './domain/applePaySilence';
+import { AppSignatureNotifier, AppSignatureRecipientSource } from './application/appSignatureNotifier';
 import { APPLE_PAY_SOURCE } from '../transaction/domain/recordSource';
 import { shortcutCaptureAccess } from '../../shared/domain/access/shortcutCaptureAccess';
 import { RepositoryFactory } from '../../shared/infrastructure/database/repositoryFactory';
@@ -24,13 +25,15 @@ import { DEFAULT_TIME_ZONE } from '../../shared/domain/dates/dateOnly';
  * in `notifications_log`, so nothing goes out twice. The numbers are the transaction module's — the totals service of
  * FT-103 and the analytics of FT-120 — and the audit module's goals and audits (FT-131); who gets a notice and when
  * comes from the users and their settings — only those in ALLOWED_TELEGRAM_IDS (FT-153): the base also keeps test users.
- * The note «Два дня нет оплат Apple Pay» goes to the owner of the Shortcut token alone (#451).
+ * The note «Два дня нет оплат Apple Pay» goes to the owner of the Shortcut token alone (#451), and so does the reminder
+ * the day before the iOS build's signature ends (#450).
  */
 export class NotificationModule {
   private summaries: SummaryService;
   private dailySummary: DailySummaryNotifier;
   private reminders?: RemindersNotifier;
   private applePaySilence?: ApplePaySilenceNotifier;
+  private appSignature?: AppSignatureNotifier;
 
   /**
    * `shortcutOwner` — the Telegram id of SHORTCUT_CAPTURE_OWNER when the Shortcut token is set with it; without it the
@@ -57,6 +60,7 @@ export class NotificationModule {
     if (shortcutOwner) {
       const recipients = applePaySilenceRecipients(sources.userModule, access, shortcutOwner);
       this.applePaySilence = new ApplePaySilenceNotifier(repository, recipients, applePayPayments(sources.transactionModule), now);
+      this.appSignature = new AppSignatureNotifier(repository, appSignatureRecipients(sources.userModule, access, shortcutOwner), now);
     }
   }
 
@@ -84,6 +88,11 @@ export class NotificationModule {
   /** The scheduler of «Два дня нет оплат Apple Pay» (#451); none without the Shortcut token and its owner. */
   getApplePaySilence(): ApplePaySilenceNotifier | undefined {
     return this.applePaySilence;
+  }
+
+  /** The scheduler of the reminder the day before the iOS build's signature ends (#450); none without the Shortcut token and its owner. */
+  getAppSignature(): AppSignatureNotifier | undefined {
+    return this.appSignature;
   }
 }
 
@@ -166,6 +175,18 @@ function applePaySilenceRecipients(userModule: UserModule, access: TelegramAcces
         timeZone: DEFAULT_TIME_ZONE,
         dailySummaryTime: settings.dailySummaryTime,
       })),
+  };
+}
+
+/**
+ * The owner of the Shortcut token with the signature date its iOS app last sent (#450), if allowed in. The date is kept
+ * only for the token's owner anyway; the filter keeps a date left from an owner before.
+ */
+function appSignatureRecipients(userModule: UserModule, access: TelegramAccess, owner: string): AppSignatureRecipientSource {
+  return {
+    list: async () => (await userModule.listAppSignatures())
+      .filter(({ user }) => telegramIdOf(user.telegramId) === owner && access.allows(owner))
+      .map(({ user, expiresAt }) => ({ userId: user.id, telegramId: user.telegramId, timeZone: DEFAULT_TIME_ZONE, expiresAt })),
   };
 }
 

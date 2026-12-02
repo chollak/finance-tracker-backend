@@ -16,3 +16,4 @@ export { NotificationLog } from './NotificationLog';
 export { LoginToken } from './LoginToken';
 export { Audit } from './Audit';
 export { Goal } from './Goal';
+export { AppSignature } from './AppSignature';

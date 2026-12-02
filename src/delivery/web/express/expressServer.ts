@@ -23,6 +23,7 @@ import { AuditModule } from '../../../modules/audit/auditModule';
 import { createAuditRoutes, createGoalRoutes } from '../../../modules/audit/presentation/auditController';
 import { createWebSessionMiddleware } from './middleware/webSessionMiddleware';
 import { createAllowedUsersMiddleware } from './middleware/authMiddleware';
+import { createAppSignatureMiddleware } from './middleware/appSignatureMiddleware';
 
 /** Modules of the money model (milestone 10, phase 2); their routes take the user from auth only. */
 export interface MoneyModules {
@@ -81,6 +82,11 @@ export function buildServer(
   // The body after closed access (#272): a stranger's is not read at all. JSON only — every client sends JSON, and the
   // form parser (`urlencoded`) had no client; a body over the limit is 413 (errorHandler)
   router.use(express.json({ limit: JSON_BODY_LIMIT_BYTES }));
+
+  // When the iOS app's signature expires (#450): kept after the answer, only for a request its token signed in
+  if (userModule) {
+    router.use(createAppSignatureMiddleware((telegramId, expiresAt) => userModule.rememberAppSignature(telegramId, expiresAt)));
+  }
 
   // Note: User resolution middleware is applied at route level, not globally.
   // This ensures req.params is available when middleware runs.

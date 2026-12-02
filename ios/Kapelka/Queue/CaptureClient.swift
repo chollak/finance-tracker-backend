@@ -5,6 +5,18 @@ import os
 struct ServerConfiguration: Equatable, Sendable {
     let baseURL: URL
     let token: String
+    /// When this build's signature expires (#450, `AppSignature`); nil for a build without a profile.
+    var signatureExpires: Date? = nil
+}
+
+extension URLRequest {
+    /// The token, and the signature date with it: the server keeps the date only for the token's owner (#450).
+    mutating func signIn(with configuration: ServerConfiguration) {
+        setValue(configuration.token, forHTTPHeaderField: "X-Shortcut-Capture-Token")
+        if let expires = configuration.signatureExpires {
+            setValue(AppSignature.headerValue(expires), forHTTPHeaderField: AppSignature.header)
+        }
+    }
 }
 
 /// What one attempt to send a record ended with.
@@ -104,7 +116,7 @@ struct CaptureClient: CaptureSending {
         request.timeoutInterval = timeout
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue(configuration.token, forHTTPHeaderField: "X-Shortcut-Capture-Token")
+        request.signIn(with: configuration)
         if let payment = capture.payment {
             request.httpBody = try JSONEncoder().encode(try PaymentBody(capture, payment, accountName: accountName))
         } else {

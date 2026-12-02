@@ -232,7 +232,7 @@ private enum Route {
         }
         request.timeoutInterval = RecordsClient.timeout
         request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue(configuration.token, forHTTPHeaderField: "X-Shortcut-Capture-Token")
+        request.signIn(with: configuration)
         return request
     }
 

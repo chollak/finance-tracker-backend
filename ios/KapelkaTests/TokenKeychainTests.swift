@@ -74,6 +74,17 @@ final class SettingsStoreTests {
         #expect(!UserDefaults.standard.dictionaryRepresentation().values.contains { "\($0)".contains(TestSettings.token) })
     }
 
+    @Test("срок подписи сборки идёт вместе с адресом и токеном (#450)")
+    func signatureExpiryInConfiguration() throws {
+        let expires = Date(timeIntervalSince1970: 1_765_275_300)
+        let store = SettingsStore(defaults: try #require(UserDefaults(suiteName: suite)), tokens: tokens, signatureExpires: expires)
+        try store.save(address: "kapelka-pc.example-tailnet.ts.net", token: TestSettings.token)
+
+        #expect(store.configuration()?.signatureExpires == expires)
+        // The simulator's build has no profile: the store made as the app makes it sends no date
+        #expect(try makeStore().configuration()?.signatureExpires == nil)
+    }
+
     @Test("пустое поле токена оставляет сохранённый")
     func emptyTokenKeepsSaved() throws {
         let store = try makeStore()
