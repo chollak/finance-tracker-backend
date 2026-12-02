@@ -50,11 +50,12 @@ actor CopySync {
         client: SyncClient,
         now: @escaping @Sendable () -> Date = { Date() },
         pageLimit: Int = SyncClient.pageLimit,
-        accountChanged: @escaping @Sendable (_ account: String) async -> Void = { _ in }
+        accountChanged: @escaping @Sendable (_ account: String) async -> Void = { _ in },
+        staging: LocalStore? = nil
     ) {
         self.store = store
         self.client = client
-        staging = LocalStore(fileURL: store.stagingURL)
+        self.staging = staging ?? LocalStore(fileURL: store.stagingURL)
         self.now = now
         self.pageLimit = pageLimit
         self.accountChanged = accountChanged
@@ -76,17 +77,14 @@ actor CopySync {
         await start(.pull, full: true)
     }
 
-    /// A caller cancelled — the background out of its budget — cancels the run: it stops before its next request, the
-    /// copy at its last whole page (раздел 2).
+    /// The caller that started the run, cancelled — the background out of its budget — cancels it: it stops before its
+    /// next request, the copy at its last whole page (раздел 2). A caller that joined it, cancelled, only stops waiting
+    /// (`SyncWait`, #493): the background that joined «потянуть вниз» leaves it running.
     private func start(_ trigger: SyncTrigger, full: Bool) async -> SyncResult {
         if let running {
             joined += 1
             defer { joined -= 1 }
-            return await withTaskCancellationHandler {
-                await running.value
-            } onCancel: {
-                running.cancel()
-            }
+            return await SyncWait.result(of: running)
         }
         let moment = now()
         if let notBefore, notBefore > moment {
@@ -179,6 +177,8 @@ actor CopySync {
             // Erased meanwhile: the pages of the account before are not even loaded
             guard await store.generation == generation else { return .skipped }
             let page = try await client.page(since: cursor, epoch: epoch, limit: pageLimit, access: access)
+            // Erased while the page came: it is not written even into the staging file, which `erase` has just removed
+            guard await store.generation == generation else { return .skipped }
             // A cursor of 0 never resets; one that does is not the server of this contract
             guard !page.reset else { throw SyncFailure.later(.noAnswer) }
             try await staging.apply(page, owner: account, generation: staging.generation, at: now())
@@ -190,7 +190,9 @@ actor CopySync {
         return .synced
     }
 
-    /// Cancelled — the background's budget ran out: no next request. What is written stays, whole pages only.
+    /// Cancelled — the background's budget ran out: no next request. What is written stays, whole pages only. A
+    /// request cancelled in flight ends the run by itself; this stops one cancelled after its answer came, while the
+    /// page was written.
     private static func goOn() throws(SyncFailure) {
         if Task.isCancelled {
             logger.info("Sync: cancelled between pages")
