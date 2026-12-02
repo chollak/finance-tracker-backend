@@ -1,4 +1,5 @@
 import { conservativeKeywordPattern } from '../../../shared/domain/semantics/semanticKeywords';
+import { DOLLAR_WORDS } from './textAmounts';
 
 /**
  * What the wording says about where the money was (FT-103, money-model «Что меняется в API»):
@@ -10,7 +11,8 @@ export interface PaymentHints {
   kind?: 'cash' | 'card';
 }
 
-const USD_WORDS = ['долл\\p{L}*', 'usd', 'бакс\\p{L}*', 'dollar\\p{L}*'];
+// The capture path's one dictionary of currency words (#520)
+const USD_WORDS = DOLLAR_WORDS;
 // «кэш», «кэшем», but not «кэшбэк» — that is a category of income, not a way to pay
 const CASH_WORDS = ['нал', 'налом', 'наличн\\p{L}*', 'наличк\\p{L}*', 'к[эе]ш(?:а|ем|ом|у)?', 'naqd\\p{L}*', 'nakd\\p{L}*', 'cash'];
 const CARD_WORDS = [

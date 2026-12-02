@@ -2,11 +2,18 @@ import { ParsedTransaction } from '../domain/transcriptionService';
 import { PaymentHints } from '../domain/paymentHints';
 import { TransactionSemanticType } from '../../transaction/domain/transactionSemanticType';
 import { readWrittenNumber, writtenNumbersIn } from '../domain/writtenNumber';
+import { currencyUnitFollows, dollarPrecedes } from '../domain/textAmounts';
 
-// A magnitude word («к», «тыс», «млн») or a currency word right after the number: written in full. «9.99 долларов»
-// too: a dollar amount the AI answered in сум is not 9 990 сум (#514)
-const UNIT_AFTER =
-  /^\s?(?:млрд|миллиард\p{L}*|mlrd|млн|миллион\p{L}*|mln|тысяч\p{L}*|тыщ\p{L}*|тыс|ming|[кk]|сум|sum|uzs|\$|usd|доллар(?:а|ов)?|dollars?)(?![\p{L}\p{N}_])/iu;
+// A magnitude word («к», «тыс», «млн») right after the number: written in full
+const MAGNITUDE_AFTER = /^\s?(?:млрд|миллиард\p{L}*|mlrd|млн|миллион\p{L}*|mln|тысяч\p{L}*|тыщ\p{L}*|тыс|ming|[кk])(?![\p{L}\p{N}_])/iu;
+
+/**
+ * A number with its magnitude word or a currency of the one dictionary (#520) — «45 сумов», «9.99 долларов», «10 баксов»,
+ * «$10», «USD 10» — is written in full: a dollar amount the AI answered in сум is not 9 990 сум (#514).
+ */
+function writtenWithUnit(before: string, after: string): boolean {
+  return dollarPrecedes(before) || MAGNITUDE_AFTER.test(after) || currencyUnitFollows(after);
+}
 
 /** Below this a сум amount is not a real price: «кофе 45» is 45 000 сум (design-system «Догадки бота видны»). */
 const SHORTENED_BELOW = 1000;
@@ -28,7 +35,7 @@ export function expandShortenedThousands(
   const writtenBare = writtenNumbersIn(text).some(({ token, index }) => {
     const before = text.slice(0, index);
     const after = text.slice(index + token.length);
-    return readWrittenNumber(token) === amount && !/\$\s?$/.test(before) && !UNIT_AFTER.test(after);
+    return readWrittenNumber(token) === amount && !writtenWithUnit(before, after);
   });
   // Whole сум: 1.1 × 1000 is 1100.0000000000002 in floating point
   return writtenBare ? Math.round(amount * 1000) : amount;
