@@ -295,6 +295,44 @@ describe('Apple Pay silence note in the bot (#451)', () => {
     expect(await logEntry(owner, '2026-11-14')).toMatchObject({ status: 'sent', attempts: 3 });
   });
 
+  it('a note that never left yesterday is tried again from 08:00, as «Итоги за вчера», not from the summary\'s time (#458)', async () => {
+    const owner = await user();
+    await payEveryDay(owner, '2026-11-01', '2026-11-14');
+
+    stand.refuse('sendMessage', noNetwork(), { times: Infinity });
+    at('2026-11-17', '21:00');
+    expect(await tick()).toEqual([{ userId: owner, period: '2026-11-14', outcome: 'retry' }]);
+
+    // Not at night: nobody is woken
+    at('2026-11-18', '07:59');
+    expect(await tick()).toEqual([]);
+    at('2026-11-18', '08:00');
+    expect(await tick()).toEqual([{ userId: owner, period: '2026-11-14', outcome: 'retry' }]);
+
+    stand.stopRefusing('sendMessage');
+    at('2026-11-18', '08:01');
+    expect(await tick()).toEqual([{ userId: owner, period: '2026-11-14', outcome: 'sent' }]);
+    expect(sent().map(message => message.text)).toEqual([NOTE]);
+    expect(await logEntry(owner, '2026-11-14')).toMatchObject({ status: 'sent', attempts: 3 });
+
+    at('2026-11-18', '08:02');
+    expect(await tick()).toEqual([]);
+    at('2026-11-18', '21:00');
+    expect(await tick()).toEqual([]);
+    expect(sent()).toHaveLength(1);
+  });
+
+  it('the morning only takes back a note that did not leave: a new silence still waits for the summary\'s time (#458)', async () => {
+    const owner = await user();
+    await payEveryDay(owner, '2026-11-01', '2026-11-14');
+
+    at('2026-11-17', '08:00');
+    expect(await tick()).toEqual([]);
+    expect(await logEntry(owner, '2026-11-14')).toBeNull();
+    at('2026-11-17', '21:00');
+    expect(await tick()).toEqual([{ userId: owner, period: '2026-11-14', outcome: 'sent' }]);
+  });
+
   it('a note that did not leave before its last day is kept failed with the reason', async () => {
     const owner = await user();
     await payEveryDay(owner, '2026-11-01', '2026-11-14');
