@@ -60,7 +60,7 @@ build; `npm run build` from `webapp/` alone writes into `../public/webapp/` dire
 | `/transactions` | History (`transactions`): search and filter chips; `?account=<id>&record=<id>` — narrowed to an account with a record's sheet open |
 | `/add` | Manual entry (`manual-entry`): keypad, account, category, date; `?type=income` starts as an income |
 | `/review` | Review of the records a phrase from the composer made (`capture-review`) |
-| `/offline-voice`, `/offline-receipt` | Voice and receipts without a connection (`capture-offline`), with «Ввести вручную» |
+| `/offline-receipt` | A receipt without a connection (`capture-offline`), with «Ввести вручную»; no voice screen since #314 |
 | `/analytics` | Analytics (`analytics`): a month by category, `?month=YYYY-MM&type=income` |
 | `/analytics/categories/:id` | One category of the month (`analytics`): by day and its operations |
 | `/accounts` | Accounts and the USD rate (`accounts`) |

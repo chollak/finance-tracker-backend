@@ -110,8 +110,8 @@ Feature-Sliced Design: `app`, `pages` (16), `widgets` (7), `features` (11), `ent
 
 **Маршруты** — таблица в [`webapp/README.md`](../../webapp/README.md#routes); источник — `app/router/appRoutes.tsx`,
 ссылки в коде — `ROUTES` (`shared/lib/constants/routes.ts`). Коротко: `/` главная (`/?record=<id>` — с карточкой
-операции), `/transactions` история, `/add` ручной ввод, `/review` проверка записей фразы, `/offline-voice` и
-`/offline-receipt` — голос и чек без связи, `/analytics` и `/analytics/categories/:id`, `/accounts`, `/accounts/:id`,
+операции), `/transactions` история, `/add` ручной ввод, `/review` проверка записей фразы,
+`/offline-receipt` — чек без связи, `/analytics` и `/analytics/categories/:id`, `/accounts`, `/accounts/:id`,
 `/accounts/transfer`, `/audit`, `/more`, `/more/categories`, `/dev/pastel`; любой другой адрес — «Такой страницы нет»
 (#222). Каждая страница — свой кусок кода (`app/router/pageLoaders.ts`), куски экранов, куда ведёт главная, грузятся
 заранее после неё (`screenPrefetch.ts`, #291); пока кусок грузится — `PageLoader`: у главной `HomeSkeleton`, у
@@ -133,5 +133,4 @@ Feature-Sliced Design: `app`, `pages` (16), `widgets` (7), `features` (11), `ent
   `plural.ts`, `haptic.ts`.
 - `entities/user` — `useUserStore` (zustand): кто вошёл и отказал ли сервер Mini App.
 
-**Чего в webapp нет.** Голоса — он в боте и iOS-приложении (FT-117 снята, микрофон поля ввода говорит «Голос здесь —
-скоро»); фото и QR чеков (FT-134, FT-135).
+**Чего в webapp нет.** Голоса — он в боте и iOS-приложении (FT-117 снята; микрофона в поле ввода нет с #314); фото и QR чеков (FT-134, FT-135).
