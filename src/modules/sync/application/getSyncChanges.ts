@@ -69,8 +69,8 @@ function parseQuery(query: Record<string, unknown>): Result<SyncQuery, Validatio
   return ResultHelper.success({ since: since ?? 0, epoch, limit: limit ?? SYNC_DEFAULT_LIMIT });
 }
 
-/** The first and the last day of the month of `today` (YYYY-MM-DD). */
-function monthOf(today: string): { from: string; to: string } {
+/** The first and the last day of the month of `today` (YYYY-MM-DD): the month of `checks`. */
+export function monthOf(today: string): { from: string; to: string } {
   const [year, month] = today.split('-').map(Number);
   const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
   const prefix = today.slice(0, 7);

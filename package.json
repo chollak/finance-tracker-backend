@@ -28,6 +28,7 @@
     "migration:show": "npm run build && node dist/shared/infrastructure/database/migrate.js show",
     "migration:run": "npm run build && node dist/shared/infrastructure/database/migrate.js run",
     "migration:revert": "npm run build && node dist/shared/infrastructure/database/migrate.js revert",
+    "sync:new-epoch": "npm run build && node dist/modules/sync/infrastructure/newEpochCommand.js",
     "seed:test": "npx ts-node scripts/seed-test-data.ts",
     "report:quality": "npx ts-node scripts/capture-quality-report.ts",
     "eval:capture": "npx ts-node scripts/capture-eval.ts",
