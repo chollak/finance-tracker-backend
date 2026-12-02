@@ -152,6 +152,21 @@ final class SignInClientTests {
         #expect(harness.client.account == "597843119")
     }
 
+    @Test("имя прежней сессии, пришедшее после нового входа, чужой аккаунт новой не приписывает (#467)")
+    func staleUserNamesNoAccount() async throws {
+        let answer = Gate()
+        let harness = harness([.held(answer, .http(200, body: SignInReply.userBody))])
+        try harness.keychain.save(SignInReply.sessionSecret, as: .session)
+        let client = harness.client
+        let asking = Task { try await client.user() }
+        #expect(await eventually { await harness.transport.requests.count == 1 })
+
+        try harness.keychain.save(SignInReply.newerSessionSecret, as: .session)
+        answer.open()
+        _ = try await asking.value
+        #expect(harness.client.account == nil)
+    }
+
     @Test("401 на запрос прежней сессии после нового входа — новая сессия остаётся (#467)")
     func staleSessionEndsAlone() async throws {
         let answer = Gate()
