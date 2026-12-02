@@ -38,6 +38,8 @@ actor CopySync {
     private let accountChanged: @Sendable () async -> Void
 
     private var running: Task<SyncResult, Never>?
+    /// Calls waiting for the synchronisation that runs: they get its result.
+    private(set) var joined = 0
     private var lastStarted: Date?
     /// After 429: nothing before this moment.
     private var notBefore: Date?
@@ -57,6 +59,9 @@ actor CopySync {
         self.accountChanged = accountChanged
     }
 
+    /// A synchronisation runs now: «Обновляю…» for the screens.
+    var isSyncing: Bool { running != nil }
+
     /// Brings the copy up to the server from its cursor.
     @discardableResult
     func sync(_ trigger: SyncTrigger = .automatic) async -> SyncResult {
@@ -72,6 +77,8 @@ actor CopySync {
 
     private func start(_ trigger: SyncTrigger, full: Bool) async -> SyncResult {
         if let running {
+            joined += 1
+            defer { joined -= 1 }
             return await running.value
         }
         let moment = now()

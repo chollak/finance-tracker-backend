@@ -186,8 +186,9 @@ struct CopySyncTests {
         await harness.server.interrupt([.held(gate, .failure(.timedOut))])
         let first = Task { await harness.sync.sync(.pull) }
         #expect(await eventually { await harness.server.requests.count == 1 })
+        #expect(await harness.sync.isSyncing)
         let second = Task { await harness.sync.sync(.pull) }
-        try await Task.sleep(for: .milliseconds(50))
+        #expect(await eventually { await harness.sync.joined == 1 })
         gate.open()
         #expect(await first.value == .failed(.later(.noAnswer)))
         #expect(await second.value == .failed(.later(.noAnswer)))
