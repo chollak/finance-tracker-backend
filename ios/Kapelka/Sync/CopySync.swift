@@ -74,7 +74,10 @@ actor CopySync {
     /// A synchronisation runs now: «Обновляю…» for the screens.
     var isSyncing: Bool { running != nil }
 
-    /// Until the check started by the last synchronisation is over.
+    /// Until the check started by the last synchronisation is over. Only the last one: a newer synchronisation puts its
+    /// check in the place of the one before, which may still run. That is safe — the reconciler runs one check at a
+    /// time, so the newer one answers `.matched` at once while the older goes on — but a test with two synchronisations
+    /// in a row may get here before the first check is over (#521).
     func checked() async {
         await check?.value
     }
@@ -166,12 +169,15 @@ actor CopySync {
         var epoch = meta.epoch
         while true {
             try Self.goOn()
+            // Before the request: a phrase's records put in the copy while the page is on its way are not in its checks
+            let asked = await store.revision
             let page = try await client.page(since: cursor, epoch: epoch, limit: pageLimit, access: access)
             if page.reset {
                 Self.logger.notice("Sync: the server asks for a full load")
                 return try await loadAll(access: access, account: account, generation: generation)
             }
-            guard try await store.apply(page, owner: account, generation: generation, at: now()) else { return .skipped }
+            guard try await store.apply(page, owner: account, generation: generation, at: now(), unchangedSince: asked)
+            else { return .skipped }
             guard page.hasMore else { return .synced }
             // A page that does not move the cursor would be asked for forever
             guard page.cursor > cursor else { throw SyncFailure.later(.noAnswer) }

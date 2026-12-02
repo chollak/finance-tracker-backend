@@ -96,6 +96,44 @@ struct CopyAccountTests {
         #expect(!left.contains { $0.hasPrefix("store.loading") })
     }
 
+    /// How the copy of the account before goes (раздел 1).
+    enum CopyGoes: CaseIterable, Sendable {
+        case signOut, otherSignIn, otherBySync
+    }
+
+    @Test("числа сервера на главной уходят вместе с копией: «Выйти», вход другим, другой аккаунт в синхронизации (#521)",
+          arguments: CopyGoes.allCases)
+    func serverNumbersGo(_ way: CopyGoes) async throws {
+        let harness = try OfflineHarness()
+        try await harness.seeded()
+        harness.balanceCheck.setServerCursor(10)
+
+        switch way {
+        case .signOut:
+            await harness.copy.signedOut()
+        case .otherSignIn:
+            await harness.copy.signedIn(as: CopyFixtures.otherOwner)
+        case .otherBySync:
+            harness.settings.signIn(SignInReply.newerSessionSecret, account: CopyFixtures.otherOwner)
+            await harness.server.serve(CopyFixtures.otherOwner)
+            #expect(await harness.sync.sync(.pull) == .synced)
+        }
+
+        #expect(harness.balanceCheck.serverCursor() == nil)
+    }
+
+    @Test("вход тем же пользователем — числа сервера на главной остаются (#521)")
+    func serverNumbersStayForSameAccount() async throws {
+        let harness = try OfflineHarness()
+        try await harness.seeded()
+        harness.balanceCheck.setServerCursor(10)
+
+        await harness.copy.signedIn(as: CopyFixtures.owner)
+        #expect(await harness.sync.sync(.pull) == .synced)
+
+        #expect(harness.balanceCheck.serverCursor() == 10)
+    }
+
     @Test("вход тем же пользователем — копия и операции на месте")
     func sameAccount() async throws {
         let harness = try await Self.withWaiting()

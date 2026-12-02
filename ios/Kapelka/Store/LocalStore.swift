@@ -18,10 +18,14 @@ actor LocalStore {
     /// Bumped by `erase()`: a synchronisation that started before it writes nothing after it.
     private(set) var generation = 0
     private var watchers: [UUID: AsyncStream<Void>.Continuation] = [:]
-    /// Bumped by every change of the copy (#500): the check sees whether a row came past the last page.
-    private var revision = 0
+    /// Bumped by every change of the copy (#500): the check sees whether a row came past the last page. A
+    /// synchronisation reads it before it asks for a page (`apply(_:unchangedSince:)`, #521).
+    private(set) var revision = 0
     /// `revision` right after the last page of a whole synchronisation or a full load: the copy its `checks` count.
     private var syncedRevision: Int?
+    /// `accounts()` until the next change of the copy (#521): Home, the pickers and the check read it often, and each
+    /// read parses `checks` for the order.
+    private var cachedAccounts: (revision: Int, accounts: [CopyAccount])?
 
     init(fileURL: URL) {
         self.fileURL = fileURL
@@ -90,6 +94,13 @@ actor LocalStore {
 
     /// In the server's order (`CopyAccount.inServerOrder`, #500).
     func accounts() throws(StoreError) -> [CopyAccount] {
+        if let cachedAccounts, cachedAccounts.revision == revision { return cachedAccounts.accounts }
+        let accounts = try readAccounts()
+        cachedAccounts = (revision, accounts)
+        return accounts
+    }
+
+    private func readAccounts() throws(StoreError) -> [CopyAccount] {
         let accounts = try database().query("""
             SELECT id, name, kind, currency, opening_balance_minor, opening_date, opening_at, is_hidden, sort_order, seq
             FROM accounts
@@ -163,9 +174,19 @@ actor LocalStore {
     /// One page with its cursor and `epoch` — one transaction (раздел 2): a synchronisation cut short goes on from the
     /// last page written. `owner` claims an empty copy; a copy of another account takes nothing
     /// (`StoreError.otherOwner`). `false` — erased since the synchronisation began (`generation`): nothing written.
+    /// `unchangedSince` — `revision` before the page was asked for: a row that came into the copy while the page was on
+    /// its way — a phrase's records — is not in the server's snapshot, so this page's `checks` do not count it and the
+    /// copy is not the synced one (#521). `nil` — nothing came meanwhile.
     @discardableResult
-    func apply(_ page: SyncPage, owner: String, generation expected: Int, at moment: Date) throws(StoreError) -> Bool {
+    func apply(
+        _ page: SyncPage,
+        owner: String,
+        generation expected: Int,
+        at moment: Date,
+        unchangedSince asked: Int? = nil
+    ) throws(StoreError) -> Bool {
         guard expected == generation else { return false }
+        let untouched = asked.map { $0 == revision } ?? true
         let database = try database()
         try database.transaction { () throws(StoreError) in
             let current = try meta()
@@ -183,7 +204,7 @@ actor LocalStore {
             )
         }
         changed()
-        if !page.hasMore { syncedRevision = revision }
+        if !page.hasMore, untouched { syncedRevision = revision }
         return true
     }
 
@@ -392,6 +413,7 @@ actor LocalStore {
     /// The file is closed and removed: a staging copy of a full load after it is adopted or abandoned.
     func removeFile() {
         connection = nil
+        cachedAccounts = nil
         Self.removeFiles(at: fileURL)
     }
 

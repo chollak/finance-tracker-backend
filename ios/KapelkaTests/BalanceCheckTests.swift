@@ -326,6 +326,84 @@ struct BalanceCheckTests {
         #expect(reloads.value == 2)
         #expect(await harness.runs().isEmpty)
     }
+
+    /// The server's checks for the seeded server (`SyncHarness.seedServer` without the records): «Карта» from 0 with
+    /// one expense of 25 000 сум, counted by the server as 20 000.
+    private static var differentChecks: [String: Any] { [
+        "accounts": [["id": card, "balanceMinor": -2_000_000]],
+        "totalMinor": -2_000_000,
+        "month": [
+            "from": "2026-12-01", "to": "2026-12-31", "incomeMinor": 0, "expenseMinor": 2_500_000,
+            "needsReviewCount": 0,
+        ],
+    ] }
+
+    @Test("полная загрузка, которую попросила сверка, сверяется сразу: числа сервера и «Остаток не сошёлся» (#521)")
+    func checkedAfterFullLoad() async throws {
+        let journal = try JournalHarness()
+        let memory = MemoryBalanceCheck()
+        let outcomes = Outcomes()
+        let reconciler = Later<BalanceReconciler>()
+        let harness = try SyncHarness(pageLimit: 10, synced: {
+            guard let check = reconciler.value else { return }
+            outcomes.add(await check.check())
+        })
+        let sync = harness.sync
+        let clock = harness.clock
+        reconciler.set(BalanceReconciler(
+            store: harness.store,
+            resync: { await sync.resync() },
+            journal: journal.makeJournal(),
+            memory: memory,
+            now: { clock.now }
+        ))
+        await harness.server.putAccount()
+        await harness.server.putCategory(CopyFixtures.food, name: "Продукты")
+        await harness.server.put(CopyFixtures.record("rec-1", seq: 0))
+        await harness.server.checkWith(Self.differentChecks)
+
+        #expect(await sync.sync(.pull) == .synced)
+        await sync.checked()
+
+        #expect(await harness.server.queries().map { $0["since"] } == ["0", "0"])
+        #expect(outcomes.value == [.serverNumbers])
+        #expect(memory.serverCursor() == 3)
+        let runs = await journal.makeJournal().runs()
+        #expect(runs.map(\.command) == [.balanceCheck])
+    }
+
+    @Test("фраза легла в копию, пока шла последняя страница, — эта страница копию не сверяет (#521)")
+    func capturedWhileLastPageCame() async throws {
+        let harness = try SyncHarness(pageLimit: 10)
+        await harness.seedServer()
+        #expect(await harness.sync.sync(.pull) == .synced)
+        #expect(try await harness.store.asSynced() != nil)
+        await harness.server.put(CopyFixtures.record("rec-4", seq: 0))
+        let gate = Gate()
+        await harness.server.holdNext(at: gate)
+
+        // The server took its snapshot; the phrase's record comes into the copy before the page does
+        let pulling = Task { await harness.sync.sync(.pull) }
+        #expect(await eventually { await harness.server.requests.count == 2 })
+        try await harness.store.putCaptured([CopyFixtures.record("rec-5", seq: 0)])
+        gate.open()
+
+        #expect(await pulling.value == .synced)
+        #expect(try await harness.store.asSynced() == nil)
+
+        // The next synchronisation brings that record with checks that count it
+        await harness.server.put(CopyFixtures.record("rec-5", seq: 0))
+        #expect(await harness.sync.sync(.pull) == .synced)
+        #expect(try await harness.store.asSynced() != nil)
+    }
+}
+
+/// What the checks found, in order.
+final class Outcomes: @unchecked Sendable {
+    private let lock = NSLock()
+    private var found: [BalanceCheckOutcome] = []
+    var value: [BalanceCheckOutcome] { lock.withLock { found } }
+    func add(_ outcome: BalanceCheckOutcome) { lock.withLock { found.append(outcome) } }
 }
 
 /// What the check keeps, in memory.
