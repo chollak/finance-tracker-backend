@@ -105,17 +105,22 @@ export class SqliteCategoryRepository implements CategoryRepository {
   }
 
   private toDomain(entity: CategoryEntity): Category {
-    const color: CategoryColor = isCategoryColor(entity.color) ? entity.color : 'mist';
-    return {
-      id: entity.id,
-      userId: entity.userId,
-      type: entity.type === 'income' ? 'income' : 'expense',
-      name: entity.name,
-      color,
-      isHidden: Boolean(entity.isHidden),
-      isOther: Boolean(entity.isOther),
-      sortOrder: Number(entity.sortOrder),
-      presetKey: entity.presetKey ?? null,
-    };
+    return categoryFromEntity(entity);
   }
+}
+
+/** A stored row as the domain's category; also what `GET /api/sync` sends of one (#480). */
+export function categoryFromEntity(entity: CategoryEntity): Category {
+  const color: CategoryColor = isCategoryColor(entity.color) ? entity.color : 'mist';
+  return {
+    id: entity.id,
+    userId: entity.userId,
+    type: entity.type === 'income' ? 'income' : 'expense',
+    name: entity.name,
+    color,
+    isHidden: Boolean(entity.isHidden),
+    isOther: Boolean(entity.isOther),
+    sortOrder: Number(entity.sortOrder),
+    presetKey: entity.presetKey ?? null,
+  };
 }

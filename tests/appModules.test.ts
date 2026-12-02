@@ -3,7 +3,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { AppConfig } from '../src/shared/infrastructure/config/appConfig';
-import { AppDataSource } from '../src/shared/infrastructure/database/database.config';
+import { AppDataSource, SyncReadDataSource } from '../src/shared/infrastructure/database/database.config';
 import { findSchemaDrift, runMigrationsWithBackup } from '../src/shared/infrastructure/database/migrationRunner';
 import { transactionLearning } from '../src/shared/application/learning/transactionLearning';
 import { todayDateOnly } from '../src/shared/domain/dates/dateOnly';
@@ -74,9 +74,13 @@ describe('the app as createModules() assembles it (#294)', () => {
       throw new Error(`AppDataSource opened ${main?.file}, not the temp file ${file}`);
     }
     await runMigrationsWithBackup(AppDataSource, file, path.join(dir, 'backups'));
+    // The read-only connection of sync (#480) on the same temp file, opened after the migrations as the app opens it
+    SyncReadDataSource.setOptions({ database: file });
+    await SyncReadDataSource.initialize();
   });
 
   afterAll(async () => {
+    if (SyncReadDataSource.isInitialized) await SyncReadDataSource.destroy();
     if (AppDataSource.isInitialized) await AppDataSource.destroy();
     fs.rmSync(dir, { recursive: true, force: true });
   });
@@ -97,9 +101,9 @@ describe('the app as createModules() assembles it (#294)', () => {
     }
 
     modules = createModules();
-    const { categoryModule, accountModule, fxModule, transactionModule, quickCaptureModule, userModule, subscriptionModule, exportModule, authModule, auditModule } = modules;
+    const { categoryModule, accountModule, fxModule, transactionModule, quickCaptureModule, userModule, subscriptionModule, exportModule, authModule, auditModule, syncModule } = modules;
     // As src/index.ts builds the server; the web app's folder is empty
-    const router = buildServer(transactionModule, userModule, subscriptionModule, quickCaptureModule, { categoryModule, accountModule, fxModule, exportModule, authModule, auditModule });
+    const router = buildServer(transactionModule, userModule, subscriptionModule, quickCaptureModule, { categoryModule, accountModule, fxModule, exportModule, authModule, auditModule, syncModule });
     api = await listenOnLoopback(createHttpApp(router, dir));
   });
 
@@ -117,7 +121,7 @@ describe('the app as createModules() assembles it (#294)', () => {
   it('gives every module index.ts and the bot take', () => {
     expect(Object.keys(modules).sort()).toEqual([
       'accountModule', 'auditModule', 'authModule', 'botMessageModule', 'categoryModule', 'exportModule', 'fxModule',
-      'notificationModule', 'quickCaptureModule', 'subscriptionModule', 'transactionModule', 'userModule', 'voiceModule',
+      'notificationModule', 'quickCaptureModule', 'subscriptionModule', 'syncModule', 'transactionModule', 'userModule', 'voiceModule',
     ]);
   });
 
@@ -197,6 +201,17 @@ describe('the app as createModules() assembles it (#294)', () => {
     });
 
     expect(move).toMatchObject({ kind: 'exchange', dealRateMinor: 1_260_000, cbuRateMinor: 1_265_000 });
+  });
+
+  it('the iOS app’s sync reads, through its own connection, a record written through the API, with Home’s balance (#480)', async () => {
+    const { id } = await write({});
+
+    const answer = await ok('GET', '/sync?since=0');
+
+    expect(answer.transactions).toEqual([expect.objectContaining({ id, amountMinor: 2_500_000, seq: expect.any(Number) })]);
+    const card = await accountNamed('Карта');
+    expect(answer.checks.accounts).toContainEqual({ id: card.id, balanceMinor: card.balanceMinor });
+    expect(answer.cursor).toBe((await AppDataSource.query('SELECT seq FROM sync_counter'))[0].seq);
   });
 
   it('a record counts in the month\'s usage, and its deletion and restoring count too', async () => {

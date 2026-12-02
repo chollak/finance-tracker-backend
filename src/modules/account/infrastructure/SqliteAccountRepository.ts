@@ -115,17 +115,22 @@ export class SqliteAccountRepository implements AccountRepository {
   }
 
   private toDomain(entity: AccountEntity): Account {
-    return {
-      id: entity.id,
-      userId: entity.userId,
-      name: entity.name,
-      kind: isAccountKind(entity.kind) ? entity.kind : 'card',
-      currency: isCurrency(entity.currency) ? entity.currency : 'UZS',
-      openingBalanceMinor: Number(entity.openingBalanceMinor ?? 0),
-      openingDate: entity.openingDate,
-      openingAt: entity.openingAt ? new Date(entity.openingAt).toISOString() : null,
-      isHidden: Boolean(entity.isHidden),
-      sortOrder: Number(entity.sortOrder),
-    };
+    return accountFromEntity(entity);
   }
+}
+
+/** A stored row as the domain's account; also what `GET /api/sync` sends of one (#480). */
+export function accountFromEntity(entity: AccountEntity): Account {
+  return {
+    id: entity.id,
+    userId: entity.userId,
+    name: entity.name,
+    kind: isAccountKind(entity.kind) ? entity.kind : 'card',
+    currency: isCurrency(entity.currency) ? entity.currency : 'UZS',
+    openingBalanceMinor: Number(entity.openingBalanceMinor ?? 0),
+    openingDate: entity.openingDate,
+    openingAt: entity.openingAt ? new Date(entity.openingAt).toISOString() : null,
+    isHidden: Boolean(entity.isHidden),
+    sortOrder: Number(entity.sortOrder),
+  };
 }

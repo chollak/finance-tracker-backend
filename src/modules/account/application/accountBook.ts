@@ -20,6 +20,34 @@ export interface AccountsSummary {
   missingRate: boolean;
 }
 
+/**
+ * Balances and the total (money-model «Остаток счёта»): each account's opening balance plus its change since opening
+ * (`AccountRepository.balanceChanges`); the visible ones summed in сум, dollars at the rate given, rounded to whole сум,
+ * left out without one. One formula for Home (`summary`) and for the checks of `GET /api/sync` (#480), which read the
+ * accounts without creating «Карта».
+ */
+export function summarizeAccounts(
+  accounts: Account[],
+  changes: ReadonlyMap<string, number>,
+  rate: EffectiveRate | null
+): AccountsSummary {
+  const withBalances = accounts.map(account => ({
+    ...account,
+    balanceMinor: account.openingBalanceMinor + (changes.get(account.id) ?? 0),
+  }));
+
+  const visible = withBalances.filter(account => !account.isHidden);
+  const hasUsd = visible.some(account => account.currency === 'USD');
+  const usedRate = hasUsd ? rate : null;
+
+  let totalMinor = 0;
+  for (const account of visible) {
+    if (account.currency === 'UZS') totalMinor += account.balanceMinor;
+    else if (usedRate) totalMinor += convertUsdToUzsMinor(account.balanceMinor, usedRate.rateMinor);
+  }
+  return { accounts: withBalances, totalMinor, rate: usedRate, missingRate: hasUsd && !usedRate };
+}
+
 function toResolved(account: Account, matchedBy: ResolvedAccount['matchedBy']): ResolvedAccount {
   return { id: account.id, name: account.name, currency: account.currency, matchedBy };
 }
@@ -81,21 +109,9 @@ export class AccountBook implements AccountResolver {
   async summary(userId: string): Promise<AccountsSummary> {
     const accounts = await this.listForUser(userId);
     const changes = await this.repository.balanceChanges(userId);
-    const withBalances = accounts.map(account => ({
-      ...account,
-      balanceMinor: account.openingBalanceMinor + (changes.get(account.id) ?? 0),
-    }));
-
-    const visible = withBalances.filter(account => !account.isHidden);
-    const hasUsd = visible.some(account => account.currency === 'USD');
+    const hasUsd = accounts.some(account => !account.isHidden && account.currency === 'USD');
     const rate = hasUsd && this.rates ? await this.rates.effectiveUsdRate(userId) : null;
-
-    let totalMinor = 0;
-    for (const account of visible) {
-      if (account.currency === 'UZS') totalMinor += account.balanceMinor;
-      else if (rate) totalMinor += convertUsdToUzsMinor(account.balanceMinor, rate.rateMinor);
-    }
-    return { accounts: withBalances, totalMinor, rate, missingRate: hasUsd && !rate };
+    return summarizeAccounts(accounts, changes, rate);
   }
 
   /**
