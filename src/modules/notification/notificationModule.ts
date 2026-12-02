@@ -3,6 +3,10 @@ import { SummaryNumbers, SummaryService } from './application/summaryService';
 import { DailySummaryNotifier, RecipientSource } from './application/dailySummaryNotifier';
 import { ReminderRecipientSource, RemindersNotifier } from './application/remindersNotifier';
 import { ReminderSources } from './domain/reminders';
+import { ApplePaySilenceNotifier, ApplePaySilenceRecipientSource } from './application/applePaySilenceNotifier';
+import { ApplePayPayments } from './domain/applePaySilence';
+import { APPLE_PAY_SOURCE } from '../transaction/domain/recordSource';
+import { shortcutCaptureAccess } from '../../shared/domain/access/shortcutCaptureAccess';
 import { RepositoryFactory } from '../../shared/infrastructure/database/repositoryFactory';
 import { TransactionModule } from '../transaction/transactionModule';
 import { UserModule } from '../user/userModule';
@@ -20,15 +24,27 @@ import { DEFAULT_TIME_ZONE } from '../../shared/domain/dates/dateOnly';
  * in `notifications_log`, so nothing goes out twice. The numbers are the transaction module's — the totals service of
  * FT-103 and the analytics of FT-120 — and the audit module's goals and audits (FT-131); who gets a notice and when
  * comes from the users and their settings — only those in ALLOWED_TELEGRAM_IDS (FT-153): the base also keeps test users.
+ * The note «Два дня нет оплат Apple Pay» goes to the owner of the Shortcut token alone (#451).
  */
 export class NotificationModule {
   private summaries: SummaryService;
   private dailySummary: DailySummaryNotifier;
   private reminders?: RemindersNotifier;
+  private applePaySilence?: ApplePaySilenceNotifier;
 
+  /**
+   * `shortcutOwner` — the Telegram id of SHORTCUT_CAPTURE_OWNER when the Shortcut token is set with it; without it the
+   * Apple Pay note is off (#451). `create` reads it from the environment.
+   */
   constructor(
     repository: NotificationLogRepository,
-    sources: { transactionModule: TransactionModule; userModule: UserModule; auditModule?: AuditModule; access?: TelegramAccess },
+    sources: {
+      transactionModule: TransactionModule;
+      userModule: UserModule;
+      auditModule?: AuditModule;
+      access?: TelegramAccess;
+      shortcutOwner?: string | null;
+    },
     now: () => Date = () => new Date()
   ) {
     const access = sources.access ?? AppConfig.TELEGRAM_ACCESS;
@@ -37,10 +53,17 @@ export class NotificationModule {
     if (sources.auditModule) {
       this.reminders = new RemindersNotifier(repository, reminderRecipients(sources.userModule, access), reminderSources(sources.auditModule), now);
     }
+    const shortcutOwner = sources.shortcutOwner ? telegramIdOf(sources.shortcutOwner) : null;
+    if (shortcutOwner) {
+      const recipients = applePaySilenceRecipients(sources.userModule, access, shortcutOwner);
+      this.applePaySilence = new ApplePaySilenceNotifier(repository, recipients, applePayPayments(sources.transactionModule), now);
+    }
   }
 
   static create(transactionModule: TransactionModule, userModule: UserModule, auditModule: AuditModule): NotificationModule {
-    return new NotificationModule(RepositoryFactory.createNotificationLogRepository(), { transactionModule, userModule, auditModule });
+    return new NotificationModule(RepositoryFactory.createNotificationLogRepository(), {
+      transactionModule, userModule, auditModule, shortcutOwner: shortcutOwnerFromEnv(),
+    });
   }
 
   /** Итоги дня и месяца: the daily summary, /today, /month. */
@@ -57,6 +80,33 @@ export class NotificationModule {
   getReminders(): RemindersNotifier | undefined {
     return this.reminders;
   }
+
+  /** The scheduler of «Два дня нет оплат Apple Pay» (#451); none without the Shortcut token and its owner. */
+  getApplePaySilence(): ApplePaySilenceNotifier | undefined {
+    return this.applePaySilence;
+  }
+}
+
+/**
+ * The owner of the Shortcut token by the rules AppConfig checks at start (FT-155): only a token set with its owner and
+ * no problems. Outside production the token may work without an owner — the header names one — and then nobody is told.
+ */
+function shortcutOwnerFromEnv(): string | null {
+  const setting = shortcutCaptureAccess(
+    { token: process.env.SHORTCUT_CAPTURE_TOKEN, owner: process.env.SHORTCUT_CAPTURE_OWNER },
+    { production: AppConfig.NODE_ENV === 'production', access: AppConfig.TELEGRAM_ACCESS }
+  );
+  return setting.enabled && setting.token !== '' ? setting.owner : null;
+}
+
+/** The days with an Apple Pay record (FT-176), not deleted. */
+function applePayPayments(transactionModule: TransactionModule): ApplePayPayments {
+  return {
+    paymentDays: async (userId, from, to) => {
+      const records = await transactionModule.getRepository().getByUserIdAndDateRange(userId, from, to);
+      return [...new Set(records.filter(record => record.source === APPLE_PAY_SOURCE).map(record => record.date))];
+    },
+  };
 }
 
 function summaryNumbers(transactionModule: TransactionModule): SummaryNumbers {
@@ -106,6 +156,20 @@ function reminderRecipients(userModule: UserModule, access: TelegramAccess): Rem
       auditTime: settings.auditTime,
       goalAlertsEnabled: settings.goalAlertsEnabled,
     })),
+  };
+}
+
+/** The owner of the Shortcut token, if allowed in; its Telegram id is read by the rule of the list (#255). */
+function applePaySilenceRecipients(userModule: UserModule, access: TelegramAccess, owner: string): ApplePaySilenceRecipientSource {
+  return {
+    list: async () => (await allowedUsers(userModule, access))
+      .filter(({ user }) => telegramIdOf(user.telegramId) === owner)
+      .map(({ user, settings }) => ({
+        userId: user.id,
+        telegramId: user.telegramId,
+        timeZone: DEFAULT_TIME_ZONE,
+        dailySummaryTime: settings.dailySummaryTime,
+      })),
   };
 }
 
