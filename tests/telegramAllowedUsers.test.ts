@@ -8,7 +8,7 @@ import { SqliteLoginTokenRepository } from '../src/modules/auth/infrastructure/S
 import { UserModule } from '../src/modules/user/userModule';
 import { SqliteUserRepository } from '../src/modules/user/infrastructure/persistence/SqliteUserRepository';
 import { SqliteUserSettingsRepository } from '../src/modules/user/infrastructure/persistence/SqliteUserSettingsRepository';
-import { openMigratedDatabase, TestDatabase } from './helpers/testDatabase';
+import { prepareDatabaseOnce, TestDatabase } from './helpers/testDatabase';
 import { TelegramStand } from './helpers/telegramStand';
 
 /**
@@ -24,6 +24,8 @@ const STRANGER = 222;
 const OTHER_STRANGER = 333;
 
 describe('the bot answers only the allowed (FT-153)', () => {
+  /** Migrated once for the describe block, each test on its own copy (#515). */
+  const migrated = prepareDatabaseOnce();
   let db: TestDatabase;
   let userModule: UserModule;
   let authModule: AuthModule;
@@ -70,7 +72,7 @@ describe('the bot answers only the allowed (FT-153)', () => {
     touched = [];
     warn = jest.spyOn(winstonLogger, 'warn').mockImplementation(() => winstonLogger);
 
-    db = await openMigratedDatabase();
+    db = await migrated.open();
     userModule = new UserModule(new SqliteUserRepository(db.dataSource), new SqliteUserSettingsRepository(db.dataSource));
     authModule = new AuthModule(new SqliteLoginTokenRepository(db.dataSource), { botUsername: { username: async () => 'KapelkaBot' } });
 

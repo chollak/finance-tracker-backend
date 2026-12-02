@@ -106,6 +106,13 @@ const STAND_BOT: UserFromGetMe = {
   supports_inline_queries: false,
 };
 
+/**
+ * Telegraf's own `catch`, taken before any stand spies on it (#515). Read from the prototype in `install()`, it would be
+ * the spy itself whenever a stand installed late — by a `beforeEach` Jest gave up on — left its spy there: `jest.spyOn`
+ * hands that spy back, and the catch calling itself fails the start with «Maximum call stack size exceeded».
+ */
+const TELEGRAF_CATCH = Telegraf.prototype.catch;
+
 /** What the bot sends with: every Bot API method that goes to a chat. */
 const CHAT_METHODS = new Set(['sendMessage', 'editMessageText', 'editMessageReplyMarkup', 'deleteMessage', 'sendChatAction', 'sendDocument']);
 
@@ -245,9 +252,8 @@ export class TelegramStand {
       stand.launched = this;
       return new Promise<void>(() => undefined);
     });
-    const ownCatch = Telegraf.prototype.catch;
     jest.spyOn(Telegraf.prototype, 'catch').mockImplementation(function (this: Telegraf<any>, handler) {
-      return ownCatch.call(this, (error, ctx) => {
+      return TELEGRAF_CATCH.call(this, (error, ctx) => {
         stand.caught.push(error);
         return handler(error, ctx);
       });
