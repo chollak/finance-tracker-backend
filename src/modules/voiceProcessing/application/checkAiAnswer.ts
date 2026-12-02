@@ -51,7 +51,7 @@ function phraseAmountOf(record: ParsedTransaction, amounts: TextAmount[]): numbe
 /** What the phrase says of its money, read once for every record of the answer. */
 interface Phrase {
   amounts: TextAmount[];
-  /** «сум», «сўм», «uzs» anywhere in the phrase (#514). */
+  /** «сум», «сўм», «сумов», «uzs» anywhere in the phrase (#514, #520). */
   sum: boolean;
   /** «$», «usd», «доллар», «бакс» anywhere in the phrase, as the writer reads them (FT-103). */
   dollar: boolean;
@@ -59,9 +59,12 @@ interface Phrase {
   single: boolean;
 }
 
-/** The phrase writes this amount, and every time it does, with this mark. */
+/**
+ * The phrase writes this amount, and every time it does, with this mark. The amount is matched both by the value and by
+ * the number as written (#520): «25 USD» for «кофе 25к сум» is the coffee's «25», in сум.
+ */
 function markedOnly(amount: number, amounts: TextAmount[], marked: (written: TextAmount) => boolean): boolean {
-  const same = amounts.filter(({ value }) => value === amount);
+  const same = amounts.filter(({ value, written }) => value === amount || written === amount);
   return same.length > 0 && same.every(marked);
 }
 
@@ -75,7 +78,7 @@ function markedOnly(amount: number, amounts: TextAmount[], marked: (written: Tex
 function currencyAgainstPhrase(record: ParsedTransaction, phrase: Phrase): boolean {
   const amount = Math.abs(record.amount);
   if (record.currency === 'USD') {
-    return (phrase.sum && !phrase.dollar) || markedOnly(amount, phrase.amounts, a => a.currencyMarked);
+    return (phrase.sum && !phrase.dollar) || markedOnly(amount, phrase.amounts, a => a.sumMarked);
   }
   return !phrase.single && markedOnly(amount, phrase.amounts, a => a.dollarMarked);
 }

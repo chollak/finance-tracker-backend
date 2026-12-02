@@ -1,6 +1,7 @@
 import { MAX_ABS_AMOUNT_MINOR, MINOR_PER_MAJOR } from '../../../../shared/domain/money/money';
 import { detectPaymentHints, stripPaymentWords } from '../../../../modules/voiceProcessing/domain/paymentHints';
 import { readWrittenNumber, writtenNumbersIn } from '../../../../modules/voiceProcessing/domain/writtenNumber';
+import { SUM_UNIT } from '../../../../modules/voiceProcessing/domain/textAmounts';
 import { RU } from '../i18n/ru';
 
 /**
@@ -44,8 +45,8 @@ export interface AmountReplyRecord {
 }
 
 const MAGNITUDE = '(?:млрд|миллиард\\p{L}*|mlrd|млн|миллион\\p{L}*|mln|тысяч\\p{L}*|тыщ\\p{L}*|тыс\\.?|ming|к|k)';
-const SUM_WORDS = '(?:сум|сўм|so\'?m|sum|uzs)';
-const AMOUNT_ONLY = new RegExp(`^([-−]?\\d[\\d\\s.,]*?)\\s*(${MAGNITUDE})?\\s*(${SUM_WORDS})?$`, 'iu');
+// Сум as the capture path writes them, «145 000 сумов» too (#520)
+const AMOUNT_ONLY = new RegExp(`^([-−]?\\d[\\d\\s.,]*?)\\s*(${MAGNITUDE})?\\s*(${SUM_UNIT})?$`, 'iu');
 
 const FACTORS: Array<[RegExp, number]> = [
   [/^(?:млрд|миллиард|mlrd)/iu, 1_000_000_000],

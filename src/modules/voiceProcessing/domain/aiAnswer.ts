@@ -1,6 +1,6 @@
 import { isValidDateOnly } from '../../../shared/domain/dates/dateOnly';
 import { readWrittenNumber, writtenNumbersIn } from './writtenNumber';
-import { magnitudeFactor } from './textAmounts';
+import { DOLLAR_UNIT, magnitudeFactor, SUM_UNIT } from './textAmounts';
 
 export type AnswerCurrency = 'UZS' | 'USD';
 
@@ -24,12 +24,10 @@ const SIGN = /^([-−–+])\s*/u;
 // Digits with the spaces, points and commas that group or split them: «25 000», «150,000», «28 000,00»
 const PLAIN_NUMBER = /^\d[\d\s.,]*$/;
 const MAGNITUDE_WORD = String.raw`(?:млрд|миллиард\p{L}*|mlrd|млн|миллион\p{L}*|mln|тысяч\p{L}*|тыщ\p{L}*|тыс\.?|ming|к|k)`;
-const SUM_WORD = String.raw`(?:сум|сўм|so'?m|sum|uzs)`;
-// «60 долларов», not «60 долларовый»: a word that only starts as «доллар» is no unit (#514)
-const DOLLAR_WORD = String.raw`(?:\$|usd|доллар(?:а|ов)?|dollars?)`;
-// One number with a magnitude word or a unit: «25к», «25 тыс.», «1,5 млн», «25000 сум», «60$», «$60», «60 USD»
+// One number with a magnitude word or a unit of the capture path's dictionary (#520): «25к», «25 тыс.», «1,5 млн»,
+// «25000 сумов», «60$», «$60», «USD 60», «60 баксов» — not «60 долларовый» (#514)
 const AMOUNT_WITH_UNITS = new RegExp(
-  String.raw`^(\$)?\s*(\d[\d\s.,]*?)\s*(${MAGNITUDE_WORD})?\s*(?:(${DOLLAR_WORD})|(${SUM_WORD}))?$`,
+  String.raw`^(\$|usd)?\s*(\d[\d\s.,]*?)\s*(${MAGNITUDE_WORD})?\s*(?:(${DOLLAR_UNIT})|(${SUM_UNIT}))?$`,
   'iu'
 );
 

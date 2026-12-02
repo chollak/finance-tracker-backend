@@ -15,15 +15,44 @@ const CURRENCY_UNIT_AFTER_AMOUNT_PATTERN = new RegExp(
   'iu'
 );
 
-// A dollar right before an amount («$60») or right after it («60$», «60 usd», «60 долларов») (#514)
-const DOLLAR_BEFORE_AMOUNT_PATTERN = /\$\s?$/;
-const DOLLAR_AFTER_AMOUNT_PATTERN = /^\s?(?:\$|usd|доллар(?:а|ов)?|dollars?)(?![\p{L}\p{N}_])/iu;
-// «сум» anywhere in the phrase, glued to the number or not — «60000сум», «60 000 сўм», «so'm» — but not «сумка» (#514)
-const SUM_WORD_PATTERN = /(?<!\p{L})(?:сум|сўм|so['’ʻ`]?m|sum|uzs)(?![\p{L}\p{N}_])/iu;
+/*
+ * One dictionary of currency words for the whole capture path (#520): the phrase's amounts, the check of the AI's
+ * answer against them, the bare-number rule («кофе 45» is 45 000), the AI's amount string, the answer to «Сколько?»
+ * and the payment hints all read it, so a form known in one place is known in all. Each entry is one whole word.
+ */
+// Сум in the forms a person or Whisper writes: «сум», «сумов», «сума», «в сумах», «сўм», «so'm» — not «сумма», «сумка»
+export const SUM_WORDS = ['сум(?:а|у|ы|ов|ам|ами|ах)?', 'сўм(?:а|ов)?', "so['’ʻ`]?m", 'sum', 'uzs'];
+// A dollar as the unit of an amount: «60 долларов», «10 баксов», «10 долл.» — «60 долларовый» is no unit (#514)
+const DOLLAR_UNIT_WORDS = ['usd', 'доллар(?:а|ов)?', 'долл', 'бакс(?:а|ов)?', 'dollars?'];
+// A dollar named anywhere in the phrase, «в долларах» and «баксами» too (FT-103)
+export const DOLLAR_WORDS = ['долл\\p{L}*', 'usd', 'бакс\\p{L}*', 'dollar\\p{L}*'];
 
-/** The phrase names сум: «кофе 60000 сум», «60000сўм», «60 000 UZS» (#514). */
+const WORD_END = '(?![\\p{L}\\p{N}_])';
+/** A unit of сум as a regex source, for a pattern of a whole amount: «25000 сумов». */
+export const SUM_UNIT = `(?:${SUM_WORDS.join('|')})`;
+/** A unit of dollars as a regex source, «$» included: «60$», «10 баксов». */
+export const DOLLAR_UNIT = `(?:\\$|${DOLLAR_UNIT_WORDS.join('|')})`;
+
+const SUM_AFTER_AMOUNT_PATTERN = new RegExp(`^\\s?${SUM_UNIT}${WORD_END}`, 'iu');
+const DOLLAR_AFTER_AMOUNT_PATTERN = new RegExp(`^\\s?${DOLLAR_UNIT}${WORD_END}`, 'iu');
+// «$60», «USD 60», «usd60»
+const DOLLAR_BEFORE_AMOUNT_PATTERN = /(?:\$|(?<![\p{L}\p{N}_])usd)\s?$/iu;
+// Anywhere in the phrase, glued to the number or not — «60000сум» — but not «сумка» (#514)
+const SUM_WORD_PATTERN = new RegExp(`(?<!\\p{L})${SUM_UNIT}${WORD_END}`, 'iu');
+
+/** The phrase names сум: «кофе 60000 сум», «60000сўм», «60 тысяч сумов», «60 000 UZS» (#514, #520). */
 export function namesSum(text: string): boolean {
   return SUM_WORD_PATTERN.test(text);
+}
+
+/** A unit of сум or of dollars right after an amount: «45 сумов», «10 баксов», «9.99$» (#520). */
+export function currencyUnitFollows(textAfterAmount: string): boolean {
+  return SUM_AFTER_AMOUNT_PATTERN.test(textAfterAmount) || DOLLAR_AFTER_AMOUNT_PATTERN.test(textAfterAmount);
+}
+
+/** A dollar right before an amount: «$60», «USD 60» (#520). */
+export function dollarPrecedes(textBeforeAmount: string): boolean {
+  return DOLLAR_BEFORE_AMOUNT_PATTERN.test(textBeforeAmount);
 }
 
 // Magnitude words directly after an amount: "12 млн", "25 тыс", "15к". A bare "к"/"k" only counts
@@ -95,8 +124,11 @@ export interface TextAmount {
   value: number;
   /** The number as written, before its magnitude word: 1,5 of «1,5 млн» (#506). */
   written: number;
+  /** «сум», «sum», «uzs» right after it: read by the check of a single record's amount against the phrase. */
   currencyMarked: boolean;
-  /** «$60», «60$», «60 usd», «60 долларов»: the phrase writes this amount in dollars (#514). */
+  /** Any form of сум right after it — «сўм», «so'm», «сумов»: the phrase writes this amount in сум (#520). */
+  sumMarked: boolean;
+  /** «$60», «60$», «USD 60», «60 долларов», «10 баксов»: the phrase writes this amount in dollars (#514, #520). */
   dollarMarked: boolean;
 }
 
@@ -122,7 +154,8 @@ export function readTextAmounts(text: string): TextAmount[] {
       value: written * magnitudeFactor(suffix),
       written,
       currencyMarked: CURRENCY_UNIT_AFTER_AMOUNT_PATTERN.test(afterUnits),
-      dollarMarked: DOLLAR_BEFORE_AMOUNT_PATTERN.test(normalizedText.slice(0, start)) || DOLLAR_AFTER_AMOUNT_PATTERN.test(afterUnits),
+      sumMarked: SUM_AFTER_AMOUNT_PATTERN.test(afterUnits),
+      dollarMarked: dollarPrecedes(normalizedText.slice(0, start)) || DOLLAR_AFTER_AMOUNT_PATTERN.test(afterUnits),
     }];
   });
 }
