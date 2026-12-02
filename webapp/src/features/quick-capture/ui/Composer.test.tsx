@@ -14,13 +14,13 @@ import { NBSP } from '@/shared/lib/money';
 import { useUndoToastStore, visibleEntry } from '@/shared/lib/undo';
 import { memoryOfflineStorage, setOfflineStorage, useConnectivityStore, useOutboxStore } from '@/shared/lib/offline';
 import { QUICK_CAPTURE_TIMEOUT_MS } from '../api/mutations';
-import { CAPTURE_TIMED_OUT, RECEIPT_NOT_YET, VOICE_NOT_YET } from '../model/captureNotices';
+import { CAPTURE_TIMED_OUT, RECEIPT_NOT_YET } from '../model/captureNotices';
 import { useCaptureStore } from '../model/captureStore';
 import { Composer } from './Composer';
 
 /**
- * FT-114: the composer as Home mounts it. The microphone and the camera say honestly where voice and
- * receipts work today (until FT-117 and FT-135); the quick chips are the user's frequent expenses, and the
+ * FT-114: the composer as Home mounts it. There is no microphone (#314: voice is in the bot and the iOS app); the
+ * empty field's round button puts the cursor in the field. The camera says receipts are not here yet (FT-135); the quick chips are the user's frequent expenses, and the
  * four starters of the prototype when the frequent ones could not be read. Rendered in jsdom.
  */
 
@@ -118,14 +118,17 @@ afterEach(() => {
   container.remove();
 });
 
-describe('the microphone and the camera', () => {
-  it('the microphone says where voice works today', async () => {
+describe('the round button of an empty field and the camera', () => {
+  it('the round button puts the cursor in the field and promises nothing (#314)', async () => {
     await renderComposer();
 
-    await press('Голосовой ввод');
+    await press('Напишите, что записать');
 
-    expect(shownToast()).toMatchObject({ kind: 'info', title: VOICE_NOT_YET.title, detail: VOICE_NOT_YET.detail });
-    expect(shownToast()?.undo).toBeUndefined();
+    expect(document.activeElement).toBe(container.querySelector('input'));
+    expect(shownToast()).toBeNull();
+    expect(shownPath).toBe(ROUTES.HOME);
+    expect(container.textContent).not.toMatch(/Голос/);
+    expect(container.querySelector('[aria-label*="Голос"]')).toBeNull();
   });
 
   it('the camera says receipts are not here yet', async () => {
@@ -329,22 +332,21 @@ describe('sending a phrase (FT-146)', () => {
 });
 
 /**
- * FT-129, OfflineBar.md, boards «Главная без связи», «Голос без связи», «Чек без связи»: without a connection the
- * microphone is not the main button any more (`track`), and it and the camera open their honest screens — voice and
- * receipts are read on the server — with «Ввести вручную».
+ * FT-129, OfflineBar.md, boards «Главная без связи», «Чек без связи»: without a connection the camera opens its honest
+ * screen — receipts are read on the server — with «Ввести вручную». There is no microphone, online or not (#314).
  */
 describe('without a connection', () => {
   beforeEach(() => {
     useConnectivityStore.setState({ browserOnline: false });
   });
 
-  it('the microphone says it does not work and opens «Голос работает только со связью»', async () => {
+  it('the round button of an empty field puts the cursor in the field, as online', async () => {
     await renderComposer();
 
-    await press('Голосовой ввод — без связи не работает');
+    await press('Напишите, что записать');
 
-    expect(shownPath).toBe(ROUTES.VOICE_OFFLINE);
-    expect(shownToast()).toBeNull();
+    expect(document.activeElement).toBe(container.querySelector('input'));
+    expect(shownPath).toBe(ROUTES.HOME);
   });
 
   it('the camera opens «Чек читается только со связью»', async () => {
@@ -353,17 +355,5 @@ describe('without a connection', () => {
     await press('Фото чека');
 
     expect(shownPath).toBe(ROUTES.RECEIPT_OFFLINE);
-  });
-
-  it('the microphone works again once the connection is back', async () => {
-    await renderComposer();
-    await act(async () => {
-      useConnectivityStore.setState({ browserOnline: true });
-    });
-
-    await press('Голосовой ввод');
-
-    expect(shownPath).toBe(ROUTES.HOME);
-    expect(shownToast()).toMatchObject({ title: VOICE_NOT_YET.title });
   });
 });

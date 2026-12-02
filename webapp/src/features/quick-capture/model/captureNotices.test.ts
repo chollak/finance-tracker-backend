@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import * as notices from './captureNotices';
 import { sendFailedNotice } from './captureNotices';
 
 /**
@@ -22,5 +23,17 @@ describe('the notice of a phrase refused with 401', () => {
 
     expect(notice).toEqual({ title: 'Откройте Kapelka заново', detail: 'Закройте её и откройте снова из чата с ботом' });
     expect(`${notice.title} ${notice.detail}`).not.toMatch(/Вход|войти/);
+  });
+});
+
+/** #314: voice is in the bot and the iOS app, never in the Mini App — no notice promises it «скоро». */
+describe('the notices about voice', () => {
+  it('there are none', () => {
+    const texts = Object.values(notices)
+      .filter((value): value is notices.CaptureNotice => typeof value === 'object' && value !== null && 'title' in value)
+      .map((notice) => `${notice.title} ${notice.detail}`);
+
+    expect(texts.length).toBeGreaterThan(0);
+    expect(texts.filter((text) => /[Гг]олос/.test(text))).toEqual([]);
   });
 });
