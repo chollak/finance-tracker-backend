@@ -63,7 +63,8 @@ function factorOf(magnitude: string | undefined): number {
 export function parseAmountReply(text: string, record: AmountReplyRecord): AmountReply | null {
   // «$», «долл», «нал», «картой» are read as hints and taken out; what is left must be the amount alone
   const hints = detectPaymentHints(text);
-  const trimmed = stripPaymentWords(text).replace(/[.!]+$/, '').trim();
+  // A «/» before the amount («/ 25к») is not a command (#309): the answer is read without it, as a phrase is
+  const trimmed = stripPaymentWords(text).replace(/[.!]+$/, '').trim().replace(/^\/\s*/, '');
   const match = AMOUNT_ONLY.exec(trimmed);
   if (!match) return null;
   const [, rawNumber, magnitude, sumUnit] = match;

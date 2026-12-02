@@ -16,6 +16,7 @@ import { ItemWithoutAmount } from '../domain/processedTransaction';
 import { normalizeSemanticType } from '../../transaction/domain/transactionSemanticType';
 import { createLogger, LogCategory } from '../../../shared/infrastructure/logging';
 import { addDaysToDateOnly, todayDateOnly, weekdayOfDateOnly } from '../../../shared/domain/dates/dateOnly';
+import { aiAnswerAmount } from '../domain/aiAnswer';
 
 const logger = createLogger(LogCategory.OPENAI);
 
@@ -244,8 +245,9 @@ export class OpenAITranscriptionService implements TranscriptionService {
    * «Другое» — decision Д2; the debt module stays but is no longer filled from text.
    */
   private debtAsExpense(item: any, today: string): ParsedTransaction | null {
-    const amount = typeof item.amount === 'number' ? item.amount : parseFloat(item.amount) || 0;
-    if (amount <= 0) return null;
+    // A negative amount is kept: the writer takes its modulus, to check (#300)
+    const amount = aiAnswerAmount(item.amount);
+    if (amount === 0) return null;
 
     const personName = item.personName ? String(item.personName).trim() : '';
     const description = item.description ? String(item.description) : personName || undefined;
@@ -271,8 +273,7 @@ export class OpenAITranscriptionService implements TranscriptionService {
    * own it gets the phrase's day, as a record does: the answer may come the next morning (FT-182).
    */
   private parseItemWithoutAmount(item: any, today: string): ItemWithoutAmount | null {
-    const amount = typeof item.amount === 'number' ? item.amount : parseFloat(item.amount);
-    if (Number.isFinite(amount) && amount !== 0) return null;
+    if (aiAnswerAmount(item.amount) !== 0) return null;
     const description = String(item.description || item.merchant || '').trim();
     if (!description) return null;
     const type = item.type === 'income' ? 'income' : 'expense';
@@ -292,8 +293,9 @@ export class OpenAITranscriptionService implements TranscriptionService {
    * Parse a transaction item from OpenAI response
    */
   private parseTransactionItem(item: any, today: string): ParsedTransaction | null {
-    const amount = typeof item.amount === 'number' ? item.amount : parseFloat(item.amount) || 0;
-    if (amount <= 0) return null;
+    // A negative amount is kept: the writer takes its modulus, to check (#300)
+    const amount = aiAnswerAmount(item.amount);
+    if (amount === 0) return null;
 
     // The name the model chose; the user's category is resolved on create (FT-099)
     const category = String(item.category || '').trim() || 'Другое';

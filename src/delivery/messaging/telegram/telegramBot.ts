@@ -27,6 +27,8 @@ import { closeAmountQuestionOnCommand, registerRecordHandlers } from './handlers
 import { registerPaymentHandlers } from './handlers/paymentHandlers';
 import { allowedUsersOnly } from './middleware/allowedUsersOnly';
 import { chatQueue, UPDATE_LIMIT_MS } from './middleware/chatQueue';
+import { isChatClosed } from './utils/chatClosed';
+import { RU } from './i18n/ru';
 import { createLogger, LogCategory } from '../../../shared/infrastructure/logging';
 
 const logger = createLogger(LogCategory.TELEGRAM);
@@ -272,9 +274,9 @@ export function startTelegramBot(
         updateType: ctx?.updateType,
       });
 
-      // Try to send error message to user
-      if (ctx?.reply) {
-        ctx.reply('Произошла ошибка. Попробуйте снова.')
+      // Try to send error message to user — not to a chat that refuses the bot's messages: one more 403 (#309)
+      if (ctx?.reply && !isChatClosed(err)) {
+        ctx.reply(RU.errors.generic)
           .catch(replyErr => logger.error('Failed to send error message', replyErr as Error));
       }
     });

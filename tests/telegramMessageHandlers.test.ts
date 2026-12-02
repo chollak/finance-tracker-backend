@@ -28,6 +28,8 @@ const NB = ' ';
 const MINUS = '−';
 // What Telegram draws as an emoji picture (FT-122: the confirmation has none)
 const EMOJI = /\p{Emoji_Presentation}|️/u;
+// A voice that failed for any other reason (#309): the bot's words, no emoji, what to do next
+const VOICE_FAILED = 'Не получилось обработать голосовое.\nСкажите ещё раз или напишите текстом.';
 
 function captured(overrides: Partial<CapturedTransaction> = {}): CapturedTransaction {
   return {
@@ -671,7 +673,24 @@ describe('Telegram message handlers', () => {
       await handler(ctx as any);
 
       expect(reply).toHaveBeenCalledTimes(1);
-      expect(replyText(reply)).toBe('🎤 Не удалось обработать голосовое сообщение.');
+      expect(replyText(reply)).toBe(VOICE_FAILED);
+      expect(replyText(reply)).not.toMatch(EMOJI);
+      expect(replyText(reply)).not.toMatch(/Voice file|\/tmp/);
+    });
+
+    it('a voice whose chat refuses the bot with 403 is not answered: the answer would be refused too (#309)', async () => {
+      const { ctx, reply } = createVoiceContext();
+      (ctx as any).modules.voiceModule.getProcessVoiceInputUseCase = () => ({
+        execute: jest.fn().mockRejectedValue(Object.assign(new Error('403: Forbidden: bot was blocked by the user'), {
+          response: { error_code: 403, description: 'Forbidden: bot was blocked by the user' },
+        })),
+      });
+      const handler = createVoiceMessageHandler();
+
+      await handler(ctx as any);
+
+      expect(reply).not.toHaveBeenCalled();
+      expect(cleanupFileMock).toHaveBeenCalledWith('/tmp/voice/voice-file-1.ogg');
     });
 
     it('a voice whose records could not be written says so and asks to say it again (#299)', async () => {
@@ -735,7 +754,7 @@ describe('Telegram message handlers', () => {
       await handler(ctx as any);
 
       expect(cleanupFileMock).toHaveBeenCalledWith('/tmp/voice/voice-file-1.ogg');
-      expect(replyText(reply)).toContain('🎤');
+      expect(replyText(reply)).toBe(VOICE_FAILED);
     });
 
     it('cleans up the downloaded voice file after a successful capture', async () => {
