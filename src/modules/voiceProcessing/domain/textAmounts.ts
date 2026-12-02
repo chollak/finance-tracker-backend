@@ -8,20 +8,15 @@ import { readWrittenNumber, writtenNumbersIn } from './writtenNumber';
 
 const CURRENCY_WORD_ALTERNATIVES = ['сум', 'sum', 'uzs'];
 export const CURRENCY_WORDS_PATTERN = conservativeKeywordPattern(CURRENCY_WORD_ALTERNATIVES, 'giu');
-// The same currency words, but only where they directly follow an amount ("1234 сум"),
-// which is what makes that number the one the user marked as money.
-const CURRENCY_UNIT_AFTER_AMOUNT_PATTERN = new RegExp(
-  `^\\s?(?:${CURRENCY_WORD_ALTERNATIVES.join('|')})(?![\\p{L}\\p{N}_])`,
-  'iu'
-);
 
 /*
  * One dictionary of currency words for the whole capture path (#520): the phrase's amounts, the check of the AI's
  * answer against them, the bare-number rule («кофе 45» is 45 000), the AI's amount string, the answer to «Сколько?»
  * and the payment hints all read it, so a form known in one place is known in all. Each entry is one whole word.
  */
-// Сум in the forms a person or Whisper writes: «сум», «сумов», «сума», «в сумах», «сўм», «so'm» — not «сумма», «сумка»
-export const SUM_WORDS = ['сум(?:а|у|ы|ов|ам|ами|ах)?', 'сўм(?:а|ов)?', "so['’ʻ`]?m", 'sum', 'uzs'];
+// Сум in the forms a person or Whisper writes: «сум», «сумов», «в сумах», «сўм», «so'm» — not «сумма», «сумка», nor
+// «сума», «суму», «сумы»: those are «сумма» misspelt more often than сум («на суму 60», #523)
+export const SUM_WORDS = ['сум(?:ов|ам|ами|ах)?', 'сўм(?:а|ов)?', "so['’ʻ`]?m", 'sum', 'uzs'];
 // A dollar as the unit of an amount: «60 долларов», «10 баксов», «10 долл.» — «60 долларовый» is no unit (#514)
 const DOLLAR_UNIT_WORDS = ['usd', 'доллар(?:а|ов)?', 'долл', 'бакс(?:а|ов)?', 'dollars?'];
 // A dollar named anywhere in the phrase, «в долларах» and «баксами» too (FT-103)
@@ -124,9 +119,7 @@ export interface TextAmount {
   value: number;
   /** The number as written, before its magnitude word: 1,5 of «1,5 млн» (#506). */
   written: number;
-  /** «сум», «sum», «uzs» right after it: read by the check of a single record's amount against the phrase. */
-  currencyMarked: boolean;
-  /** Any form of сум right after it — «сўм», «so'm», «сумов»: the phrase writes this amount in сум (#520). */
+  /** Any form of сум right after it — «сўм», «so'm», «сумов»: the phrase writes this amount in сум (#520, #523). */
   sumMarked: boolean;
   /** «$60», «60$», «USD 60», «60 долларов», «10 баксов»: the phrase writes this amount in dollars (#514, #520). */
   dollarMarked: boolean;
@@ -153,7 +146,6 @@ export function readTextAmounts(text: string): TextAmount[] {
     return [{
       value: written * magnitudeFactor(suffix),
       written,
-      currencyMarked: CURRENCY_UNIT_AFTER_AMOUNT_PATTERN.test(afterUnits),
       sumMarked: SUM_AFTER_AMOUNT_PATTERN.test(afterUnits),
       dollarMarked: dollarPrecedes(normalizedText.slice(0, start)) || DOLLAR_AFTER_AMOUNT_PATTERN.test(afterUnits),
     }];

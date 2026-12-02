@@ -41,6 +41,9 @@ import { checkAiAnswer } from './checkAiAnswer';
 
 const logger = getLogger(LogCategory.OPENAI);
 
+// Money changed from one currency into another (FT-104): «обмен», «поменял», «по курсу» — not «курсы» (courses)
+const EXCHANGE_WORDS_PATTERN = conservativeKeywordPattern(['обмен\\p{L}*', 'поменя\\p{L}*', 'по курсу', 'курсом']);
+
 /**
  * OpenAI sometimes reads a bare trailing number — an order id, a note, a phone number — as the
  * amount even though the phrase marks a different number with a currency word
@@ -53,7 +56,9 @@ const logger = getLogger(LogCategory.OPENAI);
  * Only a number of the record's own currency is taken (#519): a record in dollars — by the answer or by «$» of the
  * phrase, as the writer reads it (FT-103) — is pulled back onto the number written in dollars, never onto the one in
  * сум. «обмен 100$ по 12500 сум» is 100 USD, not 12 500 USD; to check all the same, because an exchange written as
- * one record is not an expense the parser can tell (FT-104).
+ * one record is not an expense the parser can tell (FT-104). Without a word of exchange, a dollar amount that is the
+ * phrase's number in dollars is right whatever else it writes in сум: «подписка 10 долларов или 125000 сум» answered
+ * 10 USD is not to check (#523).
  */
 function reconcileAmountWithCurrencyMarkedText(
   transaction: ParsedTransaction,
@@ -62,12 +67,15 @@ function reconcileAmountWithCurrencyMarkedText(
 ): ParsedTransaction {
   const amounts = readTextAmounts(text);
   const dollars = transaction.currency === 'USD' || hints.currency === 'USD';
-  const sumMarked = (amount: TextAmount) => amount.currencyMarked;
-  const ownMarked = dollars ? (amount: TextAmount) => amount.dollarMarked : sumMarked;
+  const sumMarked = (amount: TextAmount) => amount.sumMarked;
+  const dollarMarked = (amount: TextAmount) => amount.dollarMarked;
+  const ownMarked = dollars ? dollarMarked : sumMarked;
 
   const own = ignoredMarkedAmounts(transaction.amount, amounts, ownMarked);
+  const writtenInDollars = amounts.some(written => dollarMarked(written) && written.value === transaction.amount);
   // In dollars, a number in сум the amount is not is no amount to take — only a reason to check
-  const foreign = !own && dollars ? ignoredMarkedAmounts(transaction.amount, amounts, sumMarked) : null;
+  const foreignToCheck = !own && dollars && (!writtenInDollars || EXCHANGE_WORDS_PATTERN.test(text));
+  const foreign = foreignToCheck ? ignoredMarkedAmounts(transaction.amount, amounts, sumMarked) : null;
   if (!own && !foreign) {
     return transaction;
   }

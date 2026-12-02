@@ -22,7 +22,7 @@ jest.mock('../src/shared/infrastructure/logging', () => ({
 registerLoggerFactory(mockRecordingLogger);
 
 /**
- * #520: one dictionary of currency words for the whole capture path — «сўм», «so'm», «сумов», «сума» are сум, «баксов»,
+ * #520: one dictionary of currency words for the whole capture path — «сўм», «so'm», «сумов» are сум, «баксов»,
  * «долл», «USD» before the number are dollars — and an amount is matched against the phrase both by its value and by
  * the number as written («25» of «25к сум»). #519: the amount is pulled back only onto a number of its own currency —
  * «обмен 100$ по 12500 сум» is 100 USD, to check, never 12 500 USD.
@@ -63,9 +63,8 @@ describe('#520 every form of сум marks an amount in сум', () => {
       [[60000, 'USD', true], [9.99, 'USD', false]]],
     ["кофе 60000 so'm и подписка 9.99$", [{ amount: 60000, currency: 'USD' }, subscription({ amount: 9.99, currency: 'USD' })],
       [[60000, 'USD', true], [9.99, 'USD', false]]],
-    // 2. «сумов», «сума»
+    // 2. «сумов»
     ['кофе 60 тысяч сумов', [{ amount: 60, currency: 'USD' }], [[60, 'USD', true]]],
-    ['кофе 60000 сума', [{ amount: 60, currency: 'USD' }], [[60, 'USD', true]]],
     ['кофе 60000 сумов и подписка 9.99$', [{ amount: 60000, currency: 'USD' }, subscription({ amount: 9.99, currency: 'USD' })],
       [[60000, 'USD', true], [9.99, 'USD', false]]],
     // A number with «сумов» is written in full: 500 сум, not 500 000
@@ -144,7 +143,7 @@ describe('#519 the amount is pulled back only onto a number of its own currency'
 });
 
 describe('#520 the dictionary', () => {
-  it.each(['60000 сум', '60000 сўм', "60000 so'm", '60000 som', '60000 сумов', '60000 сума', '60000 UZS', 'в сумах', '60000сум'])(
+  it.each(['60000 сум', '60000 сўм', "60000 so'm", '60000 som', '60000 сумов', '60000 UZS', 'в сумах', '60000сум'])(
     '«%s» names сум', text => {
       expect(namesSum(text)).toBe(true);
     }
@@ -164,14 +163,57 @@ describe('#520 the dictionary', () => {
     expect(result.transactions.map(t => [t.amount, t.currency, t.needsReview])).toEqual([[60, 'USD', false]]);
   });
 
-  it.each(['145 000 сумов', '145 000 сўм', '145к сума'])('the answer «%s» to «Сколько?» is 145 000 сум', reply => {
+  it.each(['145 000 сумов', '145 000 сўм', '145к сумов'])('the answer «%s» to «Сколько?» is 145 000 сум', reply => {
     expect(parseAmountReply(reply, { currency: 'USD' })).toEqual({ kind: 'amount', amountMinor: 145000 * MINOR_PER_MAJOR, currency: 'UZS' });
   });
 
-  it.each(['60 сумов', '60 сўм', '60 сума'])('the AI\'s amount «%s» is 60 UZS', amount => {
+  it.each(['60 сумов', '60 сўм', "60 so'm"])('the AI\'s amount «%s» is 60 UZS', amount => {
     const result = answer({ amount, currency: 'UZS' });
 
     expect(result.transactions.map(t => [t.amount, t.currency, t.needsReview])).toEqual([[60, 'UZS', false]]);
+  });
+});
+
+describe('#523 a dollar record whose amount is the phrase\'s number in dollars is not flagged', () => {
+  it.each<[string, Item, Written]>([
+    // However сум is written
+    ['подписка 10 долларов или 125000 сум', { amount: 10, currency: 'USD' }, [10, 'USD', false]],
+    ['подписка 10 долларов или 125000 сўм', { amount: 10, currency: 'USD' }, [10, 'USD', false]],
+    ['подписка 10 долларов или 125000 сумов', { amount: 10, currency: 'USD' }, [10, 'USD', false]],
+    ['телефон 500$ это 6 млн сум', { amount: 500, currency: 'USD' }, [500, 'USD', false]],
+    ['телефон 500$ это 6 млн сум', { amount: 500 }, [500, 'USD', false]],
+    // An exchange is to check all the same (FT-104)
+    ['поменял 100$ по 12500 сум', { amount: 100, currency: 'USD' }, [100, 'USD', true]],
+    ['обменял 100 долларов на 1.25 млн сум', { amount: 100, currency: 'USD' }, [100, 'USD', true]],
+    ['100$ по курсу 12500 сумов', { amount: 100, currency: 'USD' }, [100, 'USD', true]],
+    // The amount is no number in dollars: pulled back or flagged, as before
+    ['подписка 10 долларов или 125000 сум', { amount: 125000, currency: 'USD' }, [10, 'USD', true]],
+    ['подписка 10 долларов или 125000 сумов', { amount: 125000, currency: 'USD' }, [10, 'USD', true]],
+    // In dollars, a number in сум of any spelling the amount is not is a reason to check
+    ['в долларах: подписка 12, кофе 125000 сумов', { amount: 12, currency: 'USD' }, [12, 'USD', true]],
+    ['в долларах: подписка 12, кофе 125000 сум', { amount: 12, currency: 'USD' }, [12, 'USD', true]],
+    // The сум check reads the whole dictionary too
+    ['кофе 1234 сумов 1788405366', { amount: 1788405366 }, [1234, 'UZS', true]],
+    ['кофе 1234 сўм 1788405366', { amount: 1788405366 }, [1234, 'UZS', true]],
+  ])('«%s» answered %j is %j', async (text, fields, expected) => {
+    expect(await write(answer(fields), text)).toEqual([expected]);
+  });
+});
+
+describe('#523 «сума», «суму», «сумы» — a typo of «сумма» — are no сум', () => {
+  it.each(['на суму 60', 'кофе на суму 60000', 'сумы 60', '60 сума', '60 суму', '60 сумы'])('«%s» names no сум', text => {
+    expect(namesSum(text)).toBe(false);
+  });
+
+  it.each<[string, Item, Written]>([
+    ['на суму 60', { amount: 60, currency: 'USD' }, [60, 'USD', false]],
+    ['подписка на суму 60$', { amount: 60, currency: 'USD' }, [60, 'USD', false]],
+    ['кофе на суму 60000', { amount: 60000 }, [60000, 'UZS', false]],
+    // The forms that stay сум
+    ['кофе 60000 сумов', { amount: 60, currency: 'USD' }, [60, 'USD', true]],
+    ['кофе 60 в сумах', { amount: 60, currency: 'USD' }, [60, 'USD', true]],
+  ])('«%s» answered %j is %j', async (text, fields, expected) => {
+    expect(await write(answer(fields), text)).toEqual([expected]);
   });
 });
 
