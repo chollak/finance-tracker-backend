@@ -95,7 +95,7 @@ describe('two records in different currencies: each is checked against its own a
     expect(await write(parsed, text)).toEqual([[25000, 'UZS', false], [9.99, 'USD', false]]);
   });
 
-  it.each([text, 'кофе 25к и подписка $9.99', 'кофе 25к и подписка 9.99 долларов'])(
+  it.each([text, 'кофе 25к и подписка $9.99', 'кофе 25к и подписка 9.99 долларов', 'кофе 25к и подписка 9.99 usd'])(
     '«%s»: the dollar amount answered in сум is to check, the coffee is not',
     async phrase => {
       const parsed = answer({ amount: 25000 }, { amount: 9.99, currency: 'UZS', description: 'подписка' });
