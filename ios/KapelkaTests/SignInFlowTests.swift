@@ -151,7 +151,7 @@ final class SignInFlowTests {
         #expect(opened.isEmpty)
     }
 
-    @Test("401 — сессия кончилась: экран входа говорит почему; очередь и токен не тронуты, копия «Записей» стёрта")
+    @Test("401 — сессия кончилась: экран входа говорит почему; очередь, токен и копия остаются (#481)")
     func sessionEnded() async throws {
         let folder = try TestFolders.make()
         let queue = CaptureFileStore(fileURL: folder.appending(path: "captures.json"))
@@ -180,7 +180,8 @@ final class SignInFlowTests {
 
         #expect(try queue.load().captures.map(\.text) == ["кофе 25к"])
         #expect(try token.read() == TestSettings.token)
-        #expect(!FileManager.default.fileExists(atPath: copy.fileURL.path()))
+        // Only «Выйти» and another account take the copy now (#481; before it the server's 401 did — #465)
+        #expect(FileManager.default.fileExists(atPath: copy.fileURL.path()))
     }
 
     @Test("конец прежней сессии после нового входа — приложение остаётся в новой (#467)")

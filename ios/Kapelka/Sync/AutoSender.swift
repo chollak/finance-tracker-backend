@@ -23,11 +23,16 @@ final class NetworkPathWatcher: PathWatching, @unchecked Sendable {
 struct AutoSender: Sendable {
     let watcher: any PathWatching
     let queue: CaptureQueue
+    /// After the queue: the copy comes up to the server (#481, at most once in 10 s by itself).
+    var onConnected: @Sendable () async -> Void = {}
 
     func start() {
-        watcher.start { [queue] satisfied in
+        watcher.start { [queue, onConnected] satisfied in
             guard satisfied else { return }
-            Task { await queue.flush() }
+            Task {
+                await queue.flush()
+                await onConnected()
+            }
         }
     }
 }

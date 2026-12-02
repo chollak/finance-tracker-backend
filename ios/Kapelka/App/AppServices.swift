@@ -22,6 +22,8 @@ struct AppServices: Sendable {
     let signIn: SignInClient
     /// The records client found the session ended (401): the screen shows the sign-in.
     let sessionEnds: SessionEnds
+    /// The copy of the user's data on the phone, its synchronisation and the edits without a connection (#481).
+    let copy: OfflineCopy
 
     /// One per process: the screen, the background refresh and the App Shortcuts share the queue, so two of them
     /// never send at once. «Записать оплату» runs here too, the app not opened.
@@ -34,14 +36,42 @@ struct AppServices: Sendable {
         let transport = URLSessionTransport.shared
         let center = SystemNoticeCenter()
         let feedback = FeedbackEntry(notices: BackgroundNotices(center: center, memory: NoticeMemory()))
-        // The copy of «Записи» goes with the session (#465); the queue and the token stay
+        let later = Later<OfflineCopy>()
+        // «Выйти» takes the copy and the session's operations (#481); the queue's phrases and the token stay. A
+        // sign-in of another account erases the copy of the one before, then the copy loads
         let signIn = SignInClient(
             address: { settings.address },
             transport: transport,
             keychain: .app,
-            forgotten: { RecordsCacheFile.inApplicationSupport.delete() }
+            forgotten: {
+                RecordsCacheFile.inApplicationSupport.delete()
+                await later.value?.signedOut()
+            },
+            signedIn: { account in
+                guard let copy = later.value else { return }
+                await copy.signedIn(as: account)
+                Task { await copy.afterSignIn() }
+            }
         )
         let sessionEnds = SessionEnds()
+        // Only the session the request went with: a newer sign-in stays (#467). The copy stays too (#481)
+        let sessionEnded: @Sendable (String) async -> Void = { sent in
+            if signIn.forget(ifStill: sent) {
+                sessionEnds.ended()
+            }
+        }
+        let access: @Sendable () -> RecordsAccess? = {
+            settings.address.map { RecordsAccess(baseURL: $0, session: signIn.session, account: signIn.account) }
+        }
+        let store = LocalStore.inApplicationSupport
+        let sync = CopySync(
+            store: store,
+            client: SyncClient(configuration: access, transport: transport, signedOut: sessionEnded),
+            accountChanged: {
+                RecordsCacheFile.inApplicationSupport.delete()
+                await later.value?.queue.dropSessionOperations()
+            }
+        )
         let queue = CaptureQueue(
             store: .inApplicationSupport,
             sender: CaptureClient(
@@ -49,14 +79,18 @@ struct AppServices: Sendable {
                 transport: transport,
                 accountName: { cards.account(for: $0) }
             ),
-            onPass: { await feedback.queuePassed($0) }
+            onPass: { await feedback.queuePassed($0) },
+            operations: OperationClient(configuration: access, transport: transport, signedOut: sessionEnded),
+            hooks: OfflineCopy.hooks(store: store, sync: { await sync.sync() })
         )
-        let background = BackgroundSend(queue: queue, scheduler: SystemRefreshScheduler())
+        let copy = OfflineCopy(store: store, queue: queue, sync: sync)
+        later.set(copy)
+        let background = BackgroundSend(queue: queue, scheduler: SystemRefreshScheduler(), sync: { await sync.sync() })
         return AppServices(
             settings: settings,
             cards: cards,
             queue: queue,
-            autoSender: AutoSender(watcher: NetworkPathWatcher(), queue: queue),
+            autoSender: AutoSender(watcher: NetworkPathWatcher(), queue: queue, onConnected: { await sync.sync() }),
             background: background,
             health: HealthCheck(transport: transport),
             payments: PaymentRecorder(
@@ -76,25 +110,13 @@ struct AppServices: Sendable {
             ),
             journal: journal,
             records: RecordsFeed(
-                client: RecordsClient(
-                    configuration: {
-                        settings.address.map {
-                            RecordsAccess(baseURL: $0, session: signIn.session, account: signIn.account)
-                        }
-                    },
-                    transport: transport,
-                    // Only the session the request went with: a newer sign-in stays (#467)
-                    signedOut: { sent in
-                        if signIn.forget(ifStill: sent) {
-                            sessionEnds.ended()
-                        }
-                    }
-                ),
+                client: RecordsClient(configuration: access, transport: transport, signedOut: sessionEnded),
                 cache: .inApplicationSupport
             ),
             feedback: feedback,
             signIn: signIn,
-            sessionEnds: sessionEnds
+            sessionEnds: sessionEnds,
+            copy: copy
         )
     }
 }

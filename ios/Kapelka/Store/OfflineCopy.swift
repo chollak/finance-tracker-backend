@@ -115,6 +115,13 @@ struct OfflineCopy: Sendable {
         await queue.dropSessionOperations()
     }
 
+    /// After a sign-in: the operations that waited for it go, then the copy comes up to the server — at once, not
+    /// waiting out the 10 s since the synchronisation the ended session failed.
+    func afterSignIn() async {
+        await queue.flush()
+        await sync.sync(.pull)
+    }
+
     /// A sign-in: another account than the copy's — the copy and the operations of the one before go.
     func signedIn(as account: String) async {
         do {
