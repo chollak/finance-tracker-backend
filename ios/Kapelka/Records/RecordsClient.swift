@@ -153,8 +153,8 @@ struct RecordsClient: Sendable {
     }
 
     /// A 4xx other than 401, 404, 408 and 429 is the server refusing the request — a 403 too, unless it is
-    /// `ACCESS_NOT_ALLOWED`: the server answers 403 `ACCESS_DENIED` for a record of another account, and that ends no
-    /// session (#467). 429 is «просит подождать», as for the queue (`CaptureClient.outcome`); anything else that is not
+    /// `ACCESS_NOT_ALLOWED`: the server answers 403 `AUTHORIZATION_ERROR` for a record of another account
+    /// (`ErrorFactory.authorization`), and that ends no session (#467). 429 is «просит подождать», as for the queue (`CaptureClient.outcome`); anything else that is not
     /// the records' answer is «сервер не ответил».
     static func failure(status: Int, body: Data, editsRecord: Bool) -> RecordsFailure {
         switch status {
