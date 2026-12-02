@@ -308,6 +308,21 @@ describe('PUT /api/transactions/:id with expected (#480)', () => {
     expect(await seen(id)).toMatchObject({ description: 'латте', merchant: 'Starbucks' });
   });
 
+  it('a conflict returns the note and the merchant as kept in the database, spaces and all (#495)', async () => {
+    const id = await record();
+    await db.dataSource.query(`UPDATE transactions SET description = '  кофе ', merchant = ' Bon  ' WHERE id = ?`, [id]);
+
+    // The phone saw other values: both groups were changed elsewhere
+    const res = await put(id, {
+      description: 'латте', merchant: 'Starbucks', expected: { description: 'чай', merchant: 'Evos' },
+    });
+
+    expect(res.body.data.conflicts).toEqual([
+      { field: 'description', value: '  кофе ' },
+      { field: 'merchant', value: ' Bon  ' },
+    ]);
+  });
+
   /**
    * #491: an edit of the Mini App and one of the phone over the same record at once. Without a queue the phone's would
    * read the record before the Mini App's write lands and write its category over it, silently.
