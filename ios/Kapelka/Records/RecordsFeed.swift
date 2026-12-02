@@ -13,6 +13,10 @@ enum FirstPage: Equatable, Sendable {
 /// pages, the categories, and the three edits. The server decides every edit, and the page on disk follows its
 /// answer, so the list without a network never shows a deleted record or an old category. Nothing waits on the phone:
 /// an edit without a network fails and changes nothing (decision 2026-10-31).
+///
+/// The copy belongs to the account of the session (#467): a page or an edit that comes back after the session changed
+/// — «Выйти», a session that ended, a sign-in as another account — does not touch the disk, and the copy of another
+/// account is not shown.
 actor RecordsFeed {
     private static let logger = Logger(subsystem: "kapelka", category: "records-feed")
 
@@ -21,8 +25,9 @@ actor RecordsFeed {
     private let now: @Sendable () -> Date
     /// Refreshes whose page is still on the way.
     private var refreshing = 0
-    /// Edits the server confirmed while a refresh was on the way: its page may have been read before them.
-    private var editsDuringRefresh: [RecordEdit] = []
+    /// Edits the server confirmed while a refresh was on the way, with the session they were made in: its page may
+    /// have been read before them.
+    private var editsDuringRefresh: [(access: RecordsAccess, edit: RecordEdit)] = []
     /// Refreshes started so far: each gets the next number.
     private var refreshesStarted = 0
     /// The number of the refresh whose page is on disk. A page of an earlier one is older even when it comes later.
@@ -37,33 +42,40 @@ actor RecordsFeed {
         self.now = now
     }
 
-    /// The page on disk for the current address, without the network: what the list shows before `refresh` answers.
+    /// The page on disk for the current address and account, without the network: what the list shows before
+    /// `refresh` answers.
     func saved() -> RecordsSnapshot? {
-        client.configuration().flatMap { snapshot(for: $0.baseURL.absoluteString) }
+        client.configuration().flatMap(snapshot(for:))
     }
 
     /// The first page from the server, saved with the moment it came; without the server — the copy on disk. When a
     /// refresh started later has already saved its page, this one's older page is dropped and the newer one returned.
     func refresh() async -> FirstPage {
-        guard let configuration = client.configuration() else { return .saved(nil, .notConfigured) }
-        let address = configuration.baseURL.absoluteString
+        guard let access = client.configuration() else { return .saved(nil, .notConfigured) }
         let firstEdit = editsDuringRefresh.count
         refreshesStarted += 1
         let number = refreshesStarted
         refreshing += 1
         defer { finishRefresh() }
         do {
-            let page = try await client.pinned(to: configuration).page()
-            let edited = editsDuringRefresh[firstEdit...].reduce(page) { $1.applied(to: $0) }
-            let snapshot = RecordsSnapshot(address: address, page: edited, updatedAt: now())
+            let page = try await client.pinned(to: access).page()
+            let edited = editsDuringRefresh[firstEdit...]
+                .filter { $0.access == access }
+                .reduce(page) { $1.edit.applied(to: $0) }
+            let snapshot = RecordsSnapshot(
+                address: access.baseURL.absoluteString,
+                account: access.account,
+                page: edited,
+                updatedAt: now()
+            )
             guard number > savedRefresh else {
-                return .fresh(self.snapshot(for: address) ?? snapshot)
+                return .fresh(self.snapshot(for: access) ?? snapshot)
             }
             savedRefresh = number
-            store(snapshot)
+            store(snapshot, for: access)
             return .fresh(snapshot)
         } catch {
-            return .saved(snapshot(for: address), error)
+            return .saved(snapshot(for: access), error)
         }
     }
 
@@ -83,47 +95,58 @@ actor RecordsFeed {
 
     /// Gone on the server — deleted here or already elsewhere (`recordGone`) — gone on disk too.
     func delete(_ id: String) async throws(RecordsFailure) {
+        let access = try current()
         do {
-            try await client.delete(id)
-            remove(id)
+            try await client.pinned(to: access).delete(id)
+            remove(id, for: access)
         } catch {
-            if error == .recordGone { remove(id) }
+            if error == .recordGone { remove(id, for: access) }
             throw error
         }
     }
 
     /// «Вернуть»: the record the server gave back goes to its place on the page on disk.
     func restore(_ id: String) async throws(RecordsFailure) -> Record {
-        let record = try await client.restore(id)
-        apply(.restored(record, wasOnPage: removedFromSaved.remove(id) != nil))
+        let access = try current()
+        let record = try await client.pinned(to: access).restore(id)
+        apply(.restored(record, wasOnPage: removedFromSaved.remove(id) != nil), for: access)
         return record
     }
 
     /// The record as the server saved it replaces the one on disk.
     func setCategory(_ categoryId: String, of id: String) async throws(RecordsFailure) -> Record {
-        try await replaced(id) { [client] () async throws(RecordsFailure) -> Record in
-            try await client.setCategory(categoryId, of: id)
+        let access = try current()
+        return try await replaced(id, for: access) { [client] () async throws(RecordsFailure) -> Record in
+            try await client.pinned(to: access).setCategory(categoryId, of: id)
         }
     }
 
     /// «Да, верно» (FT-254): the record as the server saved it, without «!», replaces the one on disk.
     func confirm(_ id: String) async throws(RecordsFailure) -> Record {
-        try await replaced(id) { [client] () async throws(RecordsFailure) -> Record in
-            try await client.confirm(id)
+        let access = try current()
+        return try await replaced(id, for: access) { [client] () async throws(RecordsFailure) -> Record in
+            try await client.pinned(to: access).confirm(id)
         }
+    }
+
+    /// The settings and the session of this moment: an edit's answer goes to the copy of the session it was made in.
+    private func current() throws(RecordsFailure) -> RecordsAccess {
+        guard let access = client.configuration() else { throw .notConfigured }
+        return access
     }
 
     /// An edit of one record: the server's copy replaces the one on disk; deleted elsewhere — gone from it.
     private func replaced(
         _ id: String,
+        for access: RecordsAccess,
         by edit: () async throws(RecordsFailure) -> Record
     ) async throws(RecordsFailure) -> Record {
         do {
             let record = try await edit()
-            apply(.changed(record))
+            apply(.changed(record), for: access)
             return record
         } catch {
-            if error == .recordGone { apply(.removed(id: id)) }
+            if error == .recordGone { apply(.removed(id: id), for: access) }
             throw error
         }
     }
@@ -135,27 +158,42 @@ actor RecordsFeed {
         }
     }
 
-    private func remove(_ id: String) {
-        if saved()?.page.items.contains(where: { $0.id == id }) == true {
+    private func remove(_ id: String, for access: RecordsAccess) {
+        if snapshot(for: access)?.page.items.contains(where: { $0.id == id }) == true {
             removedFromSaved.insert(id)
         }
-        apply(.removed(id: id))
+        apply(.removed(id: id), for: access)
     }
 
-    private func apply(_ edit: RecordEdit) {
+    private func apply(_ edit: RecordEdit, for access: RecordsAccess) {
         if refreshing > 0 {
-            editsDuringRefresh.append(edit)
+            editsDuringRefresh.append((access, edit))
         }
-        guard let current = saved() else { return }
-        store(RecordsSnapshot(address: current.address, page: edit.applied(to: current.page), updatedAt: current.updatedAt))
+        guard let current = snapshot(for: access) else { return }
+        store(
+            RecordsSnapshot(
+                address: current.address,
+                account: current.account,
+                page: edit.applied(to: current.page),
+                updatedAt: current.updatedAt
+            ),
+            for: access
+        )
     }
 
-    private func snapshot(for address: String) -> RecordsSnapshot? {
-        cache.load().flatMap { $0.address == address ? $0 : nil }
+    /// The copy of this address and account; none while the account is not known.
+    private func snapshot(for access: RecordsAccess) -> RecordsSnapshot? {
+        guard let account = access.account else { return nil }
+        return cache.load().flatMap {
+            $0.address == access.baseURL.absoluteString && $0.account == account ? $0 : nil
+        }
     }
 
-    /// A copy that did not save is not a failure of the list: the next answer writes it again.
-    private func store(_ snapshot: RecordsSnapshot) {
+    /// A copy that did not save is not a failure of the list: the next answer writes it again. Written only while the
+    /// session it was read with is still the phone's (#467): after «Выйти» or another sign-in the copy is gone or
+    /// another account's, and an answer that comes late must not bring the old records back to disk.
+    private func store(_ snapshot: RecordsSnapshot, for access: RecordsAccess) {
+        guard access.account != nil, client.configuration() == access else { return }
         do {
             try cache.save(snapshot)
         } catch {

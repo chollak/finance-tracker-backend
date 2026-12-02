@@ -172,8 +172,7 @@ struct SettingsView: View {
             Section {
                 SignatureRow(line: line)
             } footer: {
-                Text("Сборка с бесплатным Apple ID живёт 7 дней. До срока подключи iPhone и снова нажми Run в Xcode — "
-                    + "иначе приложение не откроется, а оплаты Apple Pay не запишутся.")
+                Text(line.footer)
             }
         }
     }

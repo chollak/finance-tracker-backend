@@ -34,9 +34,21 @@ final class TestSettings: @unchecked Sendable {
 
     /// The records routes with the address and a session (#454): configured — signed in too.
     static let session = "test-session-0123456789abcdefghijklmnopqrstu"
+    /// Whose session it is (#467): the copy of «Записи» is kept per account.
+    static let account = "597843119"
+
+    private var signedIn: (session: String, account: String?)? = (TestSettings.session, TestSettings.account)
 
     var recordsAccess: RecordsAccess? {
-        configuration.map { RecordsAccess(baseURL: $0.baseURL, session: Self.session) }
+        let signedIn = lock.withLock { self.signedIn }
+        return configuration.map {
+            RecordsAccess(baseURL: $0.baseURL, session: signedIn?.session, account: signedIn?.account)
+        }
+    }
+
+    /// Another sign-in: a new session, maybe of another account; `nil` — signed out.
+    func signIn(_ session: String?, account: String?) {
+        lock.withLock { signedIn = session.map { ($0, account) } }
     }
 
     func set(_ configuration: ServerConfiguration?) {

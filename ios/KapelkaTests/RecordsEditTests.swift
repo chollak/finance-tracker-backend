@@ -206,6 +206,7 @@ struct RecordsEditTests {
         ).data
         try harness.cache.save(RecordsSnapshot(
             address: TestSettings.address.absoluteString,
+            account: TestSettings.account,
             page: page,
             updatedAt: harness.clock.now
         ))
