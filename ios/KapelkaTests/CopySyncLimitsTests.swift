@@ -126,11 +126,120 @@ struct CopySyncLimitsTests {
         #expect(!FileManager.default.fileExists(atPath: staging.path(percentEncoded: false)))
     }
 
+    @Test("«Выйти», пока первая страница полной загрузки в пути, — во временный файл она не пишется")
+    func erasedFirstPageInFlight() async throws {
+        let harness = try SyncHarness(pageLimit: 2)
+        await harness.seedServer()
+        let staging = LocalStore(fileURL: harness.store.stagingURL)
+        let sync = Self.sync(harness, staging: staging)
+        let writes = CallCount()
+        let watching = Self.count(await staging.changes(), into: writes)
+        defer { watching.cancel() }
+        let gate = Gate()
+        await harness.server.failAfter(0, with: .held(gate, .http(200, body: Self.emptyPage)))
+
+        let running = Task { await sync.resync() }
+        #expect(await eventually { await harness.server.queries().count == 1 })
+        try await harness.store.erase()
+        gate.open()
+
+        #expect(await running.value == .skipped)
+        #expect(await harness.server.queries().count == 1)
+        // The staging file is removed after a write too: only its watcher sees that one came
+        #expect(await !eventually(timeout: .milliseconds(300)) { writes.value > 0 })
+        #expect(!FileManager.default.fileExists(atPath: harness.store.stagingURL.path(percentEncoded: false)))
+    }
+
+    @Test("«Выйти» между страницами полной загрузки — следующая страница прежней сессии не просится")
+    func erasedBetweenPagesOfFullLoad() async throws {
+        let harness = try SyncHarness(pageLimit: 2)
+        await harness.seedServer()
+        let store = harness.store
+        // Reading 1 is the start's; reading 2 comes with the first page, after its answer was checked
+        let hook = NowHook(onCall: 2) { Self.eraseNow(store) }
+        let sync = Self.sync(harness, now: hook.now)
+
+        #expect(await sync.resync() == .skipped)
+
+        #expect(await harness.server.queries().count == 1)
+        #expect(try await store.meta() == CopyMeta())
+    }
+
+    @Test("отмена, пока пишется страница, — следующая не просится", arguments: [false, true])
+    func cancelledWhileWriting(full: Bool) async throws {
+        let harness = try SyncHarness(pageLimit: 2)
+        await harness.seedServer()
+        // The answer has come and the page is being written, so no cancelled request ends the run by itself. Reading 2
+        // runs in the run's own task.
+        let hook = NowHook(onCall: 2) { withUnsafeCurrentTask { $0?.cancel() } }
+        let sync = Self.sync(harness, now: hook.now)
+
+        let result = full ? await sync.resync() : await sync.sync(.pull)
+
+        #expect(result == .failed(.later(.noAnswer)))
+        #expect(await harness.server.queries().count == 1)
+        // The page written stays in the copy; a full load cut short leaves the copy as it was
+        #expect(try await harness.store.meta().cursor == (full ? 0 : 2))
+    }
+
+    @Test("фон, присоединившийся к синхронизации переднего плана, отменён — он перестаёт ждать, она идёт дальше")
+    func joinedBackgroundCancelled() async throws {
+        let harness = try SyncHarness(pageLimit: 2)
+        await harness.seedServer()
+        let gate = Gate()
+        await harness.server.failAfter(0, with: .held(gate, .http(200, body: Self.emptyPage)))
+
+        let foreground = Task { await harness.sync.sync(.pull) }
+        #expect(await eventually { await harness.server.queries().count == 1 })
+        let backgroundDone = CallCount()
+        let background = Task {
+            let result = await harness.sync.sync()
+            backgroundDone.add()
+            return result
+        }
+        #expect(await eventually { await harness.sync.joined == 1 })
+        background.cancel()
+
+        // The gate is still closed: the background left without waiting for the page
+        #expect(await eventually { backgroundDone.value == 1 })
+        gate.open()
+        #expect(await background.value == .failed(.later(.noAnswer)))
+        #expect(await foreground.value == .synced)
+        #expect(await harness.sync.joined == 0)
+        #expect(await harness.server.queries().map { $0["since"] } == ["0", "4"])
+        #expect(try await harness.store.meta().cursor == 5)
+    }
+
     /// A page that says there is more: the load would go on to the next one.
     private static let emptyPage = """
         {"success":true,"data":{"epoch":"epoch-1","cursor":4,"hasMore":true,"reset":false,"transactions":[],\
         "accounts":[],"moves":[],"categories":[],"deleted":[],"settings":null,"usdRate":null,"checks":null}}
         """
+
+    /// The harness's copy and server with another clock or staging file.
+    private static func sync(
+        _ harness: SyncHarness,
+        now: @escaping @Sendable () -> Date = { Date() },
+        staging: LocalStore? = nil
+    ) -> CopySync {
+        let settings = harness.settings
+        return CopySync(
+            store: harness.store,
+            client: SyncClient(configuration: { settings.recordsAccess }, transport: harness.server),
+            now: now,
+            pageLimit: 2,
+            staging: staging
+        )
+    }
+
+    /// Counts what `changes` yields until cancelled.
+    private static func count(_ changes: AsyncStream<Void>, into count: CallCount) -> Task<Void, Never> {
+        Task {
+            for await _ in changes {
+                count.add()
+            }
+        }
+    }
 
     /// Erases the copy and waits for it, from a synchronous closure: the tests pool has more than one thread.
     private static func eraseNow(_ store: LocalStore) {
@@ -140,5 +249,30 @@ struct CopySyncLimitsTests {
             done.signal()
         }
         done.wait()
+    }
+}
+
+/// A `now` of the synchronisation that does `action` on its `call`-th reading: a moment inside the run the test cannot
+/// reach otherwise.
+final class NowHook: @unchecked Sendable {
+    private let lock = NSLock()
+    private var calls = 0
+    private let call: Int
+    private let action: @Sendable () -> Void
+
+    init(onCall call: Int, _ action: @escaping @Sendable () -> Void) {
+        self.call = call
+        self.action = action
+    }
+
+    var now: @Sendable () -> Date {
+        { [self] in
+            let hit = lock.withLock {
+                calls += 1
+                return calls == call
+            }
+            if hit { action() }
+            return Date()
+        }
     }
 }
