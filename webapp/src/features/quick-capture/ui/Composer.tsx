@@ -10,7 +10,7 @@ import { useIsOffline } from '@/shared/lib/offline';
 import { showUndoToast } from '@/shared/lib/undo';
 import { useQuickChip } from '../api/useQuickChip';
 import { useSendCapture } from '../api/useSendCapture';
-import { RECEIPT_NOT_YET, VOICE_NOT_YET, type CaptureNotice } from '../model/captureNotices';
+import { RECEIPT_NOT_YET, type CaptureNotice } from '../model/captureNotices';
 import { useCaptureStore } from '../model/captureStore';
 import { quickChips } from '../model/quickChips';
 import { ComposerView } from './ComposerView';
@@ -19,12 +19,12 @@ const notify = (notice: CaptureNotice) => showUndoToast({ kind: 'info', title: n
 
 /**
  * The composer at the bottom of Home (FT-114, Composer.md): quick chips that write in one tap, the field
- * whose text goes to recognition and then to the review of its records, «Ввести вручную». The microphone
- * and the camera say honestly where voice and receipts work today, until FT-117 and FT-135 bring them here.
+ * whose text goes to recognition and then to the review of its records, «Ввести вручную». There is no microphone:
+ * voice is in the bot and the iOS app and will not come to the Mini App (FT-117 dropped, #314); the empty field's round
+ * button puts the cursor in the field. The camera says honestly that receipts are not here yet, until FT-135.
  *
- * Without a connection (FT-129) the chips, the field and «Ввести вручную» write on the device; the microphone is not
- * the main button, and it and the camera open their screens «Голос работает только со связью» and «Чек читается
- * только со связью».
+ * Without a connection (FT-129) the chips, the field and «Ввести вручную» write on the device; the camera opens its
+ * screen «Чек читается только со связью».
  */
 export function Composer() {
   const offline = useIsOffline();
@@ -64,7 +64,7 @@ export function Composer() {
       onText={setDraft}
       onSend={() => void sendDraft()}
       onChip={(chip) => void write(chip)}
-      onVoice={() => (offline ? navigate(ROUTES.VOICE_OFFLINE, { state: openedFrom }) : notify(VOICE_NOT_YET))}
+      onFocusField={() => field.current?.focus()}
       onCamera={() => (offline ? navigate(ROUTES.RECEIPT_OFFLINE, { state: openedFrom }) : notify(RECEIPT_NOT_YET))}
       offline={offline}
     />

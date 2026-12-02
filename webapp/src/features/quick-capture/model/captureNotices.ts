@@ -12,9 +12,6 @@ export interface CaptureNotice {
 
 export const NOT_UNDERSTOOD: CaptureNotice = { title: 'Не понял, что записать', detail: 'Напишите, что и сколько: «такси 18к»' };
 
-/** Until FT-117 brings voice into the mini app: where it works today. */
-export const VOICE_NOT_YET: CaptureNotice = { title: 'Голос здесь — скоро', detail: 'Пока скажите боту в Telegram или напишите текстом' };
-
 /** Until FT-135 brings receipts: there is no receipt capture anywhere yet. */
 export const RECEIPT_NOT_YET: CaptureNotice = { title: 'Фото чека — скоро', detail: 'Пока напишите текстом: «кофе 25к»' };
 

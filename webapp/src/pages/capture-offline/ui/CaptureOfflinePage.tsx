@@ -3,7 +3,7 @@ import { ROUTES } from '@/shared/lib/constants/routes';
 import { useGoBack, type OpenedFromState } from '@/shared/lib/navigation';
 import { ProblemScreen } from '@/shared/ui/pastel';
 
-/** The boards' icons, 24px viewBox, line 1.8: «нет сети» and the crossed camera. */
+/** The board's icon, 24px viewBox, line 1.8: the crossed camera. */
 function OfflineIcon({ path }: { path: string }) {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -13,11 +13,6 @@ function OfflineIcon({ path }: { path: string }) {
 }
 
 const SCREENS = {
-  voice: {
-    icon: 'M3.5 9a12.5 12.5 0 0 1 4.6-2.8M20.5 9a12.5 12.5 0 0 0-7.4-3.4M6.5 12.5a8 8 0 0 1 3.4-2M17.5 12.5a8 8 0 0 0-1.9-1.3M9.2 16a4 4 0 0 1 5.6 0M12 19.5h.01M3 3l18 18',
-    title: 'Голос работает только со связью',
-    text: 'Речь распознаётся на сервере. Запишите вручную — запись сохранится на этом устройстве и отправится, когда связь вернётся.',
-  },
   receipt: {
     icon: 'M4 8.5h3l1.5-2.5h7L17 8.5h3v10H4v-10ZM12 16a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM3 3l18 18',
     title: 'Чек читается только со связью',
@@ -26,11 +21,13 @@ const SCREENS = {
 } as const;
 
 /**
- * Voice and receipts without a connection (FT-129, boards «Голос без связи» and «Чек без связи», ProblemScreen.md):
- * both are read on the server, so the screen says so honestly and offers the one exit that surely works — «Ввести
- * вручную», whose record is kept on the device and sent with the connection. «Отмена» goes back. The microphone and the
- * camera of Home's composer open it while there is no connection; voice in the app (FT-117) and receipts (FT-134) will
- * show their own screens online.
+ * Receipts without a connection (FT-129, board «Чек без связи», ProblemScreen.md): a receipt is read on the server, so
+ * the screen says so honestly and offers the one exit that surely works — «Ввести вручную», whose record is kept on the
+ * device and sent with the connection. «Отмена» goes back. The camera of Home's composer opens it while there is no
+ * connection; receipts (FT-134) will show their own screen online.
+ *
+ * Voice had a screen here too, «Голос работает только со связью» (`/offline-voice`). It is gone (#314): voice is in the
+ * bot and the iOS app, not in the Mini App, with a connection or without, and the composer has no microphone.
  */
 export function CaptureOfflinePage({ kind }: { kind: keyof typeof SCREENS }) {
   const navigate = useNavigate();
@@ -57,10 +54,6 @@ export function CaptureOfflinePage({ kind }: { kind: keyof typeof SCREENS }) {
       action={{ label: 'Ввести вручную', onClick: () => navigate(ROUTES.MANUAL_ENTRY, { replace: true, state: openedFrom }) }}
     />
   );
-}
-
-export function VoiceOfflinePage() {
-  return <CaptureOfflinePage kind="voice" />;
 }
 
 export function ReceiptOfflinePage() {
