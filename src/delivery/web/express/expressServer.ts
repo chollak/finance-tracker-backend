@@ -21,6 +21,8 @@ import { AuthModule } from '../../../modules/auth/authModule';
 import { createAuthRoutes } from '../../../modules/auth/presentation/authController';
 import { AuditModule } from '../../../modules/audit/auditModule';
 import { createAuditRoutes, createGoalRoutes } from '../../../modules/audit/presentation/auditController';
+import { SyncModule } from '../../../modules/sync/syncModule';
+import { createSyncRoutes } from '../../../modules/sync/presentation/syncController';
 import { createWebSessionMiddleware } from './middleware/webSessionMiddleware';
 import { createAllowedUsersMiddleware } from './middleware/authMiddleware';
 import { createAppSignatureMiddleware } from './middleware/appSignatureMiddleware';
@@ -36,6 +38,8 @@ export interface MoneyModules {
   authModule?: AuthModule;
   /** The spending audit and its goals (FT-131). */
   auditModule?: AuditModule;
+  /** The changes of the iOS app's copy, `GET /api/sync` (#480). */
+  syncModule?: SyncModule;
 }
 import { createSubscriptionRoutes } from './routes/subscriptionRoutes';
 import {
@@ -148,6 +152,10 @@ export function buildServer(
     if (moneyModules.auditModule) {
       router.use('/audits', createAuditRoutes(moneyModules.auditModule, userModule));
       router.use('/goals', createGoalRoutes(moneyModules.auditModule, userModule));
+    }
+    // The iOS app's copy: the changes after its cursor, read in one snapshot of the connection that only reads (#480)
+    if (moneyModules.syncModule) {
+      router.use('/sync', createSyncRoutes(moneyModules.syncModule.getChangesUseCase(), userModule));
     }
     // Analytics with fair comparison (FT-120); a category's analytics needs the user's categories
     const categoryAnalytics = transactionModule.getCategoryAnalyticsUseCase();

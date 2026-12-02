@@ -62,6 +62,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `npm run migration:show` - Applied/pending migrations and whether the schema matches the entities
 - `npm run migration:run` - Back up `data/database.sqlite` to `data/backups/`, then apply pending migrations (the app also does this on start)
 - `npm run migration:revert` - Back up, then undo the last migration
+- `npm run sync:new-epoch` - A new `epoch` of the iOS sync (#480): every iPhone loads its copy again — after restoring the database from a backup or moving it (`live-instance.md`); `--db=<file>` for another file
 
 **Testing:**
 - `npm test` - Run Jest tests (located in `tests/` folder)
@@ -145,7 +146,7 @@ For detailed documentation, see **[docs/knowledge-base/](docs/knowledge-base/)**
 
 - **[Architecture](docs/knowledge-base/01-architecture/)** - Clean Architecture, modules, design patterns
   - [Overview](docs/knowledge-base/01-architecture/overview.md) - Layers and dependency flow
-  - [Modules](docs/knowledge-base/01-architecture/modules.md) - 13 модулей системы
+  - [Modules](docs/knowledge-base/01-architecture/modules.md) - 14 модулей системы
   - [Patterns](docs/knowledge-base/01-architecture/patterns.md) - Repository, DI, Factory, Use Case
   - [Runtime / Process Mode](docs/knowledge-base/01-architecture/runtime-process-mode.md) - API/Bot/Worker process-mode decision
   - [API / Domain Consistency Audit](docs/knowledge-base/01-architecture/api-domain-consistency-audit.md) - FT-018 controller/use-case/API contract audit
@@ -180,7 +181,7 @@ This project follows **Clean Architecture** principles with clear separation bet
 
 ### Module System
 
-`createModules()` in `src/appModules.ts` returns **13 app modules** (OpenAIUsageModule was removed in FT-174: its admin routes never worked and nothing called them; BudgetModule in #264; DebtModule in #265 — see «No debts» below):
+`createModules()` in `src/appModules.ts` returns **14 app modules** (OpenAIUsageModule was removed in FT-174: its admin routes never worked and nothing called them; BudgetModule in #264; DebtModule in #265 — see «No debts» below):
 
 1. **TransactionModule** - CRUD operations for transactions + analytics; gets its categories through the `CategoryResolver` port
 2. **VoiceProcessingModule** - AI-powered voice/text processing (depends on TransactionModule; the user's categories go into the prompt)
@@ -195,6 +196,7 @@ This project follows **Clean Architecture** principles with clear separation bet
 11. **ExportModule** - «Скачать все записи» (FT-126): a CSV of all records and moves that are not deleted — `GET /api/export` downloads it, `POST /api/export/chat` sends it to the chat with the bot (`sendDocument`); reads TransactionModule and AccountModule through the `ExportSources` port
 12. **AuthModule** - Web login through the bot (FT-128, decision Д4): a one-time link `t.me/<bot>?start=login_<token>` for 5 minutes (`login_tokens`), «Подтвердить» / «Это не я» in the bot, the browser's httpOnly session cookie read by `webSessionMiddleware` next to initData, «Выйти». No guest mode in the browser any more
 13. **AuditModule** - Spending audit and goals (FT-130, FT-131): the audit rules over flexible categories, `audits` (candidates and decisions, carried to the next audit) and `goals`; `/api/audits`, `/api/goals`; reads TransactionModule and CategoryModule through the `AuditSources` port
+14. **SyncModule** - The iOS app's copy without a connection (#480, contract `docs/knowledge-base/07-data-flow/ios-offline-sync.md`): `GET /api/sync` gives the changes after the phone's cursor by change numbers (`sync_seq`, set by 12 triggers on `transactions`, `accounts`, `account_moves`, `categories`; `sync_counter`, `sync_tombstones`), read in one snapshot through the read-only `SyncReadDataSource`, with `checks` and `reset`; before the snapshot «Карта» and the starter categories are made through the app's connection (`SyncSources`); the start removes tombstones older than 90 days. A missing trigger stops the start. The edit with `expected` (conflicts by groups of fields) lives in TransactionModule
 
 **No backend dashboard (#205).** `GET /api/dashboard/*` with `DashboardService`, `AlertService` and the premium-only insights is removed: Home reads `/api/transactions/totals` and `/api/accounts` (FT-111), Analytics reads `/api/analytics` (FT-120), the bot never read it.
 
@@ -604,6 +606,8 @@ See: [Adding Features Guide](docs/knowledge-base/08-development/adding-features.
 2. Add a migration class in `src/shared/infrastructure/database/migrations/` and list it in `migrations/index.ts`
 3. Test it on a real SQLite file in a temp dir (see `tests/databaseMigrations.test.ts`): data kept, `findSchemaDrift()` empty
 4. `npm run migration:show` shows pending migrations and any entity/schema drift; `npm run migration:run` applies them after a backup (the app also does this on start); `npm run migration:revert` undoes the last one after a backup
+
+A migration that rebuilds `transactions`, `accounts`, `account_moves` or `categories` (`temporary_<table>` + `DROP TABLE` + `RENAME`) loses their change-number triggers (#480) and creates them again with `syncTriggerStatements()` in `up()` and in `down()`; without them the app does not start.
 
 Never turn `synchronize` back on. See: [Database Guide](docs/knowledge-base/08-development/database-guide.md)
 

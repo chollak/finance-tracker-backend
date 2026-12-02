@@ -11,7 +11,15 @@ export enum TransactionType {
 @Index('IDX_transactions_user_date', ['userId', 'date'])
 @Index('IDX_transactions_account', ['accountId'])
 @Index('IDX_transactions_user_client', ['userId', 'clientId'], { unique: true })
+@Index('IDX_transactions_user_sync', ['userId', 'syncSeq'])
 export class Transaction {
+  /**
+   * The change number of the row's last write (#480), given by a trigger from `sync_counter`. Never written by the
+   * app: a `save()` would put back the number it read before.
+   */
+  @Column({ type: 'integer', name: 'sync_seq', default: 0, insert: false, update: false })
+  syncSeq!: number;
+
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 

@@ -15,6 +15,7 @@ import { NotificationModule } from './modules/notification/notificationModule';
 import { ExportModule } from './modules/export/exportModule';
 import { AuthModule } from './modules/auth/authModule';
 import { AuditModule } from './modules/audit/auditModule';
+import { SyncModule } from './modules/sync/syncModule';
 import { transactionLearning } from './shared/application/learning/transactionLearning';
 
 export function createModules() {
@@ -93,6 +94,9 @@ export function createModules() {
   // each sent at most once
   const notificationModule = NotificationModule.create(transactionModule, userModule, auditModule);
 
+  // The iOS app's copy (#480): before its snapshot, the lists that make «Карта» and the starter categories of a new user
+  const syncModule = SyncModule.create({ accounts: accountModule.getBook(), categories: categoryModule.getCatalog() });
+
   return {
     categoryModule,
     accountModule,
@@ -107,5 +111,6 @@ export function createModules() {
     exportModule,
     authModule,
     auditModule,
+    syncModule,
   };
 }

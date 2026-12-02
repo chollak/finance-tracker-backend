@@ -1,6 +1,6 @@
 # Module System
 
-`createModules()` (`src/appModules.ts`) возвращает **13 модулей приложения**, каждый с чётко определённой ответственностью. `CategoryModule` добавлен в FT-099, `AccountModule` — в FT-101, `FxModule` — в FT-102, `BotMessageModule` — в FT-122, `NotificationModule` — в FT-124, `ExportModule` — в FT-126, `AuthModule` — в FT-128, `AuditModule` — в FT-131, `QuickCaptureModule` — обёртка над текстовым разбором для `POST /api/quick-capture`. `OpenAIUsageModule` удалён в FT-174: его админские маршруты с января отвечали `401`, и их никто не вызывал. `BudgetModule` удалён в #264, `DebtModule` — в #265 (решение 2026-11-04) — ниже, «Бюджеты — удалены» и «Долги — удалены вне пути записи».
+`createModules()` (`src/appModules.ts`) возвращает **14 модулей приложения**, каждый с чётко определённой ответственностью. `CategoryModule` добавлен в FT-099, `AccountModule` — в FT-101, `FxModule` — в FT-102, `BotMessageModule` — в FT-122, `NotificationModule` — в FT-124, `ExportModule` — в FT-126, `AuthModule` — в FT-128, `AuditModule` — в FT-131, `SyncModule` — в #480, `QuickCaptureModule` — обёртка над текстовым разбором для `POST /api/quick-capture`. `OpenAIUsageModule` удалён в FT-174: его админские маршруты с января отвечали `401`, и их никто не вызывал. `BudgetModule` удалён в #264, `DebtModule` — в #265 (решение 2026-11-04) — ниже, «Бюджеты — удалены» и «Долги — удалены вне пути записи».
 
 Backend-дашборда больше нет (#205): `GET /api/dashboard/*` вместе с `DashboardService`, `DashboardController`, `AlertService` и платными insights удалён — его никто не вызывал. Главная читает свои маршруты (FT-111), аналитика — `/api/analytics` (FT-120).
 
@@ -22,6 +22,7 @@ graph TD
     EM[ExportModule<br/>All records as CSV]
     AuM[AuthModule<br/>Web login through the bot]
     AuD[AuditModule<br/>Spending audit + goals]
+    SyM[SyncModule<br/>iOS copy: GET /api/sync]
 
     VM -->|depends on| TM
     VM -.->|frozen capture path, until #266| DeM
@@ -44,6 +45,8 @@ graph TD
     AuD -.->|records + rate: AuditSources| TM
     AuD -.->|categories: AuditSources| CM
     SM -.->|grant: GrantTargets| UM
+    SyM -.->|before the snapshot: «Карта»| AM
+    SyM -.->|before the snapshot: starter categories| CM
 
     style TM fill:#4CAF50,stroke:#2E7D32,color:#fff
     style DeM fill:#BDBDBD,stroke:#757575,color:#000,stroke-dasharray: 5 5
@@ -70,6 +73,7 @@ graph TD
 | **NotificationModule** | Уведомления бота: итоги дня в выбранное время по часам Ташкента (`DEFAULT_TIME_ZONE`) и итоги для `/today` и `/month` (FT-124); напоминания после ревизии — цель на 80% и сверх лимита, подписка накануне списания, ревизия 1-го числа и «Позже» один раз (FT-133); владельцу токена Shortcut — «Два дня нет оплат Apple Pay» (#451) и напоминание накануне конца подписи iOS-сборки (#450); каждое — не больше одного раза (`notifications_log`) | TransactionModule (сервис итогов FT-103, аналитика FT-120, записи Apple Pay — порт `ApplePayPayments`), UserModule (пользователи и настройки), AuditModule (ревизия, цели и ответы на напоминания — порт `ReminderSources`) | `notificationModule.ts` |
 | **AuthModule** | Вход в браузере через бота (FT-128, Д4): одноразовая ссылка `t.me/<bot>?start=login_<token>` на 5 минут, «Подтвердить» / «Это не я» в боте, сессия браузера — httpOnly-cookie; `login_tokens` | Независимый; имена для `GET /api/auth/session` — из UserModule в контроллере; сессию читает `webSessionMiddleware` в Express | `authModule.ts` |
 | **AuditModule** | Ревизия трат и цели (FT-130 правила, FT-131 хранение): ревизия прошлого месяца открывается при первом запросе и хранит кандидатов с решениями (`audits`), «Готово» делает цели (`goals`) — лимит с дня ревизии, сравнение с теми же днями прошлого месяца, подписки «Уже отменено» / «Напомнить»; неразобранное приходит в следующую ревизию | TransactionModule (записи, первая запись, курс через сервис итогов FT-103) и CategoryModule через порт `AuditSources` (подключается в `createModules()`) | `auditModule.ts` |
+| **SyncModule** | Копия iOS без связи (#480): `GET /api/sync` — изменения после курсора телефона по номерам изменений (`sync_seq` от триггеров), одним снимком через соединение только для чтения, `checks` остатков и месяца, `reset`; уборка надгробий старше 90 дней при старте | AccountModule и CategoryModule до снимка (порт `SyncSources`: «Карта» и стартовые категории), внутри снимка — свои экземпляры репозиториев счетов, записей, настроек и курса над `SyncReadDataSource` | `syncModule.ts` |
 | **ExportModule** | «Скачать все записи» (FT-126): CSV всех неудалённых записей и перемещений — скачивание в браузере (`GET /api/export`) или файл в чат с ботом (`POST /api/export/chat`, `sendDocument`) | TransactionModule и AccountModule через порт `ExportSources` (подключается в `createModules()`); Bot API — по токену бота | `exportModule.ts` |
 
 ---
@@ -543,6 +547,34 @@ Apple Pay или задним числом придёт оплата между 
 
 ---
 
+## 13. SyncModule
+
+**Файл:** [`src/modules/sync/syncModule.ts`](../../../src/modules/sync/syncModule.ts)
+
+### Назначение
+Копия данных на iOS для работы без связи (#455, сервер — #480). Договор —
+[`ios-offline-sync.md`](../07-data-flow/ios-offline-sync.md), маршрут — `docs/pastel/api.md`, «Синхронизация iOS».
+
+### Состав
+- Схема (миграция `SyncSeq1762900000000`): `sync_seq` у `transactions`, `accounts`, `account_moves`, `categories`;
+  `sync_counter` (`seq`, `purged_seq`, `epoch`), `sync_tombstones`; 12 триггеров (`syncTriggers.ts` в
+  `shared/infrastructure/database/`) дают номер любой записи в эти таблицы. Без любого из них сервер не стартует
+  (`initializeDatabase`).
+- Домен — `syncChanges.ts` (страница изменений, `needsReset`), `syncStore.ts` (порты `SyncStore`, `SyncSnapshot`,
+  `SyncPreparation`).
+- `GetSyncChangesUseCase`: проверка `since`/`epoch`/`limit`, подготовка через основное соединение (`listForUser` счетов
+  и категорий — создают недостающее), затем один снимок: счётчик, страница, настройки, курс, на последней странице —
+  `checks` по `summarizeAccounts` (та же формула, что `AccountBook.summary`) и `PeriodTotalsService`; длительность
+  снимка — в лог, `warn` дольше 1 с.
+- `SqliteSyncStore` — над `SyncReadDataSource` (`OPEN_READONLY`, открывается в `initializeDatabases` после основного):
+  каждый снимок — `BEGIN`…`COMMIT`, по одному за раз; строки — отображения репозиториев (`transactionFromEntity`,
+  `accountFromEntity`, `moveFromEntity`, `categoryFromEntity`).
+- `syncCounter.ts`: чтение счётчика, `purgeOldTombstones` (при старте, в `src/index.ts`), `startNewEpoch`;
+  `newEpochCommand.ts` — `npm run sync:new-epoch`.
+- Правка с `expected` живёт в TransactionModule (`editGroups.ts`, `UpdateTransactionUseCase.executeChecked`).
+
+---
+
 ## Backend-дашборд — удалён (#205)
 
 До #205 Express-слой собирал в `createDashboardRouter()` сервис `DashboardService` (сводка, insights, «Financial
@@ -636,10 +668,16 @@ export function createModules() {
   // 6. Итоги дня, /today и /month (FT-124), напоминания после ревизии (FT-133) — после auditModule
   const notificationModule = NotificationModule.create(transactionModule, userModule, auditModule);
 
+  // 7. Копия iOS (#480): до снимка — списки, которые создают «Карту» и стартовые категории
+  const syncModule = SyncModule.create({ accounts: accountModule.getBook(), categories: categoryModule.getCatalog() });
+
   return { categoryModule, transactionModule, voiceModule, quickCaptureModule,
-    userModule, subscriptionModule, botMessageModule, notificationModule };
+    userModule, subscriptionModule, botMessageModule, notificationModule, syncModule };
 }
 ```
+
+`src/index.ts` до `createModules()` открывает обе базы — `initializeDatabases()`: основное соединение с миграциями и
+проверкой триггеров, затем соединение синхронизации только для чтения; после — `syncModule.purgeOldTombstones()`.
 
 **Порядок важен:**
 1. Сначала создаются модули без зависимости от subscription; категории подключаются к транзакциям сразу

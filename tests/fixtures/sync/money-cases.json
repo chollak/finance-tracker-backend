@@ -1,0 +1,84 @@
+{
+  "about": "Shared examples of the money formulas (#480, ios-offline-sync.md, section 5). Jest checks the server's functions by them (tests/syncMoneyCases.test.ts), XCTest the iOS app's: a new case is added here, not to one of the sets. Amounts are minor units (tiyin, cents); rates are сум×100 per 1 USD; moments are UTC ISO; `today` picks the month on the server's calendar (Asia/Tashkent).",
+  "conversions": [
+    { "usdMinor": 3000, "rateMinor": 1285000, "uzsMinor": 38550000, "note": "30 $ at 12 850" },
+    { "usdMinor": 1, "rateMinor": 1285000, "uzsMinor": 12900, "note": "128.5 сум rounds half away from zero to 129" },
+    { "usdMinor": -1, "rateMinor": 1285000, "uzsMinor": -12900, "note": "a negative balance rounds the same way" },
+    { "usdMinor": 12345, "rateMinor": 1279999, "uzsMinor": 158015900, "note": "1 580 158.7655 сум → 1 580 159" },
+    { "usdMinor": 0, "rateMinor": 1285000, "uzsMinor": 0 }
+  ],
+  "cases": [
+    {
+      "name": "the opening day with openingAt: only what was written from that moment counts",
+      "today": "2026-12-15",
+      "usdRate": null,
+      "accounts": [
+        { "id": "card", "name": "Карта", "kind": "card", "currency": "UZS", "openingBalanceMinor": 10000000, "openingDate": "2026-12-01", "openingAt": "2026-12-01T10:00:00.000Z", "isHidden": false }
+      ],
+      "transactions": [
+        { "id": "before-moment", "accountId": "card", "type": "expense", "semanticType": "expense", "amountMinor": 1000000, "currency": "UZS", "date": "2026-12-01", "createdAt": "2026-12-01T09:59:59.000Z", "needsReview": false, "isArchived": false, "deletedAt": null },
+        { "id": "at-moment", "accountId": "card", "type": "expense", "semanticType": "expense", "amountMinor": 2000000, "currency": "UZS", "date": "2026-12-01", "createdAt": "2026-12-01T10:00:00.000Z", "needsReview": false, "isArchived": false, "deletedAt": null },
+        { "id": "before-opening", "accountId": "card", "type": "income", "semanticType": "income", "amountMinor": 500000, "currency": "UZS", "date": "2026-11-30", "createdAt": "2026-12-01T12:00:00.000Z", "needsReview": false, "isArchived": false, "deletedAt": null },
+        { "id": "next-day", "accountId": "card", "type": "expense", "semanticType": "expense", "amountMinor": 300000, "currency": "UZS", "date": "2026-12-02", "createdAt": "2026-12-01T08:00:00.000Z", "needsReview": false, "isArchived": false, "deletedAt": null }
+      ],
+      "moves": [],
+      "expected": {
+        "balances": { "card": 7700000 },
+        "totalMinor": 7700000,
+        "missingRate": false,
+        "month": { "from": "2026-12-01", "to": "2026-12-31", "incomeMinor": 0, "expenseMinor": 3300000, "needsReviewCount": 0 }
+      }
+    },
+    {
+      "name": "«55$» on a сум account, deleted, archived, on review, a move of own money, records of before FT-100, dollars at the rate",
+      "today": "2026-12-15",
+      "usdRate": { "rateMinor": 1285000 },
+      "accounts": [
+        { "id": "card", "name": "Карта", "kind": "card", "currency": "UZS", "openingBalanceMinor": 0, "openingDate": "2026-11-01", "openingAt": null, "isHidden": false },
+        { "id": "dollars", "name": "Доллары", "kind": "cash", "currency": "USD", "openingBalanceMinor": 10000, "openingDate": "2026-11-01", "openingAt": null, "isHidden": false }
+      ],
+      "transactions": [
+        { "id": "usd-on-sum", "accountId": "card", "type": "expense", "semanticType": "expense", "amountMinor": 5500, "currency": "USD", "date": "2026-12-05", "createdAt": "2026-12-05T08:00:00.000Z", "needsReview": true, "isArchived": false, "deletedAt": null },
+        { "id": "deleted", "accountId": "card", "type": "expense", "semanticType": "expense", "amountMinor": 2500000, "currency": "UZS", "date": "2026-12-06", "createdAt": "2026-12-06T08:00:00.000Z", "needsReview": false, "isArchived": false, "deletedAt": "2026-12-06T09:00:00.000Z" },
+        { "id": "before-ft100", "accountId": "card", "type": "expense", "semanticType": "expense", "amountMinor": 1000000, "currency": "UZS", "date": "2026-12-07T05:30:00.000Z", "createdAt": "2026-12-07T05:30:00.000Z", "needsReview": false, "isArchived": false, "deletedAt": null },
+        { "id": "income-on-review", "accountId": "card", "type": "income", "semanticType": "income", "amountMinor": 20000000, "currency": "UZS", "date": "2026-12-08", "createdAt": "2026-12-08T08:00:00.000Z", "needsReview": true, "isArchived": false, "deletedAt": null },
+        { "id": "dollar-expense", "accountId": "dollars", "type": "expense", "semanticType": "expense", "amountMinor": 3000, "currency": "USD", "date": "2026-12-09", "createdAt": "2026-12-09T08:00:00.000Z", "needsReview": false, "isArchived": false, "deletedAt": null },
+        { "id": "archived", "accountId": "card", "type": "expense", "semanticType": "expense", "amountMinor": 400000, "currency": "UZS", "date": "2026-12-10", "createdAt": "2026-12-10T08:00:00.000Z", "needsReview": false, "isArchived": true, "deletedAt": null },
+        { "id": "own-transfer", "accountId": "card", "type": "expense", "semanticType": "own_transfer", "amountMinor": 700000, "currency": "UZS", "date": "2026-12-11", "createdAt": "2026-12-11T08:00:00.000Z", "needsReview": false, "isArchived": false, "deletedAt": null },
+        { "id": "last-month", "accountId": "card", "type": "income", "semanticType": "income", "amountMinor": 100000, "currency": "UZS", "date": "2026-11-20", "createdAt": "2026-11-20T08:00:00.000Z", "needsReview": false, "isArchived": false, "deletedAt": null }
+      ],
+      "moves": [],
+      "expected": {
+        "balances": { "card": 18400000, "dollars": 7000 },
+        "totalMinor": 108350000,
+        "missingRate": false,
+        "month": { "from": "2026-12-01", "to": "2026-12-31", "incomeMinor": 0, "expenseMinor": 39550000, "needsReviewCount": 2 }
+      }
+    },
+    {
+      "name": "moves: transfer, exchange, adjustment, a deleted one, one before the opening; a hidden account; dollars without a rate",
+      "today": "2026-12-15",
+      "usdRate": null,
+      "accounts": [
+        { "id": "cash", "name": "Наличные", "kind": "cash", "currency": "UZS", "openingBalanceMinor": 5000000, "openingDate": "2026-12-01", "openingAt": null, "isHidden": false },
+        { "id": "card", "name": "Карта", "kind": "card", "currency": "UZS", "openingBalanceMinor": 0, "openingDate": "2026-12-01", "openingAt": null, "isHidden": false },
+        { "id": "old", "name": "Старая", "kind": "card", "currency": "UZS", "openingBalanceMinor": 1000000, "openingDate": "2026-12-01", "openingAt": null, "isHidden": true },
+        { "id": "dollars", "name": "Доллары", "kind": "cash", "currency": "USD", "openingBalanceMinor": 0, "openingDate": "2026-12-01", "openingAt": null, "isHidden": false }
+      ],
+      "transactions": [],
+      "moves": [
+        { "id": "transfer", "kind": "transfer", "fromAccountId": "cash", "toAccountId": "card", "fromAmountMinor": 1000000, "toAmountMinor": 1000000, "date": "2026-12-02", "createdAt": "2026-12-02T08:00:00.000Z", "deletedAt": null },
+        { "id": "exchange", "kind": "exchange", "fromAccountId": "cash", "toAccountId": "dollars", "fromAmountMinor": 1285000, "toAmountMinor": 100, "date": "2026-12-03", "createdAt": "2026-12-03T08:00:00.000Z", "deletedAt": null },
+        { "id": "adjustment", "kind": "adjustment", "fromAccountId": null, "toAccountId": "card", "fromAmountMinor": null, "toAmountMinor": 50000, "date": "2026-12-04", "createdAt": "2026-12-04T08:00:00.000Z", "deletedAt": null },
+        { "id": "deleted-move", "kind": "transfer", "fromAccountId": "cash", "toAccountId": "card", "fromAmountMinor": 999999, "toAmountMinor": 999999, "date": "2026-12-05", "createdAt": "2026-12-05T08:00:00.000Z", "deletedAt": "2026-12-05T09:00:00.000Z" },
+        { "id": "before-opening", "kind": "transfer", "fromAccountId": "cash", "toAccountId": "card", "fromAmountMinor": 10, "toAmountMinor": 10, "date": "2026-11-30", "createdAt": "2026-12-01T08:00:00.000Z", "deletedAt": null }
+      ],
+      "expected": {
+        "balances": { "cash": 2715000, "card": 1050000, "old": 1000000, "dollars": 100 },
+        "totalMinor": 3765000,
+        "missingRate": true,
+        "month": { "from": "2026-12-01", "to": "2026-12-31", "incomeMinor": 0, "expenseMinor": 0, "needsReviewCount": 0 }
+      }
+    }
+  ]
+}

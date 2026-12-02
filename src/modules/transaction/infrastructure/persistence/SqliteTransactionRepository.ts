@@ -298,33 +298,7 @@ export class SqliteTransactionRepository implements TransactionRepository {
   }
 
   private mapToTransaction(entity: TransactionEntity): Transaction {
-    return {
-      id: entity.id,
-      amountMinor: Number(entity.amountMinor),
-      amount: fromMinor(Number(entity.amountMinor)),
-      type: entity.type === TransactionType.INCOME ? 'income' : 'expense',
-      semanticType: normalizeSemanticType(entity.semanticType, entity.type === TransactionType.INCOME ? 'income' : 'expense'),
-      needsReview: entity.needsReview ?? false,
-      description: entity.description,
-      date: entity.date,
-      userId: entity.userId,
-      merchant: entity.merchant ?? undefined,
-      confidence: entity.confidence ? Number(entity.confidence) : undefined,
-      originalText: entity.originalText,
-      originalParsing: entity.originalParsing ? JSON.parse(entity.originalParsing) : undefined,
-      categoryId: entity.categoryId,
-      category: entity.categoryRef?.name ?? entity.legacyCategory ?? 'Другое',
-      categoryColor: entity.categoryRef?.color,
-      accountId: entity.accountId,
-      currency: isRecordCurrency(entity.currency) ? entity.currency : 'UZS',
-      source: isRecordSource(entity.source) ? entity.source : undefined,
-      userName: undefined, // We'll get this from User entity later
-      isArchived: entity.isArchived ?? false,
-      createdAt: entity.createdAt?.toISOString(),
-      // Only deleted records and records sent with a client id carry these, so others keep their shape
-      ...(entity.deletedAt ? { deletedAt: new Date(entity.deletedAt).toISOString() } : {}),
-      ...(entity.clientId ? { clientId: entity.clientId } : {}),
-    };
+    return transactionFromEntity(entity);
   }
 
   /** The record as stored, archived or not: what create and restore answer with. */
@@ -335,4 +309,38 @@ export class SqliteTransactionRepository implements TransactionRepository {
 
     return entity ? this.mapToTransaction(entity) : null;
   }
+}
+
+/**
+ * A stored row, its category joined, as the domain's record: what every read of the repository answers, and what
+ * `GET /api/sync` sends of a record (#480).
+ */
+export function transactionFromEntity(entity: TransactionEntity): Transaction {
+  return {
+    id: entity.id,
+    amountMinor: Number(entity.amountMinor),
+    amount: fromMinor(Number(entity.amountMinor)),
+    type: entity.type === TransactionType.INCOME ? 'income' : 'expense',
+    semanticType: normalizeSemanticType(entity.semanticType, entity.type === TransactionType.INCOME ? 'income' : 'expense'),
+    needsReview: entity.needsReview ?? false,
+    description: entity.description,
+    date: entity.date,
+    userId: entity.userId,
+    merchant: entity.merchant ?? undefined,
+    confidence: entity.confidence ? Number(entity.confidence) : undefined,
+    originalText: entity.originalText,
+    originalParsing: entity.originalParsing ? JSON.parse(entity.originalParsing) : undefined,
+    categoryId: entity.categoryId,
+    category: entity.categoryRef?.name ?? entity.legacyCategory ?? 'Другое',
+    categoryColor: entity.categoryRef?.color,
+    accountId: entity.accountId,
+    currency: isRecordCurrency(entity.currency) ? entity.currency : 'UZS',
+    source: isRecordSource(entity.source) ? entity.source : undefined,
+    userName: undefined, // We'll get this from User entity later
+    isArchived: entity.isArchived ?? false,
+    createdAt: entity.createdAt?.toISOString(),
+    // Only deleted records and records sent with a client id carry these, so others keep their shape
+    ...(entity.deletedAt ? { deletedAt: new Date(entity.deletedAt).toISOString() } : {}),
+    ...(entity.clientId ? { clientId: entity.clientId } : {}),
+  };
 }

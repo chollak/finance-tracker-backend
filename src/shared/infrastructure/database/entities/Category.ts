@@ -4,7 +4,12 @@ import { Column, CreateDateColumn, Entity, Index, PrimaryColumn, UpdateDateColum
 @Entity('categories')
 @Index('IDX_categories_user_type_name', ['userId', 'type', 'nameKey'], { unique: true })
 @Index('IDX_categories_user_type_preset', ['userId', 'type', 'presetKey'], { unique: true })
+@Index('IDX_categories_user_sync', ['userId', 'syncSeq'])
 export class Category {
+  /** The change number of the row's last write (#480), given by a trigger; never written by the app. */
+  @Column({ type: 'integer', name: 'sync_seq', default: 0, insert: false, update: false })
+  syncSeq!: number;
+
   @PrimaryColumn()
   id!: string;
 
