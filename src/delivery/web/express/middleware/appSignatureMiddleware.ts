@@ -12,7 +12,7 @@ export type RememberAppSignature = (telegramId: string, expiresAt: Date) => Prom
 /**
  * Keeps the signature date the iOS app sends (#450), for the token's owner only: the route's own sign-in sets
  * `req.appTokenOwner` once the token is accepted (`authMiddleware`), so the date is read after the answer, when that is
- * known. Mounted before the routes; the token signs in only on the capture and records routes, so only those keep it.
+ * known. Mounted before the routes; the token signs in only on the capture routes and the ping (#464), so only those keep it.
  *
  * The record matters more than the date: a wrong date is ignored, not refused, and a failed write is logged — the
  * answer has already gone.
