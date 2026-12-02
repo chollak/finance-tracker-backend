@@ -177,7 +177,8 @@ final class SignInFlowTests {
         #expect(!session.isSignedIn)
         #expect(session.endedByServer)
         #expect(harness.client.session == nil)
-        #expect(changed.value == 1)
+        // «Записи» keep the copy on screen: the same account's, read without a session (#499)
+        #expect(changed.value == 0)
         let flow = SignInFlow(client: harness.client, session: session, open: { _ in true })
         #expect(flow.notice == .ended)
 

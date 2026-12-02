@@ -14,8 +14,8 @@ final class AuthSession {
     private(set) var endedByServer = false
 
     let client: SignInClient
-    /// The session ended, or another began (#467): the screens drop what they show of the session before — «Записи»
-    /// of another account must not stay on screen.
+    /// «Выйти», or another session began (#467): the screens drop what they show of the session before — «Записи»
+    /// of another account must not stay on screen. A session the server closed keeps them (#499).
     private let sessionChanged: @MainActor () -> Void
 
     init(client: SignInClient, sessionChanged: @escaping @MainActor () -> Void = {}) {
@@ -33,10 +33,10 @@ final class AuthSession {
 
     /// The server no longer takes the session, and the client has forgotten it (`SignInClient.forget(ifStill:)`). Only
     /// the session goes: what waits in the queue stays and is sent with the token. A session on the phone now is a
-    /// newer sign-in — what ended was the one before it (#467).
+    /// newer sign-in — what ended was the one before it (#467). The screens keep what they show: it is the copy of the
+    /// same account, read without a session (#499); a sign-in of another account erases it and tells them.
     func ended() {
         guard client.session == nil else { return }
-        sessionChanged()
         user = nil
         isSignedIn = false
         endedByServer = true

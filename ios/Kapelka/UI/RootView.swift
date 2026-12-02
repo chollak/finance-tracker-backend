@@ -6,6 +6,8 @@ struct RootView: View {
     let model: AppModel
 
     @State private var navigation = AppNavigation()
+    /// The sign-in over the history from the copy (#499).
+    @State private var showsSignIn = false
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -36,8 +38,14 @@ struct RootView: View {
         // A press while the settings were open listens once they close; new settings refresh the list
         .onChange(of: navigation.showsSettings) { screenChanged() }
         .onChange(of: navigation.tab) { screenChanged() }
-        // Signed in: the list is read with the new session (#454)
-        .onChange(of: model.auth.isSignedIn) { screenChanged() }
+        // Signed in: the list is read with the new session (#454); the waiting edits go (`OfflineCopy.afterSignIn`)
+        .onChange(of: model.auth.isSignedIn) {
+            showsSignIn = false
+            if model.auth.isSignedIn, navigation.recordsOnScreen(scenePhase: scenePhase) {
+                model.records.startRefresh()
+            }
+            screenChanged()
+        }
         // VoiceOver hears each bar once, whichever tab shows it (FT-252); «Вернуть» on its way is not news
         .onChange(of: model.records.notice?.id) {
             guard let notice = model.records.notice, notice.undo?.isRestoring != true else { return }
@@ -60,11 +68,19 @@ struct RootView: View {
         }
     }
 
-    /// «Записи» need the session of the sign-in through the bot (#454); «Записать» goes with the token and does not.
+    /// «Записи» need the session of the sign-in through the bot (#454); «Записать» goes with the token and does not. A
+    /// session the server closed leaves the copy on the phone: the history is read from it, with the sign-in over it
+    /// (#499).
     @ViewBuilder private var recordsTab: some View {
-        if model.auth.isSignedIn {
+        switch RecordsTab.content(isSignedIn: model.auth.isSignedIn, hasCopy: model.records.hasCopy) {
+        case .records:
             RecordsView(list: model.records, openSettings: openSettings)
-        } else {
+        case .signedOutCopy:
+            RecordsView(list: model.records, openSettings: openSettings, signIn: { showsSignIn = true })
+                .sheet(isPresented: $showsSignIn) {
+                    SignInSheet(model: model)
+                }
+        case .signIn:
             SignInTab(model: model, openSettings: openSettings)
         }
     }
@@ -80,7 +96,8 @@ struct RootView: View {
         if navigation.takeListenRequest(sceneActive: scenePhase == .active) {
             model.commandPressed(runs: navigation.takeListenRuns())
         }
-        let recordsOnScreen = model.auth.isSignedIn && navigation.recordsOnScreen(scenePhase: scenePhase)
+        // Signed out too: the copy on the phone is read without a session (#499); the synchronisation waits for it
+        let recordsOnScreen = navigation.recordsOnScreen(scenePhase: scenePhase)
         if model.records.setOnScreen(recordsOnScreen) {
             model.records.startRefresh()
         }

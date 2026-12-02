@@ -1,0 +1,256 @@
+import Foundation
+import SwiftUI
+import Testing
+import UIKit
+@testable import Kapelka
+
+/// Where the screenshots go; without it they are not taken.
+private let screenshotsFolder = ProcessInfo.processInfo.environment["KAPELKA_SCREENSHOTS"].map { URL(fileURLWithPath: $0) }
+
+/// «Записи» drawn (#499): the days as Pastel's cards with one row component, the swipe «Удалить» and VoiceOver kept
+/// over the system `List`. Screenshots against the boards «История» — 390 pt, light and dark, the usual type and the
+/// large — only when asked:
+///
+///   TEST_RUNNER_KAPELKA_SCREENSHOTS=/private/tmp/499-shots ios/scripts/test.sh -only-testing:KapelkaTests/RecordsScreenTests
+@MainActor
+@Suite("Записи на экране (#499)", .serialized)
+struct RecordsScreenTests {
+    /// 2026-10-14 12:00 in Tashkent: the boards' «Сегодня, 14 октября».
+    private static let now = Date(timeIntervalSince1970: 1_791_961_200)
+
+    private var calendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Asia/Tashkent")!
+        return calendar
+    }
+
+    /// The board «История»: three days, сумы and dollars, income and expenses.
+    private static func boardRecords() -> [CopyRecord] {
+        func record(
+            _ id: String, _ amount: Int, _ category: String, _ note: String, _ date: String, _ time: String,
+            type: Record.Kind = .expense, currency: String = "UZS", account: String = CopyFixtures.card,
+            needsReview: Bool = false
+        ) -> CopyRecord {
+            var record = CopyFixtures.record(
+                id, seq: 0, amountMinor: amount, type: type, categoryId: category, needsReview: needsReview,
+                description: note, date: date, accountId: account
+            )
+            record.currency = currency
+            record.createdAt = "\(date)T\(time).000Z"
+            return record
+        }
+        return [
+            record("r1", 18_640_000, "food", "Супермаркет", "2026-10-14", "08:00:00"),
+            record("r2", 2_400_000, "taxi", "Такси", "2026-10-14", "06:00:00", account: "cash"),
+            record("r3", 1_250_000_000, "salary", "За сентябрь", "2026-10-13", "09:00:00", type: .income),
+            record("r4", 14_500_000, "cafe", "Обед с командой", "2026-10-13", "08:00:00", needsReview: true),
+            record("r5", 30_000, "freelance", "Лендинг", "2026-10-13", "07:00:00", type: .income, currency: "USD",
+                   account: "usd"),
+            record("r6", 3_200_000, "taxi", "Такси домой", "2026-10-13", "06:00:00"),
+            record("r7", 6_000_000, "phone", "Мобильная связь", "2026-10-12", "09:00:00"),
+            record("r8", 8_500_000, "taxi", "Такси в аэропорт", "2026-10-12", "08:00:00", account: "cash"),
+            record("r9", 9_400_000, "food", "Рынок", "2026-10-12", "07:00:00", account: "cash"),
+        ]
+    }
+
+    private func harness(records: [CopyRecord] = boardRecords()) async throws -> (OfflineHarness, RecordsList) {
+        let harness = try OfflineHarness()
+        await harness.server.putAccount(CopyFixtures.card, name: "Карта")
+        await harness.server.putAccount("cash", name: "Наличные")
+        await harness.server.putAccount("usd", name: "Доллары")
+        for (id, name, color, type) in [
+            ("food", "Продукты", "peach", Record.Kind.expense), ("taxi", "Транспорт", "sky", .expense),
+            ("salary", "Зарплата", "mint", .income), ("cafe", "Кафе", "rose", .expense),
+            ("freelance", "Фриланс", "lilac", .income), ("phone", "Связь", "lilac", .expense),
+        ] {
+            await harness.server.putCategory(id, name: name, type: type, color: color)
+        }
+        for record in records {
+            await harness.server.put(record)
+        }
+        #expect(await harness.sync.sync(.pull) == .synced)
+        let now = Self.now
+        let list = RecordsList(copy: harness.copy, now: { now }, calendar: calendar)
+        await list.reload()
+        return (harness, list)
+    }
+
+    @Test("строки — кружок категории, «заметка · счёт», сумма без «сум»; день — итог справа")
+    func rowsOfTheBoard() async throws {
+        let (_, list) = try await harness()
+
+        #expect(list.days.map(\.title) == ["Сегодня", "Вчера", "12 октября"])
+        let first = try #require(list.days.first?.rows.first?.line)
+        #expect(first.name == "Продукты")
+        #expect(first.caption == "Супермаркет · Карта")
+        #expect(first.color == "peach")
+        #expect(first.amount == "\u{2212}186\u{00A0}400")
+        let dollars = try #require(list.days[1].rows.first { $0.id == "r5" }?.line)
+        #expect(dollars.amount == "+300,00\u{00A0}USD")
+        #expect(dollars.isIncome)
+    }
+
+    @Test("свайп «Удалить» и VoiceOver на месте: строка — одна метка, действие «Удалить» у неё")
+    func swipeAndVoiceOver() async throws {
+        let (_, list) = try await harness()
+        let window = try show(RecordsView(list: list, openSettings: {}), style: .light, type: .large, height: 844)
+        defer { window.isHidden = true }
+        try await Task.sleep(for: .milliseconds(800))
+
+        let elements = AccessibilityTree.elements(in: window)
+        let spoken = try #require(list.days.first?.rows.first?.line.spoken)
+        let row = try #require(elements.first { $0.accessibilityLabel == spoken })
+        #expect(row.accessibilityHint == "Сменить категорию")
+        #expect(row.accessibilityTraits.contains(.button))
+        // On iOS 26 this walk (`_AXSSetAutomationEnabled` + `accessibilityElements`) does not see a swipe's actions on
+        // any row — not even on the row from before #499 (PR #505 review), so there it says nothing about the screen.
+        // On a phone with iOS 26 «Удалить» through VoiceOver is checked by hand.
+        if #available(iOS 27, *) {
+            let actions = (row.accessibilityCustomActions ?? []).map(\.name)
+            #expect(actions.contains("Удалить"))
+        }
+    }
+
+    @Test("без сессии над историей — заметка и кнопка входа, без второй строки «Нужно войти»")
+    func signedOutNote() async throws {
+        let (harness, list) = try await harness()
+        try await signOut(harness, list)
+        let window = try show(
+            RecordsView(list: list, openSettings: {}, signIn: {}), style: .light, type: .large, height: 844
+        )
+        defer { window.isHidden = true }
+        try await Task.sleep(for: .milliseconds(800))
+
+        let labels = AccessibilityTree.elements(in: window).compactMap(\.accessibilityLabel)
+        #expect(labels.contains { $0.contains(RecordsTab.signInNote) })
+        #expect(labels.contains(RecordsTab.signInButton))
+        // The note says it: the line over the days does not repeat «Нужно войти · обновлено …» (PR #505 review)
+        #expect(!labels.contains { $0.contains(RecordsFailure.signedOut.title) })
+    }
+
+    @Test("строка над днями — кроме «Нужно войти», когда над историей заметка входа")
+    func captionUnderTheNote() {
+        let moment = Self.now
+        #expect(!RecordsTab.showsCaption(.stale(.signedOut, updatedAt: moment), signInNote: true))
+        #expect(RecordsTab.showsCaption(.stale(.signedOut, updatedAt: moment), signInNote: false))
+        #expect(RecordsTab.showsCaption(.stale(.later(.noAnswer), updatedAt: moment), signInNote: true))
+        #expect(RecordsTab.showsCaption(.refreshing, signInNote: true))
+        #expect(RecordsTab.showsCaption(.updated(moment), signInNote: false))
+        #expect(!RecordsTab.showsCaption(nil, signInNote: false))
+    }
+
+    /// The server closed the session (`SessionEndedHistoryTests`): the list is the copy, its line `.stale(.signedOut)`.
+    private func signOut(_ harness: OfflineHarness, _ list: RecordsList) async throws {
+        harness.settings.signIn(nil, account: nil)
+        await list.refresh(pulled: true)
+        guard case .stale(.signedOut, _)? = list.status else {
+            Issue.record("the line over the days is \(String(describing: list.status)), not «Нужно войти»")
+            return
+        }
+    }
+
+    @Test("снимки: история и главная, светлая и тёмная, обычный и крупный шрифт", .enabled(if: screenshotsFolder != nil))
+    func screenshots() async throws {
+        let folder = try #require(screenshotsFolder)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let (harness, list) = try await harness()
+        for (name, signIn) in [("History", false), ("HistorySignedOut", true)] {
+            // Without a session, as on the phone: the copy, the note and the line over the days as they are then
+            if signIn {
+                try await signOut(harness, list)
+            }
+            for style in [UIUserInterfaceStyle.light, .dark] {
+                let theme = style == .dark ? "Dark" : ""
+                let view = RecordsView(list: list, openSettings: {}, signIn: signIn ? {} : nil)
+                try await shot(view, style: style, type: .large, height: 844, to: folder.appending(path: "\(name)\(theme).png"))
+                try await shot(view, style: style, type: .accessibility2, height: 1_900,
+                               to: folder.appending(path: "\(name)\(theme)Large.png"))
+            }
+        }
+    }
+
+    // MARK: - Drawing
+
+    private func show<Screen: View>(_ view: Screen, style: UIUserInterfaceStyle, type: DynamicTypeSize, height: CGFloat) throws -> UIWindow {
+        AccessibilityTree.enable()
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 390, height: height)
+        window.overrideUserInterfaceStyle = style
+        let screen = TabView(selection: .constant(2)) {
+            Color.clear.tabItem { Label("Главная", systemImage: "house") }.tag(0)
+            Color.clear.tabItem { Label("Записать", systemImage: "mic") }.tag(1)
+            view.tabItem { Label("Записи", systemImage: "list.bullet") }.tag(2)
+        }
+        .tint(.primary)
+        .environment(\.dynamicTypeSize, type)
+        window.rootViewController = UIHostingController(rootView: screen)
+        window.isHidden = false
+        return window
+    }
+
+    private func shot<Screen: View>(
+        _ view: Screen, style: UIUserInterfaceStyle, type: DynamicTypeSize, height: CGFloat, to file: URL
+    ) async throws {
+        let window = try show(view, style: style, type: type, height: height)
+        try await Task.sleep(for: .milliseconds(800))
+        let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        }
+        window.isHidden = true
+        try #require(image.pngData()).write(to: file)
+    }
+}
+
+/// What VoiceOver can reach on a screen: the accessibility elements under a view, the way the system walks them.
+@MainActor
+enum AccessibilityTree {
+    /// SwiftUI builds the tree VoiceOver reads only while an assistive technology asks: the tests switch on the
+    /// automation mode XCUITest uses (libAccessibility), once.
+    private static let automation: Void = {
+        guard
+            let library = dlopen("/usr/lib/libAccessibility.dylib", RTLD_NOW),
+            let symbol = dlsym(library, "_AXSSetAutomationEnabled")
+        else { return }
+        typealias Enable = @convention(c) (Int32) -> Void
+        unsafeBitCast(symbol, to: Enable.self)(1)
+    }()
+
+    /// Before the screen is drawn: the tree is built with it.
+    static func enable() {
+        automation
+    }
+
+    static func elements(in root: UIView) -> [NSObject] {
+        var found: [NSObject] = []
+        var seen = Set<ObjectIdentifier>()
+        walk(root, into: &found, seen: &seen)
+        return found
+    }
+
+    private static func walk(_ object: NSObject, into found: inout [NSObject], seen: inout Set<ObjectIdentifier>) {
+        guard seen.insert(ObjectIdentifier(object)).inserted else { return }
+        if object.isAccessibilityElement {
+            found.append(object)
+        }
+        if let elements = object.accessibilityElements as? [NSObject] {
+            for element in elements {
+                walk(element, into: &found, seen: &seen)
+            }
+        } else {
+            let count = object.accessibilityElementCount()
+            if count != NSNotFound, count > 0 {
+                for index in 0..<count {
+                    if let element = object.accessibilityElement(at: index) as? NSObject {
+                        walk(element, into: &found, seen: &seen)
+                    }
+                }
+            }
+        }
+        if let view = object as? UIView {
+            for subview in view.subviews {
+                walk(subview, into: &found, seen: &seen)
+            }
+        }
+    }
+}

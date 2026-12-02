@@ -15,6 +15,8 @@ struct RecordRow: Identifiable, Equatable, Sendable {
     let isIncome: Bool
     /// «Проверить»: the server was unsure and waits for a correction — in the Mini App; a new category does not clear it.
     let needsReview: Bool
+    /// The row as Pastel draws it (#499): the category's circle and name, «заметка · счёт», the amount.
+    let line: RecordLine
 }
 
 /// One currency of a day's net: «−120 000 сум», «+12,00 USD».
@@ -130,7 +132,8 @@ enum RecordDays {
             details: [note == nil ? nil : category, account].compactMap { $0 }.joined(separator: " · "),
             amount: MoneyText.signed(record),
             isIncome: record.type == .income,
-            needsReview: record.needsReview
+            needsReview: record.needsReview,
+            line: RecordLine(record: record, accountName: account)
         )
     }
 }

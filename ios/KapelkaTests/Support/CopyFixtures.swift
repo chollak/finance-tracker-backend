@@ -44,10 +44,11 @@ enum CopyFixtures {
         seq: Int,
         name: String,
         type: Record.Kind = .expense,
-        isHidden: Bool = false
+        isHidden: Bool = false,
+        color: String = "peach"
     ) -> CopyCategory {
         CopyCategory(
-            id: id, type: type, name: name, color: "peach", isHidden: isHidden, isOther: false, sortOrder: 0,
+            id: id, type: type, name: name, color: color, isHidden: isHidden, isOther: false, sortOrder: 0,
             presetKey: nil, seq: seq
         )
     }
