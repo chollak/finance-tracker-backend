@@ -133,6 +133,8 @@ final class AppModel {
     func appBecameActive() async {
         isConfigured = services.settings.configuration() != nil
         auth.appBecameActive()
+        // Not awaited: the queue does not wait for the sign-in's answer
+        Task { [auth] in await auth.learnAccount() }
         Task { [journal = services.journal] in await journal.tidy() }
         await services.queue.flush()
     }
