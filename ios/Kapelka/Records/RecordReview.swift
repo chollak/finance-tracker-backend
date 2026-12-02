@@ -10,7 +10,7 @@ struct RecordReview: Equatable, Sendable {
     let assumed: [String]
 
     /// First in the sheet, always, whatever the answer: why the server flagged it is not kept on the phone.
-    static let unsureText = "Сервер не был уверен — проверь сумму, категорию и счёт"
+    static let unsureText = "Сервер не был уверен — проверьте сумму, категорию и счёт"
     static let assumedTitle = "Что я предположил"
     /// Under the phrase: the sheet changes the category only (decision 2026-10-31).
     static let editedElsewhere = "Сумма и счёт правятся в Mini App"

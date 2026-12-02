@@ -252,7 +252,7 @@ enum SettingsMessage {
         switch error {
         case .badAddress: badAddress
         case .badToken: "Токен — латиница и цифры, без пробелов"
-        case .noToken: "Вставь токен"
+        case .noToken: "Вставьте токен"
         case let .keychain(status): "Keychain не сохранил токен (код \(status))"
         case let .accountTooLong(card): "Счёт для «\(card)» длиннее \(CardAccountStore.accountLimit) символов"
         }

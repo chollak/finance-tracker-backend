@@ -19,7 +19,7 @@ enum PaymentNotice {
         case .pending:
             let line = waiting(capture)
             if !configured {
-                return Notice(id: id, body: "\(line) — в очереди: укажи адрес и токен в настройках Kapelka", opens: .settings)
+                return Notice(id: id, body: "\(line) — в очереди: укажите адрес и токен в настройках Kapelka", opens: .settings)
             }
             // Why the token: the token's own notice says it, once (FT-253)
             if state.tokenRefused {

@@ -102,12 +102,12 @@ extension WalletAmount.Problem {
     /// Why the payment stays on the phone, for the list.
     func reason(wallet: String) -> String {
         switch self {
-        case .missing: "Wallet не передал сумму — запиши в Mini App"
-        case .zero: "Wallet передал сумму 0 — запиши в Mini App"
-        case .unreadable: "не понял сумму «\(wallet)» — запиши в Mini App"
+        case .missing: "Wallet не передал сумму — запишите в Mini App"
+        case .zero: "Wallet передал сумму 0 — запишите в Mini App"
+        case .unreadable: "не понял сумму «\(wallet)» — запишите в Mini App"
         case .tooLarge: "больше 1 000 000 000 — сервер такую запись не берёт"
-        case .noCurrency: "в сумме нет валюты — укажи валюту карты в настройках Kapelka, а эту оплату запиши в Mini App"
-        case let .otherCurrency(code): "валюта \(code) — Kapelka пишет только сумы и доллары, запиши в Mini App"
+        case .noCurrency: "в сумме нет валюты — укажите валюту карты в настройках Kapelka, а эту оплату запишите в Mini App"
+        case let .otherCurrency(code): "валюта \(code) — Kapelka пишет только сумы и доллары, запишите в Mini App"
         }
     }
 }

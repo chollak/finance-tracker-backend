@@ -124,7 +124,7 @@ struct CaptureView: View {
         }
     }
 
-    private static let prompt = "Нажми и скажи: «кофе 25 тысяч»"
+    private static let prompt = "Нажмите и скажите: «кофе 25 тысяч»"
 
     private var typingSection: some View {
         Section {
@@ -212,7 +212,7 @@ struct CaptureView: View {
                 error = nil
             } catch CaptureTextError.tooLong {
                 text = phrase
-                error = "Длиннее \(CaptureText.maxLength) символов — сократи"
+                error = "Длиннее \(CaptureText.maxLength) символов — сократите"
             } catch {
                 text = phrase
                 self.error = "Не сохранилось на телефоне: \(error.localizedDescription)"

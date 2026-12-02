@@ -145,14 +145,14 @@ final class CardAccountsForm {
                 isWarning: false
             )
         case let .missing(name):
-            return CardAccountNote(text: "Счёта «\(name)» нет в Kapelka — выбери из списка. \(Self.untilChosen)", isWarning: true)
+            return CardAccountNote(text: "Счёта «\(name)» нет в Kapelka — выберите из списка. \(Self.untilChosen)", isWarning: true)
         case let .hidden(name):
-            return CardAccountNote(text: "Счёт «\(name)» скрыт в Kapelka — выбери другой. \(Self.untilChosen)", isWarning: true)
+            return CardAccountNote(text: "Счёт «\(name)» скрыт в Kapelka — выберите другой. \(Self.untilChosen)", isWarning: true)
         case nil:
             // Marked at an earlier reading of the list, and this one did not come
             if row.isAccountHidden {
                 return CardAccountNote(
-                    text: "Счёт «\(row.account)» скрыт в Kapelka — выбери другой. \(Self.untilChosen)",
+                    text: "Счёт «\(row.account)» скрыт в Kapelka — выберите другой. \(Self.untilChosen)",
                     isWarning: true
                 )
             }

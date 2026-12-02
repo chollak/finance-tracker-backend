@@ -57,20 +57,20 @@ struct AppSignatureTests {
     func lineDaysLeft() {
         let expires = Self.moment("2026-12-09T10:15:00Z") // 15:15 in Tashkent
         let line = SignatureLine.of(expiresAt: expires, now: Self.moment("2026-12-06T06:00:00Z"), calendar: Self.tashkent)
-        #expect(line == SignatureLine(text: "Подпись сборки — до 9 декабря, 3 дня", isUrgent: false))
+        #expect(line == SignatureLine(text: "Подпись сборки — до 9\u{00A0}декабря, 3 дня", isUrgent: false))
         let week = SignatureLine.of(expiresAt: expires, now: Self.moment("2026-12-02T10:15:00Z"), calendar: Self.tashkent)
-        #expect(week == SignatureLine(text: "Подпись сборки — до 9 декабря, 7 дней", isUrgent: false))
+        #expect(week == SignatureLine(text: "Подпись сборки — до 9\u{00A0}декабря, 7 дней", isUrgent: false))
         let two = SignatureLine.of(expiresAt: expires, now: Self.moment("2026-12-07T04:00:00Z"), calendar: Self.tashkent)
-        #expect(two == SignatureLine(text: "Подпись сборки — до 9 декабря, 2 дня", isUrgent: false))
+        #expect(two == SignatureLine(text: "Подпись сборки — до 9\u{00A0}декабря, 2 дня", isUrgent: false))
     }
 
     @Test("меньше двух дней — акцентом и со временем")
     func lineUrgent() {
         let expires = Self.moment("2026-12-09T10:15:00Z")
         let tomorrow = SignatureLine.of(expiresAt: expires, now: Self.moment("2026-12-08T12:00:00Z"), calendar: Self.tashkent)
-        #expect(tomorrow == SignatureLine(text: "Подпись сборки — до 9 декабря, завтра в 15:15", isUrgent: true))
+        #expect(tomorrow == SignatureLine(text: "Подпись сборки — до 9\u{00A0}декабря, завтра в 15:15", isUrgent: true))
         let today = SignatureLine.of(expiresAt: expires, now: Self.moment("2026-12-09T03:00:00Z"), calendar: Self.tashkent)
-        #expect(today == SignatureLine(text: "Подпись сборки — до 9 декабря, сегодня в 15:15", isUrgent: true))
+        #expect(today == SignatureLine(text: "Подпись сборки — до 9\u{00A0}декабря, сегодня в 15:15", isUrgent: true))
         // Two calendar days ahead, but less than 48 hours left
         let close = SignatureLine.of(expiresAt: expires, now: Self.moment("2026-12-07T18:00:00Z"), calendar: Self.tashkent)
         #expect(close?.isUrgent == true)
@@ -80,17 +80,18 @@ struct AppSignatureTests {
     func lineExpiredOrNone() {
         let expires = Self.moment("2026-12-09T10:15:00Z")
         let past = SignatureLine.of(expiresAt: expires, now: Self.moment("2026-12-09T11:00:00Z"), calendar: Self.tashkent)
-        #expect(past == SignatureLine(text: "Подпись сборки истекла 9 декабря в 15:15", isUrgent: true, isExpired: true))
+        #expect(past == SignatureLine(text: "Подпись сборки истекла 9\u{00A0}декабря в 15:15", isUrgent: true, isExpired: true))
         #expect(SignatureLine.of(expiresAt: nil, now: expires, calendar: Self.tashkent) == nil)
     }
 
-    /// «До срока подключи iPhone» under a signature that has already ended is wrong (#460).
+    /// «До срока подключите iPhone» under a signature that has already ended is wrong (#460).
     @Test("подпись под строкой: до срока — как успеть, после — что делать сейчас (#460)")
     func footer() throws {
         let expires = Self.moment("2026-12-09T10:15:00Z")
         let ahead = try #require(SignatureLine.of(expiresAt: expires, now: Self.moment("2026-12-09T03:00:00Z"), calendar: Self.tashkent))
         #expect(!ahead.isExpired)
-        #expect(ahead.footer.hasPrefix("Сборка с бесплатным Apple ID живёт 7 дней. До срока"))
+        #expect(ahead.footer == "Сборка с бесплатным Apple ID живёт 7 дней. До срока подключите iPhone и снова нажмите Run в Xcode — "
+            + "иначе приложение не откроется, а оплаты Apple Pay не запишутся.")
 
         let past = try #require(SignatureLine.of(expiresAt: expires, now: Self.moment("2026-12-09T10:15:00Z"), calendar: Self.tashkent))
         #expect(past.isExpired)

@@ -41,10 +41,10 @@ enum RecordsFailure: Error, Equatable, Sendable {
     /// What the bar and the sheet say.
     var message: String {
         switch self {
-        case .notConfigured: "Укажи адрес сервера в настройках Kapelka"
+        case .notConfigured: "Укажите адрес сервера в настройках Kapelka"
         case .signedOut: "Войдите через Telegram во вкладке «Записи»"
         case .recordGone, .categoryGone, .refused: title
-        case .later: "\(title) — попробуй позже"
+        case .later: "\(title) — попробуйте позже"
         }
     }
 }

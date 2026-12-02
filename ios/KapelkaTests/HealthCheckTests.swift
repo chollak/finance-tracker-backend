@@ -84,7 +84,7 @@ struct HealthCheckTests {
         let (report, _) = await Self.check(.http(200, body: Self.healthy), .http(403, body: Self.disabled))
 
         #expect(report == .kapelka(botWorks: true, token: .notSetUp))
-        #expect(report.text == "На сервере не задан токен — задай его и перезапусти Kapelka")
+        #expect(report.text == "На сервере не задан токен — задайте его и перезапустите Kapelka")
     }
 
     @Test("пустое поле — проверяется сохранённый токен", arguments: ["", "   \n"])
@@ -108,12 +108,12 @@ struct HealthCheckTests {
         #expect(ping.value(forHTTPHeaderField: "X-Shortcut-Capture-Token") == Self.typedToken)
     }
 
-    @Test("ни в поле, ни сохранённого — вставь токен, токен не проверяется")
+    @Test("ни в поле, ни сохранённого — вставьте токен, токен не проверяется")
     func noToken() async {
         let (report, requests) = await Self.check(.http(200, body: Self.healthy), saved: nil)
 
         #expect(report == .kapelka(botWorks: true, token: .missing))
-        #expect(report.text == "Сервер доступен — вставь токен")
+        #expect(report.text == "Сервер доступен — вставьте токен")
         #expect(requests.count == 1)
     }
 
@@ -145,7 +145,7 @@ struct HealthCheckTests {
         let (report, _) = await Self.check(.http(200, body: Self.healthy), reply)
 
         #expect(report == .kapelka(botWorks: true, token: .unknown))
-        #expect(report.text == "Сервер доступен, токен не проверен — попробуй позже")
+        #expect(report.text == "Сервер доступен, токен не проверен — попробуйте позже")
     }
 
     // MARK: - The bot
@@ -185,7 +185,7 @@ struct HealthCheckTests {
         let (report, requests) = await Self.check(reply)
 
         #expect(report == .notKapelka)
-        #expect(report.text == "По этому адресу отвечает не Kapelka — проверь адрес")
+        #expect(report.text == "По этому адресу отвечает не Kapelka — проверьте адрес")
         #expect(requests.count == 1)
     }
 
@@ -194,7 +194,7 @@ struct HealthCheckTests {
         let (report, requests) = await Self.check(.failure(code))
 
         #expect(report == .noAnswer(.offline))
-        #expect(report.text == "Нет связи — проверь сеть, Tailscale и адрес")
+        #expect(report.text == "Нет связи — проверьте сеть, Tailscale и адрес")
         #expect(requests.count == 1)
     }
 
@@ -221,7 +221,7 @@ struct HealthCheckTests {
         let (report, _) = await Self.check(.http(429, body: ServerReply.rateLimited))
 
         #expect(report == .noAnswer(.busy))
-        #expect(report.text == "Сервер просит подождать — попробуй позже")
+        #expect(report.text == "Сервер просит подождать — попробуйте позже")
     }
 
     // MARK: - The address

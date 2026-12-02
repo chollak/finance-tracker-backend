@@ -111,10 +111,10 @@ struct LastPhraseSpeechTests {
 
         let sent = try written(capture, body: CaptureReplyBodies.coffeeAndTaxiWithoutAmount)
         #expect(speech.news(card(state([older, sent])), voice: .idle)
-            == "Записал: кофе · Кафе · −25\u{00A0}000\u{00A0}сум · Карта. Без суммы, не записал: такси — скажи с суммой")
+            == "Записал: кофе · Кафе · −25\u{00A0}000\u{00A0}сум · Карта. Без суммы, не записал: такси — скажите с суммой")
     }
 
-    @Test("«Записал, проверь: …» и «Не нашёл операцию» — их строки")
+    @Test("«Записал, проверьте: …» и «Не нашёл операцию» — их строки")
     func reviewAndNotFound() throws {
         var speech = try opened()
         let older = try olderPhrase()
@@ -123,7 +123,7 @@ struct LastPhraseSpeechTests {
         let reviewed = try written(headphones, body: CaptureReplyBodies.coffeeAndHeadphones)
         #expect(speech.news(card(state([older, reviewed])), voice: .idle) == [
             "Записал: кофе · Кафе · −25\u{00A0}000\u{00A0}сум · Карта",
-            "Записал, проверь: наушники · Покупки? · −55,00\u{00A0}USD · Карта",
+            "Записал, проверьте: наушники · Покупки? · −55,00\u{00A0}USD · Карта",
         ].joined(separator: ". "))
 
         let hello = phrase("привет", minutesLater: 2)
@@ -178,7 +178,7 @@ struct LastPhraseSpeechTests {
         var speech = try opened()
         let older = try olderPhrase()
         let unset = phrase("кофе 25к", minutesLater: 1)
-        #expect(speech.news(card(state([older, unset]), configured: false), voice: .idle) == "Укажи адрес и токен")
+        #expect(speech.news(card(state([older, unset]), configured: false), voice: .idle) == "Укажите адрес и токен")
 
         let next = phrase("такси 18к", minutesLater: 2)
         let refused = state([older, unset, next]) { $0.tokenRefused = true }
@@ -303,14 +303,14 @@ struct LastPhraseSpeechTests {
         #expect(waiting.speech.news(card(state([waiting.older]), marks: marks), voice: .idle) == nil)
     }
 
-    @Test("могла записаться — «Удалено с телефона — она уже уходила на сервер, проверь «Записи»»")
+    @Test("могла записаться — «Удалено с телефона — она уже уходила на сервер, проверьте «Записи»»")
     func removedMayBeOnServer() throws {
         var waiting = try phraseWaiting()
 
         let removed = card(waiting.offline(), marks: waiting.marks(mayBeOnServer: true))
 
         #expect(waiting.speech.news(removed, voice: .idle)
-            == "Удалено с телефона — она уже уходила на сервер, проверь «Записи»")
+            == "Удалено с телефона — она уже уходила на сервер, проверьте «Записи»")
     }
 
     @Test("«Удалено с телефона», с которой открылся экран, — не новость")
@@ -373,7 +373,7 @@ struct LastPhraseSpeechTests {
         #expect(failed.note == text)
         #expect(failed.deletion == .fromPhone(capture.clientId))
         #expect(waiting.speech.news(failed, voice: .idle)
-            == "Не удалилось: очередь на телефоне пока закрыта — разблокируй телефон и попробуй ещё раз")
+            == "Не удалилось: очередь на телефоне пока закрыта — разблокируйте телефон и попробуйте ещё раз")
     }
 
     // MARK: The microphone

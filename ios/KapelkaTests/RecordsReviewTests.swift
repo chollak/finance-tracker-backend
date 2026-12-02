@@ -112,7 +112,7 @@ struct RecordsReviewTests {
         #expect(row("b", in: restarted)?.needsReview == false)
     }
 
-    @Test("«Да, верно» без связи — «!» на месте, «Нет связи — попробуй позже» в шторке, она открыта, «ошибка»")
+    @Test("«Да, верно» без связи — «!» на месте, «Нет связи — попробуйте позже» в шторке, она открыта, «ошибка»")
     func confirmOffline() async throws {
         let routes = RoutedTransport(
             page: [Self.firstPage],
@@ -125,7 +125,7 @@ struct RecordsReviewTests {
 
         #expect(await picker.confirm() == false)
 
-        #expect(picker.reviewProblem == "Нет связи — попробуй позже")
+        #expect(picker.reviewProblem == "Нет связи — попробуйте позже")
         #expect(picker.isConfirming == false)
         #expect(list.picker === picker)
         #expect(row("b", in: list)?.needsReview == true)

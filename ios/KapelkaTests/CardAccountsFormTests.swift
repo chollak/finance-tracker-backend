@@ -85,7 +85,7 @@ struct CardAccountsFormTests {
         #expect(form.selection(of: "TBC Uzbekistan") == .stale)
         #expect(form.staleLabel(of: "TBC Uzbekistan") == "Нет такого счёта")
         #expect(form.note(for: "TBC Uzbekistan") == CardAccountNote(
-            text: "Счёта «Карта ТБС» нет в Kapelka — выбери из списка. "
+            text: "Счёта «Карта ТБС» нет в Kapelka — выберите из списка. "
                 + "Пока он не выбран, оплаты придут с пометкой «Нужно проверить».",
             isWarning: true
         ))
@@ -105,7 +105,7 @@ struct CardAccountsFormTests {
         #expect(form.selection(of: "Humo") == .stale)
         #expect(form.staleLabel(of: "Humo") == "Счёт скрыт")
         #expect(form.note(for: "Humo") == CardAccountNote(
-            text: "Счёт «Старая карта» скрыт в Kapelka — выбери другой. "
+            text: "Счёт «Старая карта» скрыт в Kapelka — выберите другой. "
                 + "Пока он не выбран, оплаты придут с пометкой «Нужно проверить».",
             isWarning: true
         ))

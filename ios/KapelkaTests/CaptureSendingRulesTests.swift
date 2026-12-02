@@ -164,7 +164,7 @@ struct CaptureSendingRulesTests {
         #expect(try harness.store.load().captures.map(\.state) == [.sent])
     }
 
-    @Test("401 и 403 — стоп, «проверь токен»; после смены настроек очередь уходит", arguments: [401, 403])
+    @Test("401 и 403 — стоп, «проверьте токен»; после смены настроек очередь уходит", arguments: [401, 403])
     func refusedTokenStopsQueue(status: Int) async throws {
         let harness = try QueueHarness(transport: FakeTransport([.http(status, body: ServerReply.invalidToken)]))
         let queue = harness.makeQueue()

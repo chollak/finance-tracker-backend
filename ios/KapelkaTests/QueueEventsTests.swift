@@ -53,7 +53,7 @@ struct QueueEventsTests {
         #expect(QueueEvents.between(state([phrase]), state([written])) == [.wrote([written])])
     }
 
-    @Test("записал, но «проверь» — тоже «записал», «проверь» читается по записям")
+    @Test("записал, но «проверьте» — тоже «записал», «проверьте» читается по записям")
     func wroteNeedsReview() throws {
         let phrase = pending("кофе 25к и наушники 55$")
         let written = try sent(phrase, body: CaptureReplyBodies.coffeeAndHeadphones)

@@ -38,7 +38,7 @@ struct FeedbackChoiceTests {
         #expect(onScreen(.queue([.wrote([payment])])) == .haptic(.success))
     }
 
-    @Test("записал, но «проверь» — warning")
+    @Test("записал, но «проверьте» — warning")
     func wroteNeedsReview() throws {
         let unsure = try capture("кофе 25к и наушники 55$", body: CaptureReplyBodies.coffeeAndHeadphones)
 
@@ -79,7 +79,7 @@ struct FeedbackChoiceTests {
 
     // MARK: One pass, one haptic
 
-    @Test("проход с разными исходами — один отклик, самый важный: ошибка, «проверь», «записал», «в очереди»")
+    @Test("проход с разными исходами — один отклик, самый важный: ошибка, «проверьте», «записал», «в очереди»")
     func strongestOfPass() throws {
         let written = QueueEvent.wrote([try capture(body: CaptureReplyBodies.coffee)])
         let unsure = QueueEvent.wrote([try capture(body: CaptureReplyBodies.coffeeAndHeadphones)])

@@ -7,7 +7,7 @@ struct RejectionTextTests {
     @Test(
         "текст сервера по-английски — на экране по-русски",
         arguments: [
-            ("capturedAt is older than 30 days", "старше 30 дней — сервер такие не берёт, запиши в Mini App"),
+            ("capturedAt is older than 30 days", "старше 30 дней — сервер такие не берёт, запишите в Mini App"),
             (
                 "capturedAt must be an ISO 8601 time with seconds and a time zone, like 2026-10-27T09:15:00+05:00",
                 "сервер не понял время ввода"
@@ -30,8 +30,8 @@ struct RejectionTextTests {
             ("Amount must be no more than 1,000,000,000", "больше 1 000 000 000 — сервер такую запись не берёт"),
             ("currency must be UZS or USD", "сервер пишет только сумы и доллары"),
             ("merchant must be a string of up to 200 characters", "название магазина длиннее 200 символов"),
-            ("accountName must be a string of up to 100 characters", "имя счёта длиннее 100 символов — поправь в настройках Kapelka"),
-            ("No visible account to record into", "в Kapelka все счета скрыты — открой счёт в Mini App"),
+            ("accountName must be a string of up to 100 characters", "имя счёта длиннее 100 символов — поправьте в настройках Kapelka"),
+            ("No visible account to record into", "в Kapelka все счета скрыты — откройте счёт в Mini App"),
         ]
     )
     func paymentErrors(server: String, shown: String) {

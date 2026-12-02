@@ -343,7 +343,7 @@ struct VoiceCaptureTests {
         #expect(await eventually { await voice.problem == .noMicrophone })
         #expect(voice.phase == .idle)
         #expect(VoiceProblem.noMicrophone.needsKeyboard)
-        #expect(VoiceProblem.noMicrophone.message == "Микрофон недоступен — напиши текстом")
+        #expect(VoiceProblem.noMicrophone.message == "Микрофон недоступен — напишите текстом")
     }
 
     @Test("фраза не сохранилась на телефоне — сообщение, фраза остаётся на экране")
@@ -425,10 +425,27 @@ struct VoiceCaptureTests {
         #expect(request.take() == false)
     }
 
-    @Test("сообщения — по-русски, у «скачай диктовку» путь в Настройках")
+    @Test("сообщения — по-русски, у «скачайте диктовку» путь в Настройках")
     func messages() {
         #expect(VoiceProblem.noRussianDictation.message.contains("русскую диктовку"))
         #expect(VoiceProblem.microphoneDenied.message.contains("Микрофон"))
-        #expect(VoiceProblem.nothingHeard.message == "Не расслышал — скажи ещё раз или напиши")
+        #expect(VoiceProblem.nothingHeard.message == "Не расслышал — скажите ещё раз или напишите")
+    }
+
+    @Test(
+        "сообщения на «вы», как у бота (#312)",
+        arguments: [
+            (VoiceProblem.noRussianDictation,
+             "Скачайте русскую диктовку: Настройки → Основные → Клавиатура — включите «Диктовку» и добавьте клавиатуру "
+                + "«Русская». Пока — текстом"),
+            (.unavailable, "Распознавание речи сейчас недоступно — напишите текстом"),
+            (.noMicrophone, "Микрофон недоступен — напишите текстом"),
+            (.nothingHeard, "Не расслышал — скажите ещё раз или напишите"),
+            (.failed, "Распознавание прервалось — напишите текстом"),
+            (.notSaved, "Не сохранилось на телефоне — запишите текстом ещё раз"),
+        ]
+    )
+    func formalMessages(problem: VoiceProblem, expected: String) {
+        #expect(problem.message == expected)
     }
 }

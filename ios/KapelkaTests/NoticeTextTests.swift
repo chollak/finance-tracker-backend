@@ -160,7 +160,7 @@ struct NoticeTextTests {
         #expect(WrittenText.records(111) == "111 записей")
     }
 
-    @Test("«проверь»: одна запись — «Записал, проверь: …», догаданная категория с «?»")
+    @Test("«проверьте»: одна запись — «Записал, проверьте: …», догаданная категория с «?»")
     func needsReview() {
         let headphones = record(
             "наушники", "Покупки", minor: 5_500, currency: "USD", needsReview: true,
@@ -168,7 +168,7 @@ struct NoticeTextTests {
         )
 
         #expect(notices([.wrote([written([headphones])])]).map(\.body) == [
-            "Записал, проверь: наушники · Покупки? · \(amount(-5_500, "USD"))",
+            "Записал, проверьте: наушники · Покупки? · \(amount(-5_500, "USD"))",
         ])
     }
 
@@ -186,7 +186,7 @@ struct NoticeTextTests {
         let review = try phrase("долг", ServerReply.saved(status: "needs_review", title: "Записал долг", summary: "Долгов записано: 1"))
 
         #expect(notices([.wrote([saved])]).map(\.body) == ["Записал: Кофе · 25 000 сум"])
-        #expect(notices([.wrote([review])]).map(\.body) == ["Записал, проверь: Долгов записано: 1"])
+        #expect(notices([.wrote([review])]).map(\.body) == ["Записал, проверьте: Долгов записано: 1"])
         #expect(notices([.wrote([saved, review])]).map(\.body) == ["Записал 2 записи · 1 к проверке"])
     }
 
@@ -263,7 +263,7 @@ struct NoticeTextTests {
         let old = refused("кофе 25к", "capturedAt is older than 30 days")
 
         #expect(notices([.rejected([old])]).map(\.body) == [
-            "Не записал: «кофе 25к»\nСтарше 30 дней — сервер такие не берёт, запиши в Mini App",
+            "Не записал: «кофе 25к»\nСтарше 30 дней — сервер такие не берёт, запишите в Mini App",
         ])
     }
 
@@ -291,7 +291,7 @@ struct NoticeTextTests {
     func token() {
         #expect(notices([.tokenRefused]) == [Notice(
             id: NoticeText.tokenId,
-            body: "Сервер не принял токен — проверь токен в настройках Kapelka",
+            body: "Сервер не принял токен — проверьте токен в настройках Kapelka",
             opens: .settings
         )])
     }

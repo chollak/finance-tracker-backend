@@ -46,10 +46,10 @@ enum QueueStatus {
     }
 
     /// On the screen and in the notification of FT-253 alike.
-    static let tokenRefusedText = "Сервер не принял токен — проверь токен в настройках Kapelka"
+    static let tokenRefusedText = "Сервер не принял токен — проверьте токен в настройках Kapelka"
 
     private static func problem(_ state: QueueState, configured: Bool) -> String? {
-        if !configured { return "Укажи адрес и токен в настройках Kapelka" }
+        if !configured { return "Укажите адрес и токен в настройках Kapelka" }
         if state.tokenRefused { return tokenRefusedText }
         return nil
     }

@@ -118,7 +118,7 @@ struct RecordsPhraseDeleteTests {
         #expect(changes.all == [.deleted(["bread"])])
     }
 
-    @Test("без связи — ничего не меняется, «Нет связи — попробуй позже», как свайп")
+    @Test("без связи — ничего не меняется, «Нет связи — попробуйте позже», как свайп")
     func offline() async throws {
         let routes = RoutedTransport(
             page: [Self.firstPage],
@@ -130,7 +130,7 @@ struct RecordsPhraseDeleteTests {
         await list.delete(Self.phrase)
 
         #expect(ids(list) == ["bread", "milk", "lunch"])
-        #expect(list.notice?.text == "Нет связи — попробуй позже")
+        #expect(list.notice?.text == "Нет связи — попробуйте позже")
         #expect(list.notice?.restorable == [])
         #expect(changes.all.isEmpty)
     }

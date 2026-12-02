@@ -130,4 +130,18 @@ struct WalletAmountTests {
     func leadingZeros() {
         #expect(WalletAmount.read("007,50 USD") == .amount("7.50", .usd))
     }
+
+    @Test(
+        "почему оплата осталась на телефоне — на «вы» (#312)",
+        arguments: [
+            (WalletAmount.Problem.missing, "Wallet не передал сумму — запишите в Mini App"),
+            (.zero, "Wallet передал сумму 0 — запишите в Mini App"),
+            (.unreadable, "не понял сумму «12 UZS» — запишите в Mini App"),
+            (.noCurrency, "в сумме нет валюты — укажите валюту карты в настройках Kapelka, а эту оплату запишите в Mini App"),
+            (.otherCurrency("EUR"), "валюта EUR — Kapelka пишет только сумы и доллары, запишите в Mini App"),
+        ]
+    )
+    func reasons(problem: WalletAmount.Problem, expected: String) {
+        #expect(problem.reason(wallet: "12 UZS") == expected)
+    }
 }

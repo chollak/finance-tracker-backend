@@ -53,10 +53,10 @@ struct CaptureRow: Identifiable, Equatable {
     /// What the swipe «Удалить» says (FT-220): `removed` — the record as the queue took it off the phone, `nil` when its
     /// request went out between the swipe and the tap. `nil` — nothing to say.
     static func deleteNote(_ removed: Capture?) -> String? {
-        guard let removed else { return "Запись уже отправляется — если сервер её запишет, удали её в «Записях»" }
+        guard let removed else { return "Запись уже отправляется — если сервер её запишет, удалите её в «Записях»" }
         // A timeout says nothing about whether the server wrote it; «Записи» show what it wrote. Without a network it
         // never left the phone (FT-256)
-        return removed.mayBeOnServer ? "Удалено. Запись уже уходила на сервер — проверь «Записи»" : nil
+        return removed.mayBeOnServer ? "Удалено. Запись уже уходила на сервер — проверьте «Записи»" : nil
     }
 
     /// What VoiceOver hears after the swipe «Удалить» (#346): the words under the field — a note or «Не удалилось: …»;

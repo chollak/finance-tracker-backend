@@ -142,7 +142,7 @@ struct RecordsListTests {
         await list.loadMore()
         #expect(ids(list) == ["a"])
         #expect(list.moreProblem == .later(.offline))
-        #expect(list.moreProblem?.message == "Нет связи — попробуй позже")
+        #expect(list.moreProblem?.message == "Нет связи — попробуйте позже")
         #expect(list.hasMore)
 
         await list.loadMore()
@@ -277,12 +277,12 @@ struct RecordsListTests {
     }
 
     @Test(
-        "плашка правки называет причину: «Сервер не ответил — попробуй позже», строка на месте (#282)",
+        "плашка правки называет причину: «Сервер не ответил — попробуйте позже», строка на месте (#282)",
         arguments: [
-            (FakeTransport.Reply.failure(.notConnectedToInternet), "Нет связи — попробуй позже"),
-            (.failure(.timedOut), "Сервер не ответил — попробуй позже"),
-            (.http(503, body: ""), "Сервер не ответил — попробуй позже"),
-            (.http(429, body: ServerReply.rateLimited, headers: ["Retry-After": "60"]), "Сервер просит подождать — попробуй позже"),
+            (FakeTransport.Reply.failure(.notConnectedToInternet), "Нет связи — попробуйте позже"),
+            (.failure(.timedOut), "Сервер не ответил — попробуйте позже"),
+            (.http(503, body: ""), "Сервер не ответил — попробуйте позже"),
+            (.http(429, body: ServerReply.rateLimited, headers: ["Retry-After": "60"]), "Сервер просит подождать — попробуйте позже"),
             (.http(400, body: RecordsReply.categoryTypeMismatch), "Сервер не принял запрос"),
         ]
     )

@@ -206,7 +206,7 @@ struct LastPhraseTests {
     func settings() throws {
         let capture = phrase("кофе 25к")
         let unset = try #require(card(state([capture]), configured: false))
-        #expect(texts(unset) == ["Укажи адрес и токен"])
+        #expect(texts(unset) == ["Укажите адрес и токен"])
         #expect(unset.lines.map(\.kind) == [.notConfigured])
         #expect(unset.opensSettings)
         #expect(!unset.offersSendNow)
@@ -253,20 +253,20 @@ struct LastPhraseTests {
         ]))
     }
 
-    @Test("«кофе 25к, такси» — «Записал: кофе…» и «Без суммы, не записал: такси — скажи с суммой»")
+    @Test("«кофе 25к, такси» — «Записал: кофе…» и «Без суммы, не записал: такси — скажите с суммой»")
     func withoutAmount() throws {
         let capture = try written("кофе 25к, такси", body: CaptureReplyBodies.coffeeAndTaxiWithoutAmount)
         let shown = try #require(card(state([capture])))
 
         #expect(texts(shown) == [
             "Записал: кофе · Кафе · −25\u{00A0}000\u{00A0}сум · Карта",
-            "Без суммы, не записал: такси — скажи с суммой",
+            "Без суммы, не записал: такси — скажите с суммой",
         ])
         #expect(shown.lines.map(\.kind) == [.written, .withoutAmount])
         #expect(shown.lines.last?.record == nil)
     }
 
-    @Test("«проверь» — «Записал, проверь: …» и «Что я предположил»")
+    @Test("«проверьте» — «Записал, проверьте: …» и «Что я предположил»")
     func review() throws {
         let capture = try written("кофе 25к и наушники 55$", body: CaptureReplyBodies.coffeeAndHeadphones)
         let shown = try #require(card(state([capture])))
@@ -274,7 +274,7 @@ struct LastPhraseTests {
 
         #expect(texts(shown) == [
             "Записал: кофе · Кафе · −25\u{00A0}000\u{00A0}сум · Карта",
-            "Записал, проверь: наушники · Покупки? · −55,00\u{00A0}USD · Карта",
+            "Записал, проверьте: наушники · Покупки? · −55,00\u{00A0}USD · Карта",
         ])
         #expect(headphones.kind == .review)
         #expect(headphones.explanation == .assumed([
@@ -286,7 +286,7 @@ struct LastPhraseTests {
         #expect(shown.lines.first?.explanation == nil)
     }
 
-    @Test("«проверь» без догадок — общая фраза сервера")
+    @Test("«проверьте» без догадок — общая фраза сервера")
     func reviewWithoutGuesses() throws {
         let record = CapturedRecord(
             id: "rec-1", type: .expense, amountMinor: 50_000_000, currency: "UZS", categoryId: "cat-transfer",
@@ -296,7 +296,7 @@ struct LastPhraseTests {
         let reply = CaptureReply(status: "needs_review", title: "Нужно проверить", summary: "…", records: [record])
         let shown = try #require(card(state([phrase("вернули 500к", .sent, attempts: 1, reply: reply)])))
 
-        #expect(texts(shown) == ["Записал, проверь: вернули · Переводы · −500\u{00A0}000\u{00A0}сум · Карта"])
+        #expect(texts(shown) == ["Записал, проверьте: вернули · Переводы · −500\u{00A0}000\u{00A0}сум · Карта"])
         #expect(shown.lines.first?.explanation == .unsure)
     }
 
@@ -327,10 +327,10 @@ struct LastPhraseTests {
         #expect(texts(named) == ["Записал: кофе · Кафе · −45\u{00A0}000\u{00A0}сум · Карта"])
     }
 
-    @Test("повтор с «проверь» — без «Что я предположил», общая фраза")
+    @Test("повтор с «проверьте» — без «Что я предположил», общая фраза")
     func afterLostAnswerReview() throws {
         let shown = try #require(card(state([phrase("кофе 45", .sent, attempts: 2, reply: Self.repeated(needsReview: true))])))
-        #expect(texts(shown) == ["Записал, проверь: кофе · Кафе · −45\u{00A0}000\u{00A0}сум"])
+        #expect(texts(shown) == ["Записал, проверьте: кофе · Кафе · −45\u{00A0}000\u{00A0}сум"])
         #expect(shown.lines.first?.explanation == .unsure)
     }
 
@@ -348,7 +348,7 @@ struct LastPhraseTests {
     func repeatWhileFirstIsWritten() throws {
         let taxi = phrase("кофе 25к, такси", .sent, attempts: 2, reply: try Self.repeatedWhole(CaptureReplyBodies.coffeeAndTaxiWithoutAmount))
         let withoutAmount = try #require(card(state([taxi])))
-        #expect(texts(withoutAmount).last == "Без суммы, не записал: такси — скажи с суммой")
+        #expect(texts(withoutAmount).last == "Без суммы, не записал: такси — скажите с суммой")
         #expect(withoutAmount.footnote == nil)
 
         let headphones = phrase(
@@ -393,19 +393,19 @@ struct LastPhraseTests {
         let reply = CaptureReply(status: "no_transaction", title: "Не нашёл операцию", summary: "Не удалось распознать сумму или операцию")
         let shown = try #require(card(state([phrase("привет", .sent, attempts: 1, reply: reply)])))
 
-        #expect(texts(shown) == ["Не нашёл операцию — скажи с суммой, например: „кофе 25 тысяч“"])
+        #expect(texts(shown) == ["Не нашёл операцию — скажите с суммой, например: „кофе 25 тысяч“"])
         #expect(shown.lines.map(\.kind) == [.notFound])
         #expect(shown.deletion == nil)
     }
 
-    @Test("только без суммы — «Без суммы, не записал: такси — скажи с суммой», а не «не нашёл»")
+    @Test("только без суммы — «Без суммы, не записал: такси — скажите с суммой», а не «не нашёл»")
     func onlyWithoutAmount() throws {
         let reply = CaptureReply(
             status: "no_transaction", title: "Не нашёл операцию", summary: "…",
             withoutAmount: [CapturedWithoutAmount(description: "такси", category: "Транспорт")]
         )
         let shown = try #require(card(state([phrase("такси", .sent, attempts: 1, reply: reply)])))
-        #expect(texts(shown) == ["Без суммы, не записал: такси — скажи с суммой"])
+        #expect(texts(shown) == ["Без суммы, не записал: такси — скажите с суммой"])
     }
 
     @Test("сервер отказал (400) — «Не записал: причина»")
@@ -413,7 +413,7 @@ struct LastPhraseTests {
         let capture = phrase("кофе 25к", .rejected, attempts: 1, rejection: "capturedAt is older than 30 days")
         let shown = try #require(card(state([capture])))
 
-        #expect(texts(shown) == ["Не записал: старше 30 дней — сервер такие не берёт, запиши в Mini App"])
+        #expect(texts(shown) == ["Не записал: старше 30 дней — сервер такие не берёт, запишите в Mini App"])
         #expect(shown.lines.map(\.kind) == [.refused])
         #expect(shown.deletion == nil)
     }
@@ -478,7 +478,7 @@ struct LastPhraseTests {
             clientId: removedId,
             removed: .init(text: "такси 18к", capturedAt: Self.inputTime.addingTimeInterval(60), mayBeOnServer: true)
         )
-        #expect(texts(card(state([older]), marks: tried)) == ["Удалено с телефона — она уже уходила на сервер, проверь «Записи»"])
+        #expect(texts(card(state([older]), marks: tried)) == ["Удалено с телефона — она уже уходила на сервер, проверьте «Записи»"])
 
         let newer = phrase("обед 60к", minutesLater: 2)
         #expect(card(state([older, newer]), marks: removed)?.heard == "Услышал: обед 60к")

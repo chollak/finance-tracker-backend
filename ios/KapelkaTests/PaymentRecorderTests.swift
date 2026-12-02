@@ -117,7 +117,7 @@ final class PaymentRecorderTests {
         try await recorder.record(PaymentInput(amount: "10,00 €", merchant: "Shop", card: "Visa"))
 
         #expect(await notices.texts == [
-            "Не записал: Shop · 10,00 €\nВалюта EUR — Kapelka пишет только сумы и доллары, запиши в Mini App",
+            "Не записал: Shop · 10,00 €\nВалюта EUR — Kapelka пишет только сумы и доллары, запишите в Mini App",
         ])
         #expect(await notices.places == [.capture])
         #expect(await harness.transport.requests.isEmpty)
@@ -130,7 +130,7 @@ final class PaymentRecorderTests {
 
         try await recorder.record(PaymentInput())
 
-        #expect(await notices.texts == ["Не записал: Оплата Apple Pay\nWallet не передал сумму — запиши в Mini App"])
+        #expect(await notices.texts == ["Не записал: Оплата Apple Pay\nWallet не передал сумму — запишите в Mini App"])
     }
 
     @Test("сервер отказал (400) — команда молчит: «Не записал: …» даёт проход (FT-253)")
@@ -155,7 +155,7 @@ final class PaymentRecorderTests {
         try await recorderRefused.record(Self.mazzali)
 
         #expect(await notices.texts == [
-            "\(Self.mazzaliLine) — в очереди: укажи адрес и токен в настройках Kapelka",
+            "\(Self.mazzaliLine) — в очереди: укажите адрес и токен в настройках Kapelka",
             // Why the token: the token's own one notice says it (FT-253)
             "\(Self.mazzaliLine) — в очереди до нового токена",
         ])
@@ -331,7 +331,7 @@ final class PaymentRecorderTests {
         try await recorder.record(PaymentInput(amount: "4.50", merchant: "Shop", card: "Visa"))
 
         #expect(try await harness.transport.paymentBodies().map(\.currency) == ["USD"])
-        #expect(await notices.texts.last?.contains("укажи валюту карты в настройках Kapelka") == true)
+        #expect(await notices.texts.last?.contains("укажите валюту карты в настройках Kapelka") == true)
         #expect(try harness.store.load().captures.map(\.state) == [.sent, .rejected])
     }
 
