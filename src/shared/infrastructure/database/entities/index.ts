@@ -17,3 +17,4 @@ export { LoginToken } from './LoginToken';
 export { Audit } from './Audit';
 export { Goal } from './Goal';
 export { AppSignature } from './AppSignature';
+export { SyncTombstone } from './SyncTombstone';

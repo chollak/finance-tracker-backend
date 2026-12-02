@@ -10,7 +10,12 @@ import { bigintNumber } from '../transformers';
 @Index('IDX_account_moves_user', ['userId'])
 @Index('IDX_account_moves_from', ['fromAccountId'])
 @Index('IDX_account_moves_to', ['toAccountId'])
+@Index('IDX_account_moves_user_sync', ['userId', 'syncSeq'])
 export class AccountMove {
+  /** The change number of the row's last write (#480), given by a trigger; never written by the app. */
+  @Column({ type: 'integer', name: 'sync_seq', default: 0, insert: false, update: false })
+  syncSeq!: number;
+
   @PrimaryColumn()
   id!: string;
 

@@ -4,6 +4,7 @@ import path from 'path';
 import { AppDataSource, DATABASE_BACKUP_DIR, DATABASE_FILE } from './database.config';
 import { backupDatabaseFile, findSchemaDrift, runMigrationsWithBackup } from './migrationRunner';
 import { MIGRATIONS } from './migrations';
+import { findMissingSyncTriggers } from './syncTriggers';
 
 /**
  * Command line for schema migrations (run through the compiled build):
@@ -30,6 +31,14 @@ async function show(): Promise<void> {
   console.log(drift.length === 0
     ? 'Schema matches the entities.'
     : `Schema differs from the entities (${drift.length} statements would be needed):\n${drift.join(';\n')}`);
+
+  // The start refuses a database without them (#480); show it before a start does
+  if (appliedNames.size > 0) {
+    const missing = await findMissingSyncTriggers(AppDataSource);
+    console.log(missing.length === 0
+      ? 'All change-number triggers are there.'
+      : `Change-number triggers are missing (the app will not start): ${missing.join(', ')}`);
+  }
 }
 
 async function run(): Promise<void> {

@@ -91,7 +91,8 @@ describe('the app as createModules() assembles it (#294)', () => {
       if (url.hostname !== '127.0.0.1') throw new Error(`A request off the machine: ${url.origin}`);
       return loopbackOnly(input, init);
     });
-    for (const { name } of await AppDataSource.query(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name <> 'migrations'`)) {
+    // The one row of sync_counter stays: without it no row could get its change number (#480)
+    for (const { name } of await AppDataSource.query(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT IN ('migrations', 'sync_counter')`)) {
       await AppDataSource.query(`DELETE FROM "${name}"`);
     }
 

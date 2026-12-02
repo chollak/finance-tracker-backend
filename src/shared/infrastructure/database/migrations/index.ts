@@ -21,6 +21,7 @@ import { NotificationAttempts1762500000000 } from './1762500000000-NotificationA
 import { AccountOpeningAt1762600000000 } from './1762600000000-AccountOpeningAt';
 import { HandledMessages1762700000000 } from './1762700000000-HandledMessages';
 import { AppSignatures1762800000000 } from './1762800000000-AppSignatures';
+import { SyncSeq1762900000000 } from './1762900000000-SyncSeq';
 
 /**
  * Every schema change is a migration listed here, in order. Classes are listed explicitly instead of
@@ -50,4 +51,5 @@ export const MIGRATIONS = [
   AccountOpeningAt1762600000000,
   HandledMessages1762700000000,
   AppSignatures1762800000000,
+  SyncSeq1762900000000,
 ];
