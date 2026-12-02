@@ -18,12 +18,10 @@ export interface ComposerViewProps {
   onText: (text: string) => void;
   onSend: () => void;
   onChip: (chip: QuickChip) => void;
-  onVoice: () => void;
+  /** The round button of an empty field: there is nothing to send yet, so it puts the cursor in the field (#314). */
+  onFocusField: () => void;
   onCamera: () => void;
-  /**
-   * No connection (FT-129, board «Главная без связи»): the microphone is a `track` circle, not the main button, and
-   * says it does not work; the send arrow writes on the device.
-   */
+  /** No connection (FT-129, board «Главная без связи»): the send arrow writes on the device. */
   offline?: boolean;
 }
 
@@ -48,15 +46,6 @@ function KeypadIcon() {
   return (
     <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" fill="currentColor">
       {[5, 10, 15].flatMap((cy) => [5, 10, 15].map((cx) => <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r="1.6" />))}
-    </svg>
-  );
-}
-
-function MicIcon() {
-  return (
-    <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
-      <rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor" />
-      <path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
     </svg>
   );
 }
@@ -86,13 +75,19 @@ function ReadingIcon() {
 /** Words while the phrase is read: a live region from the start, silent until then, so the change is announced. */
 const READING = 'Распознаю…';
 
+/** The empty field's round button: what is missing before anything can be sent (Button.md). */
+const EMPTY_ROUND = 'Напишите, что записать';
+
 /**
  * The composer at the bottom of Home as the board «Главная» and Composer.md draw it (FT-114), from given
  * chips and text; `Composer` reads them and acts. On the screen's background, fixed to the bottom: the quick
  * chips in one row that scrolls sideways (44px pills in their category's pastel, the name 14px/700 and the
- * amount 500), then the 56px field on `card` with the camera and «Ввести вручную» inside, and the round 56px
- * `primary` button: the microphone while the field is empty, the send arrow once there is text. Without a connection
- * the microphone is on `track` (FT-129).
+ * amount 500), then the 56px field on `card` with the camera and «Ввести вручную» inside, and the round 56px button
+ * with the send arrow: `primary` once there is text, `track` while the field is empty (#314).
+ *
+ * The boards draw a microphone on the empty field, but voice is in the bot and the iOS app, not in the Mini App
+ * (FT-117 dropped): a microphone here could only say «not here». The grey arrow is Pastel's «what is missing»
+ * (Button.md) — its label says so, and a tap puts the cursor in the field, the one way to write a phrase here.
  */
 export function ComposerView({
   chips,
@@ -102,7 +97,7 @@ export function ComposerView({
   onText,
   onSend,
   onChip,
-  onVoice,
+  onFocusField,
   onCamera,
   offline = false,
 }: ComposerViewProps) {
@@ -202,13 +197,9 @@ export function ComposerView({
           >
             {sending ? <ReadingIcon /> : <SendIcon />}
           </Button>
-        ) : offline ? (
-          <Button variant="round" aria-label="Голосовой ввод — без связи не работает" onClick={onVoice} className="bg-track text-ink">
-            <MicIcon />
-          </Button>
         ) : (
-          <Button variant="round" aria-label="Голосовой ввод" onClick={onVoice}>
-            <MicIcon />
+          <Button variant="round" aria-label={EMPTY_ROUND} onClick={onFocusField} className="bg-track text-ink">
+            <SendIcon />
           </Button>
         )}
       </form>

@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { ArrowUp, Bell, Download, FileText, Mic, MicOff, Palette, PenLine, User, Wallet } from 'lucide-react';
+import { ArrowUp, Bell, Download, FileText, MicOff, Palette, PenLine, User, Wallet } from 'lucide-react';
 import {
   AccountPicker,
   BackButton,
@@ -87,7 +87,8 @@ function Panel({ theme, long }: { theme: 'light' | 'dark'; long: boolean }) {
         <Button>{t('Сохранить расход')}</Button>
         <Button disabled>Введите сумму</Button>
         <div className="flex items-center gap-3">
-          <Button variant="round" aria-label="Голосовой ввод"><Mic strokeWidth={1.9} /></Button>
+          {/* The composer's round button (#314): grey while the field is empty, the main colour once there is text */}
+          <Button variant="round" aria-label="Напишите, что записать" className="bg-track text-ink"><ArrowUp strokeWidth={1.9} /></Button>
           <Button variant="round" aria-label="Отправить"><ArrowUp strokeWidth={1.9} /></Button>
           <Button variant="round-secondary" aria-label="Ручной ввод"><PenLine strokeWidth={1.9} /></Button>
           {/* «Назад» of a nested screen (on `card`); inside Telegram it gives way to Telegram's BackButton.
