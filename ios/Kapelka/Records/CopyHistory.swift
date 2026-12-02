@@ -12,6 +12,8 @@ struct CopyHistory: Equatable, Sendable {
     var notes: [OperationNote] = []
     /// Every record of the copy by id, deleted and archived ones too: a note names its record even when it is gone.
     var all: [String: CopyRecord] = [:]
+    /// The rate in effect, for the days' totals in сум (#508); `nil` — none yet.
+    var usdRateMinor: Int?
 }
 
 extension OfflineCopy {
@@ -23,6 +25,7 @@ extension OfflineCopy {
             let categories = try await store.categories()
             let accounts = try await store.accounts()
             let notes = await queue.state().notes
+            let usdRate = try await store.usdRate()
             let byId = Dictionary(categories.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             return CopyHistory(
                 records: copy.filter(\.isShownInHistory).map { Record(copy: $0, category: $0.categoryId.flatMap { byId[$0] }) },
@@ -30,7 +33,8 @@ extension OfflineCopy {
                 accounts: accounts,
                 meta: meta,
                 notes: notes,
-                all: Dictionary(copy.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+                all: Dictionary(copy.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }),
+                usdRateMinor: UsdRate.effectiveMinor(usdRate)
             )
         } catch {
             return CopyHistory()

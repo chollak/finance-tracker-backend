@@ -2,7 +2,8 @@ import SwiftUI
 
 /// One row of a record in Pastel (#499; `TransactionList.md`, boards «История» and «Главная»): the category's circle
 /// with its letter on its pastel, the name, the caption under it, the amount — expenses `ink` with «−», income green
-/// with «+». «Проверить» is a mark after the name. The same row in «Записи» and in «Последние операции» of Home; the
+/// with «+». «Проверить» is a mark after the name. Sizes of the boards (#508): the name and the amount 15 pt
+/// (`.subheadline`), the caption 13 pt (`.footnote`) on one line. The same row in «Записи» and in «Последние операции» of Home; the
 /// list around it gives the card and the tap. At the accessibility sizes the amount goes under the name: beside it the
 /// name broke letter by letter (FT-220 review, #482).
 struct RecordLineView: View {
@@ -27,8 +28,9 @@ struct RecordLineView: View {
                 .dynamicTypeSize(...DynamicTypeSize.xLarge)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    // `type-body-strong`: 15 pt bold, as the boards' name
                     Text(line.name)
-                        .font(.body.weight(.bold))
+                        .font(.subheadline.weight(.bold))
                         .foregroundStyle(PastelColor.ink.color)
                         .lineLimit(stacked ? 3 : 1)
                     if line.needsReview {
@@ -38,10 +40,11 @@ struct RecordLineView: View {
                     }
                 }
                 if !line.caption.isEmpty {
+                    // 13 pt, one line cut with «…» as on the boards; at the accessibility sizes two
                     Text(line.caption)
                         .font(.footnote.weight(.medium))
                         .foregroundStyle(PastelColor.muted.color)
-                        .lineLimit(2)
+                        .lineLimit(stacked ? 2 : 1)
                 }
                 if stacked {
                     amount
@@ -63,7 +66,7 @@ struct RecordLineView: View {
     /// Never cut: digit groups hold together with non-breaking spaces, and the amount shrinks rather than loses digits.
     private var amount: some View {
         Text(line.amount)
-            .font(.body.weight(.heavy).monospacedDigit())
+            .font(.subheadline.weight(.heavy).monospacedDigit())
             .foregroundStyle((line.isIncome ? PastelColor.income : .ink).color)
             .lineLimit(1)
             .minimumScaleFactor(0.6)

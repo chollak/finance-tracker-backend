@@ -2,14 +2,17 @@ import Foundation
 import Testing
 @testable import Kapelka
 
-/// The day's total in the header of «Записи» (FT-254, decision 2026-10-31): as the Mini App's history
-/// (`buildRecordDays` with `dayTotals`, `netInUzs` and `formatNetMinor` in `webapp/src/entities/transaction/lib`) —
-/// all the records of the day, «проверить» ones too, income adds, expenses subtract, summed in tiyins and rounded
-/// once; dollars apart, as they are, not at a rate. The last loaded day waits for the next page (`lastDayComplete`).
+/// The day's total in the header of «Записи» (FT-254; #508): as the Mini App's history (`buildRecordDays` with
+/// `dayTotals`, `netInUzs` and `formatNetMinor` in `webapp/src/entities/transaction/lib`) — all the records of the day,
+/// «проверить» ones too, income adds, expenses subtract, summed in tiyins and rounded once; dollars at the rate, each
+/// rounded to whole сум, with «≈» before the total (board «История»); without a rate a day with dollars has no total.
+/// The last loaded day waits for the next page (`lastDayComplete`).
 @Suite("Записи: итог дня")
 struct RecordDayTotalsTests {
     /// 2026-10-29 14:32:05 in Tashkent.
     private static let now = TestClock().now
+    /// 12 600 сум for a dollar, as the fake server's `usdRate`.
+    private static let rate = 1_260_000
 
     private var calendar: Calendar {
         var calendar = Calendar(identifier: .gregorian)
@@ -31,8 +34,11 @@ struct RecordDayTotalsTests {
         return try JSONDecoder().decode(Record.self, from: Data(json.utf8))
     }
 
-    private func days(_ records: [Record], lastDayComplete: Bool = true) -> [RecordDay] {
-        RecordDays.days(records, accountNames: [:], now: Self.now, calendar: calendar, lastDayComplete: lastDayComplete)
+    private func days(_ records: [Record], lastDayComplete: Bool = true, usdRateMinor: Int? = rate) -> [RecordDay] {
+        RecordDays.days(
+            records, accountNames: [:], now: Self.now, calendar: calendar, lastDayComplete: lastDayComplete,
+            usdRateMinor: usdRateMinor
+        )
     }
 
     private func headers(_ records: [Record], lastDayComplete: Bool = true) -> [String] {
@@ -49,8 +55,8 @@ struct RecordDayTotalsTests {
         ])
 
         #expect(list == [
-            "Сегодня · \u{2212}43\u{00A0}000\u{00A0}сум",
-            "Вчера · +11\u{00A0}995\u{00A0}000\u{00A0}сум",
+            "Сегодня, 29 октября · \u{2212}43\u{00A0}000\u{00A0}сум",
+            "Вчера, 28 октября · +11\u{00A0}995\u{00A0}000\u{00A0}сум",
         ])
     }
 
@@ -61,11 +67,11 @@ struct RecordDayTotalsTests {
             record("unsure", amountMinor: 10_000_000, needsReview: true),
         ])
 
-        #expect(list.map(\.total) == ["\u{2212}125\u{00A0}000\u{00A0}сум"])
+        #expect(list.map(\.total?.text) == ["\u{2212}125\u{00A0}000\u{00A0}сум"])
     }
 
-    @Test("доллары — отдельной суммой без пересчёта; день только в долларах — только доллары")
-    func dollarsApart() throws {
+    @Test("доллары — по курсу в сумах, каждый округлён до сума; перед итогом «≈», как в Mini App")
+    func dollarsAtTheRate() throws {
         let list = try headers([
             record("lunch", amountMinor: 12_000_000),
             record("headphones", amountMinor: 5_500, currency: "USD"),
@@ -73,10 +79,23 @@ struct RecordDayTotalsTests {
             record("app", date: "2026-10-28", amountMinor: 999, currency: "USD"),
         ])
 
+        // −120 000 − 55 × 12 600 + 43 × 12 600 = −271 200; 9,99 × 12 600 = 125 874
         #expect(list == [
-            "Сегодня · \u{2212}120\u{00A0}000\u{00A0}сум · \u{2212}12,00\u{00A0}USD",
-            "Вчера · \u{2212}9,99\u{00A0}USD",
+            "Сегодня, 29 октября · ≈\u{00A0}\u{2212}271\u{00A0}200\u{00A0}сум",
+            "Вчера, 28 октября · ≈\u{00A0}\u{2212}125\u{00A0}874\u{00A0}сум",
         ])
+    }
+
+    @Test("курса нет — у дня с долларами итога нет, у дня в сумах есть")
+    func dollarsWithoutRate() throws {
+        let list = try days([
+            record("lunch", amountMinor: 12_000_000),
+            record("app", amountMinor: 999, currency: "USD"),
+            record("bread", date: "2026-10-28", amountMinor: 500_000),
+        ], usdRateMinor: nil)
+
+        #expect(list.map(\.total?.text) == [nil, "\u{2212}5\u{00A0}000\u{00A0}сум"])
+        #expect(list.map(\.header) == ["Сегодня, 29 октября", "Вчера, 28 октября · \u{2212}5\u{00A0}000\u{00A0}сум"])
     }
 
     @Test("сумы складываются в тийинах и округляются один раз — как formatMinor у Mini App")
@@ -87,10 +106,10 @@ struct RecordDayTotalsTests {
             record("b", amountMinor: 2_500_050),
         ])
 
-        #expect(list.map(\.total) == ["\u{2212}50\u{00A0}001\u{00A0}сум"])
+        #expect(list.map(\.total?.text) == ["\u{2212}50\u{00A0}001\u{00A0}сум"])
     }
 
-    @Test("итог выше нуля — зелёный с «+», как доход; ниже нуля и ноль — обычным цветом; по каждой валюте отдельно")
+    @Test("итог выше нуля — зелёный с «+», как доход; ниже нуля и ноль — обычным цветом")
     func incomeIsGreen() throws {
         let list = try days([
             record("salary", type: "income", amountMinor: 1_000_000_000),
@@ -98,12 +117,9 @@ struct RecordDayTotalsTests {
             record("bread", date: "2026-10-28", amountMinor: 500_000),
         ])
 
-        #expect(list.map(\.totals) == [
-            [
-                DayTotal(text: "+10\u{00A0}000\u{00A0}000\u{00A0}сум", isIncome: true),
-                DayTotal(text: "\u{2212}9,99\u{00A0}USD", isIncome: false),
-            ],
-            [DayTotal(text: "\u{2212}5\u{00A0}000\u{00A0}сум", isIncome: false)],
+        #expect(list.map(\.total) == [
+            DayTotal(text: "≈\u{00A0}+9\u{00A0}874\u{00A0}126\u{00A0}сум", isIncome: true),
+            DayTotal(text: "\u{2212}5\u{00A0}000\u{00A0}сум", isIncome: false),
         ])
     }
 
@@ -114,7 +130,7 @@ struct RecordDayTotalsTests {
             record("out", amountMinor: 2_500_000),
         ])
 
-        #expect(list.map(\.totals) == [[DayTotal(text: "0\u{00A0}сум", isIncome: false)]])
+        #expect(list.map(\.total) == [DayTotal(text: "0\u{00A0}сум", isIncome: false)])
     }
 
     @Test("последний день загруженных страниц — без итога, пока не пришла следующая; остальные — с итогом")
@@ -124,10 +140,12 @@ struct RecordDayTotalsTests {
             record("b", date: "2026-10-28", amountMinor: 500_000),
         ]
 
-        #expect(days(records, lastDayComplete: false).map(\.total) == ["\u{2212}25\u{00A0}000\u{00A0}сум", nil])
-        #expect(headers(records, lastDayComplete: false) == ["Сегодня · \u{2212}25\u{00A0}000\u{00A0}сум", "Вчера"])
-        #expect(days(Array(records.prefix(1)), lastDayComplete: false).map(\.total) == [nil])
-        #expect(days(records, lastDayComplete: true).map(\.total) == [
+        #expect(days(records, lastDayComplete: false).map(\.total?.text) == ["\u{2212}25\u{00A0}000\u{00A0}сум", nil])
+        #expect(headers(records, lastDayComplete: false) == [
+            "Сегодня, 29 октября · \u{2212}25\u{00A0}000\u{00A0}сум", "Вчера, 28 октября",
+        ])
+        #expect(days(Array(records.prefix(1)), lastDayComplete: false).map(\.total?.text) == [nil])
+        #expect(days(records, lastDayComplete: true).map(\.total?.text) == [
             "\u{2212}25\u{00A0}000\u{00A0}сум", "\u{2212}5\u{00A0}000\u{00A0}сум",
         ])
     }
@@ -137,7 +155,7 @@ struct RecordDayTotalsTests {
         let firstPage = try [record("a", amountMinor: 2_500_000), record("b", date: "2026-10-28", amountMinor: 500_000)]
         let nextPage = try [record("c", date: "2026-10-28", amountMinor: 1_000_000)]
 
-        #expect(days(firstPage + nextPage).map(\.total) == [
+        #expect(days(firstPage + nextPage).map(\.total?.text) == [
             "\u{2212}25\u{00A0}000\u{00A0}сум", "\u{2212}15\u{00A0}000\u{00A0}сум",
         ])
     }

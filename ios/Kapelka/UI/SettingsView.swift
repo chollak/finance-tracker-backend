@@ -34,7 +34,9 @@ struct SettingsView: View {
             Form {
                 signatureSection
 
-                AccountSection(auth: model.auth)
+                AccountSection(auth: model.auth, hasCopy: model.records.hasCopy) {
+                    await model.records.eraseCopy()
+                }
 
                 Section {
                     TextField("https://пк.tailnet.ts.net", text: $address)

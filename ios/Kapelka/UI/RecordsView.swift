@@ -236,9 +236,10 @@ struct RecordsView: View {
     }
 }
 
-/// The day over its card (FT-254, board «История»): «Сегодня» on the left, the day's net on the right — above zero
-/// `income` with «+», as income is in the rows and in the Mini App's history; the rest `muted`. With large type the net
-/// goes under the day. VoiceOver hears it as one: «Сегодня · −120 000 сум».
+/// The day over its card (FT-254, board «История»): «Сегодня, 14 октября» on the left, 13 pt bold; the day's net in
+/// сум on the right, 13 pt heavy — above zero `income` with «+», as income is in the rows and in the Mini App's history;
+/// the rest `muted`. With large type the net goes under the day. VoiceOver hears it as one: «Сегодня, 14 октября ·
+/// −210 400 сум».
 private struct DayHeader: View {
     let day: RecordDay
 
@@ -250,20 +251,21 @@ private struct DayHeader: View {
             : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
         layout {
             Text(verbatim: day.title)
+                .fontWeight(.bold)
                 .foregroundStyle(PastelColor.muted.color)
             if !typeSize.isAccessibilitySize {
                 Spacer(minLength: 8)
             }
-            day.totals.enumerated().reduce(Text(verbatim: "")) { line, pair in
-                let (index, total) = pair
-                let amount = Text(verbatim: total.text)
+            if let total = day.total {
+                Text(verbatim: total.text)
+                    .fontWeight(.heavy)
+                    .monospacedDigit()
                     .foregroundStyle((total.isIncome ? PastelColor.income : PastelColor.muted).color)
-                return index == 0 ? amount : Text("\(line) · \(amount)")
+                    .lineLimit(1)
+                    .layoutPriority(1)
             }
-            .fontWeight(.heavy)
-            .monospacedDigit()
         }
-        .font(.footnote.weight(.semibold))
+        .font(.footnote)
         // The system's capitals of a grouped list's header: the board writes the day as it is
         .textCase(nil)
         .accessibilityElement(children: .ignore)
