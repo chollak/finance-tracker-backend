@@ -114,19 +114,18 @@ struct SignInView: View {
                 Button {
                     Task { await flow.start() }
                 } label: {
-                    Text("Войти через Telegram").frame(maxWidth: .infinity)
+                    Text("Войти через Telegram")
                 }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
+                // Pastel's main button: `.borderedProminent` under the app's tint was white on white in the dark theme
+                .buttonStyle(.pastelPrimary)
                 .disabled(flow.busy)
             case .waiting:
                 Button {
                     Task { await flow.openTelegram() }
                 } label: {
-                    Text("Открыть Telegram").frame(maxWidth: .infinity)
+                    Text("Открыть Telegram")
                 }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
+                .buttonStyle(.pastelPrimary)
                 Button("Отменить вход") {
                     Task { await flow.cancel() }
                 }
