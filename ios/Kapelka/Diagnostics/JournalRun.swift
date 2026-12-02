@@ -1,16 +1,19 @@
 import Foundation
 
-/// The three App Shortcuts the journal follows (#241).
+/// The three App Shortcuts the journal follows (#241), and the check of the copy's sums against the server's (#482).
 enum JournalCommand: String, Codable, Sendable {
     case recordPayment
     case recordExpense
     case sendQueue
+    /// «Остаток не сошёлся» (#482, `BalanceReconciler`): what the phone counted otherwise than the server.
+    case balanceCheck
 
     var title: String {
         switch self {
         case .recordPayment: "Записать оплату"
         case .recordExpense: "Записать трату"
         case .sendQueue: "Отправить очередь"
+        case .balanceCheck: "Сверка остатков"
         }
     }
 }
