@@ -359,7 +359,8 @@ export class ProcessTextInputUseCase {
       category: item.category,
       type: item.type,
       semanticType: item.semanticType,
-      needsReview: false,
+      // Its date was not the AI's to trust (#300): the record is to check
+      needsReview: item.needsReview === true,
       date: item.date || today,
       merchant: item.merchant,
       description: item.description,

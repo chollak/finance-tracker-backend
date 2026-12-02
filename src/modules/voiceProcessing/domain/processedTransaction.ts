@@ -65,6 +65,8 @@ export interface ItemWithoutAmount {
   /** «нал», «картой» said of this item. */
   paymentKind?: 'cash' | 'card';
   merchant?: string;
+  /** The AI's date for it was no real day up to the day of input (#300): its record is written to check. */
+  needsReview?: true;
 }
 
 /**

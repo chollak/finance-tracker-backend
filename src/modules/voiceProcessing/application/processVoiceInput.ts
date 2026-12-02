@@ -14,6 +14,7 @@ import { LearnedCategoryWords } from '../domain/categoryGuess';
 import { ParsedRecordWriter } from './writeParsedRecords';
 import { NoSpeechDetectedError } from '../domain/voiceErrors';
 import { todayDateOnly } from '../../../shared/domain/dates/dateOnly';
+import { checkAiAnswer } from './checkAiAnswer';
 
 const logger = getLogger(LogCategory.OPENAI);
 
@@ -131,10 +132,11 @@ export class ProcessVoiceInputUseCase {
 
       // Analyze the text with the user's categories (FT-099), counting «вчера» from the day it was said (FT-182)
       const today = input.today ?? todayDateOnly();
-      const parsed = await this.openAIService.analyzeInput(
+      // Checked here as well as by the writer: the items named without an amount are answered before it (#300)
+      const parsed = checkAiAnswer(await this.openAIService.analyzeInput(
         recognizedText,
         { ...(await analysisContextFor(this.categorySource, input.userId.trim())), today }
-      );
+      ), today);
 
       // Named without an amount: nothing is written for them, the bot asks «Сколько?» (FT-123)
       const withoutAmount = parsed.withoutAmount ?? [];

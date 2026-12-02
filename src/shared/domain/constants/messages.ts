@@ -82,7 +82,7 @@ ${categoryPrompt}
       - "вчера" = вчерашняя дата
       - "позавчера" = позавчерашняя дата
       - "в понедельник", "в субботу" = ближайший такой день недели не позже сегодняшнего
-      - "25го", "25 числа" = 25-е число текущего/следующего месяца
+      - "25го", "25 числа" = ближайшее 25-е число не позже сегодняшнего: этого месяца, если оно уже было, иначе прошлого
       - "на прошлой неделе" = примерно 7 дней назад
       - Если дата не указана — сегодня
 
@@ -187,6 +187,7 @@ ${categoryPrompt}
       - "yesterday" = yesterday's date from today
       - "day before yesterday" = day before yesterday from today
       - "on Monday", "on Saturday" = the latest such weekday, today included
+      - "on the 25th" = the latest 25th, today included: this month's if it has come, else last month's
       - "last week" = approximately 7 days ago
       - If no date specified, use today
 
