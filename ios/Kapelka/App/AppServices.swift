@@ -13,8 +13,8 @@ struct AppServices: Sendable {
     let sendQueue: SendQueueCommand
     /// What each run of the three commands did, on the phone only (#241).
     let journal: CommandJournal
-    /// The server's records for «Записи», with the queue's address and token (FT-219, FT-220).
-    let records: RecordsFeed
+    /// The accounts for «Карты → счета» of the settings (#415): the one records route still read from the server.
+    let accounts: RecordsClient
     /// The one entry for what the phone answers (FT-251): each pass of the queue, from the screen and the commands
     /// alike, and the screen's own events — a haptic on screen, the notifications off it (FT-253).
     let feedback: FeedbackEntry
@@ -33,6 +33,7 @@ struct AppServices: Sendable {
     static let shared = live()
 
     private static func live() -> AppServices {
+        LegacyFiles.removeRecordsCache()
         let journal = CommandJournal.live()
         let settings = SettingsStore()
         let cards = CardAccountStore()
@@ -47,14 +48,11 @@ struct AppServices: Sendable {
             transport: transport,
             keychain: .app,
             forgotten: {
-                RecordsCacheFile.inApplicationSupport.delete()
                 await later.value?.signedOut()
             },
             signedIn: { account in
                 guard let copy = later.value else { return }
-                if await copy.signedIn(as: account) {
-                    RecordsCacheFile.inApplicationSupport.delete()
-                }
+                await copy.signedIn(as: account)
                 Task { await copy.afterSignIn() }
             }
         )
@@ -74,7 +72,6 @@ struct AppServices: Sendable {
             store: store,
             client: SyncClient(configuration: access, transport: transport, signedOut: sessionEnded),
             accountChanged: { account in
-                RecordsCacheFile.inApplicationSupport.delete()
                 await later.value?.accountChanged(to: account)
             },
             // The copy's sums against the server's (#482): it may load the copy anew once a day
@@ -129,10 +126,7 @@ struct AppServices: Sendable {
                 journal: journal
             ),
             journal: journal,
-            records: RecordsFeed(
-                client: RecordsClient(configuration: access, transport: transport, signedOut: sessionEnded),
-                cache: .inApplicationSupport
-            ),
+            accounts: RecordsClient(configuration: access, transport: transport, signedOut: sessionEnded),
             feedback: feedback,
             signIn: signIn,
             sessionEnds: sessionEnds,

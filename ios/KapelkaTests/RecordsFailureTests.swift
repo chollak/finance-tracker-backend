@@ -11,15 +11,10 @@ struct RecordsFailureTests {
 
     /// Every call of the client, the same server answer for each. Plain `throws`: a typed-throws function type needs
     /// the runtime of iOS 18, and the app runs on 17.
+    /// Since #483 «Записи» read the copy and edit through the queue: the accounts of the settings are the client's one
+    /// route; the queue's operations read their answers with `RecordsClient.failure` too (`OperationClient`).
     private static let calls: [(String, @Sendable (RecordsClient) async throws -> Void)] = [
-        ("page", { client in _ = try await client.page() }),
-        ("categories", { client in _ = try await client.categories() }),
         ("accounts", { client in _ = try await client.accounts() }),
-        ("delete", { client in try await client.delete("r") }),
-        ("restore", { client in _ = try await client.restore("r") }),
-        ("category", { client in _ = try await client.setCategory("c", of: "r") }),
-        // «Да, верно» (FT-254): `PUT { needsReview: false }`
-        ("confirm", { client in _ = try await client.confirm("r") }),
     ]
 
     @Test(
@@ -119,7 +114,7 @@ struct RecordsFailureTests {
         ]
     )
     func sameCodesAsTheQueue(code: URLError.Code) async throws {
-        let failure = try await failure(of: { client in _ = try await client.page() }, answering: .failure(code))
+        let failure = try await failure(of: { client in _ = try await client.accounts() }, answering: .failure(code))
         #expect(failure == .later(QueueWait.of(URLError(code))))
     }
 
@@ -132,20 +127,16 @@ struct RecordsFailureTests {
     }
 
     @Test("404 «запись не найдена» на удаление, возврат, смену категории и «Да, верно» — «запись уже удалена»")
-    func recordGone() async throws {
-        let reply = FakeTransport.Reply.http(404, body: RecordsReply.recordNotFound(id))
-        for (name, call) in Self.calls where ["delete", "restore", "category", "confirm"].contains(name) {
-            let failure = try await failure(of: call, answering: reply)
-            #expect(failure == .recordGone, "\(name)")
-        }
+    func recordGone() {
+        let body = Data(RecordsReply.recordNotFound(id).utf8)
+        #expect(RecordsClient.failure(status: 404, body: body, editsRecord: true) == .recordGone)
         #expect(RecordsFailure.recordGone.message == "Запись уже удалена")
     }
 
     @Test("404 «категория не найдена» на смену категории — не «запись удалена»: запись жива, устарел список категорий")
-    func categoryGone() async throws {
-        let harness = try RecordsHarness(transport: FakeTransport([.http(404, body: RecordsReply.categoryNotFound("cat-x"))]))
-        let client = harness.client
-        await #expect(throws: RecordsFailure.categoryGone) { try await client.setCategory("cat-x", of: id) }
+    func categoryGone() {
+        let body = Data(RecordsReply.categoryNotFound("cat-x").utf8)
+        #expect(RecordsClient.failure(status: 404, body: body, editsRecord: true) == .categoryGone)
         #expect(RecordsFailure.categoryGone.message == "Категории уже нет")
     }
 
@@ -199,6 +190,13 @@ struct RecordsFailureTests {
         #expect(RecordsFailure.signedOut.systemImage == "person.crop.circle.badge.exclamationmark")
         #expect(RecordsFailure.notConfigured.systemImage == "gearshape")
         #expect(RecordsFailure.refused.systemImage == "xmark.circle")
+        #expect(RecordsFailure.copyUnavailable.systemImage == "lock")
+    }
+
+    @Test("копия на телефоне закрыта до первой разблокировки — так и говорит (#483)")
+    func copyUnavailable() {
+        #expect(RecordsFailure.copyUnavailable.message
+            == "Записи на телефоне пока закрыты — разблокируйте телефон и попробуйте ещё раз")
     }
 
     @Test("нет адреса — «укажите адрес сервера»")
@@ -210,9 +208,10 @@ struct RecordsFailureTests {
         of call: @Sendable (RecordsClient) async throws -> Void,
         answering reply: FakeTransport.Reply
     ) async throws -> RecordsFailure? {
-        let harness = try RecordsHarness(transport: FakeTransport([reply]))
+        let settings = TestSettings()
+        let client = RecordsClient(configuration: { settings.recordsAccess }, transport: FakeTransport([reply]))
         do {
-            try await call(harness.client)
+            try await call(client)
             return nil
         } catch let failure as RecordsFailure {
             return failure

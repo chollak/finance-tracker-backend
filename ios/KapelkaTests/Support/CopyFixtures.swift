@@ -39,9 +39,15 @@ enum CopyFixtures {
         )
     }
 
-    static func category(_ id: String, seq: Int, name: String, type: Record.Kind = .expense) -> CopyCategory {
+    static func category(
+        _ id: String,
+        seq: Int,
+        name: String,
+        type: Record.Kind = .expense,
+        isHidden: Bool = false
+    ) -> CopyCategory {
         CopyCategory(
-            id: id, type: type, name: name, color: "peach", isHidden: false, isOther: false, sortOrder: 0,
+            id: id, type: type, name: name, color: "peach", isHidden: isHidden, isOther: false, sortOrder: 0,
             presetKey: nil, seq: seq
         )
     }

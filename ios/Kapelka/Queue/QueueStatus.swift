@@ -30,17 +30,6 @@ enum QueueStatus {
         }
     }
 
-    /// The queue got a record onto the server between two states: «Записи» refresh (FT-220). «Не нашёл операцию»
-    /// wrote nothing there.
-    static func wroteRecords(from old: QueueState, to new: QueueState) -> Bool {
-        let before = written(old)
-        return !written(new).isSubset(of: before)
-    }
-
-    private static func written(_ state: QueueState) -> Set<UUID> {
-        Set(state.captures.lazy.filter { $0.state == .sent && $0.reply?.status != "no_transaction" }.map(\.clientId))
-    }
-
     static func pendingCount(_ state: QueueState) -> Int {
         state.captures.count { $0.state == .pending }
     }

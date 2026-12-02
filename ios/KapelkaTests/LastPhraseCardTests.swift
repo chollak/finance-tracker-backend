@@ -3,7 +3,7 @@ import Testing
 @testable import Kapelka
 
 /// «Удалить» on the card of «Записать» (FT-252) by the phrase's state: waiting — off the phone, as the swipe on
-/// «Записать»; on its way — no button; written — `DELETE` of each record through «Записи»' list, «Вернуть» on the shared
+/// «Записать»; on its way — no button; written — a deletion of each record into the queue through «Записи»' list (#483), «Вернуть» on the shared
 /// bar brings them all back, and after the bar the card says «Удалено». The card survives a restart; after a lost
 /// answer it names the account by `accountId`.
 @MainActor
@@ -28,57 +28,52 @@ struct LastPhraseCardTests {
         return calendar
     }
 
-    /// Everything a card runs on; `card()` again over the same parts is the app started anew.
+    /// Everything a card runs on; `card()` again over the same parts is the app started anew. «Записи» read the copy
+    /// on the phone and delete through the queue (#483). The accounts after a lost answer: in the app the copy's
+    /// (`OfflineCopy.recordAccounts`), here `routes`, so a test can have them missing.
     @MainActor
     private final class Parts {
-        let queue: QueueHarness
+        let offline: OfflineHarness
         let routes: RoutedTransport
-        let records: RecordsHarness
         let list: RecordsList
         let memory: LastPhraseMemory
         let accountsAsked = Counter()
-        let capture: CaptureQueue
 
-        init(queue: QueueHarness, routes: RoutedTransport, records: RecordsHarness, list: RecordsList, memory: LastPhraseMemory) {
-            self.queue = queue
+        init(offline: OfflineHarness, routes: RoutedTransport, list: RecordsList, memory: LastPhraseMemory) {
+            self.offline = offline
             self.routes = routes
-            self.records = records
             self.list = list
             self.memory = memory
-            capture = queue.makeQueue()
         }
 
-        /// What the edits route was asked, as «DELETE /api/transactions/x».
-        func edits() async -> [String] {
-            await routes.recordEdits.requests.map { "\($0.httpMethod ?? "") \($0.url?.path() ?? "")" }
-        }
+        var capture: CaptureQueue { offline.queue }
+        var queue: QueueHarness { offline.queues }
     }
 
+    /// The account of `CaptureReplyBodies.breadAndPetrol`.
+    private static let card = "3cacdec0-0136-11a2-62a2-12e4e96411cf"
+
+    /// `accountInCopy`: the copy has the phrase's account, so its records go into the copy when written.
     private func parts(
         capture replies: [FakeTransport.Reply] = [],
-        routes: RoutedTransport = RoutedTransport()
-    ) throws -> Parts {
-        let records = try RecordsHarness(routes: routes)
-        let clock = records.clock
+        routes: RoutedTransport = RoutedTransport(),
+        accountInCopy: Bool = true,
+        edits: [FakeTransport.Reply] = []
+    ) async throws -> Parts {
+        let offline = try OfflineHarness(phrases: replies, edits: edits)
+        if accountInCopy {
+            await offline.server.putAccount(Self.card)
+        }
+        try await offline.seeded([])
         let timer = timer
-        let list = RecordsList(
-            feed: records.makeFeed(),
-            now: { clock.now },
-            calendar: calendar,
-            wait: { await timer.wait($0) }
-        )
+        let list = offline.makeList(calendar: calendar, wait: { await timer.wait($0) })
         let defaults = try #require(UserDefaults(suiteName: suite))
-        return Parts(
-            queue: try QueueHarness(transport: FakeTransport(replies)),
-            routes: routes,
-            records: records,
-            list: list,
-            memory: LastPhraseMemory(defaults: defaults)
-        )
+        return Parts(offline: offline, routes: routes, list: list, memory: LastPhraseMemory(defaults: defaults))
     }
 
     private func card(_ parts: Parts) async -> LastPhraseCard {
-        let feed = parts.records.makeFeed()
+        let settings = parts.offline.settings
+        let client = RecordsClient(configuration: { settings.recordsAccess }, transport: parts.routes)
         let asked = parts.accountsAsked
         let card = LastPhraseCard(
             queue: parts.capture,
@@ -86,7 +81,7 @@ struct LastPhraseCardTests {
             memory: parts.memory,
             accounts: {
                 await asked.add()
-                return try? await feed.accounts()
+                return try? await client.accounts()
             }
         )
         card.queueChanged(await parts.capture.state())
@@ -114,7 +109,7 @@ struct LastPhraseCardTests {
     @Test("ждёт — «Удалить» убирает с телефона: на сервер не уйдёт, карточка «Удалено с телефона», и после перезапуска")
     func removeWaiting() async throws {
         defer { cleanUp() }
-        let parts = try parts(capture: [.failure(.notConnectedToInternet)])
+        let parts = try await parts(capture: [.failure(.notConnectedToInternet)])
         _ = try await parts.capture.add("кофе 25к")
         await parts.capture.flush()
         let card = await card(parts)
@@ -142,7 +137,7 @@ struct LastPhraseCardTests {
     @Test("ждёт после таймаута — «Удалено с телефона — она уже уходила на сервер», и после перезапуска (FT-256)")
     func removeAfterNoAnswer() async throws {
         defer { cleanUp() }
-        let parts = try parts(capture: [.failure(.notConnectedToInternet), .failure(.timedOut), .failure(.notConnectedToInternet)])
+        let parts = try await parts(capture: [.failure(.notConnectedToInternet), .failure(.timedOut), .failure(.notConnectedToInternet)])
         _ = try await parts.capture.add("кофе 25к")
         // Timed out once among attempts without a network: the server may have written it
         await parts.capture.flush()
@@ -173,7 +168,7 @@ struct LastPhraseCardTests {
     @Test("запрос ушёл между показом и нажатием — не удаляет, говорит почему")
     func removeWhileSending() async throws {
         defer { cleanUp() }
-        let parts = try parts(capture: [.hang])
+        let parts = try await parts(capture: [.hang])
         let capture = try await parts.capture.add("кофе 25к")
         let sending = Task { await parts.capture.flush() }
         defer { sending.cancel() }
@@ -189,10 +184,11 @@ struct LastPhraseCardTests {
 
     // MARK: Written
 
-    private func writtenParts(edits: [FakeTransport.Reply], page: [FakeTransport.Reply] = []) async throws -> Parts {
-        let parts = try parts(
+    private func writtenParts(accountInCopy: Bool = true, edits: [FakeTransport.Reply] = []) async throws -> Parts {
+        let parts = try await parts(
             capture: [.http(200, body: CaptureReplyBodies.breadAndPetrol)],
-            routes: RoutedTransport(page: page, edits: edits)
+            accountInCopy: accountInCopy,
+            edits: edits
         )
         _ = try await parts.capture.add(Self.phrase)
         await parts.capture.flush()
@@ -204,22 +200,17 @@ struct LastPhraseCardTests {
         RecordsNotice.Item(id: petrolId, title: "бензин"),
     ]
 
-    @Test("записано — DELETE каждой записи, плашка «Удалено 2 · Вернуть»; плашка ушла — «Удалено», и после перезапуска")
+    @Test("записано — удаление каждой записи в очередь, плашка «Удалено 2 · Вернуть»; плашка ушла — «Удалено», и после перезапуска")
     func deleteWritten() async throws {
         defer { cleanUp() }
-        let parts = try await writtenParts(edits: [
-            .http(200, body: RecordsReply.deleted(Self.breadId)),
-            .http(200, body: RecordsReply.deleted(Self.petrolId)),
-        ])
+        let parts = try await writtenParts()
         let card = await card(parts)
         #expect(shown(card)?.deletion == .onServer(Self.both))
 
         await card.delete(.onServer(Self.both))
 
-        #expect(await parts.edits() == [
-            "DELETE /api/transactions/\(Self.breadId)",
-            "DELETE /api/transactions/\(Self.petrolId)",
-        ])
+        // Into the queue, next to the phrases (#483): they go with the queue's next pass
+        #expect(await parts.capture.state().operations.map(\.recordId) == [Self.breadId, Self.petrolId])
         #expect(parts.list.notice?.text == "Удалено 2")
         #expect(parts.list.notice?.restorable == [Self.breadId, Self.petrolId])
         // «Вернуть» is on the bar: the lines stay as written, nothing to open or delete
@@ -243,15 +234,10 @@ struct LastPhraseCardTests {
         #expect(shown(restarted)?.deletion == nil)
     }
 
-    @Test("«Вернуть» возвращает все записи фразы — карточка снова «Записал» с «Удалить»")
+    @Test("«Вернуть» возвращает все записи фразы — карточка снова «Записал» с «Удалить»; в очереди ничего")
     func restoreAll() async throws {
         defer { cleanUp() }
-        let parts = try await writtenParts(edits: [
-            .http(200, body: RecordsReply.deleted(Self.breadId)),
-            .http(200, body: RecordsReply.deleted(Self.petrolId)),
-            .http(200, body: RecordsReply.one(Self.bread)),
-            .http(200, body: RecordsReply.one(Self.petrol)),
-        ])
+        let parts = try await writtenParts()
         let card = await card(parts)
         await card.delete(.onServer(Self.both))
 
@@ -262,31 +248,27 @@ struct LastPhraseCardTests {
         #expect(shown(card)?.lines.compactMap(\.record) == [Self.breadId, Self.petrolId])
         #expect(shown(card)?.deletion == .onServer(Self.both))
         #expect(parts.memory.marks?.deleted == [])
+        #expect(await parts.capture.state().operations.isEmpty)
     }
 
-    @Test("без связи — ничего не меняется: «Нет связи — попробуйте позже», «Удалить» на месте")
+    @Test("без связи — удаляет так же: записей нет в «Записях», удаление ждёт сети (#483)")
     func deleteOffline() async throws {
         defer { cleanUp() }
-        let parts = try await writtenParts(edits: [.failure(.notConnectedToInternet), .failure(.notConnectedToInternet)])
+        let parts = try await writtenParts(edits: [.failure(.notConnectedToInternet)])
         let card = await card(parts)
 
         await card.delete(.onServer(Self.both))
+        await parts.capture.flush()
 
-        #expect(parts.list.notice?.text == "Нет связи — попробуйте позже")
-        #expect(shown(card)?.lines.map(\.kind) == [.written, .written])
-        #expect(shown(card)?.deletion == .onServer(Self.both))
+        #expect(parts.list.notice?.text == "Удалено 2")
+        #expect(parts.list.titles.isEmpty)
+        #expect(await parts.capture.state().operations.count == 2)
     }
 
-    @Test("уже удалены где-то ещё (404) — «Запись уже удалена», карточка «Удалено» сразу")
+    @Test("записей нет в копии (удалены где-то ещё) — «Запись уже удалена», карточка «Удалено» сразу")
     func deleteGone() async throws {
         defer { cleanUp() }
-        let parts = try await writtenParts(
-            edits: [
-                .http(404, body: RecordsReply.recordNotFound(Self.breadId)),
-                .http(404, body: RecordsReply.recordNotFound(Self.petrolId)),
-            ],
-            page: [.http(200, body: RecordsReply.page([]))]
-        )
+        let parts = try await writtenParts(accountInCopy: false)
         let card = await card(parts)
 
         await card.delete(.onServer(Self.both))
@@ -299,12 +281,9 @@ struct LastPhraseCardTests {
     @Test("свайп во «Записях» по записи фразы — карточка тоже «Удалено» после плашки")
     func swipeInRecords() async throws {
         defer { cleanUp() }
-        let parts = try await writtenParts(
-            edits: [.http(200, body: RecordsReply.deleted(Self.breadId))],
-            page: [.http(200, body: RecordsReply.page([Self.bread, Self.petrol]))]
-        )
+        let parts = try await writtenParts()
         let card = await card(parts)
-        await parts.list.refresh()
+        await parts.list.reload()
 
         await parts.list.delete(Self.breadId)
         #expect(await eventually { timer.durations.count == 1 })
@@ -318,10 +297,7 @@ struct LastPhraseCardTests {
     @Test("новая фраза — отметки прошлой не действуют")
     func newPhrase() async throws {
         defer { cleanUp() }
-        let parts = try await writtenParts(edits: [
-            .http(200, body: RecordsReply.deleted(Self.breadId)),
-            .http(200, body: RecordsReply.deleted(Self.petrolId)),
-        ])
+        let parts = try await writtenParts()
         let card = await card(parts)
         await card.delete(.onServer(Self.both))
 
@@ -337,7 +313,7 @@ struct LastPhraseCardTests {
     @Test("голос: «Услышал: …» и «Отправляю…», пока фраза пишется на телефон; ответ сервера — «Записал: …»")
     func voice() async throws {
         defer { cleanUp() }
-        let parts = try parts(capture: [.http(200, body: CaptureReplyBodies.coffee)])
+        let parts = try await parts(capture: [.http(200, body: CaptureReplyBodies.coffee)])
         let card = await card(parts)
         let speech = FakeSpeech()
         let gate = Gate()
@@ -372,10 +348,10 @@ struct LastPhraseCardTests {
 
     // MARK: After a lost answer
 
-    @Test("повтор без имени счёта — имена из GET /api/accounts, один раз на фразу")
+    @Test("повтор без имени счёта — имена счетов спрашиваются один раз на фразу")
     func accountsForRepeat() async throws {
         defer { cleanUp() }
-        let parts = try parts(
+        let parts = try await parts(
             capture: [.failure(.timedOut), .http(200, body: Self.breadAndPetrolRepeated)],
             routes: RoutedTransport(accounts: [
                 .http(200, body: RecordsReply.accounts([RecordsReply.account(id: "3cacdec0-0136-11a2-62a2-12e4e96411cf")])),
@@ -400,7 +376,7 @@ struct LastPhraseCardTests {
     @Test("имена счетов не пришли — следующий отчёт очереди спрашивает снова")
     func accountsAgainAfterFailure() async throws {
         defer { cleanUp() }
-        let parts = try parts(
+        let parts = try await parts(
             capture: [.http(200, body: Self.breadAndPetrolRepeated)],
             routes: RoutedTransport(accounts: [
                 .failure(.notConnectedToInternet),
@@ -428,7 +404,7 @@ struct LastPhraseCardTests {
     @Test("сервер в проходе ответил, время кончилось — «Уйдёт позже»; «Отправить сейчас» отправляет (#219, #249)")
     func waitingAfterAnswerInThePass() async throws {
         defer { cleanUp() }
-        let parts = try parts(capture: [.http(200), .hang])
+        let parts = try await parts(capture: [.http(200), .hang])
         _ = try await parts.capture.add("кофе 25к")
         _ = try await parts.capture.add("такси 18к")
         _ = try await parts.capture.add("хлеб 5к")
@@ -455,7 +431,7 @@ struct LastPhraseCardTests {
     @Test("без связи удалил с телефона, связь вернулась, новая фраза — «Отправляю…», а не прежняя «нет связи»")
     func newPhraseAfterRemovedOffline() async throws {
         defer { cleanUp() }
-        let parts = try parts(capture: [.failure(.notConnectedToInternet)])
+        let parts = try await parts(capture: [.failure(.notConnectedToInternet)])
         let first = try await parts.capture.add("кофе 25к")
         await parts.capture.flush()
         let card = await card(parts)

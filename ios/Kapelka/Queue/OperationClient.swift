@@ -73,6 +73,9 @@ struct OperationClient: OperationSending {
             return .retryLater(after: nil, wait: wait)
         case .notConfigured:
             return .notConfigured
+        // Not an answer of the server
+        case .copyUnavailable, .noCopy:
+            return .retryLater(after: nil, wait: .noAnswer)
         }
     }
 

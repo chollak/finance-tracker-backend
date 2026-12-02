@@ -1,32 +1,35 @@
 import Foundation
 import Observation
 
-/// The tab «Записи» (FT-220): the server's records by day, the next page while scrolling, the copy on disk without a
-/// network. It refreshes when the tab opens, when the app comes back with the tab open, on a pull, and after the queue
-/// wrote a record while the tab is open; never on a timer (decision 2026-10-31). The tab's own refresh on opening
-/// covers the queue's records written while it was closed.
+/// The tab «Записи» (FT-220; since #483 over the copy on the phone, `ios-offline-sync.md`, разделы 3–4): the whole
+/// history by day from the copy with the waiting edits laid over it, so it is all there without a network. The tab
+/// reads the copy again whenever it or the queue changes (`watch`, `queueChanged`) and asks the server for news when it
+/// opens, when the app comes back with it open and on a pull — not more often than the synchronisation allows by
+/// itself (`CopySync`).
 ///
-/// FT-221: a swipe deletes, «Вернуть» brings the record back for 5 s, the sheet changes the category. The server
-/// decides each edit; without a network nothing changes and nothing waits on the phone (decision 2026-10-31).
+/// Edits (FT-221, FT-254) go into the queue (`OfflineCopy`) and show at once: a swipe deletes with «Вернуть» on the bar,
+/// the sheet changes the category, «Да, верно» takes «!» off. What the server did not do as asked comes back as a note
+/// over the list (`RecordsNoteCard`): a conflict with the Mini App, with the way to the record and one tap to ask again,
+/// or a refusal.
 ///
-/// FT-254: the refresh shows itself («Обновляю…», then how old the list is), each day has its total, «!» explains
-/// itself in the sheet with «Да, верно», and a tap on «Записал: …» scrolls to the record.
+/// The search and the filters (#483) narrow the history as the Mini App's do — on the phone.
 @MainActor
 @Observable
 final class RecordsList {
     /// What the tab shows instead of the list, or the list.
     enum Screen: Equatable {
-        /// Nothing yet: the first answer is on its way and there is no copy on disk.
+        /// No copy yet: the first synchronisation is on its way.
         case loading
         /// No server address: «Настройки».
         case notConfigured
         case list
-        /// The server answered with no records.
+        /// The copy has no records.
         case empty
-        /// No session, and nothing is on disk: the tab shows the sign-in (#454).
+        /// The search or the filters found nothing: what was searched and the way out.
+        case nothingFound(String)
+        /// No session and no copy: the tab shows the sign-in (#454).
         case signedOut
-        /// No records to show, and why — the title of the line over the list (`RecordsFailure.title`, #282): «Нет
-        /// связи», «Сервер не ответил», «Сервер просит подождать», «Сервер не принял запрос».
+        /// No copy, and why the server did not give one.
         case failed(RecordsFailure)
     }
 
@@ -34,29 +37,33 @@ final class RecordsList {
     private(set) var screen: Screen = .loading
     /// What the line over the list says; the screen renders it with the clock (`caption(at:)`).
     private(set) var status: RecordsStatus?
-    /// The row to scroll to, once (`scrolled`): a tap on «Записал: …» (FT-254).
+    /// The row to scroll to, once (`scrolled`): a tap on «Записал: …» (FT-254) or «Показать» on a note.
     private(set) var scroll: RecordsScroll?
     /// The row lit for a second after the scroll.
     private(set) var highlighted: String?
-    /// The cursor of the page after the shown ones; `nil` after the last.
-    private(set) var nextCursor: String?
-    /// Another page waits on the server.
-    var hasMore: Bool { nextCursor != nil }
-    /// The identity of the row at the list's end, which asks for the next page once on screen. New with each cursor
-    /// and each start from the first page: a refresh that brings the same first page drops the page on its way, and
-    /// the row must ask again even though the cursor is the same.
-    var nextPageKey: String? { nextCursor.map { "\(generation)/\($0)" } }
-    /// The next page did not come; the list keeps its rows and the next scroll or tap asks again.
-    private(set) var moreProblem: RecordsFailure?
+    /// The search and the filters; a change shows its result at once.
+    var query = RecordsQuery() {
+        didSet {
+            if query != oldValue { rebuild() }
+        }
+    }
+    /// The chips of the accounts over the list.
+    private(set) var accountChips: [AccountChip] = []
+    /// The menu of the category filter.
+    private(set) var categoryGroups: [CategoryFilterGroup] = []
+    /// «2 записи · −109 000 сум» while the search or a filter is on and found something.
+    private(set) var summary: String?
+    /// What the server did not do as asked, newest first.
+    private(set) var notes: [RecordsNoteCard] = []
     /// «Удалено · Вернуть», or what went wrong with an edit, at the bottom for 5 s (`RecordsNoticeBar`).
     var notice: RecordsNotice? { bar.notice }
     /// The sheet of categories open now (FT-221); its own swipe down sets `nil`.
     var picker: CategoryPicker?
-    /// What the server deleted and gave back through this list — a swipe or the card's «Удалить» (FT-252): the card on
-    /// «Записать» shows its phrase's records as deleted, and as written again after «Вернуть».
+    /// What the list deleted and gave back — a swipe or the card's «Удалить» (FT-252): the card on «Записать» shows its
+    /// phrase's records as deleted, and as written again after «Вернуть».
     @ObservationIgnored var changed: @MainActor (RecordsChange) -> Void = { _ in }
 
-    private let feed: RecordsFeed
+    private let copy: OfflineCopy
     private let now: @Sendable () -> Date
     private let calendar: Calendar
     private let bar: RecordsNoticeBar
@@ -66,33 +73,27 @@ final class RecordsList {
     private let answer: @Sendable (Record) async -> CapturedRecord?
     private let wait: @Sendable (Duration) async -> Void
 
-    /// The first page as the server or the disk gave it.
-    private var shown: RecordsSnapshot?
-    /// The pages read while scrolling, after the first.
-    private var more: [Record] = []
-    private var problem: RecordsFailure?
-    private var accountNames: [String: String] = [:]
-    private var checkedDisk = false
-    /// Bumped each time the list starts again from the first page: a next page asked for before that is dropped.
-    private var generation = 0
-    /// The generation whose next page is on its way.
-    private var loadingMoreIn: Int?
-    /// Bumped when the session ends or another begins (`forget`, #467): a refresh started before it is dropped.
+    private var history = CopyHistory()
+    /// The copy was read at least once.
+    private var loaded = false
+    /// Why the last synchronisation the list asked for did not bring the copy up to the server.
+    private var syncProblem: RecordsFailure?
+    /// Reads of the copy started, and the newest one applied: an older read that ends later is dropped.
+    private var readsStarted = 0
+    private var readApplied = 0
+    /// Bumped when the session ends or another begins (`forget`, #467): a read or a synchronisation from before is
+    /// dropped.
     private var session = 0
     private var isOnScreen = false
     /// The refresh running now; calls during it join it with one more pass after it.
     private var refreshing: Task<Void, Never>?
     private var refreshAgain = false
+    private var pullAgain = false
     /// A refresh that is not a pull runs: «Обновляю…».
     private var showsRefreshing = false
     /// The record a tap asked for: shown once the refresh on its way is over.
     private var revealing: String?
     private var scrollCount = 0
-    /// Swiped away, the server has not answered yet: hidden, and back if the delete fails.
-    private var deleting: Set<String> = []
-    /// Deleted on the server since the list last started from the first page: a page read before the delete — the
-    /// next one, on its way meanwhile — must not bring it back.
-    private var deleted: Set<String> = []
     /// The last delete started: only its answer offers «Вернуть».
     private var lastDelete = 0
 
@@ -101,7 +102,7 @@ final class RecordsList {
 
     /// `keepsNotices`: VoiceOver is on — the bar stays until it is closed or another edit starts.
     init(
-        feed: RecordsFeed,
+        copy: OfflineCopy,
         now: @escaping @Sendable () -> Date = { Date() },
         calendar: Calendar = .current,
         wait: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) },
@@ -109,7 +110,7 @@ final class RecordsList {
         feedback: @escaping @MainActor (FeedbackEvent) -> Void = { _ in },
         answer: @escaping @Sendable (Record) async -> CapturedRecord? = { _ in nil }
     ) {
-        self.feed = feed
+        self.copy = copy
         self.now = now
         self.calendar = calendar
         bar = RecordsNoticeBar(wait: wait, keepsOpen: keepsNotices)
@@ -118,15 +119,52 @@ final class RecordsList {
         self.wait = wait
     }
 
-    /// The line over the list at this moment: «Обновляю…», «Обновлено 5 мин назад», «Нет связи · обновлено в 14:32»,
-    /// «Сервер не ответил · обновлено в 14:32».
+    /// The line over the list at this moment: «Обновляю…», «Обновлено 5 мин назад», «Нет связи · обновлено в 14:32».
     func caption(at moment: Date) -> String? {
         RecordsCaption.text(status, now: moment, calendar: calendar)
     }
 
-    /// The record behind a row, on the first page or a scrolled one.
+    /// The record behind a row.
     func record(id: String) -> Record? {
-        (shown?.page.items ?? []).first { $0.id == id } ?? more.first { $0.id == id }
+        history.records.first { $0.id == id }
+    }
+
+    /// The chosen category's name for its chip; `nil` — «Категория».
+    var chosenCategory: String? {
+        query.categoryId.flatMap { id in history.categories.first { $0.id == id }?.name }
+    }
+
+    /// The search and the filters off.
+    func resetQuery() {
+        query = RecordsQuery()
+    }
+
+    // MARK: Reading the copy
+
+    /// Reads the copy again after each of its changes — a page, a phrase's records, an answer, an erase — for as long
+    /// as the app runs.
+    func watch() async {
+        for await _ in await copy.changes() {
+            await reload()
+        }
+    }
+
+    /// The queue changed: an operation added or answered, a note. Read again.
+    func queueChanged() async {
+        await reload()
+    }
+
+    /// One read of the copy with the waiting operations over it.
+    func reload() async {
+        readsStarted += 1
+        let number = readsStarted
+        let session = session
+        let read = await copy.history()
+        guard session == self.session, number > readApplied else { return }
+        readApplied = number
+        history = read
+        loaded = true
+        rebuild()
     }
 
     /// `true` when the tab just opened in the active app, or the app came back to it: then the screen starts a
@@ -137,15 +175,9 @@ final class RecordsList {
         return opened
     }
 
-    /// The queue got a record onto the server: the open list shows it.
-    func queueWroteRecords() async {
-        guard isOnScreen else { return }
-        await refresh()
-    }
-
-    /// The first page and the account names. A call while a refresh runs waits for it and one more pass after it:
-    /// the pass that runs may have read the page before the call's reason — a record just sent. `pulled`: the pull
-    /// shows the system's indicator, so the line over the list stays as it was; any other refresh says «Обновляю…».
+    /// The copy as it is, then the news from the server. A call while a refresh runs waits for it and one more pass
+    /// after it. `pulled`: the pull shows the system's indicator and asks the server whatever the time since the last
+    /// synchronisation; any other refresh says «Обновляю…».
     func refresh(pulled: Bool = false) async {
         await run(pulled: pulled).value
     }
@@ -159,9 +191,10 @@ final class RecordsList {
 
     private func run(pulled: Bool) -> Task<Void, Never> {
         refreshAgain = true
+        pullAgain = pullAgain || pulled
         if !pulled, !showsRefreshing {
             showsRefreshing = true
-            status = .refreshing
+            rebuild()
         }
         if let refreshing {
             return refreshing
@@ -169,7 +202,9 @@ final class RecordsList {
         let run = Task {
             while refreshAgain {
                 refreshAgain = false
-                await refreshOnce()
+                let pull = pullAgain
+                pullAgain = false
+                await refreshOnce(pull: pull)
             }
             // The last check and this run in one turn of the main actor: no call slips in between
             refreshing = nil
@@ -181,20 +216,32 @@ final class RecordsList {
         return run
     }
 
-    /// The session ended, or another began (#467): nothing of the account before stays on screen — the next refresh
-    /// reads the list of the new session, and one on its way for the old one is dropped.
+    private func refreshOnce(pull: Bool) async {
+        let session = session
+        await reload()
+        // Without a copy the tab needs an answer: the server is asked whatever the time since the last synchronisation
+        let result = if pull {
+            await copy.refresh()
+        } else {
+            await copy.sync.sync(history.meta.hasCopy ? .automatic : .pull)
+        }
+        guard session == self.session else { return }
+        switch result {
+        case .synced: syncProblem = nil
+        case .skipped: break
+        case let .failed(failure): syncProblem = Self.failure(failure)
+        }
+        await reload()
+    }
+
+    /// The session ended, or another began (#467): nothing of the account before stays on screen — the next read is
+    /// of the copy as it is now.
     func forget() {
         session += 1
-        generation += 1
-        shown = nil
-        more = []
-        nextCursor = nil
-        moreProblem = nil
-        problem = nil
-        accountNames = [:]
-        deleting = []
-        deleted = []
-        checkedDisk = false
+        history = CopyHistory()
+        loaded = false
+        syncProblem = nil
+        query = RecordsQuery()
         revealing = nil
         scroll = nil
         highlighted = nil
@@ -205,12 +252,12 @@ final class RecordsList {
 
     // MARK: To a record (FT-254)
 
-    /// A tap on «Записал: …»: the list scrolls to the record and lights it for a second. A refresh on its way comes
-    /// first — the record may be new; off screen the tab's own refresh does. Not on the loaded pages (older, or not
-    /// there without a network) — the tab opens at the top.
+    /// A tap on «Записал: …» or «Показать» on a note: the list scrolls to the record and lights it for a second. A
+    /// refresh on its way comes first — the record may be new; off screen the tab's own refresh does. A record the
+    /// search or a filter hides takes them off; one not in the history opens the tab at the top.
     func reveal(_ id: String) {
         revealing = id
-        if refreshing == nil, isOnScreen {
+        if refreshing == nil, isOnScreen, loaded {
             finishReveal()
         }
     }
@@ -227,7 +274,10 @@ final class RecordsList {
         revealing = nil
         scrollCount += 1
         let number = scrollCount
-        let shown = days.contains { $0.rows.contains { $0.id == id } }
+        if record(id: id) != nil, !isShown(id) {
+            query = RecordsQuery()
+        }
+        let shown = isShown(id)
         scroll = RecordsScroll(number: number, target: shown ? .record(id) : .top)
         highlighted = shown ? id : nil
         guard shown else { return }
@@ -240,78 +290,46 @@ final class RecordsList {
         }
     }
 
-    /// The page after the last one shown; nothing when none is left or it is already on its way.
-    func loadMore() async {
-        guard let cursor = nextCursor, loadingMoreIn != generation else { return }
-        let started = generation
-        loadingMoreIn = started
-        moreProblem = nil
-        let result: Result<RecordsPage, RecordsFailure>
-        do {
-            result = .success(try await feed.page(after: cursor))
-        } catch {
-            result = .failure(error)
-        }
-        // The list started again from the first page meanwhile: this page follows a cursor it no longer has
-        guard generation == started else { return }
-        loadingMoreIn = nil
-        switch result {
-        case let .success(page):
-            let known = Set((shown?.page.items ?? []).map(\.id) + more.map(\.id)).union(deleted)
-            more += page.items.filter { !known.contains($0.id) }
-            nextCursor = page.nextCursor
-        case let .failure(failure):
-            moreProblem = failure
-        }
-        rebuild()
+    private func isShown(_ id: String) -> Bool {
+        days.contains { $0.rows.contains { $0.id == id } }
     }
 
     // MARK: Edits (FT-221)
 
-    /// The swipe. The row goes at once, the server deletes the record, and «Удалено · Вернуть» stays for 5 s. A delete
-    /// while the bar is up takes the bar over: the record before stays deleted. Without a network the row comes back
-    /// and the bar says why — for an older delete too; deleted elsewhere already (404) — the row stays gone and the
-    /// list refreshes.
+    /// The swipe. The row goes at once — the deletion waits in the queue — and «Удалено · Вернуть» stays for 5 s. A
+    /// delete while the bar is up takes the bar over: the record before stays deleted.
     func delete(_ id: String) async {
         let title = record(id: id).map(RecordDays.title(of:)) ?? ""
         await delete([RecordsNotice.Item(id: id, title: title)])
     }
 
-    /// «Удалить» on the card of «Записать» (FT-252): every record of a phrase, one by one, as the swipe deletes one —
-    /// «Записи» hide them, loaded or not yet. One bar «Удалено N · Вернуть» for those the server deleted; one that
-    /// did not go is named on it and stays.
+    /// «Удалить» on the card of «Записать» (FT-252): every record of a phrase, as the swipe deletes one. One bar
+    /// «Удалено N · Вернуть» for those deleted; one that could not be is named on it and stays.
     func delete(_ items: [RecordsNotice.Item]) async {
         guard !items.isEmpty else { return }
         lastDelete += 1
         let started = lastDelete
         bar.takeOver()
-        deleting.formUnion(items.map(\.id))
-        rebuild()
         var deletedNow: [RecordsNotice.Item] = []
         var gone = false
         var failed: [(item: RecordsNotice.Item, failure: RecordsFailure)] = []
         for item in items {
             do {
-                try await feed.delete(item.id)
+                try await copy.delete(item.id)
                 deletedNow.append(item)
-                leave(item.id)
             } catch {
-                if error == .recordGone {
+                let failure = editFailure(error)
+                if failure == .recordGone {
                     gone = true
-                    leave(item.id)
                 } else {
-                    failed.append((item, error))
+                    failed.append((item, failure))
                 }
             }
-            deleting.remove(item.id)
-            rebuild()
         }
+        await reload()
         let off = items.filter { item in !failed.contains { $0.item == item } }
         if !off.isEmpty {
             changed(.deleted(off.map(\.id)))
-        }
-        if gone {
-            refreshLater()
         }
         let latest = started == lastDelete
         if latest, !deletedNow.isEmpty {
@@ -324,8 +342,8 @@ final class RecordsList {
         feedback(.editFailed)
     }
 
-    /// What the bar says about a delete that did not all go: the server's reason when nothing else happened and it is
-    /// the latest delete, otherwise the records named.
+    /// What the bar says about a delete that did not all go: the reason when nothing else happened and it is the
+    /// latest delete, otherwise the records named.
     private static func deleteMessage(
         failed: [(item: RecordsNotice.Item, failure: RecordsFailure)],
         gone: Bool,
@@ -338,40 +356,29 @@ final class RecordsList {
         return "Не удалил \(RecordsNotice.Undo(items: failed.map(\.item)).what) — \(first.failure.reason)"
     }
 
-    /// «Вернуть» on the bar: the records the server gives back go to their places, on a scrolled page too. The bar
-    /// waits for the answers with the button off. Without a network a record stays deleted, and the bar says so
-    /// with its own «Вернуть» — even when another delete has taken the bar meanwhile.
+    /// «Вернуть» on the bar: the deletions still waiting in the queue are taken off it, those sent already are undone
+    /// by «Вернуть» of the server — either way the records are back at once.
     func restoreDeleted() async {
         guard let undo = notice?.undo, bar.startRestoring(undo.ids) else { return }
         var restored: [String] = []
         var gone = false
         var failed: [(item: RecordsNotice.Item, failure: RecordsFailure)] = []
-        var refreshes = false
         for item in undo.items {
             do {
-                let record = try await feed.restore(item.id)
-                let wasShown = deleted.remove(item.id) != nil
-                if let placed = shownRecords.restoring(record, wasShown: wasShown, morePagesFollow: hasMore) {
-                    shownRecords = placed
-                } else {
-                    // The list started again since the delete: a fresh start brings it on its page
-                    refreshes = true
-                }
+                try await copy.restore(item.id)
                 restored.append(item.id)
             } catch {
-                if error == .recordGone {
+                let failure = editFailure(error)
+                if failure == .recordGone {
                     gone = true
                 } else {
-                    failed.append((item, error))
+                    failed.append((item, failure))
                 }
             }
         }
-        rebuild()
+        await reload()
         if !restored.isEmpty {
             changed(.restored(restored))
-        }
-        if refreshes || gone {
-            refreshLater()
         }
         if let first = failed.first {
             let left = failed.map(\.item)
@@ -396,25 +403,26 @@ final class RecordsList {
         picker = record(id: id).map { CategoryPicker(record: $0, list: self) }
     }
 
-    /// Closes the sheet of this record only: a slow answer for one row must not close the sheet opened since for
-    /// another.
+    /// Closes the sheet of this record only.
     func closePicker(_ id: String) {
         if picker?.id == id {
             picker = nil
         }
     }
 
-    /// The categories for the sheet: not kept, since without a network they cannot be changed anyway (FT-219).
+    /// The categories for the sheet, from the copy.
     func categories() async throws(RecordsFailure) -> [RecordCategory] {
-        try await feed.categories()
+        if history.categories.isEmpty {
+            await reload()
+        }
+        guard !history.categories.isEmpty else { throw .copyUnavailable }
+        return history.categories.map(RecordCategory.init(copy:))
     }
 
-    /// The sheet's choice: the row takes the record as the server saved it. Only `categoryId` goes, so «проверить»
-    /// stays as the server keeps it, as in the Mini App. A record deleted elsewhere leaves the list, which refreshes.
+    /// The sheet's choice, shown at once and sent by the queue. Only `categoryId` changes, so «проверить» stays as the
+    /// server keeps it, as in the Mini App.
     func setCategory(_ categoryId: String, of id: String) async throws(RecordsFailure) {
-        try await edit(id) { [feed] () async throws(RecordsFailure) -> Record in
-            try await feed.setCategory(categoryId, of: id)
-        }
+        try await edit(id, [.categoryId: .string(categoryId)])
     }
 
     // MARK: «!» (FT-254)
@@ -425,169 +433,155 @@ final class RecordsList {
         return RecordReview.of(record, answer: await answer(record))
     }
 
-    /// «Да, верно»: `PUT { needsReview: false }`, the row takes the server's record — without «!» — with «успех».
-    /// Without a network nothing changes; deleted elsewhere — the row goes and the list refreshes, as with the
-    /// category (FT-221).
+    /// «Да, верно»: `needsReview: false`, shown at once and sent by the queue.
     func confirm(_ id: String) async throws(RecordsFailure) {
-        try await edit(id) { [feed] () async throws(RecordsFailure) -> Record in
-            try await feed.confirm(id)
-        }
+        try await edit(id, [.needsReview: .bool(false)])
     }
 
-    /// One edit of a record: the server's copy on screen; the record gone — off the list, which refreshes.
-    private func edit(
-        _ id: String,
-        by call: () async throws(RecordsFailure) -> Record
-    ) async throws(RecordsFailure) {
+    /// One edit of a record into the queue: on screen at once. A record gone meanwhile leaves the list with a word on
+    /// the bar.
+    private func edit(_ id: String, _ changes: [EditField: EditValue]) async throws(RecordsFailure) {
         do {
-            let record = try await call()
-            shownRecords = shownRecords.replacing(record)
-            rebuild()
-            feedback(.editSaved)
+            try await copy.edit(id, changes)
         } catch {
+            let failure = editFailure(error)
             feedback(.editFailed)
-            if error == .recordGone {
-                leave(id)
-                rebuild()
+            if failure == .recordGone {
+                await reload()
                 changed(.deleted([id]))
-                // Next to «Вернуть» of a delete on its way, which keeps it when it comes
-                bar.say(error.message)
-                refreshLater()
+                bar.say(failure.message)
             }
-            throw error
+            throw failure
         }
+        await reload()
+        feedback(.editSaved)
     }
 
-    /// Gone on the server: off the first page and the scrolled ones, and kept off a next page on its way.
-    private func leave(_ id: String) {
-        deleted.insert(id)
-        shownRecords = shownRecords.removing(id)
+    // MARK: Notes (#483)
+
+    /// «Показать» on a note: to its record.
+    func showNote(_ id: UUID) {
+        guard let note = notes.first(where: { $0.id == id }) else { return }
+        reveal(note.recordId)
     }
 
-    private func refreshLater() {
-        Task { await refresh() }
-    }
-
-    private var shownRecords: ShownRecords {
-        get { ShownRecords(first: shown?.page.items ?? [], more: more) }
-        set {
-            if let shown {
-                self.shown = RecordsSnapshot(
-                    address: shown.address,
-                    account: shown.account,
-                    page: RecordsPage(items: newValue.first, nextCursor: shown.page.nextCursor),
-                    updatedAt: shown.updatedAt
-                )
-            }
-            more = newValue.more
-        }
-    }
-
-    // MARK: Refresh
-
-    private func refreshOnce() async {
-        let session = session
-        if !checkedDisk {
-            // The copy on disk while the server is asked
-            checkedDisk = true
-            if shown == nil, let saved = await feed.saved() {
-                startAgain(from: saved)
-                rebuild()
-            }
-        }
-        async let names = Self.accountNames(feed)
-        let first = await feed.refresh()
-        let accounts = await names
-        // The session ended or changed meanwhile: this page and these names are of the one before
-        guard session == self.session else { return }
-        if let accounts {
-            accountNames = accounts
-        }
-        switch first {
-        case let .fresh(snapshot):
-            problem = nil
-            startAgain(from: snapshot)
-        case let .saved(snapshot, failure):
-            problem = failure
-            if let snapshot {
-                // The same first page as on screen: the pages scrolled to stay
-                if snapshot.address == shown?.address, snapshot.updatedAt == shown?.updatedAt {
-                    shown = snapshot
-                } else {
-                    startAgain(from: snapshot)
-                }
-            } else {
-                // Not configured, or another address without a copy: the old server's records must not stay
-                shown = nil
-                more = []
-                nextCursor = nil
-                deleted = []
-                generation += 1
-            }
-        }
-        rebuild()
-    }
-
-    /// `nil` when they did not come: the names shown before stay; without any the rows show the category alone.
-    private static func accountNames(_ feed: RecordsFeed) async -> [String: String]? {
+    /// «Поставить «Кафе»» on a conflict's note: the phone's edit again, over what the server kept — one tap.
+    func retryNote(_ id: UUID) async {
+        guard
+            let note = history.notes.first(where: { $0.id == id }),
+            let changes = RecordsNotes.retryChanges(note)
+        else { return }
         do {
-            let accounts = try await feed.accounts()
-            return Dictionary(accounts.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+            try await edit(note.recordId, changes)
         } catch {
-            return nil
+            if error != .recordGone {
+                bar.say(error.message)
+            }
+            return
         }
+        await copy.queue.dismissNote(id)
+        await reload()
     }
 
-    private func startAgain(from snapshot: RecordsSnapshot) {
-        shown = snapshot
-        more = []
-        nextCursor = snapshot.page.nextCursor
-        moreProblem = nil
-        // The feed's page already leaves out what was deleted, the deletes confirmed while it was on its way too
-        deleted = []
-        generation += 1
+    /// «Закрыть» on a note.
+    func dismissNote(_ id: UUID) async {
+        await copy.queue.dismissNote(id)
+        await reload()
     }
+
+    // MARK: Building the screen
 
     private func rebuild() {
-        let hidden = deleting.union(deleted)
-        let first = shown?.page.items ?? []
-        let onFirst = Set(first.map(\.id))
-        // A record put back last on the disk's page and first on a scrolled one shows once
-        let records = (first + more.filter { !onFirst.contains($0.id) }).filter { !hidden.contains($0.id) }
-        days = RecordDays.days(
-            records, accountNames: accountNames, now: now(), calendar: calendar, lastDayComplete: nextCursor == nil
+        let names = Dictionary(history.accounts.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+        let shown = Self.filtered(history.records, by: query, accountNames: names)
+        days = RecordDays.days(shown, accountNames: names, now: now(), calendar: calendar, lastDayComplete: true)
+        accountChips = RecordsFilters.accountChips(history.accounts, chosen: query.accountId)
+        categoryGroups = RecordsFilters.categoryGroups(history.categories)
+        summary = query.isEmpty || shown.isEmpty ? nil : RecordsFilters.summary(shown)
+        notes = RecordsNotes.cards(history)
+        status = Self.status(
+            refreshing: showsRefreshing,
+            problem: syncProblem,
+            updatedAt: history.meta.syncedAt,
+            hasCopy: history.meta.hasCopy
         )
-        status = Self.status(refreshing: showsRefreshing, problem: problem, updatedAt: shown?.updatedAt)
-        screen = Self.screen(hasRecords: !records.isEmpty, answered: shown != nil, problem: problem)
+        screen = screenNow(found: !shown.isEmpty, names: names)
     }
 
-    private static func status(refreshing: Bool, problem: RecordsFailure?, updatedAt: Date?) -> RecordsStatus? {
+    static func filtered(_ records: [Record], by query: RecordsQuery, accountNames: [String: String]) -> [Record] {
+        guard !query.isEmpty else { return records }
+        let search = RecordsSearch(query.text)
+        return records.filter { record in
+            (query.accountId == nil || record.accountId == query.accountId)
+                && (query.categoryId == nil || record.categoryId == query.categoryId)
+                && (search?.matches(record, accountName: record.accountId.flatMap { accountNames[$0] }) ?? true)
+        }
+    }
+
+    private func screenNow(found: Bool, names: [String: String]) -> Screen {
+        if syncProblem == .notConfigured { return .notConfigured }
+        guard history.meta.hasCopy else {
+            switch syncProblem {
+            case nil: return .loading
+            case .signedOut?: return .signedOut
+            case let problem?: return .failed(problem)
+            }
+        }
+        if history.records.isEmpty { return .empty }
+        guard found else {
+            return .nothingFound(RecordsFilters.nothingFound(
+                text: query.text,
+                category: chosenCategory,
+                account: query.accountId.flatMap { names[$0] }
+            ))
+        }
+        return .list
+    }
+
+    private static func status(refreshing: Bool, problem: RecordsFailure?, updatedAt: Date?, hasCopy: Bool) -> RecordsStatus? {
         if refreshing { return .refreshing }
+        guard hasCopy else { return nil }
         if let problem { return .stale(problem, updatedAt: updatedAt) }
         return updatedAt.map(RecordsStatus.updated)
     }
 
-    private static func screen(hasRecords: Bool, answered: Bool, problem: RecordsFailure?) -> Screen {
-        switch problem {
-        case .notConfigured: return .notConfigured
-        case _ where hasRecords: return .list
-        case nil: return answered ? .empty : .loading
-        case .signedOut: return .signedOut
-        // Each reason as the line over the list names it, the record's 404s too, though a refresh never meets them
-        case let problem?: return .failed(problem)
+    /// The synchronisation's reasons in the words of «Записи».
+    static func failure(_ failure: SyncFailure) -> RecordsFailure {
+        switch failure {
+        case .notConfigured: .notConfigured
+        case .signedOut: .signedOut
+        // The session's account is learnt right after the sign-in: the next try has it
+        case .noAccount: .later(.noAnswer)
+        // A server from before `/api/sync`: it gives no copy
+        case .unsupported, .refused: .refused
+        case let .later(wait): .later(wait)
+        case .busy: .later(.busy)
+        case .store: .copyUnavailable
+        }
+    }
+
+    /// Why an edit of the copy was not put in the queue, in the words of «Записи». No copy yet — the card on «Записать»
+    /// may ask before the first synchronisation, or with a server from before `/api/sync`: why the synchronisation did
+    /// not give one, when the list knows it, not «сервер не ответил».
+    private func editFailure(_ failure: CopyEditFailure) -> RecordsFailure {
+        switch failure {
+        // Not in the copy, or deleted or archived meanwhile: the server would answer 404 (#491)
+        case .notInCopy, .notEditable: .recordGone
+        case .noCopy: syncProblem ?? .noCopy
+        case .unavailable: .copyUnavailable
         }
     }
 }
 
-/// A change the server made to records through the list (FT-252), in the order of the records asked for.
+/// A change the list made to records (FT-252), in the order of the records asked for.
 enum RecordsChange: Equatable, Sendable {
-    /// Deleted now, or found deleted elsewhere already (404).
+    /// Deleted now, or found deleted already.
     case deleted([String])
     /// Back after «Вернуть».
     case restored([String])
 }
 
-/// A scroll the screen applies once: to a record, or to the top when the record is not on the loaded pages.
+/// A scroll the screen applies once: to a record, or to the top when the record is not in the history.
 struct RecordsScroll: Equatable, Sendable {
     enum Target: Equatable, Sendable {
         case record(String)

@@ -38,7 +38,7 @@ final class AppModel {
         // With VoiceOver on the bar of «Записи» stays until it is closed: 5 s is too short to reach «Вернуть»
         // The queue's answer explains «!» of a record sent from this phone (FT-254)
         let records = RecordsList(
-            feed: services.records,
+            copy: services.copy,
             keepsNotices: { UIAccessibility.isVoiceOverRunning },
             feedback: feedback.happened,
             answer: { [queue = services.queue] record in await queue.state().answer(for: record) }
@@ -48,7 +48,7 @@ final class AppModel {
             queue: services.queue,
             records: records,
             memory: LastPhraseMemory(),
-            accounts: { [feed = services.records] in try? await feed.accounts() }
+            accounts: { [copy = services.copy] in await copy.recordAccounts() }
         )
         self.records = records
         // Another session — or none: «Записи» of the one before leave the screen (#467)
@@ -60,12 +60,14 @@ final class AppModel {
                 self?.auth.ended()
             }
         }
+        // «Записи» read the copy again after each of its changes (#483)
+        Task { await records.watch() }
         Task { [weak self, updates = services.queue.updates] in
-            // The first state is the file as it was read: nothing was sent yet
             var previous: QueueState?
             for await state in updates {
-                if let previous, QueueStatus.wroteRecords(from: previous, to: state) {
-                    Task { await self?.records.queueWroteRecords() }
+                // An operation added or answered, a note: the history lays them over the copy
+                if previous?.operations != state.operations || previous?.notes != state.notes {
+                    Task { await self?.records.queueChanged() }
                 }
                 previous = state
                 self?.queueState = state
@@ -191,8 +193,8 @@ final class AppModel {
     /// The server's accounts for «Карты → счета» (#415), hidden ones too; the saved cards follow them at once
     /// (`CardAccountsSource`).
     func cardAccounts() async -> Result<[RecordAccount], RecordsFailure> {
-        await CardAccountsSource(cards: services.cards) { [feed = services.records] () async throws(RecordsFailure) in
-            try await feed.accounts()
+        await CardAccountsSource(cards: services.cards) { [client = services.accounts] () async throws(RecordsFailure) in
+            try await client.accounts()
         }.read()
     }
 

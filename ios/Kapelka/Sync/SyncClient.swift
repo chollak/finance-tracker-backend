@@ -87,7 +87,7 @@ struct SyncClient: Sendable {
             case .signedOut: return .signedOut
             case .refused: return .refused
             case let .later(wait): return .later(wait)
-            case .notConfigured, .recordGone, .categoryGone: return .later(.noAnswer)
+            case .notConfigured, .recordGone, .categoryGone, .copyUnavailable, .noCopy: return .later(.noAnswer)
             }
         }
     }
