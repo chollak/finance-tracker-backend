@@ -133,7 +133,7 @@ launch (FT-109):
 | `/accounts`, `/accounts/:id`, `/accounts/transfer` | Accounts, one account's operations, a transfer between accounts |
 | `/audit` | Spending audit and goals (FT-130, FT-131) |
 | `/more`, `/more/categories` | Settings and secondary sections; categories |
-| `/offline-voice`, `/offline-receipt` | Voice and receipts without a connection: both are read on the server, so the screen offers manual entry (FT-129) |
+| `/offline-receipt` | A receipt without a connection: receipts are read on the server, so the screen offers manual entry (FT-129). There is no voice in the Mini App, so no `/offline-voice` (#314) |
 | `/dev/pastel` | Component showcase, outside the login; not linked |
 
 There is no `/dashboard` or `/stats` route in the webapp, and no `/api/dashboard` on the server since #205: Home reads `/api/transactions/totals` and `/api/accounts`, Analytics reads `/api/analytics`. Budgets — the `/budgets` screens and `/api/budgets` — are gone since #264, debts — the `/debts` screens and `/api/debts` — since #265.

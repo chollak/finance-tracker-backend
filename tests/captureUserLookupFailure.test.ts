@@ -28,7 +28,7 @@ import { SqliteBotMessageRepository } from '../src/modules/botMessage/infrastruc
 import { UserModule } from '../src/modules/user/userModule';
 import { SqliteUserRepository } from '../src/modules/user/infrastructure/persistence/SqliteUserRepository';
 import { SqliteUserSettingsRepository } from '../src/modules/user/infrastructure/persistence/SqliteUserSettingsRepository';
-import { DatabaseFile, openMigratedDatabase, prepareDatabaseOnce, TestDatabase } from './helpers/testDatabase';
+import { DatabaseFile, prepareDatabaseOnce, TestDatabase } from './helpers/testDatabase';
 import { recordsOn } from './helpers/records';
 import { listenOnLoopback } from './helpers/testServer';
 import { TelegramStand } from './helpers/telegramStand';
@@ -92,6 +92,8 @@ describe('resolveUserIdToUUID when the lookup fails (#315)', () => {
 });
 
 describe('POST /api/quick-capture when the user lookup fails (#315)', () => {
+  /** Migrated once for the describe block, each test on its own copy (#515). */
+  const migrated = prepareDatabaseOnce();
   const OWNER = String(TELEGRAM_ID);
   const TOKEN = 'k'.repeat(MIN_PRODUCTION_SHORTCUT_TOKEN_LENGTH + 8);
   const CLIENT_ID = '0b7e1c52-9a3d-4e7f-8c21-5d6f7a8b9c0d';
@@ -114,7 +116,7 @@ describe('POST /api/quick-capture when the user lookup fails (#315)', () => {
     process.env.SHORTCUT_CAPTURE_OWNER = OWNER;
     jest.replaceProperty(AppConfig, 'TELEGRAM_ACCESS', telegramAccess([OWNER]));
 
-    db = await openMigratedDatabase();
+    db = await migrated.open();
     const records = recordsOn(db.dataSource);
     openAI = {
       analyzeInput: jest.fn().mockResolvedValue({ transactions: [taxi], debts: [] }),

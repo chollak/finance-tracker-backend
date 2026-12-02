@@ -6,7 +6,7 @@ import { LOGIN_START_PREFIX } from '../src/modules/auth/domain/webLogin';
 import { UserModule } from '../src/modules/user/userModule';
 import { SqliteUserRepository } from '../src/modules/user/infrastructure/persistence/SqliteUserRepository';
 import { SqliteUserSettingsRepository } from '../src/modules/user/infrastructure/persistence/SqliteUserSettingsRepository';
-import { openMigratedDatabase, TestDatabase } from './helpers/testDatabase';
+import { prepareDatabaseOnce, TestDatabase } from './helpers/testDatabase';
 import { StandButton, TelegramStand } from './helpers/telegramStand';
 
 /**
@@ -26,6 +26,8 @@ const KAPELKA_IOS = 'Kapelka-iOS/0.1 (iPhone)';
 interface ChatMessage { text: string; keyboard: StandButton[][] }
 
 describe('the bot confirms a web login (FT-128)', () => {
+  /** Migrated once for the describe block, each test on its own copy (#515). */
+  const migrated = prepareDatabaseOnce();
   let db: TestDatabase;
   let userModule: UserModule;
   let authModule: AuthModule;
@@ -71,7 +73,7 @@ describe('the bot confirms a web login (FT-128)', () => {
     now = new Date('2026-10-14T14:42:00.000Z');
     webAppUrl = 'https://kapelka.example';
     jest.spyOn(AppConfig, 'getWebAppUrl').mockImplementation(() => webAppUrl);
-    db = await openMigratedDatabase();
+    db = await migrated.open();
     userModule = new UserModule(new SqliteUserRepository(db.dataSource), new SqliteUserSettingsRepository(db.dataSource));
     authModule = new AuthModule(new SqliteLoginTokenRepository(db.dataSource), {
       botUsername: { username: async () => 'KapelkaBot' },

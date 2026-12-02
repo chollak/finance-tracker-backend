@@ -4,7 +4,7 @@ import { RU } from '../src/delivery/messaging/telegram/i18n/ru';
 import { UserModule } from '../src/modules/user/userModule';
 import { SqliteUserRepository } from '../src/modules/user/infrastructure/persistence/SqliteUserRepository';
 import { SqliteUserSettingsRepository } from '../src/modules/user/infrastructure/persistence/SqliteUserSettingsRepository';
-import { openMigratedDatabase, TestDatabase } from './helpers/testDatabase';
+import { prepareDatabaseOnce, TestDatabase } from './helpers/testDatabase';
 import { TelegramStand } from './helpers/telegramStand';
 
 /**
@@ -56,6 +56,8 @@ describe.each([
   ['with the subscription module, as in production', subscriptionModule],
   ['without the subscription module', undefined],
 ])('the bot answers what it does not read (#279), %s', (_branch, subscription) => {
+  /** Migrated once for the describe block, each test on its own copy (#515). */
+  const migrated = prepareDatabaseOnce();
   let db: TestDatabase;
   let stand: TelegramStand;
   const capture = jest.fn();
@@ -87,7 +89,7 @@ describe.each([
     capture.mockReset().mockResolvedValue({ transactions: [], debts: [] });
     processVoice.mockReset().mockResolvedValue({ text: 'привет', transactions: [], debts: [] });
 
-    db = await openMigratedDatabase();
+    db = await migrated.open();
     const userModule = new UserModule(new SqliteUserRepository(db.dataSource), new SqliteUserSettingsRepository(db.dataSource));
     const voiceModule = { getProcessVoiceInputUseCase: () => ({ execute: processVoice }) };
     const quickCaptureModule = { getQuickCaptureService: () => ({ capture }) };

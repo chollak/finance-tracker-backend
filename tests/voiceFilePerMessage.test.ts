@@ -19,7 +19,7 @@ import { SqliteBotMessageRepository } from '../src/modules/botMessage/infrastruc
 import { downloadVoiceFile } from '../src/delivery/messaging/telegram/utils';
 import { TranscriptionService } from '../src/modules/voiceProcessing/domain/transcriptionService';
 import { ProcessVoiceInputUseCase } from '../src/modules/voiceProcessing/application/processVoiceInput';
-import { openMigratedDatabase, TestDatabase } from './helpers/testDatabase';
+import { prepareDatabaseOnce, TestDatabase } from './helpers/testDatabase';
 import { listenOnLoopback, LoopbackServer } from './helpers/testServer';
 import { TelegramStand } from './helpers/telegramStand';
 
@@ -45,6 +45,8 @@ const OTHER_ID = 131184741;
 const FILE_ID = 'AwACAgIAAxkBAAIBVoice-the-same';
 
 describe('the same voice twice at once: each message has its own file (FT-222)', () => {
+  /** Migrated once for the describe block, each test on its own copy (#515). */
+  const migrated = prepareDatabaseOnce();
   let db: TestDatabase;
   let telegramFiles: LoopbackServer;
   let downloads: string;
@@ -66,7 +68,7 @@ describe('the same voice twice at once: each message has its own file (FT-222)',
     // Telegram's file storage: the voice by its link
     telegramFiles = await listenOnLoopback((_req, res) => res.end('OggS voice'));
 
-    db = await openMigratedDatabase();
+    db = await migrated.open();
     const ds = db.dataSource;
     const categoryModule = new CategoryModule(new SqliteCategoryRepository(ds));
     const accountModule = new AccountModule(new SqliteAccountRepository(ds), undefined, new SqliteAccountMoveRepository(ds));

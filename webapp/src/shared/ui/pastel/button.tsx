@@ -5,7 +5,7 @@ import { cn } from '@/shared/lib/utils';
 /**
  * Buttons of «Пастель» (docs/pastel/components/Button.md).
  * - primary: one per screen, full width, 56px. When disabled its label says what is missing.
- * - round: 56×56 primary circle (microphone, send).
+ * - round: 56×56 primary circle (send).
  * - round-secondary: 44×44 on track (manual entry, «Назад»).
  * - text: underlined 14px/800, 44px tall («Отменить» in a toast).
  * Icon-only buttons need an aria-label.

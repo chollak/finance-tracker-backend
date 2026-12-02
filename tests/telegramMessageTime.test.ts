@@ -22,7 +22,7 @@ import { ProcessTextInputUseCase } from '../src/modules/voiceProcessing/applicat
 import { ProcessVoiceInputUseCase } from '../src/modules/voiceProcessing/application/processVoiceInput';
 import { QuickCaptureService } from '../src/modules/quickCapture/application/quickCaptureService';
 import { winstonLogger } from '../src/shared/infrastructure/logging';
-import { openMigratedDatabase, TestDatabase } from './helpers/testDatabase';
+import { prepareDatabaseOnce, TestDatabase } from './helpers/testDatabase';
 import { TelegramStand } from './helpers/telegramStand';
 
 // ffmpeg is faked: a real one on fake audio is one more process per voice test (#295)
@@ -55,6 +55,11 @@ const FRIDAY_MORNING = new Date('2026-10-30T08:10:00+05:00');
 const unixSeconds = (moment: Date) => Math.floor(moment.getTime() / 1000);
 
 describe('the bot dates a message by the time it was sent (FT-182)', () => {
+  /**
+   * Migrated once for the file, each test on its own copy: migrating a fresh file in every beforeEach was all its time,
+   * and on a loaded Mac it went over Jest's 5 s (#515).
+   */
+  const migrated = prepareDatabaseOnce();
   let db: TestDatabase;
   let categoryModule: CategoryModule;
   let userModule: UserModule;
@@ -81,7 +86,7 @@ describe('the bot dates a message by the time it was sent (FT-182)', () => {
     parser.analyzeInput.mockReset();
     parser.analyzeTransactions.mockReset();
 
-    db = await openMigratedDatabase();
+    db = await migrated.open();
     const ds = db.dataSource;
     categoryModule = new CategoryModule(new SqliteCategoryRepository(ds));
     const accountModule = new AccountModule(new SqliteAccountRepository(ds), undefined, new SqliteAccountMoveRepository(ds));

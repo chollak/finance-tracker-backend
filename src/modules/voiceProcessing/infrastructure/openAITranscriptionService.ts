@@ -16,9 +16,24 @@ import { ItemWithoutAmount } from '../domain/processedTransaction';
 import { normalizeSemanticType } from '../../transaction/domain/transactionSemanticType';
 import { createLogger, LogCategory } from '../../../shared/infrastructure/logging';
 import { addDaysToDateOnly, todayDateOnly, weekdayOfDateOnly } from '../../../shared/domain/dates/dateOnly';
-import { aiAnswerAmount } from '../domain/aiAnswer';
+import { AiAnswerMoney, aiAnswerMoney, aiAnswerType } from '../domain/aiAnswer';
 
 const logger = createLogger(LogCategory.OPENAI);
+
+/** The amount and currency of an item (#506); one to check is logged by its kind only, never its value (#269). */
+function moneyOf(item: { amount?: unknown; currency?: unknown }): AiAnswerMoney {
+  const money = aiAnswerMoney(item.amount, item.currency);
+  if (money.doubtful) logger.warn('The AI answer gave an amount to check', { amountType: typeof item.amount });
+  return money;
+}
+
+/**
+ * The type of an item: «Income» is income. Any other than income or expense goes on as the AI sent it — typed as the
+ * contract's, but `checkAiAnswer`, which every answer passes before writing, makes it an expense to check (#300).
+ */
+function typeOf(item: { type?: unknown }): 'income' | 'expense' {
+  return aiAnswerType(item.type) as 'income' | 'expense';
+}
 
 /** The 7 days up to `today`, newest first: «воскресенье 2026-10-25, суббота 2026-10-24, …». */
 function weekUpTo(today: string, locale: string): string {
@@ -246,8 +261,8 @@ export class OpenAITranscriptionService implements TranscriptionService {
    */
   private debtAsExpense(item: any, today: string): ParsedTransaction | null {
     // A negative amount is kept: the writer takes its modulus, to check (#300)
-    const amount = aiAnswerAmount(item.amount);
-    if (amount === 0) return null;
+    const money = moneyOf(item);
+    if (money.amount === 0) return null;
 
     const personName = item.personName ? String(item.personName).trim() : '';
     const description = item.description ? String(item.description) : personName || undefined;
@@ -255,11 +270,12 @@ export class OpenAITranscriptionService implements TranscriptionService {
 
     return {
       intent: 'transaction',
-      amount,
+      amount: money.amount,
+      ...(money.currency === 'USD' ? { currency: money.currency } : {}),
       category: 'Другое',
       type: 'expense',
       semanticType: 'expense',
-      needsReview: false,
+      needsReview: money.doubtful,
       date: today,
       merchant: personName || undefined,
       confidence,
@@ -273,16 +289,16 @@ export class OpenAITranscriptionService implements TranscriptionService {
    * own it gets the phrase's day, as a record does: the answer may come the next morning (FT-182).
    */
   private parseItemWithoutAmount(item: any, today: string): ItemWithoutAmount | null {
-    if (aiAnswerAmount(item.amount) !== 0) return null;
+    if (aiAnswerMoney(item.amount, item.currency).amount !== 0) return null;
     const description = String(item.description || item.merchant || '').trim();
     if (!description) return null;
-    const type = item.type === 'income' ? 'income' : 'expense';
+    const type = typeOf(item);
     const paymentKind = item.account === 'cash' || item.account === 'card' ? item.account : undefined;
     return {
       description,
       category: String(item.category || '').trim() || 'Другое',
       type,
-      semanticType: normalizeSemanticType(item.semanticType, type),
+      semanticType: normalizeSemanticType(item.semanticType, type === 'income' ? 'income' : 'expense'),
       date: String(item.date || today),
       ...(paymentKind ? { paymentKind } : {}),
       ...(item.merchant ? { merchant: String(item.merchant) } : {}),
@@ -294,7 +310,8 @@ export class OpenAITranscriptionService implements TranscriptionService {
    */
   private parseTransactionItem(item: any, today: string): ParsedTransaction | null {
     // A negative amount is kept: the writer takes its modulus, to check (#300)
-    const amount = aiAnswerAmount(item.amount);
+    const money = moneyOf(item);
+    const { amount } = money;
     if (amount === 0) return null;
 
     // The name the model chose; the user's category is resolved on create (FT-099)
@@ -307,18 +324,18 @@ export class OpenAITranscriptionService implements TranscriptionService {
     if (!merchant && !item.merchant) confidence = Math.min(confidence, 0.6);
     confidence = Math.max(0.1, Math.min(1.0, confidence));
 
-    const type = item.type === 'income' || item.type === 'expense' ? item.type : 'expense';
+    const type = typeOf(item);
     const paymentKind = item.account === 'cash' || item.account === 'card' ? item.account : undefined;
 
     return {
       intent: 'transaction',
       amount,
       category,
-      currency: String(item.currency ?? '').toUpperCase() === 'USD' ? 'USD' : 'UZS',
+      currency: money.currency,
       paymentKind,
       type,
-      semanticType: normalizeSemanticType(item.semanticType, type),
-      needsReview: item.needsReview === true,
+      semanticType: normalizeSemanticType(item.semanticType, type === 'income' ? 'income' : 'expense'),
+      needsReview: item.needsReview === true || money.doubtful,
       date: String(item.date || today),
       merchant,
       confidence,

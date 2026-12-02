@@ -38,10 +38,15 @@ actor CopySync {
     /// (`OfflineCopy.accountChanged`).
     private let accountChanged: @Sendable (_ account: String) async -> Void
     /// After a synchronisation that brought the copy up to the server — not after a full load asked by `resync`: the
-    /// check of its sums against `checks` (#482, `BalanceReconciler`), which may ask for one.
+    /// check of its sums against `checks` (#482, `BalanceReconciler`), which may ask for one. It runs on its own: the
+    /// synchronisation, «потянуть вниз» and the background do not wait for it and the whole history it may load (#500).
     private let synced: @Sendable () async -> Void
 
     private var running: Task<SyncResult, Never>?
+    /// The run is a full load (`resync`).
+    private var runningFull = false
+    /// The check the last synchronisation started.
+    private var check: Task<Void, Never>?
     /// Calls waiting for the synchronisation that runs: they get its result.
     private(set) var joined = 0
     private var lastStarted: Date?
@@ -69,6 +74,11 @@ actor CopySync {
     /// A synchronisation runs now: «Обновляю…» for the screens.
     var isSyncing: Bool { running != nil }
 
+    /// Until the check started by the last synchronisation is over.
+    func checked() async {
+        await check?.value
+    }
+
     /// Brings the copy up to the server from its cursor.
     @discardableResult
     func sync(_ trigger: SyncTrigger = .automatic) async -> SyncResult {
@@ -84,12 +94,16 @@ actor CopySync {
 
     /// The caller that started the run, cancelled — the background out of its budget — cancels it: it stops before its
     /// next request, the copy at its last whole page (раздел 2). A caller that joined it, cancelled, only stops waiting
-    /// (`SyncWait`, #493): the background that joined «потянуть вниз» leaves it running.
+    /// (`SyncWait`, #493): the background that joined «потянуть вниз» leaves it running. A full load asked while a
+    /// synchronisation from the cursor runs is not that one: it waits for it, then loads (#500).
     private func start(_ trigger: SyncTrigger, full: Bool) async -> SyncResult {
         if let running {
+            let joinsFull = runningFull
             joined += 1
-            defer { joined -= 1 }
-            return await SyncWait.result(of: running)
+            let result = await SyncWait.result(of: running)
+            joined -= 1
+            guard full, !joinsFull, !Task.isCancelled else { return result }
+            return await start(trigger, full: true)
         }
         let moment = now()
         if let notBefore, notBefore > moment {
@@ -101,17 +115,20 @@ actor CopySync {
         lastStarted = moment
         let run = Task { await self.run(full: full) }
         running = run
+        runningFull = full
         let result = await withTaskCancellationHandler {
             await run.value
         } onCancel: {
             run.cancel()
         }
         running = nil
+        runningFull = false
         if case let .failed(.busy(after)) = result {
             notBefore = now().addingTimeInterval(after)
         }
         if !full, result == .synced {
-            await synced()
+            // Not a child of this call: the background's budget running out does not cut the check short
+            check = Task { [synced] in await synced() }
         }
         return result
     }

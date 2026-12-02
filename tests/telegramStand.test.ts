@@ -74,3 +74,23 @@ describe('the stand\'s chats (#294)', () => {
     expect(stand.botMessages().map(message => message.text)).toEqual(['Записал']);
   });
 });
+
+/**
+ * Jest does not stop a hook that went over its time (#515): it runs `afterEach`, which takes the fakes away, while the
+ * hook goes on and installs its stand after that — its spies stay on Telegraf's prototype into the next test. The next
+ * `install()` then gets those same spies back from `jest.spyOn`, and must still start the bot.
+ */
+describe('a stand installed over the fakes a late stand left (#515)', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it('starts the bot, and Telegram is this stand\'s chats', async () => {
+    new TelegramStand({ id: STRANGER, first_name: 'Late' }).install();
+
+    const stand = new TelegramStand({ id: PERSON, first_name: 'Shukur' });
+    stand.install();
+    stand.start({ userModule: {} } as unknown as StandModules);
+
+    await stand.telegram.sendMessage(PERSON, 'Записал');
+    expect(stand.botMessages().map(message => message.text)).toEqual(['Записал']);
+  });
+});

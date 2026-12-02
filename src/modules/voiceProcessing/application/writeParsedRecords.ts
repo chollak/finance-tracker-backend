@@ -23,7 +23,7 @@ import { captureMoneyOf } from './captureMoney';
 import { debtLogFields, transactionLogFields } from './captureLogFields';
 import { itemClientId } from '../../transaction/domain/clientId';
 import { fromMinor } from '../../../shared/domain/money/money';
-import { readTextAmounts } from '../domain/textAmounts';
+import { readTextAmounts, TextAmount } from '../domain/textAmounts';
 import { normalizeSemanticType, TransactionSemanticType } from '../../transaction/domain/transactionSemanticType';
 import { conservativeKeywordPattern, REPAYMENT_KEYWORDS_PATTERN } from '../../../shared/domain/semantics/semanticKeywords';
 import { AppError, ValidationError } from '../../../shared/domain/errors/AppError';
@@ -49,35 +49,58 @@ const logger = getLogger(LogCategory.OPENAI);
  * ("2 билета по 50000 сум" → 100000) is left untouched. When the text marks a single amount the
  * transaction is pulled back onto it; with several marked amounts nothing is guessed. Either way
  * the capture is flagged for review, because the parse demonstrably picked the wrong number.
+ *
+ * Only a number of the record's own currency is taken (#519): a record in dollars — by the answer or by «$» of the
+ * phrase, as the writer reads it (FT-103) — is pulled back onto the number written in dollars, never onto the one in
+ * сум. «обмен 100$ по 12500 сум» is 100 USD, not 12 500 USD; to check all the same, because an exchange written as
+ * one record is not an expense the parser can tell (FT-104).
  */
 function reconcileAmountWithCurrencyMarkedText(
   transaction: ParsedTransaction,
-  text: string
+  text: string,
+  hints: PaymentHints
 ): ParsedTransaction {
   const amounts = readTextAmounts(text);
-  const markedAmounts = [...new Set(amounts.filter(amount => amount.currencyMarked).map(amount => amount.value))];
+  const dollars = transaction.currency === 'USD' || hints.currency === 'USD';
+  const sumMarked = (amount: TextAmount) => amount.currencyMarked;
+  const ownMarked = dollars ? (amount: TextAmount) => amount.dollarMarked : sumMarked;
 
-  if (markedAmounts.length === 0 || markedAmounts.includes(transaction.amount)) {
+  const own = ignoredMarkedAmounts(transaction.amount, amounts, ownMarked);
+  // In dollars, a number in сум the amount is not is no amount to take — only a reason to check
+  const foreign = !own && dollars ? ignoredMarkedAmounts(transaction.amount, amounts, sumMarked) : null;
+  if (!own && !foreign) {
     return transaction;
   }
 
-  const isUnmarkedNumberFromText = amounts.some(
-    amount => !amount.currencyMarked && amount.value === transaction.amount
-  );
-  if (!isUnmarkedNumberFromText) {
-    return transaction;
-  }
-
+  const pulledBackTo = own && own.length === 1 ? own[0] : null;
   logger.warn('Parsed amount ignored a currency-marked number in the same text', {
-    markedAmounts: markedAmounts.length,
-    corrected: markedAmounts.length === 1,
+    markedAmounts: (own ?? foreign ?? []).length,
+    corrected: pulledBackTo !== null,
+    sameCurrency: own !== null,
   });
 
   return {
     ...transaction,
-    amount: markedAmounts.length === 1 ? markedAmounts[0] : transaction.amount,
+    amount: pulledBackTo ?? transaction.amount,
     needsReview: true,
   };
+}
+
+/**
+ * The values the phrase marks with `marked` when the amount is none of them but another number the phrase writes
+ * without that mark — the misread of `reconcileAmountWithCurrencyMarkedText`; null otherwise.
+ */
+function ignoredMarkedAmounts(
+  amount: number,
+  amounts: TextAmount[],
+  marked: (amount: TextAmount) => boolean
+): number[] | null {
+  const markedAmounts = [...new Set(amounts.filter(marked).map(written => written.value))];
+  if (markedAmounts.length === 0 || markedAmounts.includes(amount)) {
+    return null;
+  }
+  const isUnmarkedNumberFromText = amounts.some(written => !marked(written) && written.value === amount);
+  return isUnmarkedNumberFromText ? markedAmounts : null;
 }
 
 /**
@@ -221,7 +244,7 @@ export class ParsedRecordWriter {
     // multi-item text ("продукты 12000 сум и такси 30000") each number belongs to its own
     // transaction, so an unmarked amount there is expected rather than a misread.
     const reconciled = parsed.transactions.length === 1 && parsed.debts.length === 0
-      ? [reconcileAmountWithCurrencyMarkedText(parsed.transactions[0], text)]
+      ? [reconcileAmountWithCurrencyMarkedText(parsed.transactions[0], text, hints)]
       : parsed.transactions;
     // Repayment wording, on the other hand, casts doubt on the whole capture: which item of a
     // multi-item text the returned money belongs to is exactly what is unclear, so each one is

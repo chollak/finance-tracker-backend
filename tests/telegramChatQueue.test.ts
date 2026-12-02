@@ -14,7 +14,7 @@ import { UserModule } from '../src/modules/user/userModule';
 import { SqliteUserRepository } from '../src/modules/user/infrastructure/persistence/SqliteUserRepository';
 import { SqliteUserSettingsRepository } from '../src/modules/user/infrastructure/persistence/SqliteUserSettingsRepository';
 import { captureLogLines, LogCapture } from './helpers/logLines';
-import { openMigratedDatabase, TestDatabase } from './helpers/testDatabase';
+import { prepareDatabaseOnce, TestDatabase } from './helpers/testDatabase';
 import { networkError, REFUSAL, StandModules, TelegramStand } from './helpers/telegramStand';
 
 /**
@@ -237,6 +237,8 @@ describe('one update of a chat at a time (#317)', () => {
 });
 
 describe('the bot on the real Telegraf: one batch of getUpdates (#317)', () => {
+  /** Migrated once for the describe block, each test on its own copy (#515). */
+  const migrated = prepareDatabaseOnce();
   const TELEGRAM_ID = 131184740;
   const OTHER_ID = 222000111;
   let db: TestDatabase;
@@ -276,7 +278,7 @@ describe('the bot on the real Telegraf: one batch of getUpdates (#317)', () => {
   }
 
   beforeEach(async () => {
-    db = await openMigratedDatabase();
+    db = await migrated.open();
     const ds = db.dataSource;
     const categoryModule = new CategoryModule(new SqliteCategoryRepository(ds));
     const accountModule = new AccountModule(new SqliteAccountRepository(ds), undefined, new SqliteAccountMoveRepository(ds));
