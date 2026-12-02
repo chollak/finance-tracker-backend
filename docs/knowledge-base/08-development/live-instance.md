@@ -463,7 +463,10 @@ FT-048 миграций не добавляет, а базу, записанну
    scripts/nvm-exec.sh npm run build
    ```
 
-4. Запустить: `sudo systemctl start kapelka.service`, проверить `curl -s http://127.0.0.1:3000/api/health`.
+4. **База вернулась из копии** (второй путь шага 2), а сборка `live-good` уже с синхронизацией iOS (#480, в базе есть
+   `sync_counter`) — новый `epoch`, чтобы iPhone загрузил копию заново, а не ждал, пока счётчик догонит его курсор:
+   `scripts/nvm-exec.sh npm run sync:new-epoch`. После `migration:revert` (первый путь) и без копии — не нужно.
+5. Запустить: `sudo systemctl start kapelka.service`, проверить `curl -s http://127.0.0.1:3000/api/health`.
 
 Пока копия на откате, `live-update.sh` отказывается работать (не `main`) — новая версия не вернётся случайно. Когда
 исправление в `main`: `git switch main && scripts/live-update.sh`.
@@ -670,11 +673,15 @@ old="data/backups/before-restore-$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$old" && mv data/database.sqlite* "$old"/           # текущая база и её журнал — в сторону
 cp "$copy" data/database.sqlite                               # без sudo: владелец — вы
 ls -l data/database.sqlite
+scripts/nvm-exec.sh npm run sync:new-epoch                    # iPhone загрузит копию заново (#480)
 sudo systemctl start kapelka.service
 curl -s http://127.0.0.1:3000/api/health
 sqlite3 -readonly data/database.sqlite 'SELECT count(*) FROM transactions;'   # столько же, сколько в копии
 ```
 
+- `sync:new-epoch` (#480): копия несёт `epoch` базы на момент копии, и без нового iPhone заметил бы подмену, только когда
+  его курсор окажется впереди счётчика базы. Копия старше #480 (нет `sync_counter`) — команда ответит ошибкой
+  `no such table: sync_counter`, это не страшно: миграция на старте сама даст базе новый `epoch`.
 - `mv data/database.sqlite*` уносит и `database.sqlite-journal`, если он есть: SQLite «докатил» бы журнал старой базы в
   восстановленный файл и испортил бы его. На новом ПК базы нет — `mv` скажет, что файлов нет, это не ошибка.
 - Файл скопирован через `sudo` и принадлежит `root` — приложение не сможет писать: `sudo chown "$USER:"

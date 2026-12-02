@@ -1,10 +1,12 @@
 import fs from 'fs';
 import { DataSource, type Logger as TypeOrmLogger } from 'typeorm';
+import { OPEN_READONLY } from 'sqlite3';
 import path from 'path';
 import { AppConfig } from '../config/appConfig';
-import { Transaction, Budget, Debt, DebtPayment, User, Subscription, UsageLimit, UserSettings, Category, Account, FxRate, AccountMove, BotMessage, HandledMessage, NotificationLog, LoginToken, Audit, Goal, AppSignature } from './entities';
+import { Transaction, Budget, Debt, DebtPayment, User, Subscription, UsageLimit, UserSettings, Category, Account, FxRate, AccountMove, BotMessage, HandledMessage, NotificationLog, LoginToken, Audit, Goal, AppSignature, SyncTombstone } from './entities';
 import { MIGRATIONS } from './migrations';
 import { findSchemaDrift, runMigrationsWithBackup } from './migrationRunner';
+import { findMissingSyncTriggers } from './syncTriggers';
 import { createLogger, LogCategory } from '../logging';
 
 const logger = createLogger(LogCategory.DATABASE);
@@ -13,7 +15,7 @@ export const DATABASE_FILE = path.join(process.cwd(), 'data', 'database.sqlite')
 export const DATABASE_BACKUP_DIR = path.join(process.cwd(), 'data', 'backups');
 
 export const DATABASE_ENTITIES = [
-  Transaction, Budget, Debt, DebtPayment, User, Subscription, UsageLimit, UserSettings, Category, Account, FxRate, AccountMove, BotMessage, HandledMessage, NotificationLog, LoginToken, Audit, Goal, AppSignature,
+  Transaction, Budget, Debt, DebtPayment, User, Subscription, UsageLimit, UserSettings, Category, Account, FxRate, AccountMove, BotMessage, HandledMessage, NotificationLog, LoginToken, Audit, Goal, AppSignature, SyncTombstone,
 ];
 
 /** A literal of SQL: a string in single quotes ('' inside it is a quote; cut short, up to the end) or a number. */
@@ -85,34 +87,90 @@ export function createAppDataSource(databaseFile: string = DATABASE_FILE): DataS
 
 export const AppDataSource = createAppDataSource();
 
-export async function initializeDatabase(): Promise<DataSource> {
+/**
+ * Opens the app's connection and brings the schema up to date. Then the change-number triggers of the iOS app's copy
+ * (#480) must all be there: a table rebuilt by a migration loses its triggers, `findSchemaDrift` does not see them, and
+ * without them changes would stop reaching the phone with no error at all — so a missing one stops the start, by name.
+ * The arguments are for tests; the app opens `data/database.sqlite`.
+ */
+export async function initializeDatabase(
+  dataSource: DataSource = AppDataSource,
+  databaseFile: string = DATABASE_FILE,
+  backupDir: string = DATABASE_BACKUP_DIR
+): Promise<DataSource> {
   try {
     logger.info('Initializing SQLite database...');
-    fs.mkdirSync(path.dirname(DATABASE_FILE), { recursive: true });
+    fs.mkdirSync(path.dirname(databaseFile), { recursive: true });
 
-    if (!AppDataSource.isInitialized) {
-      await AppDataSource.initialize();
+    if (!dataSource.isInitialized) {
+      await dataSource.initialize();
     }
 
-    const { applied, backupPath } = await runMigrationsWithBackup(AppDataSource, DATABASE_FILE, DATABASE_BACKUP_DIR);
+    const { applied, backupPath } = await runMigrationsWithBackup(dataSource, databaseFile, backupDir);
     if (applied.length > 0) {
       logger.info('Database migrations applied', { applied, backupPath });
     }
 
-    const drift = await findSchemaDrift(AppDataSource);
+    const drift = await findSchemaDrift(dataSource);
     if (drift.length > 0) {
       logger.warn('Database schema differs from entities — add a migration', { pendingSql: drift });
     }
 
+    const missingTriggers = await findMissingSyncTriggers(dataSource);
+    if (missingTriggers.length > 0) {
+      throw new Error(
+        `Change-number triggers are missing: ${missingTriggers.join(', ')} — a migration that rebuilds a table must create them again (database-guide.md)`
+      );
+    }
+
     logger.info('SQLite database connected successfully');
-    return AppDataSource;
+    return dataSource;
   } catch (error) {
     logger.error('Database connection failed', error as Error);
     throw new Error(`Database initialization failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
   }
 }
 
+/**
+ * The second connection to the same file, only for `GET /api/sync` (#480, ios-offline-sync.md, «Почему номер надёжен»).
+ * TypeORM gives SQLite one connection, so a read through the app's could fall inside another request's open write and
+ * see a change number that is then rolled back and given again — the phone would miss the next real change with it.
+ * This connection sees a write whole after its COMMIT or not at all. `OPEN_READONLY`: it can never write, so whatever
+ * would create something missing runs before, through the app's. No migrations, no `synchronize`.
+ */
+export function createSyncReadDataSource(databaseFile: string = DATABASE_FILE): DataSource {
+  return new DataSource({
+    type: 'sqlite',
+    database: databaseFile,
+    flags: OPEN_READONLY,
+    busyTimeout: DATABASE_BUSY_TIMEOUT_MS,
+    entities: DATABASE_ENTITIES,
+    synchronize: false,
+    logger: appTypeOrmLogger(AppConfig.NODE_ENV === 'development'),
+  });
+}
+
+export const SyncReadDataSource = createSyncReadDataSource();
+
+/**
+ * Opens the app's connection (`initializeDatabase`), then the read-only one of sync: only after it, because a new
+ * install has no database file before the migrations make it (`OPEN_READONLY` would fail with `SQLITE_CANTOPEN`), and
+ * the change numbers and their triggers must be in place before anyone reads them.
+ */
+export async function initializeDatabases(
+  appDataSource: DataSource = AppDataSource,
+  syncReadDataSource: DataSource = SyncReadDataSource,
+  databaseFile: string = DATABASE_FILE,
+  backupDir: string = DATABASE_BACKUP_DIR
+): Promise<void> {
+  await initializeDatabase(appDataSource, databaseFile, backupDir);
+  if (!syncReadDataSource.isInitialized) await syncReadDataSource.initialize();
+}
+
 export async function closeDatabase(): Promise<void> {
+  if (SyncReadDataSource.isInitialized) {
+    await SyncReadDataSource.destroy();
+  }
   if (AppDataSource.isInitialized) {
     await AppDataSource.destroy();
     logger.info('SQLite database connection closed');

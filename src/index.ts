@@ -6,7 +6,7 @@ import { startTelegramBot, TelegramBotHandle } from './delivery/messaging/telegr
 import { createModules } from './appModules';
 import { AppConfig } from './shared/infrastructure/config/appConfig';
 import { ConfigurationError } from './shared/domain/errors/AppError';
-import { initializeDatabase, closeDatabase } from './shared/infrastructure/database/database.config';
+import { initializeDatabases, closeDatabase } from './shared/infrastructure/database/database.config';
 import { createLogger, LogCategory } from './shared/infrastructure/logging';
 import { registerLoggerFactory } from './shared/application/logging';
 import { BOT_STOP_GRACE_MS, closeHttpServer, createGracefulShutdown } from './delivery/runtime/gracefulShutdown';
@@ -37,13 +37,16 @@ async function startApplication() {
   try {
     validateEnv();
     
-    // Initialize database first
-    await initializeDatabase();
-    
-    const { categoryModule, accountModule, fxModule, transactionModule, voiceModule, quickCaptureModule, userModule, subscriptionModule, botMessageModule, notificationModule, exportModule, authModule, auditModule } = createModules();
+    // Initialize database first: the app's connection and its migrations, then the read-only one of sync (#480)
+    await initializeDatabases();
+
+    const { categoryModule, accountModule, fxModule, transactionModule, voiceModule, quickCaptureModule, userModule, subscriptionModule, botMessageModule, notificationModule, exportModule, authModule, auditModule, syncModule } = createModules();
+    // Tombstones of the iOS app's copy older than 90 days (#480)
+    const purged = await syncModule.purgeOldTombstones();
+    if (purged > 0) logger.info('Old sync tombstones removed', { count: purged });
     // The API under /api and the web app on the root (#272: no X-Powered-By, no /webapp redirect)
     const app = createHttpApp(
-      buildServer(transactionModule, userModule, subscriptionModule, quickCaptureModule, { categoryModule, accountModule, fxModule, exportModule, authModule, auditModule }),
+      buildServer(transactionModule, userModule, subscriptionModule, quickCaptureModule, { categoryModule, accountModule, fxModule, exportModule, authModule, auditModule, syncModule }),
       path.join(__dirname, '../public/webapp')
     );
 

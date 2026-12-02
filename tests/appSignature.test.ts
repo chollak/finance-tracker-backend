@@ -126,8 +126,9 @@ describe('the signature date the iOS app sends (#450)', () => {
 
     it('the migration makes the table the entity describes, and reverting it removes the table', async () => {
       expect(await findSchemaDrift(ds)).toEqual([]);
-      const [last] = await ds.query(`SELECT "name" FROM "migrations" ORDER BY "id" DESC LIMIT 1`);
-      expect(last.name).toBe('AppSignatures1762800000000');
+      // The migrations after it go first
+      const lastName = async () => (await ds.query(`SELECT "name" FROM "migrations" ORDER BY "id" DESC LIMIT 1`))[0].name;
+      while (await lastName() !== 'AppSignatures1762800000000') await ds.undoLastMigration({ transaction: 'each' });
 
       await ds.undoLastMigration({ transaction: 'each' });
       expect(await ds.query(`SELECT name FROM sqlite_master WHERE name = 'app_signatures'`)).toEqual([]);

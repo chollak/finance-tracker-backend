@@ -49,20 +49,25 @@ export class SqliteAccountMoveRepository implements AccountMoveRepository {
   }
 
   private toDomain(entity: AccountMoveEntity): AccountMove {
-    return {
-      id: entity.id,
-      userId: entity.userId,
-      kind: isMoveKind(entity.kind) ? entity.kind : 'transfer',
-      fromAccountId: entity.fromAccountId ?? null,
-      toAccountId: entity.toAccountId,
-      fromAmountMinor: entity.fromAmountMinor ?? null,
-      toAmountMinor: Number(entity.toAmountMinor),
-      dealRateMinor: entity.dealRateMinor ?? null,
-      cbuRateMinor: entity.cbuRateMinor ?? null,
-      date: entity.date,
-      note: entity.note ?? null,
-      createdAt: new Date(entity.createdAt),
-      deletedAt: entity.deletedAt ? new Date(entity.deletedAt) : null,
-    };
+    return moveFromEntity(entity);
   }
+}
+
+/** A stored row as the domain's move; also what `GET /api/sync` sends of one (#480). */
+export function moveFromEntity(entity: AccountMoveEntity): AccountMove {
+  return {
+    id: entity.id,
+    userId: entity.userId,
+    kind: isMoveKind(entity.kind) ? entity.kind : 'transfer',
+    fromAccountId: entity.fromAccountId ?? null,
+    toAccountId: entity.toAccountId,
+    fromAmountMinor: entity.fromAmountMinor ?? null,
+    toAmountMinor: Number(entity.toAmountMinor),
+    dealRateMinor: entity.dealRateMinor ?? null,
+    cbuRateMinor: entity.cbuRateMinor ?? null,
+    date: entity.date,
+    note: entity.note ?? null,
+    createdAt: new Date(entity.createdAt),
+    deletedAt: entity.deletedAt ? new Date(entity.deletedAt) : null,
+  };
 }

@@ -130,7 +130,8 @@ export function prepareDatabaseOnce(prepare: (file: string) => Promise<void> = a
       await dataSource.query(`ATTACH DATABASE ? AS prepared`, [prepared.file]);
       try {
         const tables: Array<{ name: string }> = await dataSource.query(
-          `SELECT name FROM prepared.sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name <> 'migrations'`
+          // sync_counter is the database's one counter of change numbers (#480), nobody's row: the copy keeps its own
+          `SELECT name FROM prepared.sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT IN ('migrations', 'sync_counter')`
         );
         for (const { name } of tables) await copyTableRows(dataSource, name, owner, userId);
       } finally {
