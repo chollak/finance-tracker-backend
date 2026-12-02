@@ -12,7 +12,7 @@ final class SyncHarness: Sendable {
     let accountChanges = CallCount()
     let sync: CopySync
 
-    init(pageLimit: Int = 2) throws {
+    init(pageLimit: Int = 2, synced: @escaping @Sendable () async -> Void = {}) throws {
         stores = try StoreHarness()
         let settings = settings
         let ended = ended
@@ -27,7 +27,8 @@ final class SyncHarness: Sendable {
             ),
             now: { clock.now },
             pageLimit: pageLimit,
-            accountChanged: { _ in changes.add() }
+            accountChanged: { _ in changes.add() },
+            synced: synced
         )
     }
 

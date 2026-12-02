@@ -1,11 +1,13 @@
 import Observation
 import SwiftUI
 
-/// The two tabs and the settings sheet over them (FT-220).
+/// The three tabs and the settings sheet over them (FT-220, «Главная» — #482).
 @MainActor
 @Observable
 final class AppNavigation {
     enum Tab: Hashable {
+        /// «Главная»: balances and the month from the copy on the phone (#482).
+        case home
         /// «Записать»: the microphone, the field, what in the queue needs attention.
         case capture
         /// «Записи»: the server's records by day.
@@ -72,10 +74,14 @@ final class AppNavigation {
     }
 
     /// The first launch opens the settings; «Записать трату» before the address is set listens first, and the queue
-    /// keeps the phrase until the settings are in.
-    func appeared(isConfigured: Bool) {
-        if !isConfigured, !listenRequest.isPending {
+    /// keeps the phrase until the settings are in. Signed in through the bot, the app opens on «Главная», as the Mini
+    /// App does (#482); without the sign-in Home has nothing to count from, and «Записать» stays first.
+    func appeared(isConfigured: Bool, isSignedIn: Bool = false) {
+        guard !listenRequest.isPending else { return }
+        if !isConfigured {
             showsSettings = true
+        } else if isSignedIn {
+            tab = .home
         }
     }
 }

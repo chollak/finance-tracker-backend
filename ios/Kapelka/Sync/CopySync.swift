@@ -37,6 +37,9 @@ actor CopySync {
     /// Another account signed in on this phone: the copy is erased here, the rest of the one before by this
     /// (`OfflineCopy.accountChanged`).
     private let accountChanged: @Sendable (_ account: String) async -> Void
+    /// After a synchronisation that brought the copy up to the server — not after a full load asked by `resync`: the
+    /// check of its sums against `checks` (#482, `BalanceReconciler`), which may ask for one.
+    private let synced: @Sendable () async -> Void
 
     private var running: Task<SyncResult, Never>?
     /// Calls waiting for the synchronisation that runs: they get its result.
@@ -50,7 +53,8 @@ actor CopySync {
         client: SyncClient,
         now: @escaping @Sendable () -> Date = { Date() },
         pageLimit: Int = SyncClient.pageLimit,
-        accountChanged: @escaping @Sendable (_ account: String) async -> Void = { _ in }
+        accountChanged: @escaping @Sendable (_ account: String) async -> Void = { _ in },
+        synced: @escaping @Sendable () async -> Void = {}
     ) {
         self.store = store
         self.client = client
@@ -58,6 +62,7 @@ actor CopySync {
         self.now = now
         self.pageLimit = pageLimit
         self.accountChanged = accountChanged
+        self.synced = synced
     }
 
     /// A synchronisation runs now: «Обновляю…» for the screens.
@@ -106,6 +111,9 @@ actor CopySync {
         running = nil
         if case let .failed(.busy(after)) = result {
             notBefore = now().addingTimeInterval(after)
+        }
+        if !full, result == .synced {
+            await synced()
         }
         return result
     }
