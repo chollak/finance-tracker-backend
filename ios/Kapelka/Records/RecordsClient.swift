@@ -5,8 +5,8 @@ import os
 enum RecordsFailure: Error, Equatable, Sendable {
     /// No server address yet: nothing was sent.
     case notConfigured
-    /// No session on the phone, or the server ended it (401) or does not let the account in (403): the user signs in
-    /// through the bot again (#454). The records routes go with the session, not the Shortcut token.
+    /// No session on the phone, or the server ended it (401) or does not let the account in (403 `ACCESS_NOT_ALLOWED`):
+    /// the user signs in through the bot again (#454). Another 403 — a record of another account — is `refused` (#467). The records routes go with the session, not the Shortcut token.
     case signedOut
     /// 404 «Transaction not found» on delete, restore or edit: deleted elsewhere — in the Mini App or the bot.
     case recordGone
@@ -54,6 +54,8 @@ struct RecordsAccess: Equatable, Sendable {
     let baseURL: URL
     /// `daftar_session` from Keychain (`SessionKeychain`); nil before the sign-in.
     let session: String?
+    /// Whose the session is — the Telegram id (#467): the copy on disk is kept per account. nil — not known yet.
+    let account: String?
 }
 
 /// The records routes with the session of the sign-in through the bot (#454; FT-218 opened them to the app token,
@@ -70,8 +72,9 @@ struct RecordsClient: Sendable {
 
     let configuration: @Sendable () -> RecordsAccess?
     let transport: any HTTPTransport
-    /// The server no longer takes the session (401, 403): the app forgets it and shows the sign-in.
-    var signedOut: @Sendable () async -> Void = {}
+    /// The server no longer takes the session the request went with (401, 403 `ACCESS_NOT_ALLOWED`): the app forgets
+    /// it, if it is still the one on the phone (#467), and shows the sign-in.
+    var signedOut: @Sendable (_ session: String) async -> Void = { _ in }
 
     /// The first page without `cursor`, then `nextCursor` of the page before.
     func page(after cursor: String? = nil, limit: Int = pageSize) async throws(RecordsFailure) -> RecordsPage {
@@ -137,7 +140,7 @@ struct RecordsClient: Sendable {
                 Self.logRefusal(route, status: http.statusCode, body: data)
             }
             if failure == .signedOut {
-                await signedOut()
+                await signedOut(session)
             }
             throw failure
         }
@@ -149,11 +152,15 @@ struct RecordsClient: Sendable {
         return envelope.data
     }
 
-    /// A 4xx other than 401, 403, 404, 408 and 429 is the server refusing the request; 429 is «просит подождать», as for
-    /// the queue (`CaptureClient.outcome`); anything else that is not the records' answer is «сервер не ответил».
+    /// A 4xx other than 401, 404, 408 and 429 is the server refusing the request — a 403 too, unless it is
+    /// `ACCESS_NOT_ALLOWED`: the server answers 403 `ACCESS_DENIED` for a record of another account, and that ends no
+    /// session (#467). 429 is «просит подождать», as for the queue (`CaptureClient.outcome`); anything else that is not
+    /// the records' answer is «сервер не ответил».
     static func failure(status: Int, body: Data, editsRecord: Bool) -> RecordsFailure {
         switch status {
-        case 401, 403:
+        case 401:
+            return .signedOut
+        case 403 where ServerError(body: body)?.code == "ACCESS_NOT_ALLOWED":
             return .signedOut
         case 404:
             // Only the record's own «not found»; a route the server lacks or a proxy's 404 says nothing about it

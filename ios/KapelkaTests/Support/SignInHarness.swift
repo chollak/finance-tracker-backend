@@ -8,10 +8,16 @@ struct SignInHarness {
     let keychain: SessionKeychain
     let client: SignInClient
 
-    init(service: String, replies: [FakeTransport.Reply] = [], address: URL? = TestSettings.address) {
+    /// `forgotten`: what goes with the session besides Keychain — in the app, the copy of «Записи» (#465).
+    init(
+        service: String,
+        replies: [FakeTransport.Reply] = [],
+        address: URL? = TestSettings.address,
+        forgotten: @escaping @Sendable () -> Void = {}
+    ) {
         transport = FakeTransport(replies)
         keychain = SessionKeychain(service: service)
-        client = SignInClient(address: { address }, transport: transport, keychain: keychain)
+        client = SignInClient(address: { address }, transport: transport, keychain: keychain, forgotten: forgotten)
     }
 
     func clean() {
@@ -23,6 +29,8 @@ struct SignInHarness {
 enum SignInReply {
     static let loginSecret = "LoginSecret_0123456789abcdefghijklmnopqrstu"
     static let sessionSecret = "SessionSecret_0123456789abcdefghijklmnopqr"
+    /// The session of a sign-in after it (#467): another account, or the same one again.
+    static let newerSessionSecret = "NewerSession_0123456789abcdefghijklmnopqr"
     static let link = "https://t.me/KapelkaBot?start=login_Tok3n"
     static let expiresAt = "2026-12-02T14:47:00.000Z"
 

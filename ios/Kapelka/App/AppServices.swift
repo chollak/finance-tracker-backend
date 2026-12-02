@@ -34,7 +34,13 @@ struct AppServices: Sendable {
         let transport = URLSessionTransport.shared
         let center = SystemNoticeCenter()
         let feedback = FeedbackEntry(notices: BackgroundNotices(center: center, memory: NoticeMemory()))
-        let signIn = SignInClient(address: { settings.address }, transport: transport, keychain: .app)
+        // The copy of «Записи» goes with the session (#465); the queue and the token stay
+        let signIn = SignInClient(
+            address: { settings.address },
+            transport: transport,
+            keychain: .app,
+            forgotten: { RecordsCacheFile.inApplicationSupport.delete() }
+        )
         let sessionEnds = SessionEnds()
         let queue = CaptureQueue(
             store: .inApplicationSupport,
@@ -71,11 +77,17 @@ struct AppServices: Sendable {
             journal: journal,
             records: RecordsFeed(
                 client: RecordsClient(
-                    configuration: { settings.address.map { RecordsAccess(baseURL: $0, session: signIn.session) } },
+                    configuration: {
+                        settings.address.map {
+                            RecordsAccess(baseURL: $0, session: signIn.session, account: signIn.account)
+                        }
+                    },
                     transport: transport,
-                    signedOut: {
-                        signIn.forget()
-                        sessionEnds.ended()
+                    // Only the session the request went with: a newer sign-in stays (#467)
+                    signedOut: { sent in
+                        if signIn.forget(ifStill: sent) {
+                            sessionEnds.ended()
+                        }
                     }
                 ),
                 cache: .inApplicationSupport

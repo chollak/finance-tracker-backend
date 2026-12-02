@@ -2,8 +2,8 @@ import Foundation
 import Testing
 @testable import Kapelka
 
-/// What each answer of the records routes means for the screen (FT-219, «ответы»): 401 and 403 — «нужно войти» (the
-/// session of the sign-in, #454); 404 on delete or edit — «запись уже удалена»; the rest in the words of the card on «Записать» (#282):
+/// What each answer of the records routes means for the screen (FT-219, «ответы»): 401 and 403 `ACCESS_NOT_ALLOWED` —
+/// «нужно войти» (the session of the sign-in, #454; any other 403 is a refusal, #467); 404 on delete or edit — «запись уже удалена»; the rest in the words of the card on «Записать» (#282):
 /// no network — «нет связи», timeout and 5xx — «сервер не ответил», 429 — «сервер просит подождать».
 @Suite("Клиент записей: ответы")
 struct RecordsFailureTests {
@@ -23,11 +23,10 @@ struct RecordsFailureTests {
     ]
 
     @Test(
-        "401 и 403 — сессии нет: «нужно войти»",
+        "401 и 403 ACCESS_NOT_ALLOWED — сессии нет: «нужно войти»",
         arguments: [
             FakeTransport.Reply.http(401, body: ServerReply.invalidToken),
-            .http(403, body: #"{"success":false,"error":"Shortcut capture is disabled","code":"SHORTCUT_CAPTURE_DISABLED"}"#),
-            .http(403, body: ""),
+            .http(403, body: #"{"success":false,"error":"This Telegram account has no access","code":"ACCESS_NOT_ALLOWED"}"#),
         ]
     )
     func signedOut(reply: FakeTransport.Reply) async throws {
@@ -36,6 +35,24 @@ struct RecordsFailureTests {
             #expect(failure == .signedOut, "\(name)")
         }
         #expect(RecordsFailure.signedOut.message == "Войдите через Telegram во вкладке «Записи»")
+    }
+
+    /// The server answers 403 for a record of another account too (`verifyTransactionOwnership`) — one left in the copy
+    /// of the account before — and for an admin route: the session is fine, the request is not (#467).
+    @Test(
+        "другой 403 — не выход: «сервер не принял запрос»",
+        arguments: [
+            FakeTransport.Reply.http(403, body: #"{"success":false,"error":"Access denied","code":"ACCESS_DENIED"}"#),
+            .http(403, body: #"{"success":false,"error":"Admin access required","code":"ADMIN_REQUIRED"}"#),
+            .http(403, body: #"{"success":false,"error":"Shortcut capture is disabled","code":"SHORTCUT_CAPTURE_DISABLED"}"#),
+            .http(403, body: ""),
+        ]
+    )
+    func otherForbidden(reply: FakeTransport.Reply) async throws {
+        for (name, call) in Self.calls {
+            let failure = try await failure(of: call, answering: reply)
+            #expect(failure == .refused, "\(name)")
+        }
     }
 
     @Test(

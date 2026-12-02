@@ -7,6 +7,7 @@ import Testing
 @Suite("Вход: экран", .serialized)
 final class SignInFlowTests {
     private nonisolated static let service = "kapelka.tests.sign-in-flow"
+    private nonisolated static let tokenService = "kapelka.tests.sign-in-flow-token"
 
     /// The links the screen opened in Telegram.
     private var opened: [URL] = []
@@ -150,30 +151,82 @@ final class SignInFlowTests {
         #expect(opened.isEmpty)
     }
 
-    @Test("401 — сессия кончилась: экран входа говорит почему, очередь не тронута")
+    @Test("401 — сессия кончилась: экран входа говорит почему; очередь и токен не тронуты, копия «Записей» стёрта")
     func sessionEnded() async throws {
-        let harness = SignInHarness(service: Self.service, replies: [SignInReply.signedOut])
+        let folder = try TestFolders.make()
+        let queue = CaptureFileStore(fileURL: folder.appending(path: "captures.json"))
+        let copy = RecordsCacheFile(fileURL: folder.appending(path: "records.json"))
+        let token = KeychainTokenStore(service: Self.tokenService)
+        var waiting = QueueState()
+        waiting.captures = [Capture(clientId: UUID(), text: "кофе 25к", capturedAt: Date(), timeZoneIdentifier: "Asia/Tashkent")]
+        try queue.save(waiting)
+        try Data("{}".utf8).write(to: copy.fileURL)
+        try token.save(TestSettings.token)
+        defer { try? token.delete() }
+
+        let harness = SignInHarness(service: Self.service, replies: [SignInReply.signedOut], forgotten: { copy.delete() })
         try harness.keychain.save(SignInReply.sessionSecret, as: .session)
-        let session = AuthSession(client: harness.client)
+        let changed = Calls()
+        let session = AuthSession(client: harness.client, sessionChanged: { changed.add() })
         #expect(session.isSignedIn)
 
         await session.loadUser()
         #expect(!session.isSignedIn)
         #expect(session.endedByServer)
         #expect(harness.client.session == nil)
+        #expect(changed.value == 1)
         let flow = SignInFlow(client: harness.client, session: session, open: { _ in true })
         #expect(flow.notice == .ended)
+
+        #expect(try queue.load().captures.map(\.text) == ["кофе 25к"])
+        #expect(try token.read() == TestSettings.token)
+        #expect(!FileManager.default.fileExists(atPath: copy.fileURL.path()))
     }
 
-    @Test("«Выйти» — Keychain пуст, экран входа без «вход закончился»")
+    @Test("конец прежней сессии после нового входа — приложение остаётся в новой (#467)")
+    func staleEndKeepsNewSession() async throws {
+        let harness = SignInHarness(service: Self.service)
+        try harness.keychain.save(SignInReply.newerSessionSecret, as: .session)
+        let changed = Calls()
+        let session = AuthSession(client: harness.client, sessionChanged: { changed.add() })
+
+        session.ended()
+        #expect(session.isSignedIn)
+        #expect(!session.endedByServer)
+        #expect(changed.value == 0)
+    }
+
+    @Test("«Выйти» — Keychain пуст, экран входа без «вход закончился», «Записи» прошлого входа забыты")
     func signOut() async throws {
         let harness = SignInHarness(service: Self.service, replies: [SignInReply.signedOutBody])
         try harness.keychain.save(SignInReply.sessionSecret, as: .session)
-        let session = AuthSession(client: harness.client)
+        let changed = Calls()
+        let session = AuthSession(client: harness.client, sessionChanged: { changed.add() })
 
         await session.signOut()
         #expect(!session.isSignedIn)
         #expect(!session.endedByServer)
         #expect(harness.client.session == nil)
+        #expect(changed.value == 1)
+    }
+
+    @Test("вошёл — на экране ничего от прошлого входа (#467)")
+    func signInForgetsTheListBefore() {
+        let harness = SignInHarness(service: Self.service)
+        let changed = Calls()
+        let session = AuthSession(client: harness.client, sessionChanged: { changed.add() })
+
+        session.signedIn(SessionUser(telegramId: "131184740", firstName: nil, username: nil))
+        #expect(changed.value == 1)
+    }
+}
+
+/// How many times the screens were told to forget the list of the session before.
+@MainActor
+private final class Calls {
+    private(set) var value = 0
+
+    func add() {
+        value += 1
     }
 }

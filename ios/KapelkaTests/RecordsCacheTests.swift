@@ -138,6 +138,95 @@ struct RecordsCacheTests {
         #expect(await feed.refresh() == .saved(nil, .later(.offline)))
     }
 
+    @Test("копия другого аккаунта не показывается: после входа другим аккаунтом старых записей нет (#467)")
+    func otherAccountNotShown() async throws {
+        let harness = try RecordsHarness(transport: FakeTransport([
+            .http(200, body: RecordsReply.page([RecordsReply.record(id: "a")])),
+            .failure(.notConnectedToInternet),
+        ]))
+        _ = await harness.makeFeed().refresh()
+        #expect(harness.cache.load()?.account == TestSettings.account)
+
+        harness.settings.signIn("other-session-0123456789abcdefghijklmnopq", account: "131184740")
+        let feed = harness.makeFeed()
+        #expect(await feed.saved() == nil)
+        #expect(await feed.refresh() == .saved(nil, .later(.offline)))
+
+        // The same account again — its copy is its own
+        harness.settings.signIn("third-session-0123456789abcdefghijklmnopq", account: TestSettings.account)
+        #expect(await harness.makeFeed().saved()?.page.items.map(\.id) == ["a"])
+    }
+
+    @Test("чей вход, неизвестно — страница не ложится на диск (#467)")
+    func unknownAccountNotSaved() async throws {
+        let harness = try RecordsHarness(transport: FakeTransport([
+            .http(200, body: RecordsReply.page([RecordsReply.record(id: "a")])),
+        ]))
+        harness.settings.signIn(TestSettings.session, account: nil)
+        guard case let .fresh(fresh) = await harness.makeFeed().refresh() else {
+            Issue.record("the server answered")
+            return
+        }
+        #expect(fresh.page.items.map(\.id) == ["a"])
+        #expect(harness.cache.load() == nil)
+    }
+
+    @Test("ответ на правку прошлого аккаунта не трогает копию нового (#467)")
+    func oldAccountsEditStaysOut() async throws {
+        let answer = Gate()
+        let harness = try RecordsHarness(transport: FakeTransport([
+            .held(answer, .http(200, body: RecordsReply.one(RecordsReply.record(id: "old")))),
+            .http(200, body: RecordsReply.page([RecordsReply.record(id: "new")])),
+        ]))
+        let feed = harness.makeFeed()
+        let restoring = Task { try await feed.restore("old") }
+        #expect(await eventually { await harness.transport.requests.count == 1 })
+
+        harness.settings.signIn("other-session-0123456789abcdefghijklmnopq", account: "131184740")
+        _ = await feed.refresh()
+        answer.open()
+        _ = try await restoring.value
+
+        #expect(harness.cache.load()?.account == "131184740")
+        #expect(harness.cache.load()?.page.items.map(\.id) == ["new"])
+    }
+
+    @Test("обновление прошлого аккаунта, пришедшее после входа другим, не ложится в его копию (#467)")
+    func oldAccountsRefreshStaysOut() async throws {
+        let answer = Gate()
+        let harness = try RecordsHarness(transport: FakeTransport([
+            .held(answer, .http(200, body: RecordsReply.page([RecordsReply.record(id: "old")]))),
+            .failure(.notConnectedToInternet),
+        ]))
+        let feed = harness.makeFeed()
+        let refreshing = Task { await feed.refresh() }
+        #expect(await eventually { await harness.transport.requests.count == 1 })
+
+        harness.settings.signIn("other-session-0123456789abcdefghijklmnopq", account: "131184740")
+        answer.open()
+        _ = await refreshing.value
+
+        // Not even as the old account's: after «Выйти» its copy must not come back to disk
+        #expect(harness.cache.load() == nil)
+        #expect(await feed.saved() == nil)
+        #expect(await feed.refresh() == .saved(nil, .later(.offline)))
+    }
+
+    @Test("копия стирается одна: очередь рядом остаётся (#465)")
+    func deleteRemovesOnlyTheCopy() async throws {
+        let harness = try RecordsHarness(transport: FakeTransport([.http(200, body: RecordsReply.page([RecordsReply.record()]))]))
+        _ = await harness.makeFeed().refresh()
+        let queue = harness.cache.fileURL.deletingLastPathComponent().appending(path: "captures.json")
+        try Data("queue".utf8).write(to: queue)
+
+        harness.cache.delete()
+        harness.cache.delete()
+
+        #expect(harness.cache.load() == nil)
+        #expect(!FileManager.default.fileExists(atPath: harness.cache.fileURL.path()))
+        #expect(try Data(contentsOf: queue) == Data("queue".utf8))
+    }
+
     @Test("без настроек — ни запроса, ни кэша: экран с кнопкой «Настройки»")
     func notConfigured() async throws {
         let harness = try RecordsHarness(transport: FakeTransport([.http(200, body: RecordsReply.page([RecordsReply.record()]))]))

@@ -37,7 +37,7 @@ final class AppModel {
         )
         // With VoiceOver on the bar of «Записи» stays until it is closed: 5 s is too short to reach «Вернуть»
         // The queue's answer explains «!» of a record sent from this phone (FT-254)
-        records = RecordsList(
+        let records = RecordsList(
             feed: services.records,
             keepsNotices: { UIAccessibility.isVoiceOverRunning },
             feedback: feedback.happened,
@@ -50,7 +50,9 @@ final class AppModel {
             memory: LastPhraseMemory(),
             accounts: { [feed = services.records] in try? await feed.accounts() }
         )
-        auth = AuthSession(client: services.signIn)
+        self.records = records
+        // Another session — or none: «Записи» of the one before leave the screen (#467)
+        auth = AuthSession(client: services.signIn, sessionChanged: { records.forget() })
         queueState = QueueState()
         isConfigured = services.settings.configuration() != nil
         Task { [weak self, ends = services.sessionEnds.stream] in
