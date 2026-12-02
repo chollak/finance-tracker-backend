@@ -202,6 +202,85 @@ struct HistoryEditsTests {
         #expect(list.record(id: "rec-1")?.categoryId == CopyFixtures.cafe)
     }
 
+    @Test("скрытая текущая категория — отдельной строкой с галочкой; другие скрытые и чужого типа — нет")
+    func hiddenCurrentApart() async throws {
+        let harness = try OfflineHarness()
+        defer { withExtendedLifetime(harness) {} }
+        await harness.server.putCategory("cat-gifts", name: "Подарки", isHidden: true)
+        await harness.server.putCategory("cat-pets", name: "Питомцы", isHidden: true)
+        try await harness.seeded([CopyFixtures.record("rec-1", seq: 0, categoryId: "cat-gifts")])
+        let list = harness.makeList()
+        await list.reload()
+        list.openPicker(for: "rec-1")
+        let picker = try #require(list.picker)
+
+        await picker.load()
+
+        guard case let .loaded(choices) = picker.choices else {
+            Issue.record("not loaded")
+            return
+        }
+        #expect(picker.currentId == "cat-gifts")
+        #expect(choices.hiddenCurrent?.id == "cat-gifts")
+        #expect(choices.hiddenCurrent?.name == "Подарки")
+        #expect(!choices.visible.map(\.id).contains("cat-gifts"))
+        #expect(!choices.visible.map(\.id).contains("cat-pets"))
+        #expect(!choices.visible.map(\.id).contains(CopyFixtures.salary))
+    }
+
+    @Test("ответ по шторке одной записи закрывает только её, а не открытую с тех пор шторку другой")
+    func answerClosesItsOwnSheet() async throws {
+        let (harness, list) = try await seeded()
+        defer { withExtendedLifetime(harness) {} }
+        list.openPicker(for: "rec-1")
+        let first = try #require(list.picker)
+        list.openPicker(for: "rec-2")
+        let second = try #require(list.picker)
+
+        #expect(await first.choose(CopyFixtures.cafe))
+
+        #expect(list.picker === second)
+        #expect(list.record(id: "rec-1")?.categoryId == CopyFixtures.cafe)
+        first.close()
+        #expect(list.picker === second)
+        second.close()
+        #expect(list.picker == nil)
+    }
+
+    // MARK: No copy yet
+
+    @Test("копии ещё нет — «Удалить» на карточке говорит это, а не «Сервер не ответил»")
+    func deleteWithoutCopy() async throws {
+        let feedback = Events()
+        let harness = try OfflineHarness()
+        defer { withExtendedLifetime(harness) {} }
+        let list = harness.makeList(feedback: { feedback.add($0) })
+        var changes: [RecordsChange] = []
+        list.changed = { changes.append($0) }
+
+        await list.delete([RecordsNotice.Item(id: "rec-1", title: "хлеб"), RecordsNotice.Item(id: "rec-2", title: "бензин")])
+
+        #expect(list.notice?.message == "Записи ещё не загрузились на телефон — откройте вкладку «Записи» и попробуйте ещё раз")
+        #expect(list.notice?.undo == nil)
+        #expect(changes.isEmpty)
+        #expect(feedback.events == [.editFailed])
+        #expect(await harness.queue.state().operations.isEmpty)
+    }
+
+    @Test("копии нет, потому что сервер старый (без /api/sync), — «Удалить» называет причину синхронизации")
+    func deleteWithoutCopyOldServer() async throws {
+        let harness = try OfflineHarness()
+        defer { withExtendedLifetime(harness) {} }
+        await harness.server.interrupt([.http(404, body: RecordsReply.routeNotFound)])
+        let list = harness.makeList()
+        await list.refresh()
+        #expect(list.screen == .failed(.refused))
+
+        await list.delete([RecordsNotice.Item(id: "rec-1", title: "хлеб")])
+
+        #expect(list.notice?.message == "Сервер не принял запрос")
+    }
+
     @Test("«!»: общая фраза; «Да, верно» в шторке снимает его")
     func reviewInSheet() async throws {
         let (harness, list) = try await seeded(records: [CopyFixtures.record("rec-1", seq: 0, needsReview: true)])

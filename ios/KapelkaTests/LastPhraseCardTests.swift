@@ -29,7 +29,8 @@ struct LastPhraseCardTests {
     }
 
     /// Everything a card runs on; `card()` again over the same parts is the app started anew. «Записи» read the copy
-    /// on the phone and delete through the queue (#483); the accounts after a lost answer come from `routes`.
+    /// on the phone and delete through the queue (#483). The accounts after a lost answer: in the app the copy's
+    /// (`OfflineCopy.recordAccounts`), here `routes`, so a test can have them missing.
     @MainActor
     private final class Parts {
         let offline: OfflineHarness
@@ -347,7 +348,7 @@ struct LastPhraseCardTests {
 
     // MARK: After a lost answer
 
-    @Test("повтор без имени счёта — имена из GET /api/accounts, один раз на фразу")
+    @Test("повтор без имени счёта — имена счетов спрашиваются один раз на фразу")
     func accountsForRepeat() async throws {
         defer { cleanUp() }
         let parts = try await parts(

@@ -318,7 +318,7 @@ final class RecordsList {
                 try await copy.delete(item.id)
                 deletedNow.append(item)
             } catch {
-                let failure = Self.failure(error)
+                let failure = editFailure(error)
                 if failure == .recordGone {
                     gone = true
                 } else {
@@ -368,7 +368,7 @@ final class RecordsList {
                 try await copy.restore(item.id)
                 restored.append(item.id)
             } catch {
-                let failure = Self.failure(error)
+                let failure = editFailure(error)
                 if failure == .recordGone {
                     gone = true
                 } else {
@@ -444,7 +444,7 @@ final class RecordsList {
         do {
             try await copy.edit(id, changes)
         } catch {
-            let failure = Self.failure(error)
+            let failure = editFailure(error)
             feedback(.editFailed)
             if failure == .recordGone {
                 await reload()
@@ -560,13 +560,14 @@ final class RecordsList {
         }
     }
 
-    /// Why an edit of the copy was not put in the queue, in the words of «Записи».
-    static func failure(_ failure: CopyEditFailure) -> RecordsFailure {
+    /// Why an edit of the copy was not put in the queue, in the words of «Записи». No copy yet — the card on «Записать»
+    /// may ask before the first synchronisation, or with a server from before `/api/sync`: why the synchronisation did
+    /// not give one, when the list knows it, not «сервер не ответил».
+    private func editFailure(_ failure: CopyEditFailure) -> RecordsFailure {
         switch failure {
         // Not in the copy, or deleted or archived meanwhile: the server would answer 404 (#491)
         case .notInCopy, .notEditable: .recordGone
-        // No copy yet: the server has not given it — the card on «Записать» may ask before the first synchronisation
-        case .noCopy: .later(.noAnswer)
+        case .noCopy: syncProblem ?? .noCopy
         case .unavailable: .copyUnavailable
         }
     }

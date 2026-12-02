@@ -10,9 +10,10 @@ struct CategoryChoices: Equatable, Sendable {
 }
 
 /// The sheet a tap on a row of «Записи» opens (FT-221): the visible categories of the record's type, the current one
-/// checked. A choice saves at once; the sheet closes when the server took it — this sheet only, not one opened since
-/// for another row. The correction teaches the server (FT-184: an Apple Pay payment teaches its merchant whole, a
-/// phrase its words). Amount, account and date stay in the Mini App (decision 2026-10-31).
+/// checked. A choice goes into the copy and the queue at once (#483); the sheet closes when the copy took it — this
+/// sheet only, not one opened since for another row. The queue sends it later; the correction teaches the server
+/// (FT-184: an Apple Pay payment teaches its merchant whole, a phrase its words). Amount, account and date stay in the
+/// Mini App (decision 2026-10-31).
 @MainActor
 @Observable
 final class CategoryPicker: Identifiable {
@@ -29,7 +30,7 @@ final class CategoryPicker: Identifiable {
     /// The checked one; `nil` on a record from before FT-099.
     let currentId: String?
     private(set) var choices: Choices = .loading
-    /// The category being saved: the sheet waits for the server.
+    /// The category being put into the copy and the queue.
     private(set) var savingId: String?
     /// Why the last choice did not save; the sheet stays open.
     private(set) var problem: String?
@@ -37,7 +38,7 @@ final class CategoryPicker: Identifiable {
     let needsReview: Bool
     /// Why the record has «!»; `nil` until read, and for a record without it.
     private(set) var review: RecordReview?
-    /// «Да, верно» is on its way: the sheet waits for the server.
+    /// «Да, верно» is being put into the copy and the queue.
     private(set) var isConfirming = false
     /// Why «Да, верно» did not go through; the sheet stays open.
     private(set) var reviewProblem: String?
@@ -68,8 +69,9 @@ final class CategoryPicker: Identifiable {
         }
     }
 
-    /// `true` when the sheet closes: the server saved it, it is the current one already, or the record is gone — then
-    /// the list says so itself. Without a network nothing changes, and the sheet says why.
+    /// `true` when the sheet closes: the copy took it, it is the current one already, or the record is gone — then the
+    /// list says so itself. The copy could not take it — not loaded yet, or closed before the first unlock — nothing
+    /// changes, and the sheet says why. A network is not needed: the queue sends it later.
     func choose(_ categoryId: String) async -> Bool {
         guard !isBusy else { return false }
         guard categoryId != currentId else {
@@ -84,24 +86,18 @@ final class CategoryPicker: Identifiable {
             close()
             return true
         } catch {
-            switch error {
-            case .recordGone:
+            // A category deleted in the Mini App meanwhile is the queue's refusal later, a note over the list
+            guard error != .recordGone else {
                 close()
                 return true
-            case .categoryGone:
-                // Deleted in the Mini App meanwhile: the record keeps its category, the list is new
-                problem = error.message
-                await load()
-                return false
-            default:
-                problem = error.message
-                return false
             }
+            problem = error.message
+            return false
         }
     }
 
     /// «Да, верно» (FT-254): `true` when the sheet closes — «!» is off, or the record is gone and the list says so.
-    /// Without a network «!» stays, and the sheet says why. A category choice does not take «!» off: this does.
+    /// The copy could not take it — «!» stays, and the sheet says why. A category choice does not take «!» off: this does.
     func confirm() async -> Bool {
         guard !isBusy else { return false }
         isConfirming = true
@@ -121,7 +117,7 @@ final class CategoryPicker: Identifiable {
         }
     }
 
-    /// «Закрыть», or the server took the choice.
+    /// «Закрыть», or the copy took the choice.
     func close() {
         list.closePicker(id)
     }

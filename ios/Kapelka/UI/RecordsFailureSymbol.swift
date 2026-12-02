@@ -14,6 +14,7 @@ extension RecordsFailure {
         case .recordGone: "trash"
         case .categoryGone: "questionmark.circle"
         case .copyUnavailable: "lock"
+        case .noCopy: "arrow.down.circle"
         }
     }
 }

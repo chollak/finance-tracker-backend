@@ -20,6 +20,8 @@ enum RecordsFailure: Error, Equatable, Sendable {
     case refused
     /// The copy on the phone or the queue cannot be opened yet — before the first unlock (#483).
     case copyUnavailable
+    /// No copy on the phone yet and no reason known from its synchronisation: an edit has nothing to change (#483).
+    case noCopy
 
     /// The short reason after «Не вернул «такси» —», in the words of the card on «Записать» (`LastPhrase`).
     var reason: String {
@@ -33,6 +35,7 @@ enum RecordsFailure: Error, Equatable, Sendable {
         case .later(.busy): "сервер просит подождать"
         case .refused: "сервер не принял запрос"
         case .copyUnavailable: "записи на телефоне пока закрыты"
+        case .noCopy: "записи ещё не загрузились на телефон"
         }
     }
 
@@ -48,6 +51,7 @@ enum RecordsFailure: Error, Equatable, Sendable {
         case .signedOut: "Войдите через Telegram во вкладке «Записи»"
         case .recordGone, .categoryGone, .refused: title
         case .copyUnavailable: "\(title) — разблокируйте телефон и попробуйте ещё раз"
+        case .noCopy: "\(title) — откройте вкладку «Записи» и попробуйте ещё раз"
         case .later: "\(title) — попробуйте позже"
         }
     }

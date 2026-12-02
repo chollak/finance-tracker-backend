@@ -84,6 +84,32 @@ struct HistoryListTests {
         #expect(list.titles == ["такси", "кофе"])
     }
 
+    @Test("несколько обновлений, пока одно идёт, — склеиваются в один проход следом за ним")
+    func refreshesDuringOneJoinIt() async throws {
+        let harness = try OfflineHarness()
+        try await harness.seeded()
+        let list = harness.makeList(calendar: calendar)
+        let before = await harness.server.requests.count
+        let answer = Gate()
+        await harness.server.interrupt([.held(answer, Self.offline)])
+
+        let first = Task { await list.refresh(pulled: true) }
+        #expect(await eventually { await harness.server.requests.count == before + 1 })
+        await harness.server.put(CopyFixtures.record("rec-2", seq: 0, description: "такси", date: "2026-12-02"))
+        let others = (0..<3).map { _ in Task { await list.refresh(pulled: true) } }
+        // The three are queued on the main actor before the test: they join the run before its answer comes
+        await Task.yield()
+        answer.open()
+        await first.value
+        for other in others {
+            await other.value
+        }
+
+        #expect(await harness.server.requests.count == before + 2)
+        #expect(list.titles == ["такси", "кофе"])
+        #expect(list.status != .refreshing)
+    }
+
     @Test("удалённые и архивные записи в историю не попадают (#491)")
     func deletedAndArchivedLeftOut() async throws {
         let harness = try OfflineHarness()

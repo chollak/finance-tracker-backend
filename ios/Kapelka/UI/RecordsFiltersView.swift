@@ -1,18 +1,25 @@
 import SwiftUI
 
 /// A filter chip after Pastel (`docs/pastel/components/FilterChips.md`, board «История · «такси» + Наличные»): a pill at
-/// least 44 points high; off — `track` with `ink`, on — `primary` with `on-primary`, as the main button.
+/// least 44 points high; off — `card` with `ink`, white on the grey of the list, on — `primary` with `on-primary`, as
+/// the main button (`ChipButtonStyleTests` hold them to the tokens).
 struct ChipButtonStyle: ButtonStyle {
     let isOn: Bool
 
+    /// The label's colour and the pill's.
+    static func colors(isOn: Bool) -> (text: PastelColor, background: PastelColor) {
+        isOn ? (.onPrimary, .primary) : (.ink, .card)
+    }
+
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
+        let colors = Self.colors(isOn: isOn)
+        return configuration.label
             .font(.subheadline.weight(.semibold))
             .lineLimit(1)
-            .foregroundStyle((isOn ? PastelColor.onPrimary : .ink).color)
+            .foregroundStyle(colors.text.color)
             .padding(.horizontal, 16)
             .frame(minHeight: 44)
-            .background((isOn ? PastelColor.primary : .track).color, in: Capsule())
+            .background(colors.background.color, in: Capsule())
             .contentShape(Capsule())
             .opacity(configuration.isPressed ? 0.75 : 1)
     }
