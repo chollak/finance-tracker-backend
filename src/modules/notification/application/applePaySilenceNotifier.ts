@@ -3,9 +3,9 @@ import { ApplePayPayments, ApplePaySilenceNotice, applePaySilenceSince, applePay
 import { LocalClock, localClock } from '../domain/dailySummary';
 import { NotificationKind, NotificationLogRepository } from '../domain/notificationLog';
 import { NoticeNotSentError } from '../domain/noticeNotSent';
-import { lastDayToSend } from '../domain/noticeWindow';
+import { isCatchUpTime, lastDayToSend } from '../domain/noticeWindow';
 import { SentNotice } from './dailySummaryNotifier';
-import { TakenNotice, claimOrTake, closeExpired, leaveNotSent, logLateAttempt } from './noticeAttempts';
+import { TakenNotice, claimOrTake, closeExpired, leaveNotSent, logLateAttempt, takeOpen } from './noticeAttempts';
 import { withTelegramChat } from './telegramChat';
 import { SchedulerOptions, Ticker } from './ticker';
 
@@ -52,13 +52,17 @@ export interface ApplePaySilenceTickResult {
  * process never sends it twice.
  *
  * Delivery as for the other notices (FT-164): a note that never left the machine waits as `not_sent` and is tried every
- * minute, the next day too while the silence lasts, then is kept failed with the reason. A day the bot was not running
+ * minute, the next day too while the silence lasts — from 08:00 then, as «Итоги за вчера», not from the summary's time:
+ * a note about lost records is of more use in the morning (#458) — then is kept failed with the reason. The morning
+ * only takes back a note that did not leave; a new silence is still told from the summary's time. A day the bot was not running
  * leaves no trace (unlike FT-173's subscription and audit): the silence is not about a day, so the first tick after the
  * start tells it if it still lasts.
  */
 export class ApplePaySilenceNotifier {
   /** The day each owner was looked at in this process: the silence can end during a day, not begin. */
   private handled = new Map<string, string>();
+  /** The day each owner was looked at in this process's morning, before the summary's time (#458). */
+  private morningChecked = new Map<string, string>();
   /** The day each owner's overdue notes were closed on in this process: once a day is enough. */
   private closed = new Map<string, string>();
   private ticker = new Ticker('Apple Pay silence');
@@ -107,17 +111,25 @@ export class ApplePaySilenceNotifier {
   ): Promise<ApplePaySilenceTickResult | null> {
     const { userId } = recipient;
     await this.closeOverdue(userId, clock.date);
-    if (clock.time < recipient.dailySummaryTime || this.handled.get(userId) === clock.date) return null;
+    // Before the summary's time only the morning (#458): a note that did not leave yesterday, taken back, never a new one
+    const morning = clock.time < recipient.dailySummaryTime;
+    if (morning && !isCatchUpTime(clock.time)) return null;
+    const checked = morning ? this.morningChecked : this.handled;
+    if (checked.get(userId) === clock.date) return null;
 
     const { from, to } = applePaySilenceWindow(clock.date);
     const period = applePaySilenceSince(await this.payments.paymentDays(userId, from, to), clock.date);
-    const taken = period
-      ? await claimOrTake(this.log, { userId, kind: KIND, period, today: clock.date, sendUntil: lastDayToSend(KIND, clock.date) })
-      : null;
+    const taken = period ? await this.take(userId, period, clock.date, morning) : null;
     const outcome = period && taken ? await this.deliver(taken, recipient, period, sender) : null;
     // A note that never left is not handled: the next tick takes it again (FT-144, FT-164)
-    if (outcome !== 'retry') this.handled.set(userId, clock.date);
+    if (outcome !== 'retry') checked.set(userId, clock.date);
     return period && outcome ? { userId, period, outcome } : null;
+  }
+
+  /** In the morning only a note still `not_sent` is taken back; from the summary's time a new one is claimed too. */
+  private async take(userId: string, period: string, today: string, morning: boolean): Promise<TakenNotice | null> {
+    if (morning) return takeOpen(this.log, await this.log.find(userId, KIND, period), today);
+    return claimOrTake(this.log, { userId, kind: KIND, period, today, sendUntil: lastDayToSend(KIND, today) });
   }
 
   /** Once a day on the owner's clock: the notes that did not leave before their last day ended are kept failed (FT-164). */
