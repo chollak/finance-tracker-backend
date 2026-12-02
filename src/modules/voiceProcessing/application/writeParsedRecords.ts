@@ -213,7 +213,7 @@ export class ParsedRecordWriter {
     const { text } = phrase;
     // The answer within its contract first — amounts above zero, real days up to the day of input (#300) — so the
     // checks against the phrase read what will be written
-    const parsed = checkAiAnswer(answer, phrase.today);
+    const parsed = checkAiAnswer(answer, text, phrase.today);
     // «нал», «картой», «$» in the phrase: which account and currency (FT-103)
     const hints = detectPaymentHints(text);
 

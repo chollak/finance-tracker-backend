@@ -369,16 +369,6 @@
           {"type":"expense","semanticType":"expense","amountMinor":32000000,"currency":"UZS","date":"2026-10-25","category":"Дом","account":"Карта","needsReview":false}
         ],
         "withoutAmount": []
-      },
-      "knownIssue": {
-        "issue": 300,
-        "note": "Промпт отправляет «25го» в текущий или следующий месяц, дата ответа не проверяется: запись в будущем. Чинящему #300: вместе с кодом или промптом обновите и записанный ответ `ai` (в нём 2026-11-25) — с ним ожидаемое 2026-10-25 недостижимо.",
-        "now": {
-          "records": [
-            {"type":"expense","semanticType":"expense","amountMinor":32000000,"currency":"UZS","date":"2026-11-25","category":"Дом","account":"Карта","needsReview":false}
-          ],
-          "withoutAmount": []
-        }
       }
     },
     {
@@ -718,16 +708,6 @@
           {"type":"expense","semanticType":"expense","amountMinor":15000000,"currency":"UZS","date":"2026-11-18","category":"Кафе","account":"Карта","needsReview":false}
         ],
         "withoutAmount": []
-      },
-      "knownIssue": {
-        "issue": 300,
-        "note": "Сумма строкой читается через parseFloat до запятой: 150 сум вместо 150 000.",
-        "now": {
-          "records": [
-            {"type":"expense","semanticType":"expense","amountMinor":15000,"currency":"UZS","date":"2026-11-18","category":"Кафе","account":"Карта","needsReview":false}
-          ],
-          "withoutAmount": []
-        }
       }
     },
     {

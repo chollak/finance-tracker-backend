@@ -206,3 +206,42 @@ describe('the prompt', () => {
     expect(prompt).toMatch(/"25го", "25 числа" = ближайшее 25-е число не позже сегодняшнего/);
   });
 });
+
+/**
+ * gpt-4.1-mini dates «коммуналка 25го» on the 18th as the 25th of this month even with the rule in the prompt (3 runs
+ * of 3, 2026-12-03), so the writer reads the day the phrase names itself.
+ */
+describe('«25го» is the nearest 25th not after the day of input, whatever the AI dated it', () => {
+  it.each([
+    ['коммуналка 25го 320000', '2026-11-25', '2026-10-25'],
+    ['коммуналка 25-го 320000', '2026-11-25', '2026-10-25'],
+    ['аренда 30 числа 5000000', '2026-11-30', '2026-10-30'],
+    ['интернет 31го 150000', '2026-11-31', '2026-10-31'],
+  ])('«%s» dated %s is %s, nothing to check', async (text, date, expected) => {
+    const { written } = await write({ transactions: [coffee({ date })] }, text);
+
+    expect(written[0].date).toBe(expected);
+    expect(written[0].needsReview).toBe(false);
+  });
+
+  it('a day of this month that has come stays', async () => {
+    const { written } = await write({ transactions: [coffee({ date: '2026-11-02' })] }, 'коммуналка 2го 320000');
+
+    expect(written[0].date).toBe('2026-11-02');
+    expect(written[0].needsReview).toBe(false);
+  });
+
+  it('a future date of another day than the phrase names is to check', async () => {
+    const { written } = await write({ transactions: [coffee({ date: '2026-11-20' })] }, 'коммуналка 25го 320000');
+
+    expect(written[0].date).toBe(TODAY);
+    expect(written[0].needsReview).toBe(true);
+  });
+
+  it('two named days decide nothing', async () => {
+    const { written } = await write({ transactions: [coffee({ date: '2026-11-25' })] }, 'коммуналка 25го 320000 и свет 10го 50000');
+
+    expect(written[0].date).toBe(TODAY);
+    expect(written[0].needsReview).toBe(true);
+  });
+});

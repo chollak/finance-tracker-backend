@@ -136,7 +136,7 @@ export class ProcessVoiceInputUseCase {
       const parsed = checkAiAnswer(await this.openAIService.analyzeInput(
         recognizedText,
         { ...(await analysisContextFor(this.categorySource, input.userId.trim())), today }
-      ), today);
+      ), recognizedText, today);
 
       // Named without an amount: nothing is written for them, the bot asks «Сколько?» (FT-123)
       const withoutAmount = parsed.withoutAmount ?? [];
