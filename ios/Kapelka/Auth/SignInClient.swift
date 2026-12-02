@@ -156,8 +156,18 @@ struct SignInClient: Sendable {
     /// killed while the request waits up to 15 s leaves no secret behind (#467). Without it on the phone nobody can
     /// use the session the server may still keep until its 30 days end.
     func signOut() async {
+        await close(leave())
+    }
+
+    /// The first half of «Выйти»: the phone forgets the session; its secret, read before, is for `close`.
+    func leave() -> String? {
         let session = session
         forget()
+        return session
+    }
+
+    /// The second half of «Выйти»: the server closes the session the phone has left.
+    func close(_ session: String?) async {
         guard let session else { return }
         do {
             _ = try await call("DELETE", "api/auth/session", cookie: (.session, session))

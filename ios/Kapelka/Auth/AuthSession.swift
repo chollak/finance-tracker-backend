@@ -42,10 +42,13 @@ final class AuthSession {
         endedByServer = true
     }
 
-    /// «Выйти»: the phone forgets the session, then the server closes it (`SignInClient.signOut`).
+    /// «Выйти»: the phone forgets the session, the screens drop its list, then the server closes it
+    /// (`SignInClient.signOut`). The screens forget after Keychain (#475): a refresh started in between has no session
+    /// to go with.
     func signOut() async {
+        let left = client.leave()
         sessionChanged()
-        await client.signOut()
+        await client.close(left)
         user = nil
         isSignedIn = false
         endedByServer = false
@@ -61,6 +64,13 @@ final class AuthSession {
         } catch {
             return
         }
+    }
+
+    /// A session opened before #467 does not know whose it is, and without that the copy of «Записи» is not kept: the
+    /// app asks the server once it is active (#475), not only when the settings open.
+    func learnAccount() async {
+        guard isSignedIn, client.account == nil else { return }
+        await loadUser()
     }
 
     /// Keychain opens only after the first unlock: a launch before it is caught up when the app comes on screen.

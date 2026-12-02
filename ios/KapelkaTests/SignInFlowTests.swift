@@ -210,6 +210,48 @@ final class SignInFlowTests {
         #expect(changed.value == 1)
     }
 
+    @Test("«Выйти» — «Записи» забывают прошлый вход, когда сессии в Keychain уже нет (#475)")
+    func signOutForgetsTheListAfterTheSession() async throws {
+        let harness = SignInHarness(service: Self.service, replies: [SignInReply.signedOutBody])
+        try harness.keychain.save(SignInReply.sessionSecret, as: .session)
+        let client = harness.client
+        let sessionWhenChanged = Seen<String?>()
+        let session = AuthSession(client: client, sessionChanged: { sessionWhenChanged.add(client.session) })
+
+        await session.signOut()
+        // A refresh started after the screens forgot the list finds no session to go with
+        #expect(sessionWhenChanged.values == [nil])
+    }
+
+    @Test("вход, открытый до #467, узнаёт аккаунт при старте приложения (#475)")
+    func learnsAccountAtStart() async throws {
+        let harness = SignInHarness(service: Self.service, replies: [.http(200, body: SignInReply.userBody)])
+        try harness.keychain.save(SignInReply.sessionSecret, as: .session)
+        let session = AuthSession(client: harness.client)
+        #expect(harness.client.account == nil)
+
+        await session.learnAccount()
+        #expect(harness.client.account == "597843119")
+        #expect(session.user?.name == "Шукур")
+        let request = try #require(await harness.transport.requests.first)
+        #expect(request.httpMethod == "GET")
+        #expect(request.url?.path() == "/api/auth/session")
+    }
+
+    @Test("аккаунт известен или входа нет — при старте запроса нет (#475)")
+    func learnsAccountOnlyWhenUnknown() async throws {
+        let known = SignInHarness(service: Self.service)
+        try known.keychain.save(SignInReply.sessionSecret, as: .session)
+        try known.keychain.saveAccount("597843119")
+        await AuthSession(client: known.client).learnAccount()
+        #expect(await known.transport.requests.isEmpty)
+
+        known.clean()
+        let signedOut = SignInHarness(service: Self.service)
+        await AuthSession(client: signedOut.client).learnAccount()
+        #expect(await signedOut.transport.requests.isEmpty)
+    }
+
     @Test("вошёл — на экране ничего от прошлого входа (#467)")
     func signInForgetsTheListBefore() {
         let harness = SignInHarness(service: Self.service)
@@ -228,5 +270,15 @@ private final class Calls {
 
     func add() {
         value += 1
+    }
+}
+
+/// What a callback saw, in the order it was called.
+@MainActor
+private final class Seen<Value> {
+    private(set) var values: [Value] = []
+
+    func add(_ value: Value) {
+        values.append(value)
     }
 }
