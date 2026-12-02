@@ -15,11 +15,16 @@ struct SignInView: View {
         "Вернитесь сюда — вход завершится сам",
     ]
 
+    /// The name, the sign and the title stop growing here (#488): at the largest sizes the long title alone took the
+    /// first screen, under the button, and the text began below it. The text and the buttons keep the chosen size.
+    static let largestHeading = DynamicTypeSize.accessibility1
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 Text("Kapelka")
                     .font(.title3.bold())
+                    .dynamicTypeSize(...Self.largestHeading)
                     .accessibilityAddTraits(.isHeader)
                 content
             }
@@ -97,10 +102,12 @@ struct SignInView: View {
         VStack(alignment: .leading, spacing: 12) {
             Image(systemName: symbol)
                 .font(.largeTitle)
+                .dynamicTypeSize(...Self.largestHeading)
                 .symbolEffect(.pulse, isActive: pulses)
                 .accessibilityHidden(true)
             Text(title)
                 .font(.title2.bold())
+                .dynamicTypeSize(...Self.largestHeading)
                 .accessibilityAddTraits(.isHeader)
             Text(text)
                 .foregroundStyle(.secondary)
