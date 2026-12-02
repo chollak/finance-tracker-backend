@@ -14,7 +14,7 @@ import { NotificationModule } from '../src/modules/notification/notificationModu
 import { SqliteNotificationLogRepository } from '../src/modules/notification/infrastructure/SqliteNotificationLogRepository';
 import { BOT_COMMANDS, setCommandMenu } from '../src/delivery/messaging/telegram/handlers/commandHandlers';
 import { RU } from '../src/delivery/messaging/telegram/i18n/ru';
-import { openMigratedDatabase, TestDatabase } from './helpers/testDatabase';
+import { prepareDatabaseOnce, TestDatabase } from './helpers/testDatabase';
 import { REFUSAL, StandButton, TelegramStand } from './helpers/telegramStand';
 
 /**
@@ -31,6 +31,8 @@ const BASE_URL = 'https://miniapp.test';
 interface Reply { text: string; keyboard: StandButton[][] }
 
 describe('bot commands (FT-124)', () => {
+  /** Migrated once for the describe block, each test on its own copy (#515). */
+  const migrated = prepareDatabaseOnce();
   let db: TestDatabase;
   let transactionModule: TransactionModule;
   let userModule: UserModule;
@@ -78,7 +80,7 @@ describe('bot commands (FT-124)', () => {
       doNotFake: ['nextTick', 'setImmediate', 'clearImmediate', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'queueMicrotask', 'hrtime', 'performance'],
     });
     jest.spyOn(AppConfig, 'getWebAppUrl').mockReturnValue(BASE_URL);
-    db = await openMigratedDatabase();
+    db = await migrated.open();
     const ds = db.dataSource;
     const categoryModule = new CategoryModule(new SqliteCategoryRepository(ds));
     accountModule = new AccountModule(new SqliteAccountRepository(ds), undefined, new SqliteAccountMoveRepository(ds));
