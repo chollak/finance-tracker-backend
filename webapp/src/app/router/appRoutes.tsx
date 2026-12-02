@@ -29,7 +29,6 @@ const ManualEntryPage = lazy(() => pageLoaders.manualEntry().then((m) => ({ defa
 // The review of the records a phrase from Home's composer made (FT-114)
 const CaptureReviewPage = lazy(() => pageLoaders.captureReview().then((m) => ({ default: m.CaptureReviewPage })));
 // Voice and receipts without a connection (FT-129): opened by the composer's microphone and camera offline
-const VoiceOfflinePage = lazy(() => pageLoaders.captureOffline().then((m) => ({ default: m.VoiceOfflinePage })));
 const ReceiptOfflinePage = lazy(() => pageLoaders.captureOffline().then((m) => ({ default: m.ReceiptOfflinePage })));
 // Accounts and the rate, opened from the balance card on Home, and one account's screen (FT-118)
 const AccountsPage = lazy(() => pageLoaders.accounts().then((m) => ({ default: m.AccountsPage })));
@@ -122,15 +121,12 @@ export const appRoutes: RouteObject[] = [
                 element: <PageLoader><CaptureReviewPage /></PageLoader>,
               },
               {
-                path: '/offline-voice',
-                element: <PageLoader><VoiceOfflinePage /></PageLoader>,
-              },
-              {
                 path: '/offline-receipt',
                 element: <PageLoader><ReceiptOfflinePage /></PageLoader>,
               },
               // A record has no page: its sheet opens over the list (FT-115), and a link to a record is Home with
-              // `?record=` (ROUTES.RECORD). The debt screens are gone (#265): an old link to them lands here
+              // `?record=` (ROUTES.RECORD). The debt screens (#265) and the voice offline screen (#314) are gone: an old
+              // link to them lands here
               {
                 path: '*',
                 element: <NotFoundPage />,

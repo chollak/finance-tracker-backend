@@ -8,8 +8,8 @@ import { ComposerView, type ComposerViewProps } from './ComposerView';
 
 /**
  * FT-114, board «Главная» and Composer.md: the composer at the bottom of Home — the quick chips, the field
- * with the camera and «Ввести вручную» inside it, and the round button: the microphone while the field is
- * empty, the send arrow once there is text. Rendered to static markup (no DOM).
+ * with the camera and «Ввести вручную» inside it, and the round button: the send arrow, grey while the field is empty
+ * (#314: voice is in the bot and the iOS app, not here, so there is no microphone). Rendered to static markup (no DOM).
  */
 
 const CHIPS: QuickChip[] = [
@@ -35,7 +35,7 @@ function view(props: Partial<ComposerViewProps> = {}): string {
         onText={noop}
         onSend={noop}
         onChip={noop}
-        onVoice={noop}
+        onFocusField={noop}
         onCamera={noop}
         {...props}
       />
@@ -96,16 +96,22 @@ describe('the field', () => {
 });
 
 describe('the round button', () => {
-  it('is the microphone while the field is empty', () => {
-    const round = buttons(view()).find((tag) => tag.includes('size-button'));
+  it('is the grey send arrow while the field is empty: it says what is missing, never a microphone (#314)', () => {
+    const html = view();
+    const round = buttons(html).find((tag) => tag.includes('size-button'));
 
-    expect(round).toMatch(/aria-label="Голосовой ввод"/);
-    expect(round).toMatch(/bg-primary/);
+    expect(round).toMatch(/aria-label="Напишите, что записать"/);
+    expect(round).toMatch(/class="[^"]*bg-track[^"]*text-ink/);
+    expect(round).not.toMatch(/bg-primary/);
+    expect(round).not.toMatch(/type="submit"/);
+    expect(html).not.toMatch(/Голос/);
   });
 
-  it('becomes the send arrow once there is text (blank does not count)', () => {
-    expect(buttons(view({ text: '   ' })).find((tag) => tag.includes('size-button'))).toMatch(/aria-label="Голосовой ввод"/);
-    expect(buttons(view({ text: 'такси 18к' })).find((tag) => tag.includes('size-button'))).toMatch(/aria-label="Распознать текст"/);
+  it('becomes the main send arrow once there is text (blank does not count)', () => {
+    expect(buttons(view({ text: '   ' })).find((tag) => tag.includes('size-button'))).toMatch(/aria-label="Напишите, что записать"/);
+    const send = buttons(view({ text: 'такси 18к' })).find((tag) => tag.includes('size-button'));
+    expect(send).toMatch(/aria-label="Распознать текст"/);
+    expect(send).toMatch(/bg-primary/);
   });
 
   it('waits while the text is being read, and the field keeps the text', () => {
@@ -177,28 +183,21 @@ describe('while the phrase is being read (FT-146)', () => {
 });
 
 /**
- * FT-129, board «Главная без связи»: without a connection the microphone is a `track` circle with `ink`, not the main
- * button, and says it does not work; the send arrow writes on the device.
+ * FT-129, board «Главная без связи»: without a connection the send arrow writes on the device. There is no microphone
+ * to grey out any more (#314): the empty field's round button is the same grey arrow as online.
  */
 describe('the composer without a connection', () => {
-  it('draws the microphone on `track` and says it does not work', () => {
-    const mic = buttons(view({ offline: true })).find((tag) => tag.includes('Голосовой ввод'));
+  it('the empty field keeps the grey send arrow, no microphone', () => {
+    const html = view({ offline: true });
+    const round = buttons(html).find((tag) => tag.includes('size-button'));
 
-    expect(mic).toContain('aria-label="Голосовой ввод — без связи не работает"');
-    expect(mic).toMatch(/class="[^"]*bg-track[^"]*text-ink/);
-    expect(mic).not.toMatch(/bg-primary/);
+    expect(round).toContain('aria-label="Напишите, что записать"');
+    expect(html).not.toMatch(/Голос/);
   });
 
   it('the send arrow says it writes without a connection', () => {
     const send = buttons(view({ offline: true, text: 'такси 18к' })).find((tag) => tag.includes('type="submit"'));
 
     expect(send).toContain('aria-label="Записать без связи"');
-  });
-
-  it('online the microphone stays the main button', () => {
-    const mic = buttons(view()).find((tag) => tag.includes('Голосовой ввод'));
-
-    expect(mic).toContain('aria-label="Голосовой ввод"');
-    expect(mic).toMatch(/bg-primary/);
   });
 });
