@@ -17,6 +17,16 @@ enum RecordsTab: Equatable {
         return hasCopy ? .signedOutCopy : .signIn
     }
 
+    /// The line over the days: there is one to show — but not «Нужно войти · обновлено …» under the sign-in note,
+    /// which says it already (PR #505 review).
+    static func showsCaption(_ status: RecordsStatus?, signInNote: Bool) -> Bool {
+        switch status {
+        case nil: false
+        case .stale(.signedOut, _): !signInNote
+        default: true
+        }
+    }
+
     /// The note over the history while signed out, on «вы» as the sign-in screen.
     static let signInNote = "Войдите снова, чтобы правки ушли"
     static let signInDetail = "Записи — с телефона. Правки ждут на нём и уйдут на сервер после входа."

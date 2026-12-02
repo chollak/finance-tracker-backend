@@ -65,6 +65,7 @@ struct RecordsView: View {
             if let signIn {
                 Section {
                     RecordsSignInNote(signIn: signIn)
+                        .id(Self.top)
                         .listRowBackground(PastelColor.card.color)
                 }
             }
@@ -97,10 +98,11 @@ struct RecordsView: View {
                         }
                         .listRowBackground(Color.clear)
                     }
-                } else if list.status != nil {
+                } else if RecordsTab.showsCaption(list.status, signInNote: signIn != nil) {
                     Section {
                         RecordsCaptionView(list: list)
-                            .id(Self.top)
+                            // Under the sign-in note the note is the top
+                            .id(signIn == nil ? Self.top : "records-caption")
                             .listRowBackground(Color.clear)
                     }
                 }

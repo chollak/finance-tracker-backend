@@ -100,15 +100,21 @@ struct RecordsScreenTests {
         let elements = AccessibilityTree.elements(in: window)
         let spoken = try #require(list.days.first?.rows.first?.line.spoken)
         let row = try #require(elements.first { $0.accessibilityLabel == spoken })
-        let actions = (row.accessibilityCustomActions ?? []).map(\.name)
-        #expect(actions.contains("Удалить"))
         #expect(row.accessibilityHint == "Сменить категорию")
         #expect(row.accessibilityTraits.contains(.button))
+        // On iOS 26 this walk (`_AXSSetAutomationEnabled` + `accessibilityElements`) does not see a swipe's actions on
+        // any row — not even on the row from before #499 (PR #505 review), so there it says nothing about the screen.
+        // On a phone with iOS 26 «Удалить» through VoiceOver is checked by hand.
+        if #available(iOS 27, *) {
+            let actions = (row.accessibilityCustomActions ?? []).map(\.name)
+            #expect(actions.contains("Удалить"))
+        }
     }
 
-    @Test("без сессии над историей — заметка и кнопка входа")
+    @Test("без сессии над историей — заметка и кнопка входа, без второй строки «Нужно войти»")
     func signedOutNote() async throws {
-        let (_, list) = try await harness()
+        let (harness, list) = try await harness()
+        try await signOut(harness, list)
         let window = try show(
             RecordsView(list: list, openSettings: {}, signIn: {}), style: .light, type: .large, height: 844
         )
@@ -118,14 +124,41 @@ struct RecordsScreenTests {
         let labels = AccessibilityTree.elements(in: window).compactMap(\.accessibilityLabel)
         #expect(labels.contains { $0.contains(RecordsTab.signInNote) })
         #expect(labels.contains(RecordsTab.signInButton))
+        // The note says it: the line over the days does not repeat «Нужно войти · обновлено …» (PR #505 review)
+        #expect(!labels.contains { $0.contains(RecordsFailure.signedOut.title) })
+    }
+
+    @Test("строка над днями — кроме «Нужно войти», когда над историей заметка входа")
+    func captionUnderTheNote() {
+        let moment = Self.now
+        #expect(!RecordsTab.showsCaption(.stale(.signedOut, updatedAt: moment), signInNote: true))
+        #expect(RecordsTab.showsCaption(.stale(.signedOut, updatedAt: moment), signInNote: false))
+        #expect(RecordsTab.showsCaption(.stale(.later(.noAnswer), updatedAt: moment), signInNote: true))
+        #expect(RecordsTab.showsCaption(.refreshing, signInNote: true))
+        #expect(RecordsTab.showsCaption(.updated(moment), signInNote: false))
+        #expect(!RecordsTab.showsCaption(nil, signInNote: false))
+    }
+
+    /// The server closed the session (`SessionEndedHistoryTests`): the list is the copy, its line `.stale(.signedOut)`.
+    private func signOut(_ harness: OfflineHarness, _ list: RecordsList) async throws {
+        harness.settings.signIn(nil, account: nil)
+        await list.refresh(pulled: true)
+        guard case .stale(.signedOut, _)? = list.status else {
+            Issue.record("the line over the days is \(String(describing: list.status)), not «Нужно войти»")
+            return
+        }
     }
 
     @Test("снимки: история и главная, светлая и тёмная, обычный и крупный шрифт", .enabled(if: screenshotsFolder != nil))
     func screenshots() async throws {
         let folder = try #require(screenshotsFolder)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let (_, list) = try await harness()
+        let (harness, list) = try await harness()
         for (name, signIn) in [("History", false), ("HistorySignedOut", true)] {
+            // Without a session, as on the phone: the copy, the note and the line over the days as they are then
+            if signIn {
+                try await signOut(harness, list)
+            }
             for style in [UIUserInterfaceStyle.light, .dark] {
                 let theme = style == .dark ? "Dark" : ""
                 let view = RecordsView(list: list, openSettings: {}, signIn: signIn ? {} : nil)
