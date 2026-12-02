@@ -153,9 +153,9 @@ struct RecordsView: View {
             } description: {
                 Text("Укажите его в настройках — и здесь появятся записи")
             } actions: {
-                // Not `.borderedProminent`: with the black-or-white tint it is white on white in the dark theme
+                // Pastel's secondary button: `.bordered` takes the black-or-white tint (#488)
                 Button("Настройки", action: openSettings)
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.pastelSecondary)
             }
         case .signedOut:
             // A moment only: the tab shows the sign-in once the session is forgotten (#454)
@@ -174,7 +174,7 @@ struct RecordsView: View {
                 Button("Повторить") {
                     Task { await list.refresh() }
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.pastelSecondary)
             }
         }
     }
