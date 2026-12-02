@@ -1,4 +1,5 @@
 import { addDaysToDateOnly } from '../../../shared/domain/dates/dateOnly';
+import { ShortcutCaptureAccess } from '../../../shared/domain/access/shortcutCaptureAccess';
 
 /**
  * «Два дня нет оплат Apple Pay» (#451): the iPhone automation that sends card payments (FT-176) may fall silent — the
@@ -48,4 +49,13 @@ export interface ApplePaySilenceNotice {
   kind: 'apple_pay_silence';
   /** The last day with a payment, YYYY-MM-DD. */
   lastPaymentDay: string;
+}
+
+/**
+ * Who is told: the owner of the Shortcut token (SHORTCUT_CAPTURE_OWNER), only when the token is set with its owner and
+ * the setting has no problems (FT-155). Outside production the token may work without an owner — a header names one —
+ * and then nobody is told: the rule is off.
+ */
+export function applePaySilenceOwner(setting: Pick<ShortcutCaptureAccess, 'token' | 'owner' | 'enabled'>): string | null {
+  return setting.enabled && setting.token !== '' ? setting.owner : null;
 }

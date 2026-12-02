@@ -4,7 +4,7 @@ import { DailySummaryNotifier, RecipientSource } from './application/dailySummar
 import { ReminderRecipientSource, RemindersNotifier } from './application/remindersNotifier';
 import { ReminderSources } from './domain/reminders';
 import { ApplePaySilenceNotifier, ApplePaySilenceRecipientSource } from './application/applePaySilenceNotifier';
-import { ApplePayPayments } from './domain/applePaySilence';
+import { ApplePayPayments, applePaySilenceOwner } from './domain/applePaySilence';
 import { APPLE_PAY_SOURCE } from '../transaction/domain/recordSource';
 import { shortcutCaptureAccess } from '../../shared/domain/access/shortcutCaptureAccess';
 import { RepositoryFactory } from '../../shared/infrastructure/database/repositoryFactory';
@@ -87,16 +87,12 @@ export class NotificationModule {
   }
 }
 
-/**
- * The owner of the Shortcut token by the rules AppConfig checks at start (FT-155): only a token set with its owner and
- * no problems. Outside production the token may work without an owner — the header names one — and then nobody is told.
- */
+/** The owner of the Shortcut token by the rules AppConfig checks at start (FT-155); null turns the Apple Pay note off. */
 function shortcutOwnerFromEnv(): string | null {
-  const setting = shortcutCaptureAccess(
+  return applePaySilenceOwner(shortcutCaptureAccess(
     { token: process.env.SHORTCUT_CAPTURE_TOKEN, owner: process.env.SHORTCUT_CAPTURE_OWNER },
     { production: AppConfig.NODE_ENV === 'production', access: AppConfig.TELEGRAM_ACCESS }
-  );
-  return setting.enabled && setting.token !== '' ? setting.owner : null;
+  ));
 }
 
 /** The days with an Apple Pay record (FT-176), not deleted. */
