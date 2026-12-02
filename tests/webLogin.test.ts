@@ -25,6 +25,8 @@ import { listenOnLoopback } from './helpers/testServer';
 const TELEGRAM_ID = '597843119';
 const CHROME_WINDOWS = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36';
 const MINUTE = 60 * 1000;
+/** What the iOS app sends with its sign-in (#454, `SignInClient.userAgent`). */
+const KAPELKA_IOS = 'Kapelka-iOS/0.1 (iPhone)';
 
 describe('the device the bot names (FT-128)', () => {
   it('names the browser and the system as the board does: «Chrome · Windows»', () => {
@@ -43,6 +45,13 @@ describe('the device the bot names (FT-128)', () => {
   it('leaves out what it does not know', () => {
     expect(deviceLabel('curl/8.5.0')).toBe('Браузер');
     expect(deviceLabel(undefined)).toBe('Браузер');
+  });
+
+  it('names the iOS app by its own User-Agent (#454): «Приложение Kapelka · iPhone»', () => {
+    expect(deviceLabel(KAPELKA_IOS)).toBe('Приложение Kapelka · iPhone');
+    expect(deviceLabel('Kapelka-iOS/0.1')).toBe('Приложение Kapelka');
+    // URLSession's own User-Agent says neither: an app that did not name itself is not taken for Kapelka
+    expect(deviceLabel('Kapelka/1 CFNetwork/1568.100.1 Darwin/24.0.0')).toBe('Браузер');
   });
 });
 
@@ -347,11 +356,13 @@ describe('web login through the bot (FT-128)', () => {
       cookies = new Map<string, string>();
       setCookies: string[] = [];
 
+      constructor(private own: Record<string, string> = {}) {}
+
       async request(method: string, url: string, headers: Record<string, string> = {}) {
         const cookie = [...this.cookies].map(([name, value]) => `${name}=${value}`).join('; ');
         const res = await fetch(`${baseUrl}${url}`, {
           method,
-          headers: { 'User-Agent': CHROME_WINDOWS, ...(cookie ? { Cookie: cookie } : {}), ...headers },
+          headers: { 'User-Agent': CHROME_WINDOWS, ...this.own, ...(cookie ? { Cookie: cookie } : {}), ...headers },
         });
         this.setCookies = res.headers.getSetCookie();
         for (const line of this.setCookies) {
@@ -513,6 +524,23 @@ describe('web login through the bot (FT-128)', () => {
       expect(started.status).toBe(503);
       expect(started.body.error.code).toBe('LOGIN_UNAVAILABLE');
       expect(browser.cookies.has('daftar_login')).toBe(false);
+    });
+
+    it('the iOS app signs in as a browser does (#454): no Origin, its own User-Agent, the cookies sent by hand', async () => {
+      // The app keeps the two secrets in Keychain and sends them in a Cookie header itself; the session is the same
+      const app = new Browser({ 'User-Agent': KAPELKA_IOS });
+      const started = await app.request('POST', '/api/auth/web-login');
+      expect(started.status).toBe(201);
+      const opened = await openInBot(tokenOf(started.body.data.link));
+      expect(opened).toEqual(expect.objectContaining({ kind: 'ask', device: 'Приложение Kapelka · iPhone' }));
+      await answer((opened as { loginId: string }).loginId, 'confirm');
+
+      expect((await app.request('POST', '/api/auth/session')).status).toBe(201);
+      expect((await app.request('GET', '/api/settings')).status).toBe(200);
+      expect((await app.request('GET', '/api/who')).body).toEqual({ telegramId: Number(TELEGRAM_ID) });
+
+      expect((await app.request('DELETE', '/api/auth/session')).status).toBe(200);
+      expect((await app.request('GET', '/api/settings')).status).toBe(401);
     });
 
     it('a Telegram Mini App request keeps its own sign-in: the Authorization header goes first', async () => {

@@ -97,16 +97,33 @@ export function isLiveSession(login: LoginToken, now: Date): boolean {
 /** How the bot's buttons answered a login. */
 export type LoginAnswer = 'confirm' | 'reject';
 
+/** The iOS app names itself so (#454): `Kapelka-iOS/0.1 (iPhone)`. */
+export const APP_USER_AGENT_PREFIX = 'Kapelka-iOS/';
+/** How the bot names the iOS app in place of a browser. */
+export const APP_DEVICE = 'Приложение Kapelka';
+
 /**
  * «Chrome · Windows» from the browser's User-Agent: the browser and the system, as the bot board shows them. Unknown
- * parts are left out; nothing known at all — «Браузер».
+ * parts are left out; nothing known at all — «Браузер». The iOS app — «Приложение Kapelka · iPhone» (#454).
  */
 export function deviceLabel(userAgent: string | undefined): string {
   const ua = userAgent ?? '';
+  if (ua.startsWith(APP_USER_AGENT_PREFIX)) {
+    const system = systemName(ua);
+    return system ? `${APP_DEVICE} · ${system}` : APP_DEVICE;
+  }
   const browser = browserName(ua);
   const system = systemName(ua);
   if (browser && system) return `${browser} · ${system}`;
   return browser ?? system ?? 'Браузер';
+}
+
+/**
+ * The login came from the iOS app, not a browser: the bot sends back to the app (#454). Read from the stored label —
+ * `login_tokens` keeps the device as the bot names it, so no new column is needed.
+ */
+export function isAppDevice(device: string): boolean {
+  return device === APP_DEVICE || device.startsWith(`${APP_DEVICE} · `);
 }
 
 function browserName(ua: string): string | null {

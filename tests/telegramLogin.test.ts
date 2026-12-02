@@ -20,6 +20,8 @@ import { StandButton, TelegramStand } from './helpers/telegramStand';
 const TELEGRAM_ID = 597843119;
 const MINUTE = 60 * 1000;
 const CHROME_WINDOWS = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36';
+/** The iOS app's sign-in (#454, `SignInClient.userAgent`). */
+const KAPELKA_IOS = 'Kapelka-iOS/0.1 (iPhone)';
 
 interface ChatMessage { text: string; keyboard: StandButton[][] }
 
@@ -52,8 +54,8 @@ describe('the bot confirms a web login (FT-128)', () => {
     answers.push(...await stand.press(messageId, label));
   }
 
-  async function login(): Promise<{ payload: string; browserSecret: string }> {
-    const started = await authModule.getStartWebLoginUseCase().execute({ userAgent: CHROME_WINDOWS });
+  async function login(userAgent = CHROME_WINDOWS): Promise<{ payload: string; browserSecret: string }> {
+    const started = await authModule.getStartWebLoginUseCase().execute({ userAgent });
     if (!started.success) throw started.error;
     return { payload: new URL(started.data.link).searchParams.get('start')!, browserSecret: started.data.browserSecret };
   }
@@ -157,6 +159,42 @@ describe('the bot confirms a web login (FT-128)', () => {
       keyboard: [],
     });
     expect(await browserSees(browserSecret)).toBe('expired');
+  });
+
+  describe('a login from the iOS app (#454)', () => {
+    it('asks about the app, not a browser', async () => {
+      const { payload } = await login(KAPELKA_IOS);
+      const question = await start(payload);
+      expect(shown(question)!.text).toBe([
+        '<b>Вход в Kapelka из приложения</b>',
+        'Приложение Kapelka · iPhone, 14 октября в 19:42',
+        '',
+        '<i>Если это вы — подтвердите. Если нет — нажмите «Это не я», и вход не состоится.</i>',
+      ].join('\n'));
+    });
+
+    it('«Подтвердить» sends back to the app, with no button to the browser', async () => {
+      const { payload, browserSecret } = await login(KAPELKA_IOS);
+      const question = await start(payload);
+
+      await press(question, 'Подтвердить');
+      expect(shown(question)).toEqual({
+        text: '<b>Вход подтверждён</b>\nПриложение Kapelka · iPhone. Вернитесь в приложение — вход завершится сам.',
+        keyboard: [],
+      });
+      expect(await browserSees(browserSecret)).toBe('confirmed');
+    });
+
+    it('pressed after 5 minutes: the app asks again', async () => {
+      const { payload } = await login(KAPELKA_IOS);
+      const question = await start(payload);
+      now = new Date(now.getTime() + 5 * MINUTE);
+
+      await press(question, 'Подтвердить');
+      expect(shown(question)!.text).toBe(
+        '<b>Вход не подтвердили</b>\nСсылка для входа действует 5 минут, и это время вышло. Вернитесь в приложение и нажмите «Войти через Telegram» ещё раз.'
+      );
+    });
   });
 
   it('a link that is out of date, used, or someone else’s does not ask', async () => {
