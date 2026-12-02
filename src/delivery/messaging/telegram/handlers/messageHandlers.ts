@@ -15,6 +15,7 @@ import { fromMinor } from '../../../../shared/domain/money/money';
 import { ExternalServiceError, StorageError } from '../../../../shared/domain/errors/AppError';
 import { DetectedDebt } from '../../../../modules/voiceProcessing/domain/processedTransaction';
 import { notWrittenText } from '../utils/notWrittenText';
+import { isChatClosed } from '../utils/chatClosed';
 import { SubscriptionModule } from '../../../../modules/subscription/subscriptionModule';
 import { UserModule } from '../../../../modules/user/userModule';
 import {
@@ -67,6 +68,8 @@ async function resolveUserId(ctx: BotContext, userModule: UserModule | undefined
 }
 
 async function replyWithError(ctx: BotContext, error: unknown): Promise<void> {
+  // The chat refuses the bot's messages (#309): an answer would be one more 403
+  if (isChatClosed(error)) return;
   // A failed AI call says so in the user's words; its own message («External service error: OpenAI Chat») is for the log
   if (error instanceof ExternalServiceError) {
     await ctx.reply(RU.errors.aiUnavailable, { parse_mode: 'HTML' });
@@ -91,7 +94,7 @@ export function createAmountAnswerMiddleware(userModule?: UserModule) {
   return async function answerAmount(ctx: BotContext, next: () => Promise<void>): Promise<void> {
     const text = ctx.message && 'text' in ctx.message ? ctx.message.text : '';
     // Commands, an empty text and the amount of a quick-add category are not answers to «Сумму»
-    if (!text.trim() || text.startsWith('/') || ctx.session?.pendingAction?.type === 'awaiting_amount') return next();
+    if (!text.trim() || COMMAND.test(text) || ctx.session?.pendingAction?.type === 'awaiting_amount') return next();
 
     let answered: boolean;
     try {
@@ -286,8 +289,9 @@ export function createTextMessageHandler(userModule?: UserModule, _subscriptionM
   return async function handleTextMessage(ctx: BotContext) {
     const text = ctx.message && 'text' in ctx.message ? ctx.message.text : '';
 
-    // Skip commands
-    if (text.startsWith('/')) return;
+    // A command was answered before: by its handler or by answerUnknownCommand. A text that only starts with «/»
+    // («/ 25к кофе») is a phrase like any other (#309); it was dropped in silence
+    if (COMMAND.test(text)) return;
 
     const userName = `${ctx.from?.first_name || ''} ${ctx.from?.last_name || ''}`.trim() || 'User';
     // Before anything is read or written (#315): a lookup that fails is answered as a write that failed (#299)
@@ -383,7 +387,7 @@ export function createVoiceMessageHandler(userModule?: UserModule, subscriptionM
       userId = await resolveUserId(ctx, userModule);
     } catch (error) {
       logger.error('Voice message error: the user was not looked up', error as Error, { telegramId: ctx.from?.id });
-      await ctx.reply(error instanceof StorageError ? RU.capture.notSavedVoice : `🎤 ${RU.errors.voiceProcessing}`);
+      await ctx.reply(error instanceof StorageError ? RU.capture.notSavedVoice : RU.errors.voiceProcessing);
       return;
     }
 
@@ -400,7 +404,7 @@ export function createVoiceMessageHandler(userModule?: UserModule, subscriptionM
       const fileLink = await ctx.telegram.getFileLink(voice.file_id);
 
       if (!fileLink?.href) {
-        await ctx.reply(`🎤 ${RU.errors.voiceProcessing}`);
+        await ctx.reply(RU.errors.voiceProcessing);
         return;
       }
 
@@ -463,7 +467,9 @@ export function createVoiceMessageHandler(userModule?: UserModule, subscriptionM
         fileId: voice.file_id,
       });
 
-      if (error instanceof NoSpeechDetectedError) {
+      if (isChatClosed(error)) {
+        // The chat refuses the bot's messages (#309): an answer would be one more 403
+      } else if (error instanceof NoSpeechDetectedError) {
         await ctx.reply(RU.capture.notHeard);
       } else if (error instanceof ExternalServiceError) {
         await ctx.reply(RU.errors.aiUnavailable, { parse_mode: 'HTML' });
@@ -472,7 +478,7 @@ export function createVoiceMessageHandler(userModule?: UserModule, subscriptionM
         await ctx.reply(RU.capture.notSavedVoice);
       } else {
         // Any other error, «Voice file not found: <path>» among them (#302): its text is for the log
-        await ctx.reply(`🎤 ${RU.errors.voiceProcessing}`);
+        await ctx.reply(RU.errors.voiceProcessing);
       }
     } finally {
       // Clean up downloaded file
@@ -505,7 +511,7 @@ async function handleQuickAddAmount(
 
   const reply = parseAmountReply(text, { currency: 'UZS' });
   if (!reply) {
-    await ctx.reply(RU.errors.emptyMessage + '\n\nНапример: <b>25к</b> или <b>25 000</b>', {
+    await ctx.reply(RU.errors.amountExpected, {
       parse_mode: 'HTML',
     });
     return;

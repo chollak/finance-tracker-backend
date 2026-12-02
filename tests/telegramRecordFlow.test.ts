@@ -876,12 +876,15 @@ describe('bot record messages (FT-122)', () => {
       });
       plan = [taxi];
 
-      // The confirmation and the error notices after it are all refused with 403; bot.catch gets the last one
-      await stand.write('такси 18к нал', { botCatch: 'allow' });
+      // The confirmation is refused with 403; the bot does not try «Произошла ошибка» after it, and nothing reaches
+      // bot.catch (#309) — a delivery fails the test otherwise
+      await stand.write('такси 18к нал');
 
       expect(await rows()).toBe(1);
       expect(sent()).toEqual([]);
-      expect(stand.caught).toEqual([expect.objectContaining({ code: 403 })]);
+      expect(stand.calls.filter(call => call.method === 'sendMessage')).toEqual([
+        expect.objectContaining({ refusedWith: expect.objectContaining({ code: 403 }) }),
+      ]);
 
       const message = await write('кофе 25к', [coffee]);
       expect(text(message)).toContain('«Кофе»');

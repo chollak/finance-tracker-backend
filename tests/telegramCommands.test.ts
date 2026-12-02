@@ -15,7 +15,7 @@ import { SqliteNotificationLogRepository } from '../src/modules/notification/inf
 import { BOT_COMMANDS, setCommandMenu } from '../src/delivery/messaging/telegram/handlers/commandHandlers';
 import { RU } from '../src/delivery/messaging/telegram/i18n/ru';
 import { openMigratedDatabase, TestDatabase } from './helpers/testDatabase';
-import { StandButton, TelegramStand } from './helpers/telegramStand';
+import { REFUSAL, StandButton, TelegramStand } from './helpers/telegramStand';
 
 /**
  * FT-124: /start and /help say what the boards «Бот · первое сообщение» and «Бот · меню команд» say; /today and
@@ -412,12 +412,39 @@ describe('bot commands (FT-124)', () => {
     }
   );
 
-  // What it gets instead is #309: today nothing at all — the text handler skips every text that starts with «/». A
-  // handler that threw would fail the test here: the stand does not let an error reach bot.catch unnoticed
-  it('a text that only starts with «/» is not taken for a command: no «Такой команды нет»', async () => {
+  // #309: it was dropped in silence — the text handler skipped every text that starts with «/». A handler that threw
+  // would fail the test here: the stand does not let an error reach bot.catch unnoticed
+  it('a text that only starts with «/» is not taken for a command: it goes to the capture as any phrase', async () => {
     const replies = await send('/ 25к кофе');
 
-    expect(replies.map(reply => reply.text)).not.toContain('Такой команды нет. Список — /help');
+    expect(capture).toHaveBeenCalledTimes(1);
+    expect(capture).toHaveBeenCalledWith(expect.objectContaining({ text: '/ 25к кофе' }));
+    expect(replies.map(reply => reply.text)).toEqual([RU.capture.notUnderstood]);
+  });
+
+  describe('a chat that no longer takes the bot’s messages (#309)', () => {
+    /** What the bot tried to send, refused or not. */
+    const sendAttempts = () => stand.calls.filter(call => call.method === 'sendMessage');
+
+    it('a phrase whose answer Telegram refuses with 403 is not answered again with «Произошла ошибка»', async () => {
+      stand.refuse('sendMessage', REFUSAL.blocked, { times: 3 });
+
+      // A delivery fails the test if anything reached bot.catch
+      await stand.write('такси 18к');
+
+      expect(capture).toHaveBeenCalledTimes(1);
+      expect(sendAttempts()).toHaveLength(1);
+    });
+
+    it('bot.catch does not answer Telegram’s 403', async () => {
+      // /help's answer and its own «Произошла ошибка» are refused; the second refusal comes out of the handler
+      stand.refuse('sendMessage', REFUSAL.blocked, { times: 3 });
+
+      await stand.write('/help', { botCatch: 'allow' });
+
+      expect(stand.caught).toHaveLength(1);
+      expect(sendAttempts()).toHaveLength(2);
+    });
   });
 
   it('a command named with the bot answers as the command itself', async () => {

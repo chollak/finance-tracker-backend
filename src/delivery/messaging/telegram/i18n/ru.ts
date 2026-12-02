@@ -100,8 +100,11 @@ export const RU = {
     // The AI or the speech recognition did not answer (no network, a model withdrawn): nothing was written
     aiUnavailable: 'Не получилось разобрать — сервис распознавания сейчас не ответил, поэтому не записал.\n'
       + 'Попробуйте ещё раз через минуту или напишите проще: <i>такси 18к</i>.',
-    voiceProcessing: 'Не удалось обработать голосовое сообщение.',
-    emptyMessage: 'Пожалуйста, отправьте сообщение с транзакцией.',
+    // A voice that failed for any other reason (#309): what to do next, no emoji; the error's text is for the log
+    voiceProcessing: 'Не получилось обработать голосовое.\nСкажите ещё раз или напишите текстом.',
+    emptyMessage: 'Напишите трату и сумму, например: такси 18к.',
+    // The amount after a quick-add category button of an old message, when the text is not one (HTML)
+    amountExpected: 'Напишите сумму, например: <b>25к</b> или <b>25 000</b>.',
   },
 
 } as const;
