@@ -1,5 +1,6 @@
 import { OpenAITranscriptionService } from '../src/modules/voiceProcessing/infrastructure/openAITranscriptionService';
 import { ParsedRecordWriter } from '../src/modules/voiceProcessing/application/writeParsedRecords';
+import { checkAiAnswer } from '../src/modules/voiceProcessing/application/checkAiAnswer';
 import { AnalysisResult, ParsedTransaction } from '../src/modules/voiceProcessing/domain/transcriptionService';
 import { CreateTransactionUseCase } from '../src/modules/transaction/application/createTransaction';
 import { registerLoggerFactory } from '../src/shared/application/logging';
@@ -244,5 +245,82 @@ describe('the log says what was checked, never an amount or the phrase (#269)', 
     parsedOne({ amount: '2 по 15000' });
 
     expect(lines).toEqual([['The AI answer gave an amount to check', { amountType: 'string' }]]);
+  });
+});
+
+describe('«60 USD», «60 долларов» are dollars, as «25000 UZS» is сум', () => {
+  it.each(['60 USD', '60 usd', '60usd', '60 долларов', '60 доллар', '60 доллара', '60 dollars'])('«%s» is 60 USD', amount => {
+    const result = parsedOne({ amount });
+
+    expect(result.transactions.map(t => [t.amount, t.currency, t.needsReview])).toEqual([[60, 'USD', false]]);
+  });
+
+  it('«60 USD» is written in dollars though the phrase names none', async () => {
+    const written = await write(parsedOne({ amount: '60 USD' }), 'кофе 60');
+
+    expect(written.map(t => [t.amount, t.currency, t.needsReview])).toEqual([[60, 'USD', false]]);
+  });
+
+  it('«60 usd» against «UZS» as the currency is dollars, to check', () => {
+    const result = parsedOne({ amount: '60 usd', currency: 'UZS' });
+
+    expect(result.transactions.map(t => [t.amount, t.currency, t.needsReview])).toEqual([[60, 'USD', true]]);
+  });
+});
+
+describe('a number of two different amounts of the phrase is not moved, but is to check', () => {
+  it('«аренда 1,5 млн и кофе 1,5к» answered 1.5 keeps its amount, to check', async () => {
+    const written = await write({ transactions: [coffee({ amount: 1.5 })] }, 'аренда 1,5 млн и кофе 1,5к');
+
+    // 1.5 сум is written as 2: сум are whole
+    expect(written.map(t => [t.amount, t.needsReview])).toEqual([[2, true]]);
+  });
+
+  it('is counted as a corrected amount in the log, without the values', async () => {
+    mockLogLines.length = 0;
+    await write({ transactions: [coffee({ amount: 1.5 })] }, 'аренда 1,5 млн и кофе 1,5к');
+
+    expect(mockLogLines).toContainEqual([
+      'The AI answer was corrected before writing',
+      { negativeAmount: 0, amount: 1, date: 0, type: 0 },
+    ]);
+  });
+});
+
+describe('the type of the answer: income in any case is income, anything else an expense to check (#300, #506)', () => {
+  const withType = (type: unknown) => (type === undefined ? {} : { type });
+  const parsedTyped = (type: unknown) =>
+    parse(answer([{ intent: 'transaction', amount: 25000, category: 'Кафе', description: 'кофе', ...withType(type) }]));
+  const unpricedTyped = (type: unknown) =>
+    parse(answer([{ intent: 'transaction', category: 'Транспорт', description: 'такси', ...withType(type) }]));
+
+  it.each(['income', 'Income', 'INCOME', 'income ', ' income '])('«%s» is income, nothing to check', async type => {
+    const written = await write(parsedTyped(type), 'зарплата 25000');
+
+    expect(written.map(t => [t.type, t.semanticType, t.needsReview])).toEqual([['income', 'income', false]]);
+  });
+
+  it.each(['Expense', ' expense '])('«%s» is an expense, nothing to check', async type => {
+    const written = await write(parsedTyped(type), 'кофе 25000');
+
+    expect(written.map(t => [t.type, t.needsReview])).toEqual([['expense', false]]);
+  });
+
+  it.each<unknown>(['transfer', 'debt', '', '   ', 'доход', 42, null, undefined])('%p is an expense, to check', async type => {
+    const written = await write(parsedTyped(type), 'кофе 25000');
+
+    expect(written.map(t => [t.type, t.needsReview])).toEqual([['expense', true]]);
+  });
+
+  it('« Income» of an item without an amount is income, nothing to check', () => {
+    const { withoutAmount } = checkAiAnswer(unpricedTyped(' Income'), 'такси', TODAY);
+
+    expect(withoutAmount?.map(item => [item.type, item.semanticType, item.needsReview])).toEqual([['income', 'income', undefined]]);
+  });
+
+  it.each<unknown>(['transfer', '', undefined])('%p of an item without an amount is an expense, to check', type => {
+    const { withoutAmount } = checkAiAnswer(unpricedTyped(type), 'такси', TODAY);
+
+    expect(withoutAmount?.map(item => [item.type, item.needsReview])).toEqual([['expense', true]]);
   });
 });

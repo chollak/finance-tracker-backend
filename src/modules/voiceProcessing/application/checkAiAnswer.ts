@@ -34,15 +34,17 @@ function datedByNamedDay(parsed: AnalysisResult, text: string, today: string): A
 
 /**
  * «аренда 1,5 млн» answered 1,5 (#506): an amount in сум that is no amount of the phrase but is the number of one of
- * its amounts with «к», «тыс» or «млн», without that word, is that amount. Null when the phrase has no such amount,
- * writes this number as an amount itself («кофе 25к и обед 25»), or writes it before two different words.
+ * its amounts with «к», «тыс» or «млн», without that word, is that amount. `none` when the phrase has no such amount
+ * or writes this number as an amount itself («кофе 25к и обед 25»); `several` when it writes it before two different
+ * words («аренда 1,5 млн и кофе 1,5к»): which one is meant is not known, so the amount stays, to check.
  */
-function phraseAmountOf(record: ParsedTransaction, amounts: TextAmount[]): number | null {
+function phraseAmountOf(record: ParsedTransaction, amounts: TextAmount[]): number | 'none' | 'several' {
   const amount = Math.abs(record.amount);
-  if (record.currency === 'USD' || amounts.some(({ value }) => value === amount)) return null;
+  if (record.currency === 'USD' || amounts.some(({ value }) => value === amount)) return 'none';
   // None of them is the amount itself, so each has its word
-  const values = new Set(amounts.filter(({ written }) => written === amount).map(({ value }) => value));
-  return values.size === 1 ? [...values][0] : null;
+  const values = [...new Set(amounts.filter(({ written }) => written === amount).map(({ value }) => value))];
+  if (values.length === 0) return 'none';
+  return values.length === 1 ? values[0] : 'several';
 }
 
 /** What was wrong with a record of the answer; only the kinds go to the log, never the values (#269). */
@@ -54,16 +56,16 @@ function checkedRecord(record: ParsedTransaction, today: string, amounts: TextAm
   const phraseAmount = phraseAmountOf(record, amounts);
   const foreignType = record.type !== 'income' && record.type !== 'expense';
   // An ISO time is its day (`aiAnswerDay`), nothing to check
-  if (!negative && phraseAmount === null && !day.doubtful && !foreignType) {
+  if (!negative && phraseAmount === 'none' && !day.doubtful && !foreignType) {
     return day.date === record.date ? record : { ...record, date: day.date };
   }
   if (negative) problems.push('negative_amount');
-  if (phraseAmount !== null) problems.push('amount');
+  if (phraseAmount !== 'none') problems.push('amount');
   if (day.doubtful) problems.push('date');
   if (foreignType) problems.push('type');
   return {
     ...record,
-    amount: phraseAmount ?? Math.abs(record.amount),
+    amount: typeof phraseAmount === 'number' ? phraseAmount : Math.abs(record.amount),
     type: foreignType ? 'expense' : record.type,
     date: day.date,
     needsReview: true,
@@ -71,12 +73,18 @@ function checkedRecord(record: ParsedTransaction, today: string, amounts: TextAm
 }
 
 function checkedItem(item: ItemWithoutAmount, today: string, problems: Problem[]): ItemWithoutAmount {
+  const foreignType = item.type !== 'income' && item.type !== 'expense';
   // An item asked before FT-182 has no date: the answer's day writes it, nothing to check
-  if (item.date === undefined) return item;
-  const day = aiAnswerDay(item.date, today);
-  if (!day.doubtful) return day.date === item.date ? item : { ...item, date: day.date };
-  problems.push('date');
-  return { ...item, date: day.date, needsReview: true };
+  const day = item.date === undefined ? null : aiAnswerDay(item.date, today);
+  if (!foreignType && !day?.doubtful) return !day || day.date === item.date ? item : { ...item, date: day.date };
+  if (day?.doubtful) problems.push('date');
+  if (foreignType) problems.push('type');
+  return {
+    ...item,
+    type: foreignType ? 'expense' : item.type,
+    ...(day ? { date: day.date } : {}),
+    needsReview: true,
+  };
 }
 
 /**

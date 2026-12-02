@@ -25,9 +25,10 @@ const SIGN = /^([-−–+])\s*/u;
 const PLAIN_NUMBER = /^\d[\d\s.,]*$/;
 const MAGNITUDE_WORD = String.raw`(?:млрд|миллиард\p{L}*|mlrd|млн|миллион\p{L}*|mln|тысяч\p{L}*|тыщ\p{L}*|тыс\.?|ming|к|k)`;
 const SUM_WORD = String.raw`(?:сум|сўм|so'?m|sum|uzs)`;
-// One number with a magnitude word or a unit: «25к», «25 тыс.», «1,5 млн», «25000 сум», «60$», «$60»
+const DOLLAR_WORD = String.raw`(?:\$|usd|доллар\p{L}*|dollar\p{L}*)`;
+// One number with a magnitude word or a unit: «25к», «25 тыс.», «1,5 млн», «25000 сум», «60$», «$60», «60 USD»
 const AMOUNT_WITH_UNITS = new RegExp(
-  String.raw`^(\$)?\s*(\d[\d\s.,]*?)\s*(${MAGNITUDE_WORD})?\s*(?:(\$)|(${SUM_WORD}))?$`,
+  String.raw`^(\$)?\s*(\d[\d\s.,]*?)\s*(${MAGNITUDE_WORD})?\s*(?:(${DOLLAR_WORD})|(${SUM_WORD}))?$`,
   'iu'
 );
 
@@ -36,7 +37,7 @@ function oneNumber(token: string, beforeMagnitude = false): number | null {
   return writtenNumbersIn(token).length === 1 ? readWrittenNumber(token, { beforeMagnitude }) : null;
 }
 
-/** «25к», «1,5 млн», «60$», «25000 сум» — read as the answer to «Сколько?» reads them; null for anything else. */
+/** «25к», «1,5 млн», «60$», «60 USD», «25000 сум» — read as the answer to «Сколько?» reads them; null for anything else. */
 function amountWithUnits(text: string): Omit<ReadAmount, 'doubtful'> | null {
   const match = AMOUNT_WITH_UNITS.exec(text);
   if (!match) return null;
@@ -93,6 +94,16 @@ export function aiAnswerMoney(rawAmount: unknown, rawCurrency: unknown): AiAnswe
     currency: read.currency ?? (answered === 'USD' ? 'USD' : 'UZS'),
     doubtful: read.amount !== 0 && (read.doubtful || clash),
   };
+}
+
+/**
+ * The type of an item of the AI's answer (#300, #506): «income» and «expense» in any case and with any spaces are
+ * themselves; anything else — «transfer», «debt», none — is returned as the AI sent it, for `checkAiAnswer` to write
+ * as an expense to check. Made an expense here, it would reach the check as a plain expense.
+ */
+export function aiAnswerType(raw: unknown): unknown {
+  const word = typeof raw === 'string' ? raw.trim().toLowerCase() : raw;
+  return word === 'income' || word === 'expense' ? word : raw;
 }
 
 // The calendar day an ISO time starts with: «2026-11-03T22:30:00Z» is the 3rd, the day the AI wrote
