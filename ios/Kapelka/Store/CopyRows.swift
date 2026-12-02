@@ -84,6 +84,40 @@ extension CopyAccount {
         sortOrder = try container.decodeIfPresent(Int.self, forKey: .sortOrder) ?? 0
         seq = try container.decode(Int.self, forKey: .seq)
     }
+
+    /// The server's order (#500): `sortOrder`, then the moment each was made (`findByUserId`). The copy has no such
+    /// moment, but `checks.accounts` lists every account in that order, from the same snapshot as the rows. One the
+    /// checks do not list comes after the listed ones of its `sortOrder`, by id.
+    static func inServerOrder(_ accounts: [CopyAccount], listed: [String]) -> [CopyAccount] {
+        let position = Dictionary(listed.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
+        return accounts.sorted { left, right in
+            if left.sortOrder != right.sortOrder { return left.sortOrder < right.sortOrder }
+            switch (position[left.id], position[right.id]) {
+            case let (first?, second?): return first < second
+            case (.some, nil): return true
+            case (nil, .some): return false
+            case (nil, nil): return left.id < right.id
+            }
+        }
+    }
+
+    /// The ids of `checks.accounts`, in its order; none without checks.
+    static func listed(in checks: JSONValue?) -> [String] {
+        guard case let .object(object)? = checks, case let .array(accounts)? = object["accounts"] else { return [] }
+        return accounts.compactMap { account in
+            guard case let .object(fields) = account, case let .string(id)? = fields["id"] else { return nil }
+            return id
+        }
+    }
+}
+
+/// The copy as the last synchronisation left it (`LocalStore.asSynced`): what the check counts against its `checks`.
+struct SyncedCopy: Sendable {
+    let checks: JSONValue?
+    let accounts: [CopyAccount]
+    let records: [CopyRecord]
+    let moves: [CopyMove]
+    let usdRate: JSONValue?
 }
 
 /// A move between accounts or a balance set by hand (FT-104), deleted ones too.

@@ -194,11 +194,13 @@ struct MonthRange: Equatable, Sendable {
 }
 
 extension ServerMoment {
-    /// Whole seconds since 1970, from ISO or SQLite's «YYYY-MM-DD HH:MM:SS» (UTC): records keep `createdAt` to the
-    /// second, so moments are compared to the second.
+    /// Whole seconds since 1970, from ISO 8601 with any zone or SQLite's «YYYY-MM-DD HH:MM:SS» (UTC): records keep
+    /// `createdAt` to the second, so moments are compared to the second.
     static func second(_ text: String) -> Int? {
         var iso = text.replacingOccurrences(of: " ", with: "T")
-        if !iso.hasSuffix("Z"), !iso.dropFirst(10).contains("+") { iso += "Z" }
+        // A zone is «Z», «+hh:mm» or «-hh:mm» after the time; the date's own dashes are in its first ten characters
+        let hasZone = iso.hasSuffix("Z") || iso.dropFirst(10).contains { $0 == "+" || $0 == "-" }
+        if !hasZone { iso += "Z" }
         return parse(iso).map { Int(floor($0.timeIntervalSince1970)) }
     }
 }

@@ -190,6 +190,60 @@ struct LocalStoreTests {
     }
 }
 
+/// The order of the accounts (#500): the server's — `sortOrder`, then the moment each was made. The copy has no such
+/// moment, but `checks.accounts` lists them in that order (`tests/syncRoute.test.ts`), so equal `sortOrder` follows it:
+/// the big amount on Home is the account the Mini App shows first.
+extension LocalStoreTests {
+    private static func accountChecks(_ ids: [String]) -> JSONValue {
+        .object([
+            "cursor": .number(10),
+            "accounts": .array(ids.map { .object(["id": .string($0), "balanceMinor": .number(0)]) }),
+            "totalMinor": .number(0),
+            "month": .object([
+                "from": .string("2026-12-01"), "to": .string("2026-12-31"), "incomeMinor": .number(0),
+                "expenseMinor": .number(0), "needsReviewCount": .number(0),
+            ]),
+        ])
+    }
+
+    @Test("счета — как на сервере: по sortOrder, при равном — в порядке checks, а не по id")
+    func accountsInServerOrder() async throws {
+        let harness = try StoreHarness()
+        let page = SyncPage(
+            epoch: "epoch-1",
+            cursor: 10,
+            accounts: [
+                CopyFixtures.account("acc-a", seq: 1, name: "А", sortOrder: 10),
+                CopyFixtures.account("acc-b", seq: 2, name: "Б", sortOrder: 10),
+                CopyFixtures.account("acc-c", seq: 3, name: "В", sortOrder: 0),
+                CopyFixtures.account("acc-d", seq: 4, name: "Г", sortOrder: 10),
+            ],
+            // The server made «Б» before «А»; «Г» is not in the checks — after the others of its sortOrder
+            checks: Self.accountChecks(["acc-c", "acc-b", "acc-a"])
+        )
+        try await harness.store.apply(page, owner: CopyFixtures.owner, generation: harness.store.generation, at: Date())
+
+        #expect(try await harness.store.accounts().map(\.id) == ["acc-c", "acc-b", "acc-a", "acc-d"])
+    }
+
+    @Test("без checks — по sortOrder, затем по id")
+    func accountsWithoutChecks() async throws {
+        let harness = try StoreHarness()
+        let page = SyncPage(
+            epoch: "epoch-1",
+            cursor: 10,
+            accounts: [
+                CopyFixtures.account("acc-b", seq: 1, sortOrder: 10),
+                CopyFixtures.account("acc-a", seq: 2, sortOrder: 10),
+                CopyFixtures.account("acc-c", seq: 3, sortOrder: 0),
+            ]
+        )
+        try await harness.store.apply(page, owner: CopyFixtures.owner, generation: harness.store.generation, at: Date())
+
+        #expect(try await harness.store.accounts().map(\.id) == ["acc-c", "acc-a", "acc-b"])
+    }
+}
+
 /// What the store asked of the file system, in order.
 private final class RecordedFolders: StoreFolderMaking, @unchecked Sendable {
     private let lock = NSLock()

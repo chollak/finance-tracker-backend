@@ -181,9 +181,119 @@ struct BalanceCheckTests {
         await harness.seedServer()
 
         #expect(await harness.sync.sync(.pull) == .synced)
+        await harness.sync.checked()
         #expect(checks.value == 1)
         #expect(await harness.sync.resync() == .synced)
+        await harness.sync.checked()
         #expect(checks.value == 1)
+    }
+
+    @Test("«потянуть вниз» не ждёт сверку и её загрузку: синхронизация кончается, сверка идёт в фоне")
+    func syncDoesNotWaitForCheck() async throws {
+        let gate = Gate()
+        let harness = try SyncHarness(synced: { try? await gate.wait() })
+        await harness.seedServer()
+
+        let started = ContinuousClock.now
+        #expect(await harness.sync.sync(.pull) == .synced)
+        #expect(ContinuousClock.now - started < .seconds(5))
+        #expect(await harness.sync.isSyncing == false)
+        gate.open()
+        await harness.sync.checked()
+    }
+
+    @Test("загрузка, которую просит сверка, не подменяется идущей синхронизацией: ждёт её и грузит всё с 0")
+    func fullLoadAfterRunningSync() async throws {
+        let harness = try SyncHarness(pageLimit: 10)
+        await harness.seedServer()
+        #expect(await harness.sync.sync(.pull) == .synced)
+        let gate = Gate()
+        await harness.server.failAfter(0, with: .held(gate, .failure(.timedOut)))
+
+        let pulling = Task { await harness.sync.sync(.pull) }
+        #expect(await eventually { await harness.server.queries().count == 2 })
+        let reloading = Task { await harness.sync.resync() }
+        #expect(await eventually { await harness.sync.joined == 1 })
+        gate.open()
+
+        _ = await pulling.value
+        #expect(await reloading.value == .synced)
+        #expect(await harness.server.queries().map { $0["since"] } == ["0", "5", "0"])
+    }
+
+    @Test("копия изменилась после страницы — сверки нет до следующей синхронизации: ни загрузки, ни строки журнала",
+          arguments: CopyWrite.allCases)
+    func copyChangedAfterPage(_ write: CopyWrite) async throws {
+        let harness = try Harness()
+        try await harness.seed(checks: Self.checks())
+        try await write.apply(to: harness.store)
+
+        let outcome = await harness.reconciler().check()
+
+        #expect(outcome == .copyChanged)
+        #expect(harness.reloads.value == 0)
+        #expect(await harness.runs().isEmpty)
+        #expect(harness.memory.serverCursor() == nil)
+
+        // The next synchronisation brings the row with checks that count it: they match
+        try await harness.store.apply(
+            SyncPage(epoch: "epoch-1", cursor: 11, checks: Self.checks(cursor: 11, balance: write.balance, expense: -write.balance)),
+            owner: CopyFixtures.owner, generation: harness.store.generation, at: Date()
+        )
+        #expect(await harness.reconciler().check() == .matched)
+        #expect(harness.reloads.value == 0)
+    }
+
+    @Test("числа сервера — на главной сразу: сверка будит тех, кто смотрит копию, хотя копия не менялась")
+    func serverNumbersAnnounced() async throws {
+        let harness = try Harness()
+        try await harness.seed(checks: Self.checks(balance: -2_000_000))
+        harness.memory.setLastReload(harness.clock.now)
+        let woken = CallCount()
+        let changes = await harness.store.changes()
+        let watching = Task {
+            for await _ in changes {
+                woken.add()
+            }
+        }
+        defer { watching.cancel() }
+
+        #expect(await harness.reconciler().check() == .serverNumbers)
+
+        #expect(harness.memory.serverCursor() == 10)
+        #expect(await eventually { woken.value > 0 })
+    }
+
+    @Test("момент с любым поясом ISO 8601 — та же секунда, что в UTC; без пояса — UTC", arguments: [
+        "2026-12-01T09:00:00Z", "2026-12-01T09:00:00.000Z", "2026-12-01T04:00:00-05:00", "2026-12-01T14:00:00+05:00",
+        "2026-12-01T04:00:00.250-05:00", "2026-12-01 09:00:00", "2026-12-01T09:00:00",
+    ])
+    func momentWithAnyZone(_ text: String) {
+        #expect(ServerMoment.second(text) == 1_796_115_600)
+    }
+
+    /// A row written into the copy past the synchronisation (`OfflineCopy.hooks`): its page has not come yet.
+    enum CopyWrite: String, CaseIterable, Sendable, CustomTestStringConvertible {
+        case captured, answer, deleted
+
+        var testDescription: String { rawValue }
+
+        /// «Карта» after the write.
+        var balance: Int {
+            switch self {
+            case .captured: -5_000_000
+            case .answer: -3_000_000
+            case .deleted: 0
+            }
+        }
+
+        func apply(to store: LocalStore) async throws {
+            switch self {
+            case .captured: try await store.putCaptured([CopyFixtures.record("rec-2", seq: 0)])
+            case .answer: try await store.putAnswer(CopyFixtures.record("rec-1", seq: 0, amountMinor: 3_000_000))
+            case .deleted: try await store.markDeleted("rec-1", at: "2026-12-02T10:00:00.000Z")
+            }
+        }
     }
 
     @Test("нет checks — нечего сверять")

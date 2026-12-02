@@ -18,6 +18,10 @@ actor LocalStore {
     /// Bumped by `erase()`: a synchronisation that started before it writes nothing after it.
     private(set) var generation = 0
     private var watchers: [UUID: AsyncStream<Void>.Continuation] = [:]
+    /// Bumped by every change of the copy (#500): the check sees whether a row came past the last page.
+    private var revision = 0
+    /// `revision` right after the last page of a whole synchronisation or a full load: the copy its `checks` count.
+    private var syncedRevision: Int?
 
     init(fileURL: URL) {
         self.fileURL = fileURL
@@ -49,6 +53,17 @@ actor LocalStore {
     }
 
     private func changed() {
+        revision += 1
+        wake()
+    }
+
+    /// The numbers the screens show changed, not the copy: the check switched between the phone's numbers and the
+    /// server's (#500). Home reads again at once, not with the next change of the copy.
+    func numbersChanged() {
+        wake()
+    }
+
+    private func wake() {
         for continuation in watchers.values {
             continuation.yield()
         }
@@ -73,10 +88,11 @@ actor LocalStore {
         try database().query("SELECT \(Self.recordColumns) FROM records WHERE id = ?", [.text(id)]).first.map(Self.record)
     }
 
+    /// In the server's order (`CopyAccount.inServerOrder`, #500).
     func accounts() throws(StoreError) -> [CopyAccount] {
-        try database().query("""
+        let accounts = try database().query("""
             SELECT id, name, kind, currency, opening_balance_minor, opening_date, opening_at, is_hidden, sort_order, seq
-            FROM accounts ORDER BY sort_order, id
+            FROM accounts
             """).map { row in
             CopyAccount(
                 id: row[0].text ?? "", name: row[1].text ?? "", kind: row[2].text ?? "", currency: row[3].text ?? "UZS",
@@ -84,6 +100,7 @@ actor LocalStore {
                 isHidden: row[7].bool, sortOrder: row[8].int ?? 0, seq: row[9].int ?? 0
             )
         }
+        return CopyAccount.inServerOrder(accounts, listed: CopyAccount.listed(in: try checks()))
     }
 
     func moves() throws(StoreError) -> [CopyMove] {
@@ -130,6 +147,17 @@ actor LocalStore {
         JSONValue(text: try database().query("SELECT checks FROM meta WHERE id = 1").first?.first?.text)
     }
 
+    /// The copy just as the last synchronisation left it, read in one go for the check (#482, #500): `nil` when a row
+    /// came past its last page — a phrase's records, an edit's answer, a deletion — which that page's `checks` do not
+    /// count yet, and before any synchronisation since the app started.
+    func asSynced() throws(StoreError) -> SyncedCopy? {
+        guard let syncedRevision, syncedRevision == revision else { return nil }
+        return SyncedCopy(
+            checks: try checks(), accounts: try accounts(), records: try records(), moves: try moves(),
+            usdRate: try usdRate()
+        )
+    }
+
     // MARK: - Writing
 
     /// One page with its cursor and `epoch` — one transaction (раздел 2): a synchronisation cut short goes on from the
@@ -155,6 +183,7 @@ actor LocalStore {
             )
         }
         changed()
+        if !page.hasMore { syncedRevision = revision }
         return true
     }
 
@@ -241,6 +270,7 @@ actor LocalStore {
                 """)
         }
         changed()
+        syncedRevision = revision
         return true
     }
 
