@@ -86,12 +86,12 @@ extension MoneyBook {
     }
 
     /// The copy as the server sent it: no waiting operations laid over.
-    static func clean(_ store: LocalStore) async throws(StoreError) -> MoneyBook {
-        MoneyBook(
-            accounts: try await store.accounts(),
-            records: try await store.records(),
-            moves: try await store.moves(),
-            usdRateMinor: UsdRate.effectiveMinor(try await store.usdRate())
+    init(clean copy: SyncedCopy) {
+        self.init(
+            accounts: copy.accounts,
+            records: copy.records,
+            moves: copy.moves,
+            usdRateMinor: UsdRate.effectiveMinor(copy.usdRate)
         )
     }
 }
@@ -157,7 +157,8 @@ struct DefaultsBalanceCheckMemory: BalanceCheckMemory {
 /// The check of the copy against `checks` after each synchronisation (#482, раздел 5): matched — nothing; not — one full
 /// load; not after it — the screens show the server's numbers and the journal (#241) keeps «Остаток не сошёлся» with
 /// what differs. That is a fault of the formula, fixed by the journal: a load for it comes at most once a day, so it
-/// never turns into loading the whole history on every synchronisation. One check at a time.
+/// never turns into loading the whole history on every synchronisation. One check at a time. A copy that changed past
+/// its last page is not checked: the next synchronisation brings that row and checks that count it (#500).
 actor BalanceReconciler {
     static let reloadInterval: TimeInterval = 24 * 3600
     static let failureText = "Остаток не сошёлся — на экране числа сервера"
@@ -191,37 +192,62 @@ actor BalanceReconciler {
         guard !running else { return .matched }
         running = true
         defer { running = false }
-        guard let (checks, differences) = await compare() else { return .noChecks }
-        guard !differences.isEmpty else { return matched() }
+        let (checks, differences): (SyncChecks, [CheckDifference])
+        switch await compare() {
+        case let .compared(found, different): (checks, differences) = (found, different)
+        case let .skipped(outcome): return outcome
+        }
+        guard !differences.isEmpty else {
+            await show(nil)
+            return .matched
+        }
         if let last = memory.lastReload(), now().timeIntervalSince(last) < Self.reloadInterval {
-            memory.setServerCursor(checks.cursor)
+            await show(checks.cursor)
             return .serverNumbers
         }
         Self.logger.notice("Balance check: \(differences.count, privacy: .public) differences, loading the copy anew")
         guard await resync() == .synced else { return .different }
         memory.setLastReload(now())
-        guard let (reloaded, still) = await compare() else { return .noChecks }
-        guard !still.isEmpty else {
-            memory.setServerCursor(nil)
+        return await afterReload()
+    }
+
+    private func afterReload() async -> BalanceCheckOutcome {
+        switch await compare() {
+        case let .skipped(outcome):
+            return outcome
+        case let .compared(_, still) where still.isEmpty:
+            await show(nil)
             return .reloaded
+        case let .compared(reloaded, still):
+            await show(reloaded.cursor)
+            await write(still)
+            return .serverNumbers
         }
-        memory.setServerCursor(reloaded.cursor)
-        await write(still)
-        return .serverNumbers
     }
 
-    private func matched() -> BalanceCheckOutcome {
-        memory.setServerCursor(nil)
-        return .matched
+    /// The screens show the numbers of these checks, or their own (`nil`). Home reads again at once: the copy did not
+    /// change, so nothing else would wake it (#500).
+    private func show(_ cursor: Int?) async {
+        guard memory.serverCursor() != cursor else { return }
+        memory.setServerCursor(cursor)
+        await store.numbersChanged()
     }
 
-    private func compare() async -> (SyncChecks, [CheckDifference])? {
+    private enum Comparison {
+        case compared(SyncChecks, [CheckDifference])
+        /// Nothing to compare: no checks, a copy changed past its last page, or one not readable.
+        case skipped(BalanceCheckOutcome)
+    }
+
+    private func compare() async -> Comparison {
         do {
-            guard let checks = SyncChecks(try await store.checks()) else { return nil }
-            return (checks, try await MoneyBook.clean(store).differences(from: checks))
+            // One read of the store: a phrase's records written between the checks and the rows would be a difference
+            guard let copy = try await store.asSynced() else { return .skipped(.copyChanged) }
+            guard let checks = SyncChecks(copy.checks) else { return .skipped(.noChecks) }
+            return .compared(checks, MoneyBook(clean: copy).differences(from: checks))
         } catch {
             Self.logger.error("Balance check: the copy is not readable: \(String(describing: error), privacy: .public)")
-            return nil
+            return .skipped(.noChecks)
         }
     }
 
