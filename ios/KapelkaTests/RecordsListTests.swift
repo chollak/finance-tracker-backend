@@ -223,7 +223,7 @@ struct RecordsListTests {
 
     @Test("сессия кончилась при кэше — список и подпись «нужно войти»")
     func signedOutWithCache() async throws {
-        let routes = RoutedTransport(page: [page(["a"]), .http(403, body: ServerReply.invalidToken)])
+        let routes = RoutedTransport(page: [page(["a"]), .http(401, body: ServerReply.invalidToken)])
         let harness = try RecordsHarness(routes: routes)
         let list = list(harness)
         await list.refresh()
@@ -371,5 +371,36 @@ struct RecordsListTests {
         // The pass after waits for the first: the pages go one by one
         #expect(await routes.pages.maxInFlight == 1)
         #expect(ids(list) == ["new", "a"])
+    }
+
+    @Test("сессия кончилась или вошёл другой — на экране ничего от прошлого входа (#467)")
+    func forgetsTheSessionBefore() async throws {
+        let routes = RoutedTransport(page: [page(["a", "b"], next: "cursor-1")], accounts: [.http(200, body: Self.accounts)])
+        let list = list(try RecordsHarness(routes: routes))
+        await list.refresh()
+        #expect(ids(list) == ["a", "b"])
+
+        list.forget()
+        #expect(ids(list).isEmpty)
+        #expect(list.screen == .loading)
+        #expect(list.status == nil)
+        #expect(!list.hasMore)
+        #expect(list.record(id: "a") == nil)
+    }
+
+    @Test("обновление прошлой сессии, пришедшее после выхода, на экран не попадает (#467)")
+    func refreshOfSessionBeforeStaysOut() async throws {
+        let answer = Gate()
+        let routes = RoutedTransport(page: [.held(answer, page(["old"]))])
+        let list = list(try RecordsHarness(routes: routes))
+
+        let refreshing = list.startRefresh()
+        #expect(await eventually { await routes.pages.requests.count == 1 })
+        list.forget()
+        answer.open()
+        await refreshing.value
+
+        #expect(ids(list).isEmpty)
+        #expect(list.record(id: "old") == nil)
     }
 }

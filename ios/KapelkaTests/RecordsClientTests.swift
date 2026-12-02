@@ -110,7 +110,7 @@ struct RecordsClientTests {
     func signedOut() async throws {
         let transport = FakeTransport()
         let client = RecordsClient(
-            configuration: { RecordsAccess(baseURL: TestSettings.address, session: nil) },
+            configuration: { RecordsAccess(baseURL: TestSettings.address, session: nil, account: nil) },
             transport: transport
         )
         await #expect(throws: RecordsFailure.signedOut) { try await client.page() }
@@ -118,16 +118,34 @@ struct RecordsClientTests {
         #expect(await transport.requests.isEmpty)
     }
 
-    @Test("401 — сессия кончилась: клиент говорит об этом приложению", arguments: [401, 403])
-    func sessionEnded(status: Int) async throws {
-        let ended = Counter()
+    @Test(
+        "401 и 403 ACCESS_NOT_ALLOWED — сессия кончилась: клиент говорит приложению, с какой сессией ушёл запрос",
+        arguments: [
+            FakeTransport.Reply.http(401, body: #"{"success":false,"error":"Authentication required"}"#),
+            .http(403, body: #"{"success":false,"error":"This Telegram account has no access","code":"ACCESS_NOT_ALLOWED"}"#),
+        ]
+    )
+    func sessionEnded(reply: FakeTransport.Reply) async throws {
+        let ended = Sessions()
         let client = RecordsClient(
-            configuration: { RecordsAccess(baseURL: TestSettings.address, session: TestSettings.session) },
-            transport: FakeTransport([.http(status, body: #"{"success":false,"error":"Authentication required"}"#)]),
-            signedOut: { ended.add() }
+            configuration: { TestSettings().recordsAccess },
+            transport: FakeTransport([reply]),
+            signedOut: { ended.add($0) }
         )
         await #expect(throws: RecordsFailure.signedOut) { try await client.page() }
-        #expect(ended.value == 1)
+        #expect(ended.value == [TestSettings.session])
+    }
+
+    @Test("403 на чужую запись — не выход: сессия остаётся (#467)")
+    func otherAccountsRecord() async throws {
+        let ended = Sessions()
+        let client = RecordsClient(
+            configuration: { TestSettings().recordsAccess },
+            transport: FakeTransport([.http(403, body: #"{"success":false,"error":"Access denied","code":"ACCESS_DENIED"}"#)]),
+            signedOut: { ended.add($0) }
+        )
+        await #expect(throws: RecordsFailure.refused) { try await client.delete(id) }
+        #expect(ended.value.isEmpty)
     }
 
     @Test("нет адреса — запрос не уходит, «укажи адрес»")
@@ -145,14 +163,14 @@ struct RecordsClientTests {
     }
 }
 
-/// How many times the client said the session ended.
-private final class Counter: @unchecked Sendable {
+/// The sessions the client said ended, in order.
+private final class Sessions: @unchecked Sendable {
     private let lock = NSLock()
-    private var count = 0
+    private var sessions: [String] = []
 
-    var value: Int { lock.withLock { count } }
+    var value: [String] { lock.withLock { sessions } }
 
-    func add() {
-        lock.withLock { count += 1 }
+    func add(_ session: String) {
+        lock.withLock { sessions.append(session) }
     }
 }

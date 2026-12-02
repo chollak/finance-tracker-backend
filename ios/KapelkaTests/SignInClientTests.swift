@@ -91,6 +91,8 @@ final class SignInClientTests {
         #expect(request.value(forHTTPHeaderField: "Cookie") == "daftar_login=\(SignInReply.loginSecret)")
         #expect(harness.client.session == SignInReply.sessionSecret)
         #expect(try harness.keychain.read(.login) == nil)
+        // Whose the session is: the copy of «Записи» is kept per account (#467)
+        #expect(harness.client.account == "597843119")
     }
 
     @Test("409 — вход не подтверждён или уже взят: сессии нет")
@@ -140,6 +142,79 @@ final class SignInClientTests {
         #expect(try offline.keychain.read(.login) == nil)
     }
 
+    @Test("сессия, открытая до #467, узнаёт свой аккаунт из GET /api/auth/session")
+    func userNamesAccount() async throws {
+        let harness = harness([.http(200, body: SignInReply.userBody)])
+        try harness.keychain.save(SignInReply.sessionSecret, as: .session)
+        #expect(harness.client.account == nil)
+
+        _ = try await harness.client.user()
+        #expect(harness.client.account == "597843119")
+    }
+
+    @Test("401 на запрос прежней сессии после нового входа — новая сессия остаётся (#467)")
+    func staleSessionEndsAlone() async throws {
+        let answer = Gate()
+        let harness = harness([.held(answer, SignInReply.signedOut)])
+        try harness.keychain.save(SignInReply.sessionSecret, as: .session)
+        let client = harness.client
+        let asking = Task { try await client.user() }
+        #expect(await eventually { await harness.transport.requests.count == 1 })
+
+        try harness.keychain.save(SignInReply.newerSessionSecret, as: .session)
+        answer.open()
+        await #expect(throws: SignInFailure.signedOut) { try await asking.value }
+        #expect(harness.client.session == SignInReply.newerSessionSecret)
+    }
+
+    @Test("стереть сессию — только ту, с которой ушёл запрос (#467)")
+    func forgetOnlyTheSessionSent() throws {
+        let forgotten = Calls()
+        let harness = SignInHarness(service: Self.service, forgotten: { forgotten.add() })
+        try harness.keychain.save(SignInReply.newerSessionSecret, as: .session)
+
+        #expect(!harness.client.forget(ifStill: SignInReply.sessionSecret))
+        #expect(harness.client.session == SignInReply.newerSessionSecret)
+        #expect(forgotten.value == 0)
+
+        #expect(harness.client.forget(ifStill: SignInReply.newerSessionSecret))
+        #expect(harness.client.session == nil)
+        #expect(forgotten.value == 1)
+    }
+
+    @Test("стёртая сессия уносит с собой аккаунт и копию «Записей» (#465, #467)")
+    func forgetTakesAccountAndCopy() async throws {
+        let forgotten = Calls()
+        let harness = SignInHarness(service: Self.service, replies: [SignInReply.started, SignInReply.opened], forgotten: {
+            forgotten.add()
+        })
+        _ = try await harness.client.start()
+        _ = try await harness.client.openSession()
+        #expect(forgotten.value == 0)
+
+        harness.client.forget()
+        #expect(harness.client.session == nil)
+        #expect(harness.client.account == nil)
+        #expect(forgotten.value == 1)
+    }
+
+    @Test("«Выйти» сначала стирает Keychain, потом шлёт DELETE с прочитанной сессией (#467)")
+    func signOutForgetsFirst() async throws {
+        let answer = Gate()
+        let harness = harness([.held(answer, SignInReply.signedOutBody)])
+        try harness.keychain.save(SignInReply.sessionSecret, as: .session)
+        let client = harness.client
+        let signingOut = Task { await client.signOut() }
+        #expect(await eventually { await harness.transport.requests.count == 1 })
+
+        // The DELETE is on its way — up to 15 s without an answer: the app killed now leaves no secret behind
+        #expect(harness.client.session == nil)
+        let request = try #require(await harness.transport.requests.first)
+        #expect(request.value(forHTTPHeaderField: "Cookie") == "daftar_session=\(SignInReply.sessionSecret)")
+        answer.open()
+        await signingOut.value
+    }
+
     @Test("«Отменить вход»: DELETE /api/auth/web-login, секрет входа стёрт и без ответа")
     func cancel() async throws {
         let harness = harness([SignInReply.started, .failure(.timedOut)])
@@ -150,5 +225,17 @@ final class SignInClientTests {
         #expect(request.httpMethod == "DELETE")
         #expect(request.url?.absoluteString == "\(Self.base)/api/auth/web-login")
         #expect(try harness.keychain.read(.login) == nil)
+    }
+}
+
+/// How many times the client forgot what goes with the session.
+private final class Calls: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+
+    var value: Int { lock.withLock { count } }
+
+    func add() {
+        lock.withLock { count += 1 }
     }
 }

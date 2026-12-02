@@ -69,10 +69,18 @@ struct SignInClient: Sendable {
     let address: @Sendable () -> URL?
     let transport: any HTTPTransport
     let keychain: SessionKeychain
+    /// What goes with the session besides Keychain: the copy of «Записи» (#465). The queue and the token stay.
+    var forgotten: @Sendable () -> Void = {}
 
     /// The session's secret, for the requests of the screens; nil before the sign-in and after it ended.
     var session: String? {
         try? keychain.read(.session)
+    }
+
+    /// Whose the session is — the Telegram id (#467); nil before the sign-in, and for a session opened before #467
+    /// until `user()` reads it.
+    var account: String? {
+        try? keychain.readAccount()
     }
 
     /// «Войти через Telegram»: a new link; the login's secret goes to Keychain.
@@ -119,6 +127,8 @@ struct SignInClient: Sendable {
         } catch {
             throw .keychain
         }
+        // Without it «Записи» work, only their copy is not kept
+        try? keychain.saveAccount(user.telegramId)
         try? keychain.delete(.login)
         return user
     }
@@ -127,35 +137,52 @@ struct SignInClient: Sendable {
     /// another place closed it.
     func user() async throws(SignInFailure) -> SessionUser {
         guard let session else { throw .signedOut }
+        let user: SessionUser
         do {
             let (data, _) = try await call("GET", "api/auth/session", cookie: (.session, session))
-            return try Self.user(of: data)
+            user = try Self.user(of: data)
         } catch .signedOut {
-            forget()
+            forget(ifStill: session)
             throw .signedOut
         }
-    }
-
-    /// «Выйти»: the server closes the session, and the phone forgets it whatever the answer — without the secret on
-    /// the phone nobody can use the session the server may still keep until its 30 days end.
-    func signOut() async {
-        if let session {
-            do {
-                _ = try await call("DELETE", "api/auth/session", cookie: (.session, session))
-            } catch {
-                Self.logger.info("Sign-out not confirmed by the server: \(String(describing: error), privacy: .public)")
-            }
+        // A session opened before #467 learns whose it is — if it is still the one on the phone
+        if account == nil, self.session == session {
+            try? keychain.saveAccount(user.telegramId)
         }
-        forget()
+        return user
     }
 
-    /// Nothing of the sign-in stays on the phone.
+    /// «Выйти»: the phone forgets the session first, then the server closes it with the secret read before — an app
+    /// killed while the request waits up to 15 s leaves no secret behind (#467). Without it on the phone nobody can
+    /// use the session the server may still keep until its 30 days end.
+    func signOut() async {
+        let session = session
+        forget()
+        guard let session else { return }
+        do {
+            _ = try await call("DELETE", "api/auth/session", cookie: (.session, session))
+        } catch {
+            Self.logger.info("Sign-out not confirmed by the server: \(String(describing: error), privacy: .public)")
+        }
+    }
+
+    /// The server no longer takes the session a request went with (#467). Forgotten only if it is still the one on the
+    /// phone: an answer to a request of the session before a new sign-in must not end the new one. `true` — it was.
+    @discardableResult
+    func forget(ifStill sent: String) -> Bool {
+        guard session == sent else { return false }
+        forget()
+        return true
+    }
+
+    /// Nothing of the sign-in stays on the phone, nor the copy of «Записи» (#465).
     func forget() {
         do {
             try keychain.deleteAll()
         } catch {
             Self.logger.error("Keychain kept the session: \(String(describing: error), privacy: .public)")
         }
+        forgotten()
     }
 
     private func call(

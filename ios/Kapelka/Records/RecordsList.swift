@@ -77,6 +77,8 @@ final class RecordsList {
     private var generation = 0
     /// The generation whose next page is on its way.
     private var loadingMoreIn: Int?
+    /// Bumped when the session ends or another begins (`forget`, #467): a refresh started before it is dropped.
+    private var session = 0
     private var isOnScreen = false
     /// The refresh running now; calls during it join it with one more pass after it.
     private var refreshing: Task<Void, Never>?
@@ -177,6 +179,28 @@ final class RecordsList {
         }
         refreshing = run
         return run
+    }
+
+    /// The session ended, or another began (#467): nothing of the account before stays on screen — the next refresh
+    /// reads the list of the new session, and one on its way for the old one is dropped.
+    func forget() {
+        session += 1
+        generation += 1
+        shown = nil
+        more = []
+        nextCursor = nil
+        moreProblem = nil
+        problem = nil
+        accountNames = [:]
+        deleting = []
+        deleted = []
+        checkedDisk = false
+        revealing = nil
+        scroll = nil
+        highlighted = nil
+        picker = nil
+        bar.dismiss()
+        rebuild()
     }
 
     // MARK: To a record (FT-254)
@@ -450,6 +474,7 @@ final class RecordsList {
             if let shown {
                 self.shown = RecordsSnapshot(
                     address: shown.address,
+                    account: shown.account,
                     page: RecordsPage(items: newValue.first, nextCursor: shown.page.nextCursor),
                     updatedAt: shown.updatedAt
                 )
@@ -461,6 +486,7 @@ final class RecordsList {
     // MARK: Refresh
 
     private func refreshOnce() async {
+        let session = session
         if !checkedDisk {
             // The copy on disk while the server is asked
             checkedDisk = true
@@ -471,8 +497,11 @@ final class RecordsList {
         }
         async let names = Self.accountNames(feed)
         let first = await feed.refresh()
-        if let names = await names {
-            accountNames = names
+        let accounts = await names
+        // The session ended or changed meanwhile: this page and these names are of the one before
+        guard session == self.session else { return }
+        if let accounts {
+            accountNames = accounts
         }
         switch first {
         case let .fresh(snapshot):
