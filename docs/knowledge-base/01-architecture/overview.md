@@ -101,7 +101,7 @@
 | **FxModule** | Курс доллара (FT-102): ЦБ и свой | AccountModule получает его как `EffectiveRateProvider`; свой курс — в настройках UserModule |
 | **SubscriptionModule** | Free/Premium подписки, лимиты, Telegram Stars | UserModule (на уровне контроллера) |
 | **BotMessageModule** | Сообщения бота о записях (FT-122): связь «сообщение → записи» в `bot_messages` | Независимый |
-| **NotificationModule** | Уведомления бота: итоги дня в выбранное время, `/today` и `/month` (FT-124); напоминания о целях, подписках и ревизии (FT-133); что отправлено — в `notifications_log` | TransactionModule, UserModule, AuditModule |
+| **NotificationModule** | Уведомления бота: итоги дня в выбранное время, `/today` и `/month` (FT-124); напоминания о целях, подписках и ревизии (FT-133); «Два дня нет оплат Apple Pay» владельцу токена Shortcut (#451); что отправлено — в `notifications_log` | TransactionModule, UserModule, AuditModule |
 | **ExportModule** | «Скачать все записи» (FT-126): CSV записей и переводов | TransactionModule, AccountModule (через `ExportSources`) |
 | **AuthModule** | Вход в webapp через бота (FT-128): одноразовая ссылка, cookie сессии | Независимый |
 | **AuditModule** | Ревизия трат и цели (FT-130, FT-131) | TransactionModule, CategoryModule (через `AuditSources`) |

@@ -11,19 +11,19 @@ import { NotificationKind } from './notificationLog';
 export const NOTICE_WINDOW = {
   /** «Итоги за вчера» do not wake anyone: from this time on the user's clock until the day ends. */
   catchUpFrom: '08:00',
-  /** A goal reminder that did not leave may come this many days after its first try. */
+  /** A goal reminder or the Apple Pay note (#451) that did not leave may come this many days after its first try. */
   goalExtraDays: 1,
   /** What `notifications_log.error` keeps at most. */
   reasonLength: 500,
 } as const;
 
 /**
- * The last day (YYYY-MM-DD, the user's clock) a notice first tried on `today` may still go out: a goal the next day
- * too, the rest only that day — the daily summary its own day (the next morning is «Итоги за вчера», a notice of
+ * The last day (YYYY-MM-DD, the user's clock) a notice first tried on `today` may still go out: a goal and the Apple
+ * Pay note (#451) the next day too — they are about something that lasts, not about the day — the rest only that day — the daily summary its own day (the next morning is «Итоги за вчера», a notice of
  * its own), a subscription its reminder day, the audit the 1st.
  */
 export function lastDayToSend(kind: NotificationKind, today: string): string {
-  return kind === 'goal_near' || kind === 'goal_over' ? addDaysToDateOnly(today, NOTICE_WINDOW.goalExtraDays) : today;
+  return kind === 'goal_near' || kind === 'goal_over' || kind === 'apple_pay_silence' ? addDaysToDateOnly(today, NOTICE_WINDOW.goalExtraDays) : today;
 }
 
 /** «Итоги за вчера» may go out at this time (HH:MM). */
