@@ -201,7 +201,7 @@ describe('the token check outside production (#464)', () => {
   it('only the Shortcut headers count: initData or X-Dev-User-Id alone are no token', async () => {
     process.env.SHORTCUT_CAPTURE_TOKEN = 'test-token-value';
     process.env.SHORTCUT_CAPTURE_OWNER = '131184740';
-    for (const headers of [{}, { 'X-Dev-User-Id': '131184740' }]) {
+    for (const headers of [{}, { 'X-Dev-User-Id': '131184740' }] as Array<Record<string, string>>) {
       const res = await call('GET', '/ping', headers);
       expect([res.status, res.body.code]).toEqual([401, 'INVALID_SHORTCUT_TOKEN']);
     }
