@@ -25,7 +25,8 @@ const SIGN = /^([-−–+])\s*/u;
 const PLAIN_NUMBER = /^\d[\d\s.,]*$/;
 const MAGNITUDE_WORD = String.raw`(?:млрд|миллиард\p{L}*|mlrd|млн|миллион\p{L}*|mln|тысяч\p{L}*|тыщ\p{L}*|тыс\.?|ming|к|k)`;
 const SUM_WORD = String.raw`(?:сум|сўм|so'?m|sum|uzs)`;
-const DOLLAR_WORD = String.raw`(?:\$|usd|доллар\p{L}*|dollar\p{L}*)`;
+// «60 долларов», not «60 долларовый»: a word that only starts as «доллар» is no unit (#514)
+const DOLLAR_WORD = String.raw`(?:\$|usd|доллар(?:а|ов)?|dollars?)`;
 // One number with a magnitude word or a unit: «25к», «25 тыс.», «1,5 млн», «25000 сум», «60$», «$60», «60 USD»
 const AMOUNT_WITH_UNITS = new RegExp(
   String.raw`^(\$)?\s*(\d[\d\s.,]*?)\s*(${MAGNITUDE_WORD})?\s*(?:(${DOLLAR_WORD})|(${SUM_WORD}))?$`,

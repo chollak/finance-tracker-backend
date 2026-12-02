@@ -15,6 +15,17 @@ const CURRENCY_UNIT_AFTER_AMOUNT_PATTERN = new RegExp(
   'iu'
 );
 
+// A dollar right before an amount («$60») or right after it («60$», «60 usd», «60 долларов») (#514)
+const DOLLAR_BEFORE_AMOUNT_PATTERN = /\$\s?$/;
+const DOLLAR_AFTER_AMOUNT_PATTERN = /^\s?(?:\$|usd|доллар(?:а|ов)?|dollars?)(?![\p{L}\p{N}_])/iu;
+// «сум» anywhere in the phrase, glued to the number or not — «60000сум», «60 000 сўм», «so'm» — but not «сумка» (#514)
+const SUM_WORD_PATTERN = /(?<!\p{L})(?:сум|сўм|so['’ʻ`]?m|sum|uzs)(?![\p{L}\p{N}_])/iu;
+
+/** The phrase names сум: «кофе 60000 сум», «60000сўм», «60 000 UZS» (#514). */
+export function namesSum(text: string): boolean {
+  return SUM_WORD_PATTERN.test(text);
+}
+
 // Magnitude words directly after an amount: "12 млн", "25 тыс", "15к". A bare "к"/"k" only counts
 // when glued to the digits, so the preposition ("500000 к маме") and units ("4кг") stay untouched.
 const MAGNITUDE_SUFFIX_SOURCE =
@@ -85,6 +96,8 @@ export interface TextAmount {
   /** The number as written, before its magnitude word: 1,5 of «1,5 млн» (#506). */
   written: number;
   currencyMarked: boolean;
+  /** «$60», «60$», «60 usd», «60 долларов»: the phrase writes this amount in dollars (#514). */
+  dollarMarked: boolean;
 }
 
 /**
@@ -104,10 +117,12 @@ export function readTextAmounts(text: string): TextAmount[] {
       return [];
     }
 
+    const afterUnits = afterToken.slice(suffix.length);
     return [{
       value: written * magnitudeFactor(suffix),
       written,
-      currencyMarked: CURRENCY_UNIT_AFTER_AMOUNT_PATTERN.test(afterToken.slice(suffix.length)),
+      currencyMarked: CURRENCY_UNIT_AFTER_AMOUNT_PATTERN.test(afterUnits),
+      dollarMarked: DOLLAR_BEFORE_AMOUNT_PATTERN.test(normalizedText.slice(0, start)) || DOLLAR_AFTER_AMOUNT_PATTERN.test(afterUnits),
     }];
   });
 }
