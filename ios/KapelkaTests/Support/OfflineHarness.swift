@@ -27,10 +27,12 @@ final class OfflineHarness: Sendable {
         let settings = queues.settings
         let clock = queues.clock
         let store = stores.store
+        let later = Later<OfflineCopy>()
         let sync = CopySync(
             store: store,
             client: SyncClient(configuration: { settings.recordsAccess }, transport: server, signedOut: { ended.add($0) }),
-            now: { clock.now }
+            now: { clock.now },
+            accountChanged: { await later.value?.accountChanged(to: $0) }
         )
         self.sync = sync
         let queue = queues.makeQueue(
@@ -43,6 +45,7 @@ final class OfflineHarness: Sendable {
         )
         self.queue = queue
         copy = OfflineCopy(store: store, queue: queue, sync: sync, now: { clock.now }, sendsAtOnce: false)
+        later.set(copy)
     }
 
     var store: LocalStore { stores.store }

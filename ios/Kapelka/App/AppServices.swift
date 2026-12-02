@@ -49,7 +49,9 @@ struct AppServices: Sendable {
             },
             signedIn: { account in
                 guard let copy = later.value else { return }
-                await copy.signedIn(as: account)
+                if await copy.signedIn(as: account) {
+                    RecordsCacheFile.inApplicationSupport.delete()
+                }
                 Task { await copy.afterSignIn() }
             }
         )
@@ -67,9 +69,9 @@ struct AppServices: Sendable {
         let sync = CopySync(
             store: store,
             client: SyncClient(configuration: access, transport: transport, signedOut: sessionEnded),
-            accountChanged: {
+            accountChanged: { account in
                 RecordsCacheFile.inApplicationSupport.delete()
-                await later.value?.queue.dropSessionOperations()
+                await later.value?.accountChanged(to: account)
             }
         )
         let queue = CaptureQueue(
@@ -85,7 +87,12 @@ struct AppServices: Sendable {
         )
         let copy = OfflineCopy(store: store, queue: queue, sync: sync)
         later.set(copy)
-        let background = BackgroundSend(queue: queue, scheduler: SystemRefreshScheduler(), sync: { await sync.sync() })
+        let background = BackgroundSend(
+            queue: queue,
+            scheduler: SystemRefreshScheduler(),
+            sync: { await sync.sync() },
+            hasSession: { signIn.session != nil }
+        )
         return AppServices(
             settings: settings,
             cards: cards,

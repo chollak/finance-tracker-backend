@@ -267,6 +267,60 @@ struct OfflineEditsTests {
         #expect(await harness.server.requests.count == syncsBefore + 1)
     }
 
+    @Test("404 на удаление — сделано: в копии удалена, заметки нет")
+    func deleteGoneIsDone() async throws {
+        let harness = try OfflineHarness(edits: [OperationReply.gone])
+        try await harness.seeded()
+
+        try await harness.copy.delete("rec-1")
+        await harness.queue.flush()
+
+        let state = await harness.queue.state()
+        #expect(await harness.sentRoutes() == ["DELETE /api/transactions/rec-1"])
+        #expect(state.operations.isEmpty)
+        #expect(state.notes.isEmpty)
+        #expect(try await harness.store.record("rec-1")?.isDeleted == true)
+    }
+
+    @Test("404 на правку — отклонена с заметкой «запись уже удалена», в копии прежнее значение")
+    func editGoneIsRejected() async throws {
+        let harness = try OfflineHarness(edits: [OperationReply.gone])
+        try await harness.seeded()
+
+        try await harness.copy.edit("rec-1", [.description: .string("латте")])
+        await harness.queue.flush()
+
+        let state = await harness.queue.state()
+        #expect(state.operations.isEmpty)
+        #expect(state.notes.map(\.kind) == [.rejected("запись уже удалена")])
+        #expect(try await harness.copy.record("rec-1")?.description == "кофе")
+    }
+
+    @Test("таймаут — операция остаётся с попыткой; следующий проход шлёт тот же запрос")
+    func retriedAfterTimeout() async throws {
+        let answer = OperationReply.record(CopyFixtures.record("rec-1", seq: 0, description: "латте"))
+        let harness = try OfflineHarness(edits: [.failure(.timedOut), answer])
+        try await harness.seeded()
+        try await harness.copy.edit("rec-1", [.description: .string("латте")])
+
+        await harness.queue.flush()
+        let waiting = await harness.queue.state()
+        #expect(waiting.operations.map(\.attempts) == [1])
+        #expect(waiting.wait == .noAnswer)
+
+        await harness.queue.flush()
+
+        let requests = await harness.edits.requests
+        #expect(requests.count == 2)
+        #expect(requests.map(\.url) == [requests[0].url, requests[0].url])
+        #expect(requests.map(\.httpMethod) == ["PUT", "PUT"])
+        let bodies = try await harness.sentBodies().map { NSDictionary(dictionary: $0) }
+        #expect(bodies.count == 2)
+        #expect(bodies[0] == bodies[1])
+        #expect(await harness.queue.state().operations.isEmpty)
+        #expect(try await harness.store.record("rec-1")?.description == "латте")
+    }
+
     @Test("записи фразы ложатся в копию сразу")
     func phraseRecordsInCopy() async throws {
         let body = """

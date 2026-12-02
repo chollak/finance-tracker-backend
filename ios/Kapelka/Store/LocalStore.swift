@@ -23,6 +23,13 @@ actor LocalStore {
         self.fileURL = fileURL
     }
 
+    /// Where a full load is written before it takes this copy's place (`CopySync`, `adopt`): `store.loading.sqlite`
+    /// next to `store.sqlite`.
+    nonisolated var stagingURL: URL {
+        let name = fileURL.deletingPathExtension().lastPathComponent
+        return fileURL.deletingLastPathComponent().appending(path: "\(name).loading.sqlite")
+    }
+
     // MARK: - Watching
 
     /// Yields after every change of the copy — a page, the records of a phrase, an edit's answer, an erase. Each call
@@ -152,9 +159,12 @@ actor LocalStore {
     }
 
     /// «Выйти» and another account (раздел 1): no row of the user stays, nor the cursor, the `epoch` and the owner.
-    /// `secure_delete` overwrites what is removed, so no amount is left in the file's free pages.
-    func erase() throws(StoreError) {
+    /// `secure_delete` overwrites what is removed, so no amount is left in the file's free pages. A full load cut short
+    /// — the app killed in the middle — leaves its file next to this one: it goes too. The new `generation`.
+    @discardableResult
+    func erase() throws(StoreError) -> Int {
         generation += 1
+        Self.removeFiles(at: stagingURL)
         let database = try database()
         try database.transaction { () throws(StoreError) in
             for table in StoreSchema.dataTables {
@@ -165,6 +175,7 @@ actor LocalStore {
             )
         }
         changed()
+        return generation
     }
 
     /// The records a phrase wrote (`CaptureReply`, раздел 3), at once, not waiting for the next page. Only into a copy
@@ -351,8 +362,12 @@ actor LocalStore {
     /// The file is closed and removed: a staging copy of a full load after it is adopted or abandoned.
     func removeFile() {
         connection = nil
+        Self.removeFiles(at: fileURL)
+    }
+
+    private static func removeFiles(at url: URL) {
         for suffix in ["", "-journal", "-wal", "-shm"] {
-            try? FileManager.default.removeItem(at: URL(filePath: fileURL.path(percentEncoded: false) + suffix))
+            try? FileManager.default.removeItem(at: URL(filePath: url.path(percentEncoded: false) + suffix))
         }
     }
 }

@@ -21,6 +21,8 @@ struct BackgroundSend: Sendable {
     let scheduler: any RefreshScheduling
     /// The copy's synchronisation after the queue, within the same budget (#481).
     var sync: @Sendable () async -> Void = {}
+    /// The operations of the copy go only with the session: without one they do not keep the refresh asked for.
+    var hasSession: @Sendable () -> Bool = { true }
     var now: @Sendable () -> Date = { Date() }
     /// iOS gives a refresh about 30 s; one that runs out of it gets fewer refreshes later. A sleeping PC answers
     /// nothing until the 60 s timeout, so the pass stops on its own before that.
@@ -28,7 +30,7 @@ struct BackgroundSend: Sendable {
 
     func schedule() async {
         let state = await queue.state()
-        let waiting = state.captures.contains { $0.state == .pending } || !state.operations.isEmpty
+        let waiting = state.captures.contains { $0.state == .pending } || (!state.operations.isEmpty && hasSession())
         guard waiting else {
             scheduler.cancel(identifier: Self.taskIdentifier)
             return

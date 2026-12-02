@@ -27,7 +27,7 @@ final class SyncHarness: Sendable {
             ),
             now: { clock.now },
             pageLimit: pageLimit,
-            accountChanged: { changes.add() }
+            accountChanged: { _ in changes.add() }
         )
     }
 

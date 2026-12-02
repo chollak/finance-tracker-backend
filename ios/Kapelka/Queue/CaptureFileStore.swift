@@ -39,8 +39,9 @@ struct QueueState: Codable, Equatable, Sendable {
         notBefore = try container.decodeIfPresent(Date.self, forKey: .notBefore)
         // A reason this build does not know is no reason, not a broken file
         wait = try? container.decodeIfPresent(QueueWait.self, forKey: .wait)
-        operations = (try? container.decodeIfPresent([RecordOperation].self, forKey: .operations)) ?? []
-        notes = (try? container.decodeIfPresent([OperationNote].self, forKey: .notes)) ?? []
+        // One at a time, as a phrase's records: one a newer build wrote takes only itself off, with a line in the log
+        operations = container.lenientList(RecordOperation.self, forKey: .operations)
+        notes = container.lenientList(OperationNote.self, forKey: .notes)
     }
 }
 

@@ -171,14 +171,13 @@ actor CaptureQueue {
     }
 
     /// «Выйти» or another account (раздел 1): the session's operations of the copy go with it — all of them, or those
-    /// not made over `owner`'s copy. Phrases and payments stay: they go with the token.
+    /// not made over `owner`'s copy — and every note: a note does not say whose records it is about, and a conflict's
+    /// holds the server's values. Phrases and payments stay: they go with the token.
     func dropSessionOperations(keeping owner: String? = nil) {
         guard loadIfNeeded() else { return }
         var next = current
         next.operations.removeAll { owner == nil || $0.owner != owner }
-        if owner == nil {
-            next.notes = []
-        }
+        next.notes = []
         guard next != current else { return }
         persist(next)
     }

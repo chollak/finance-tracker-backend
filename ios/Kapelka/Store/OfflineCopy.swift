@@ -112,7 +112,14 @@ struct OfflineCopy: Sendable {
         } catch {
             Self.logger.error("Copy not erased on sign-out: \(String(describing: error), privacy: .public)")
         }
-        await queue.dropSessionOperations()
+        await accountChanged(to: nil)
+    }
+
+    /// One rule for «Выйти», a sign-in of another account and another account the synchronisation found (раздел 1),
+    /// once the copy is erased: the operations of the account before and every note about operations go — a conflict's
+    /// note holds the server's values of its records. Those of `account`, the one now signed in, stay.
+    func accountChanged(to account: String?) async {
+        await queue.dropSessionOperations(keeping: account)
     }
 
     /// After a sign-in: the operations that waited for it go, then the copy comes up to the server — at once, not
@@ -122,15 +129,18 @@ struct OfflineCopy: Sendable {
         await sync.sync(.pull)
     }
 
-    /// A sign-in: another account than the copy's — the copy and the operations of the one before go.
-    func signedIn(as account: String) async {
+    /// A sign-in: another account than the copy's — the copy and the operations of the one before go. `true` — it was
+    /// another account's: the rest of the phone's data of it goes too (`AppServices`).
+    @discardableResult
+    func signedIn(as account: String) async -> Bool {
         do {
-            guard let owner = try await store.meta().owner, owner != account else { return }
+            guard let owner = try await store.meta().owner, owner != account else { return false }
             try await store.erase()
         } catch {
             Self.logger.error("Copy of another account not erased: \(String(describing: error), privacy: .public)")
         }
-        await queue.dropSessionOperations(keeping: account)
+        await accountChanged(to: account)
+        return true
     }
 
     // MARK: - From the queue
