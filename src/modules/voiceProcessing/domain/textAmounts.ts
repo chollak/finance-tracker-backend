@@ -31,7 +31,8 @@ const MAGNITUDE_FACTORS: Array<[RegExp, number]> = [
   [/^(?:тыс|тыщ|ming|к|k)/iu, 1_000],
 ];
 
-function magnitudeFactor(suffix: string): number {
+/** What a magnitude word multiplies by: 1 000 for «к» and «тыс», a million for «млн»; 1 for none. */
+export function magnitudeFactor(suffix: string): number {
   const word = suffix.trim().toLowerCase();
   if (!word) {
     return 1;
@@ -81,6 +82,8 @@ export function parseSingleAmount(normalizedText: string): ParsedAmount | null {
 
 export interface TextAmount {
   value: number;
+  /** The number as written, before its magnitude word: 1,5 of «1,5 млн» (#506). */
+  written: number;
   currencyMarked: boolean;
 }
 
@@ -103,6 +106,7 @@ export function readTextAmounts(text: string): TextAmount[] {
 
     return [{
       value: written * magnitudeFactor(suffix),
+      written,
       currencyMarked: CURRENCY_UNIT_AFTER_AMOUNT_PATTERN.test(afterToken.slice(suffix.length)),
     }];
   });
