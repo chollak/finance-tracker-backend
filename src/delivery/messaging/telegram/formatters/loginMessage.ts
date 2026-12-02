@@ -1,6 +1,6 @@
 import { InlineKeyboardButton } from 'telegraf/types';
 import { Markup } from 'telegraf';
-import { LoginAnswer } from '../../../../modules/auth/domain/webLogin';
+import { isAppDevice, LoginAnswer } from '../../../../modules/auth/domain/webLogin';
 import { BotLoginAnswer } from '../../../../modules/auth/application/webLogin';
 import { localClock } from '../../../../modules/notification/domain/dailySummary';
 import { MONTHS_OF } from '../../../../shared/domain/text/russianWords';
@@ -19,6 +19,9 @@ import { escapeHtml } from './recordMessage';
  *   [ Это не я ]
  *
  * The answer replaces the question: «Вход подтверждён» with «Вернуться в браузер ↗», «Вход отклонён».
+ *
+ * A login from the iOS app (#454) says «из приложения» and sends back to the app, without the browser's button: Telegram
+ * has no link back into the app, and the app finishes the login itself when it is opened again.
  */
 
 export interface LoginNotice {
@@ -48,7 +51,7 @@ function momentOn(at: Date, timeZone: string | undefined): string {
 export function formatLoginQuestion(login: { loginId: string; device: string; createdAt: Date }, timeZone: string | undefined): LoginNotice {
   return {
     text: [
-      '<b>Вход в Kapelka из браузера</b>',
+      `<b>Вход в Kapelka из ${isAppDevice(login.device) ? 'приложения' : 'браузера'}</b>`,
       `${escapeHtml(login.device)}, ${momentOn(login.createdAt, timeZone)}`,
       '',
       '<i>Если это вы — подтвердите. Если нет — нажмите «Это не я», и вход не состоится.</i>',
@@ -75,6 +78,12 @@ export function formatStaleLogin(): LoginNotice {
 export function formatLoginAnswer(answer: BotLoginAnswer, options: { webUrl?: string }): LoginNotice {
   switch (answer.kind) {
     case 'confirmed':
+      if (isAppDevice(answer.device)) {
+        return {
+          text: `<b>Вход подтверждён</b>\n${escapeHtml(answer.device)}. Вернитесь в приложение — вход завершится сам.`,
+          keyboard: [],
+        };
+      }
       return {
         text: `<b>Вход подтверждён</b>\n${escapeHtml(answer.device)}. Вернитесь в браузер — Kapelka уже открыта.`,
         keyboard: isHttpsUrl(options.webUrl) ? [[Markup.button.url('Вернуться в браузер ↗', options.webUrl)]] : [],
@@ -86,7 +95,7 @@ export function formatLoginAnswer(answer: BotLoginAnswer, options: { webUrl?: st
       };
     case 'expired':
       return {
-        text: '<b>Вход не подтвердили</b>\nСсылка для входа действует 5 минут, и это время вышло. Вернитесь в браузер и нажмите «Войти через Telegram» ещё раз.',
+        text: `<b>Вход не подтвердили</b>\nСсылка для входа действует 5 минут, и это время вышло. Вернитесь в ${isAppDevice(answer.device) ? 'приложение' : 'браузер'} и нажмите «Войти через Telegram» ещё раз.`,
         keyboard: [],
       };
     default:

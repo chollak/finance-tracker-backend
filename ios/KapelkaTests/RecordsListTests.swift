@@ -214,15 +214,15 @@ struct RecordsListTests {
         #expect(list.screen == .empty)
 
         await list.refresh()
-        #expect(list.screen == .tokenRefused)
+        #expect(list.screen == .signedOut)
 
         let asleep = self.list(try RecordsHarness(routes: RoutedTransport(page: [.failure(.timedOut)])))
         await asleep.refresh()
         #expect(asleep.screen == .failed(.later(.noAnswer)))
     }
 
-    @Test("неверный токен при кэше — список и подпись о токене")
-    func tokenRefusedWithCache() async throws {
+    @Test("сессия кончилась при кэше — список и подпись «нужно войти»")
+    func signedOutWithCache() async throws {
         let routes = RoutedTransport(page: [page(["a"]), .http(403, body: ServerReply.invalidToken)])
         let harness = try RecordsHarness(routes: routes)
         let list = list(harness)
@@ -230,7 +230,7 @@ struct RecordsListTests {
         await list.refresh()
 
         #expect(list.screen == .list)
-        #expect(list.caption(at: harness.clock.now) == "Сервер не принял токен · обновлено в 14:32")
+        #expect(list.caption(at: harness.clock.now) == "Нужно войти · обновлено в 14:32")
     }
 
     /// What the server or the network does, one reply for each reason of #282. Read by `@Test` off the main actor.

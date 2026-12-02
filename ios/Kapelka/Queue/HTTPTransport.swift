@@ -6,11 +6,16 @@ protocol HTTPTransport: Sendable {
 }
 
 struct URLSessionTransport: HTTPTransport {
-    /// Ephemeral: no cookies, no cache. Fails at once without a connection instead of waiting for one — the queue
-    /// keeps the record and tries again on the next trigger. Redirects are refused (see `RefuseRedirects`).
+    /// Ephemeral: no cache. No cookies at all — an ephemeral session still keeps them in memory and sends them by
+    /// itself; the sign-in's two cookies live in Keychain and each request names its own (`SessionCookie`, #454).
+    /// Fails at once without a connection instead of waiting for one — the queue keeps the record and tries again on
+    /// the next trigger. Redirects are refused (see `RefuseRedirects`).
     static let shared = URLSessionTransport(session: URLSession(
         configuration: {
             let configuration = URLSessionConfiguration.ephemeral
+            configuration.httpCookieStorage = nil
+            configuration.httpShouldSetCookies = false
+            configuration.httpCookieAcceptPolicy = .never
             configuration.waitsForConnectivity = false
             configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
             return configuration

@@ -137,7 +137,12 @@ What it still is not (decision 2026-10-26: one owner, the API only in the tailne
 
 ### The app token on the records routes (FT-218)
 
-The iOS app shows the owner's records from the server, deletes them and changes their category with the same token
+> **Since #454 the iOS app reads and edits records with the session of the sign-in through the bot**, as the browser
+> does (`docs/pastel/api.md`, «Вход в браузере через бота»), not with the token. The token still opens these six routes
+> on the server — nothing below changed — but the app sends it only to `POST /api/quick-capture` and `/payment`, and to
+> `GET /api/categories` for «Проверить связь».
+
+The iOS app showed the owner's records from the server, deletes them and changes their category with the same token
 (decision 2026-10-31; the client: `ios/Kapelka/Records/RecordsClient.swift`, FT-219). On exactly six routes, named one by
 one, the token is one more way to sign in, next to initData and the browser session:
 
@@ -188,7 +193,7 @@ before.
 
 | Header | Sent by | Meaning |
 |---|---|---|
-| `X-App-Signature-Expires` | the iOS app, with every request that carries its token: both capture routes and the six records routes; not «Проверить связь» | `ExpirationDate` of the build's `embedded.mobileprovision`, ISO 8601 with a zone — `2026-12-09T10:15:00Z`. A build without the file (the simulator, the App Store) sends no header |
+| `X-App-Signature-Expires` | the iOS app, with every request that carries its token: both capture routes (phrases, Apple Pay payments, the commands); not «Проверить связь». Since #454 «Записи» go with the session of the sign-in through the bot, not the token, and carry no date | `ExpirationDate` of the build's `embedded.mobileprovision`, ISO 8601 with a zone — `2026-12-09T10:15:00Z`. A build without the file (the simulator, the App Store) sends no header |
 
 - **Only with the token.** The date is kept for `SHORTCUT_CAPTURE_OWNER` once the token is accepted
   (`shortcutOwnerOrRefuse` marks `req.appTokenOwner`); next to initData, the session cookie or a refused token the header

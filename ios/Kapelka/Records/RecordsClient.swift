@@ -3,10 +3,11 @@ import os
 
 /// Why a call to the records routes did not do what was asked (FT-219, «ответы»).
 enum RecordsFailure: Error, Equatable, Sendable {
-    /// No address or token yet: nothing was sent.
+    /// No server address yet: nothing was sent.
     case notConfigured
-    /// 401, 403: the token or the owner is wrong — «проверь токен», as with the queue.
-    case tokenRefused
+    /// No session on the phone, or the server ended it (401) or does not let the account in (403): the user signs in
+    /// through the bot again (#454). The records routes go with the session, not the Shortcut token.
+    case signedOut
     /// 404 «Transaction not found» on delete, restore or edit: deleted elsewhere — in the Mini App or the bot.
     case recordGone
     /// 404 «Category not found» on edit: the record lives, the list of categories is old.
@@ -21,8 +22,8 @@ enum RecordsFailure: Error, Equatable, Sendable {
     /// The short reason after «Не вернул «такси» —», in the words of the card on «Записать» (`LastPhrase`).
     var reason: String {
         switch self {
-        case .notConfigured: "нет адреса и токена"
-        case .tokenRefused: "сервер не принял токен"
+        case .notConfigured: "нет адреса сервера"
+        case .signedOut: "нужно войти"
         case .recordGone: "запись уже удалена"
         case .categoryGone: "категории уже нет"
         case .later(.offline): "нет связи"
@@ -40,16 +41,24 @@ enum RecordsFailure: Error, Equatable, Sendable {
     /// What the bar and the sheet say.
     var message: String {
         switch self {
-        case .notConfigured: "Укажи адрес и токен в настройках Kapelka"
-        case .tokenRefused: "Сервер не принял токен — проверь токен в настройках Kapelka"
+        case .notConfigured: "Укажи адрес сервера в настройках Kapelka"
+        case .signedOut: "Войдите через Telegram во вкладке «Записи»"
         case .recordGone, .categoryGone, .refused: title
         case .later: "\(title) — попробуй позже"
         }
     }
 }
 
-/// The records routes of the app token (FT-218) with the same address and token as the queue (`SettingsStore`,
-/// `CaptureClient`): the history page by page, the categories, the account names, delete, restore and a new category
+/// Where the records go: the queue's address and the session of the sign-in through the bot (#454).
+struct RecordsAccess: Equatable, Sendable {
+    let baseURL: URL
+    /// `daftar_session` from Keychain (`SessionKeychain`); nil before the sign-in.
+    let session: String?
+}
+
+/// The records routes with the session of the sign-in through the bot (#454; FT-218 opened them to the app token,
+/// which now stays for the queue, Apple Pay and the commands) and the queue's address (`SettingsStore`): the history
+/// page by page, the categories, the account names, delete, restore and a new category
 /// (`docs/pastel/api.md`). No retries and nothing queued: an edit without a network is refused (decision 2026-10-31).
 struct RecordsClient: Sendable {
     /// A read on the tailnet answers in well under a second; the screen should not wait for a minute as the queue does.
@@ -59,8 +68,10 @@ struct RecordsClient: Sendable {
 
     private static let logger = Logger(subsystem: "kapelka", category: "records-client")
 
-    let configuration: @Sendable () -> ServerConfiguration?
+    let configuration: @Sendable () -> RecordsAccess?
     let transport: any HTTPTransport
+    /// The server no longer takes the session (401, 403): the app forgets it and shows the sign-in.
+    var signedOut: @Sendable () async -> Void = {}
 
     /// The first page without `cursor`, then `nextCursor` of the page before.
     func page(after cursor: String? = nil, limit: Int = pageSize) async throws(RecordsFailure) -> RecordsPage {
@@ -98,8 +109,8 @@ struct RecordsClient: Sendable {
     }
 
     /// The same client with the settings of this moment: a page is saved under the address it came from.
-    func pinned(to configuration: ServerConfiguration) -> RecordsClient {
-        RecordsClient(configuration: { configuration }, transport: transport)
+    func pinned(to configuration: RecordsAccess) -> RecordsClient {
+        RecordsClient(configuration: { configuration }, transport: transport, signedOut: signedOut)
     }
 
     private func call<Answer: Decodable>(
@@ -107,7 +118,8 @@ struct RecordsClient: Sendable {
         answer: Answer.Type
     ) async throws(RecordsFailure) -> Answer {
         guard let configuration = configuration() else { throw .notConfigured }
-        let request = route.request(to: configuration)
+        guard let session = configuration.session else { throw .signedOut }
+        let request = route.request(to: configuration.baseURL, session: session)
         let data: Data
         let response: URLResponse
         do {
@@ -124,6 +136,9 @@ struct RecordsClient: Sendable {
             if failure == .refused {
                 Self.logRefusal(route, status: http.statusCode, body: data)
             }
+            if failure == .signedOut {
+                await signedOut()
+            }
             throw failure
         }
         guard let envelope = try? JSONDecoder().decode(Envelope<Answer>.self, from: data), envelope.success else {
@@ -139,7 +154,7 @@ struct RecordsClient: Sendable {
     static func failure(status: Int, body: Data, editsRecord: Bool) -> RecordsFailure {
         switch status {
         case 401, 403:
-            return .tokenRefused
+            return .signedOut
         case 404:
             // Only the record's own «not found»; a route the server lacks or a proxy's 404 says nothing about it
             guard editsRecord, let notFound = ServerError(body: body)?.notFound else { return .later(.noAnswer) }
@@ -198,8 +213,8 @@ private enum Route {
         }
     }
 
-    func request(to configuration: ServerConfiguration) -> URLRequest {
-        let api = configuration.baseURL.appending(path: "api")
+    func request(to baseURL: URL, session: String) -> URLRequest {
+        let api = baseURL.appending(path: "api")
         var request: URLRequest
         switch self {
         case let .page(cursor, limit):
@@ -232,7 +247,7 @@ private enum Route {
         }
         request.timeoutInterval = RecordsClient.timeout
         request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.signIn(with: configuration)
+        request.send(.session, value: session)
         return request
     }
 

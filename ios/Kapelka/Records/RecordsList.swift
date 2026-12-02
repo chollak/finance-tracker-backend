@@ -18,13 +18,13 @@ final class RecordsList {
     enum Screen: Equatable {
         /// Nothing yet: the first answer is on its way and there is no copy on disk.
         case loading
-        /// No address or token: «Настройки».
+        /// No server address: «Настройки».
         case notConfigured
         case list
         /// The server answered with no records.
         case empty
-        /// The server refused the token, and nothing is on disk.
-        case tokenRefused
+        /// No session, and nothing is on disk: the tab shows the sign-in (#454).
+        case signedOut
         /// No records to show, and why — the title of the line over the list (`RecordsFailure.title`, #282): «Нет
         /// связи», «Сервер не ответил», «Сервер просит подождать», «Сервер не принял запрос».
         case failed(RecordsFailure)
@@ -543,7 +543,7 @@ final class RecordsList {
         case .notConfigured: return .notConfigured
         case _ where hasRecords: return .list
         case nil: return answered ? .empty : .loading
-        case .tokenRefused: return .tokenRefused
+        case .signedOut: return .signedOut
         // Each reason as the line over the list names it, the record's 404s too, though a refresh never meets them
         case let problem?: return .failed(problem)
         }

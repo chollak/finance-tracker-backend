@@ -32,6 +32,13 @@ final class TestSettings: @unchecked Sendable {
 
     var configuration: ServerConfiguration? { lock.withLock { current } }
 
+    /// The records routes with the address and a session (#454): configured — signed in too.
+    static let session = "test-session-0123456789abcdefghijklmnopqrstu"
+
+    var recordsAccess: RecordsAccess? {
+        configuration.map { RecordsAccess(baseURL: $0.baseURL, session: Self.session) }
+    }
+
     func set(_ configuration: ServerConfiguration?) {
         lock.withLock { current = configuration }
     }

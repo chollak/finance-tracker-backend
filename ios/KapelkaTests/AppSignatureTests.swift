@@ -100,7 +100,9 @@ struct AppSignatureTests {
         #expect(unsigned.value(forHTTPHeaderField: "X-App-Signature-Expires") == nil)
     }
 
-    @Test("запросы «Записей» — тоже с датой")
+    /// The server keeps the date only from a request with the token; «Записи» go with the session of the sign-in
+    /// since #454, so the date goes with the queue, Apple Pay payments and the commands alone.
+    @Test("запросы «Записей» — с сессией, без токена и без даты (#454)")
     func recordsHeader() async throws {
         let settings = TestSettings()
         settings.set(Self.signed)
@@ -108,7 +110,8 @@ struct AppSignatureTests {
         _ = try await harness.client.page()
 
         let request = try #require(await harness.transport.requests.first)
-        #expect(request.value(forHTTPHeaderField: "X-App-Signature-Expires") == "2026-12-09T10:15:00Z")
-        #expect(request.value(forHTTPHeaderField: "X-Shortcut-Capture-Token") == TestSettings.token)
+        #expect(request.value(forHTTPHeaderField: "X-App-Signature-Expires") == nil)
+        #expect(request.value(forHTTPHeaderField: "X-Shortcut-Capture-Token") == nil)
+        #expect(request.value(forHTTPHeaderField: "Cookie") == "daftar_session=\(TestSettings.session)")
     }
 }

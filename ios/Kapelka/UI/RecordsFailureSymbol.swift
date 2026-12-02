@@ -6,7 +6,7 @@ extension RecordsFailure {
     var systemImage: String {
         switch self {
         case .notConfigured: "gearshape"
-        case .tokenRefused: "key"
+        case .signedOut: "person.crop.circle.badge.exclamationmark"
         case .later(.offline): "wifi.slash"
         case .later(.noAnswer): "clock"
         case .later(.busy): "hourglass"

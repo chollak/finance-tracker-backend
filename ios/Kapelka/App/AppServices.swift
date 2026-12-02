@@ -18,6 +18,10 @@ struct AppServices: Sendable {
     /// The one entry for what the phone answers (FT-251): each pass of the queue, from the screen and the commands
     /// alike, and the screen's own events — a haptic on screen, the notifications off it (FT-253).
     let feedback: FeedbackEntry
+    /// The sign-in through the bot (#454): its session opens the records routes; the queue keeps the token.
+    let signIn: SignInClient
+    /// The records client found the session ended (401): the screen shows the sign-in.
+    let sessionEnds: SessionEnds
 
     /// One per process: the screen, the background refresh and the App Shortcuts share the queue, so two of them
     /// never send at once. «Записать оплату» runs here too, the app not opened.
@@ -30,6 +34,8 @@ struct AppServices: Sendable {
         let transport = URLSessionTransport.shared
         let center = SystemNoticeCenter()
         let feedback = FeedbackEntry(notices: BackgroundNotices(center: center, memory: NoticeMemory()))
+        let signIn = SignInClient(address: { settings.address }, transport: transport, keychain: .app)
+        let sessionEnds = SessionEnds()
         let queue = CaptureQueue(
             store: .inApplicationSupport,
             sender: CaptureClient(
@@ -64,10 +70,19 @@ struct AppServices: Sendable {
             ),
             journal: journal,
             records: RecordsFeed(
-                client: RecordsClient(configuration: { settings.configuration() }, transport: transport),
+                client: RecordsClient(
+                    configuration: { settings.address.map { RecordsAccess(baseURL: $0, session: signIn.session) } },
+                    transport: transport,
+                    signedOut: {
+                        signIn.forget()
+                        sessionEnds.ended()
+                    }
+                ),
                 cache: .inApplicationSupport
             ),
-            feedback: feedback
+            feedback: feedback,
+            signIn: signIn,
+            sessionEnds: sessionEnds
         )
     }
 }

@@ -34,6 +34,8 @@ struct SettingsView: View {
             Form {
                 signatureSection
 
+                AccountSection(auth: model.auth)
+
                 Section {
                     TextField("https://пк.tailnet.ts.net", text: $address)
                         .keyboardType(.URL)

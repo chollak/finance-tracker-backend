@@ -74,7 +74,7 @@ struct RecordsCaptionTests {
 
     @Test("причина — своя; без настроек — экран, не подпись; нет состояния — нет подписи")
     func reasons() {
-        #expect(stale(.tokenRefused) == "Сервер не принял токен · обновлено в 14:32")
+        #expect(stale(.signedOut) == "Нужно войти · обновлено в 14:32")
         #expect(stale(.refused) == "Сервер не принял запрос · обновлено в 14:32")
         #expect(stale(.refused, updatedHoursAgo: nil) == "Сервер не принял запрос")
         #expect(stale(.notConfigured) == nil)
