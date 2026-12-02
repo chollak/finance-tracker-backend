@@ -8,10 +8,13 @@ final class SettingsStore: @unchecked Sendable {
 
     private let defaults: UserDefaults
     private let tokens: KeychainTokenStore
+    /// This build's signature end, sent with the token (#450).
+    let signatureExpires: Date?
 
-    init(defaults: UserDefaults = .standard, tokens: KeychainTokenStore = .app) {
+    init(defaults: UserDefaults = .standard, tokens: KeychainTokenStore = .app, signatureExpires: Date? = AppSignature.current) {
         self.defaults = defaults
         self.tokens = tokens
+        self.signatureExpires = signatureExpires
     }
 
     var address: URL? {
@@ -29,7 +32,7 @@ final class SettingsStore: @unchecked Sendable {
 
     func configuration() -> ServerConfiguration? {
         guard let address, let token = try? tokens.read() else { return nil }
-        return ServerConfiguration(baseURL: address, token: token)
+        return ServerConfiguration(baseURL: address, token: token, signatureExpires: signatureExpires)
     }
 
     /// Checks both fields before writing either. An empty token field keeps the saved token.

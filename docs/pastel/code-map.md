@@ -38,8 +38,8 @@ presentation` внутри каждого модуля `src/modules/`; прав�
 (FT-172). Фото, файлы и стикеры — «Пока понимаю текст и голосовые» (#279). Пускает только `ALLOWED_TELEGRAM_IDS`
 (FT-153; пустой список вне production — всех); сообщения одного чата — по одному, в порядке Telegram
 (`middleware/chatQueue.ts`, #317). В процессе бота, пока он опрашивает Telegram, работают планировщики
-`NotificationModule`: итоги дня (FT-124), напоминания о целях, подписках и ревизии (FT-133) и «Два дня нет оплат
-Apple Pay» владельцу токена Shortcut (#451), отправленное — в
+`NotificationModule`: итоги дня (FT-124), напоминания о целях, подписках и ревизии (FT-133), «Два дня нет оплат
+Apple Pay» и напоминание накануне конца подписи iOS-сборки владельцу токена Shortcut (#451, #450), отправленное — в
 `notifications_log`. Ссылки в Mini App — только при HTTPS-адресе `WEB_APP_URL` (#278) и без Telegram id в адресе
 (#281). Только русский.
 
@@ -48,7 +48,7 @@ Apple Pay» владельцу токена Shortcut (#451), отправлен�
 `synchronize` выключен (Д6, FT-090). Пути `supabase-js` в `src/` нет; SQL Supabase из корневой `migrations/` и
 скрипты `supabase:*` удалены в #324. Таблицы: `transactions`, `categories`, `accounts`,
 `account_moves`, `fx_rates`, `users`, `user_settings`, `subscriptions`, `usage_limits`, `bot_messages`,
-`handled_messages`, `notifications_log`, `login_tokens`, `audits`, `goals`; `budgets`, `debts` и `debt_payments`
+`handled_messages`, `notifications_log`, `login_tokens`, `audits`, `goals`, `app_signatures` (#450); `budgets`, `debts` и `debt_payments`
 остались с прежними строками, код их не читает.
 
 `transactions`: `amount_minor` (целые минорные единицы), `currency`, `account_id`, `category_id`, `type`,

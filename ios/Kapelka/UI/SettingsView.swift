@@ -32,6 +32,8 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                signatureSection
+
                 Section {
                     TextField("https://пк.tailnet.ts.net", text: $address)
                         .keyboardType(.URL)
@@ -155,6 +157,23 @@ struct SettingsView: View {
         .onAppear { hasToken = model.hasToken }
         // With the saved address and token: the fields above count from «Сохранить»
         .task { await cardAccounts.load() }
+    }
+
+    /// When this build's signature ends (#450): nothing for a build without a date. The day changes while the sheet is
+    /// open only at midnight, so it is read as the sheet draws.
+    @ViewBuilder private var signatureSection: some View {
+        if let line = SignatureLine.of(
+            expiresAt: model.services.settings.signatureExpires,
+            now: Date(),
+            calendar: .current
+        ) {
+            Section {
+                SignatureRow(line: line)
+            } footer: {
+                Text("Сборка с бесплатным Apple ID живёт 7 дней. До срока подключи iPhone и снова нажми Run в Xcode — "
+                    + "иначе приложение не откроется, а оплаты Apple Pay не запишутся.")
+            }
+        }
     }
 
     private var cardsSection: some View {

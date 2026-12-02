@@ -63,6 +63,7 @@ async function startApplication() {
           notificationModule.getDailySummary().stop();
           notificationModule.getReminders()?.stop();
           notificationModule.getApplePaySilence()?.stop();
+          notificationModule.getAppSignature()?.stop();
         },
         // The message being handled finishes before the database closes (FT-167)
         stopBot: () => telegramBot?.stop(BOT_STOP_GRACE_MS) ?? Promise.resolve(),

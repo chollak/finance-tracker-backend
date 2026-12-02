@@ -12,7 +12,8 @@
  * - `goal_near`, `goal_over` — a goal at 80% of its limit, over it (FT-133); the goal's id;
  * - `subscription` — a subscription the day before its charge (FT-133); `<goal id>:<reminder day>`;
  * - `audit`, `audit_again` — the audit is ready, and once more after «Позже» (FT-133); the month audited, YYYY-MM;
- * - `apple_pay_silence` — two days with no Apple Pay payment (#451); the day of the last payment before the silence.
+ * - `apple_pay_silence` — two days with no Apple Pay payment (#451); the day of the last payment before the silence;
+ * - `app_signature` — the iOS build's signature ends tomorrow (#450); when it ends, ISO 8601.
  */
 export type NotificationKind =
   | 'daily_summary'
@@ -22,7 +23,8 @@ export type NotificationKind =
   | 'subscription'
   | 'audit'
   | 'audit_again'
-  | 'apple_pay_silence';
+  | 'apple_pay_silence'
+  | 'app_signature';
 
 /**
  * `sending` — claimed and being sent; it stays so if the process stopped mid-way (at most once: never sent twice).
