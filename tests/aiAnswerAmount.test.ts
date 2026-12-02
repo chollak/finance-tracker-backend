@@ -2,6 +2,21 @@ import { OpenAITranscriptionService } from '../src/modules/voiceProcessing/infra
 import { ParsedRecordWriter } from '../src/modules/voiceProcessing/application/writeParsedRecords';
 import { AnalysisResult, ParsedTransaction } from '../src/modules/voiceProcessing/domain/transcriptionService';
 import { CreateTransactionUseCase } from '../src/modules/transaction/application/createTransaction';
+import { registerLoggerFactory } from '../src/shared/application/logging';
+import type { ILogger } from '../src/shared/domain/ports/Logger';
+
+// Every line of both loggers — the parser's Winston one and the application one — recorded, to read what they keep
+const mockLogLines: unknown[][] = [];
+// A declaration, not a const: the parser takes its logger at import, before this file's lines run
+function mockRecordingLogger(): ILogger {
+  const line = (...args: unknown[]) => { mockLogLines.push(args); };
+  return { debug: line, info: line, warn: line, error: line };
+}
+jest.mock('../src/shared/infrastructure/logging', () => ({
+  ...jest.requireActual('../src/shared/infrastructure/logging'),
+  createLogger: () => mockRecordingLogger(),
+}));
+registerLoggerFactory(mockRecordingLogger);
 
 /**
  * #506: an amount the AI sends as a string that is no plain number is read with «к», «тыс», «млн» and «$» as a phrase
@@ -77,6 +92,7 @@ describe('a string with «к», «тыс», «млн» or a unit is read as a ph
     ['60$', 60, 'USD'],
     ['$60', 60, 'USD'],
     ['9.99 $', 9.99, 'USD'],
+    ['1.500 млн', 1500000, 'UZS'],
   ])('«%s» is %d %s', (amount, expected, currency) => {
     const result = parsedOne({ amount });
 
@@ -96,6 +112,8 @@ describe('a string that is no one amount is written to check', () => {
     ['около 25000', 25000],
     ['25000 или 30000', 30000],
     ['25 000, 18 000', 25000],
+    ['60$ сум', 60],
+    ['$60 сум', 60],
   ])('«%s» is %d, to check', (amount, expected) => {
     const result = parsedOne({ amount });
 
@@ -175,6 +193,12 @@ describe('an amount that is the phrase\'s «1,5 млн» without its «млн» 
     expect(written.map(t => [t.amount, t.needsReview])).toEqual([[25000, false], [25000, false]]);
   });
 
+  it('a dollar amount is not moved: «к» and «млн» of a phrase are сум', async () => {
+    const written = await write({ transactions: [coffee({ amount: 25, currency: 'USD' })] }, 'кофе 25к');
+
+    expect(written.map(t => [t.amount, t.currency, t.needsReview])).toEqual([[25, 'USD', false]]);
+  });
+
   it('a negative one is the phrase\'s amount by its modulus, to check', async () => {
     const written = await write({ transactions: [coffee({ amount: -1.5 })] }, 'аренда 1,5 млн');
 
@@ -198,5 +222,27 @@ describe('an ISO time is moved to the day of the month the phrase names, as a da
     const written = await write({ transactions: [coffee({ date: '2026-11-20T10:00:00Z' })] }, 'коммуналка 25го 320000');
 
     expect(written.map(t => [t.date, t.needsReview])).toEqual([[TODAY, true]]);
+  });
+});
+
+describe('the log says what was checked, never an amount or the phrase (#269)', () => {
+  const lines = mockLogLines;
+
+  beforeEach(() => { lines.length = 0; });
+
+  it('an amount taken from the phrase is counted as such', async () => {
+    await write({ transactions: [coffee({ amount: 1.5 })] }, 'аренда 1,5 млн');
+
+    expect(lines).toContainEqual([
+      'The AI answer was corrected before writing',
+      { negativeAmount: 0, amount: 1, date: 0, type: 0 },
+    ]);
+    expect(JSON.stringify(lines)).not.toMatch(/1500000|1\.5|аренда/);
+  });
+
+  it('a string that is no one amount is logged by its kind only', () => {
+    parsedOne({ amount: '2 по 15000' });
+
+    expect(lines).toEqual([['The AI answer gave an amount to check', { amountType: 'string' }]]);
   });
 });

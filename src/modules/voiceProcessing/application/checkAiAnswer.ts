@@ -40,7 +40,8 @@ function datedByNamedDay(parsed: AnalysisResult, text: string, today: string): A
 function phraseAmountOf(record: ParsedTransaction, amounts: TextAmount[]): number | null {
   const amount = Math.abs(record.amount);
   if (record.currency === 'USD' || amounts.some(({ value }) => value === amount)) return null;
-  const values = new Set(amounts.filter(({ written, value }) => written === amount && value !== written).map(({ value }) => value));
+  // None of them is the amount itself, so each has its word
+  const values = new Set(amounts.filter(({ written }) => written === amount).map(({ value }) => value));
   return values.size === 1 ? [...values][0] : null;
 }
 
