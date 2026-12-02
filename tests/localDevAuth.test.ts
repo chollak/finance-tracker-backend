@@ -4,7 +4,7 @@ import {
   allowShortcutCapture,
   isLocalRequest,
   requireAuth,
-  requireAuthOrAppToken,
+  requireShortcutToken,
   signedInTelegramId,
 } from '../src/delivery/web/express/middleware/authMiddleware';
 import { listenOnLoopback } from './helpers/testServer';
@@ -36,12 +36,9 @@ beforeAll(async () => {
   app.post('/capture', allowShortcutCapture, (req, res) => {
     res.json({ userId: req.body.userId, source: req.body.source });
   });
-  // The app token's records routes (FT-218): the history, categories and accounts, and a record's routes (#271)
-  app.get('/records', requireAuthOrAppToken, (req, res) => {
-    res.json({ id: req.telegramUser?.id ?? null });
-  });
-  app.delete('/records/:id', requireAuthOrAppToken, (req, res) => {
-    res.json({ id: req.telegramUser?.id ?? null });
+  // The token's check of «Проверить связь» (#464): it answers whom the token acts for, as `req.appTokenOwner` says
+  app.get('/ping', requireShortcutToken, (req, res) => {
+    res.json({ owner: req.appTokenOwner ?? null, signedIn: req.telegramUser?.id ?? null });
   });
   ({ server, baseUrl } = await listenOnLoopback(app));
 });
@@ -196,61 +193,46 @@ describe('X-Shortcut-User-Id (FT-075)', () => {
 });
 
 /**
- * FT-218: the iOS app reads and edits its owner's records with the capture token, by the same rules outside production
- * as a capture (FT-075, FT-155) — the same middleware decides. Production is in `tests/appTokenRecords.test.ts`.
+ * #464: «Проверить связь» checks the token at `GET /api/quick-capture/ping` by the rules of a capture (FT-075, FT-155)
+ * outside production too — the same middleware decides — and signs nobody in. Production is in
+ * `tests/appTokenRoutes.test.ts`.
  */
-describe.each([
-  ['GET', '/records'],
-  ['DELETE', '/records/r1'],
-])('the app token on the records routes outside production (FT-218): %s %s', (method, path) => {
-  it('without the Shortcut headers signs in as before: initData or, from this machine, X-Dev-User-Id', async () => {
-    const bare = await call(method, path, {});
-    expect([bare.status, bare.body.code]).toEqual([401, 'MISSING_AUTH_HEADER']);
-    expect((await call(method, path, { 'X-Dev-User-Id': '131184740' })).body).toEqual({ id: 131184740 });
-  });
-
-  it('from this machine without a token the header names the owner, as for a capture', async () => {
-    delete process.env.SHORTCUT_CAPTURE_TOKEN;
-    expect((await call(method, path, { 'X-Shortcut-User-Id': '131184740' })).body).toEqual({ id: 131184740 });
-  });
-
-  it('through the tunnel without SHORTCUT_CAPTURE_TOKEN is 403 SHORTCUT_CAPTURE_TOKEN_REQUIRED', async () => {
-    delete process.env.SHORTCUT_CAPTURE_TOKEN;
-    const res = await call(method, path, { 'X-Shortcut-User-Id': '131184740', ...TUNNEL });
-    expect([res.status, res.body.code]).toEqual([403, 'SHORTCUT_CAPTURE_TOKEN_REQUIRED']);
-  });
-
-  it('with SHORTCUT_CAPTURE_OWNER the token alone signs in as the owner, through the tunnel too', async () => {
+describe('the token check outside production (#464)', () => {
+  it('only the Shortcut headers count: initData or X-Dev-User-Id alone are no token', async () => {
     process.env.SHORTCUT_CAPTURE_TOKEN = 'test-token-value';
     process.env.SHORTCUT_CAPTURE_OWNER = '131184740';
-    expect((await call(method, path, { 'X-Shortcut-Capture-Token': 'test-token-value', ...TUNNEL })).body).toEqual({ id: 131184740 });
+    for (const headers of [{}, { 'X-Dev-User-Id': '131184740' }] as Array<Record<string, string>>) {
+      const res = await call('GET', '/ping', headers);
+      expect([res.status, res.body.code]).toEqual([401, 'INVALID_SHORTCUT_TOKEN']);
+    }
+  });
+
+  it('with SHORTCUT_CAPTURE_OWNER the token is taken for the owner, through the tunnel too, and signs nobody in', async () => {
+    process.env.SHORTCUT_CAPTURE_TOKEN = 'test-token-value';
+    process.env.SHORTCUT_CAPTURE_OWNER = '131184740';
+    const res = await call('GET', '/ping', { 'X-Shortcut-Capture-Token': 'test-token-value', ...TUNNEL });
+    expect([res.status, res.body]).toEqual([200, { owner: '131184740', signedIn: null }]);
   });
 
   it('a wrong token is 401 INVALID_SHORTCUT_TOKEN; a header naming anyone but the owner is 403 ACCESS_DENIED', async () => {
     process.env.SHORTCUT_CAPTURE_TOKEN = 'test-token-value';
     process.env.SHORTCUT_CAPTURE_OWNER = '131184740';
-    const wrong = await call(method, path, { 'X-Shortcut-Capture-Token': 'test-token-valuex', 'X-Dev-User-Id': '131184740' });
+    const wrong = await call('GET', '/ping', { 'X-Shortcut-Capture-Token': 'test-token-valuex', 'X-Dev-User-Id': '131184740' });
     expect([wrong.status, wrong.body.code]).toEqual([401, 'INVALID_SHORTCUT_TOKEN']);
-    const other = await call(method, path, { 'X-Shortcut-Capture-Token': 'test-token-value', 'X-Shortcut-User-Id': '597843119' });
+    const other = await call('GET', '/ping', { 'X-Shortcut-Capture-Token': 'test-token-value', 'X-Shortcut-User-Id': '597843119' });
     expect([other.status, other.body.code]).toEqual([403, 'ACCESS_DENIED']);
   });
 
-  it('with the token but no owner, the header names nobody through the tunnel: 403 SHORTCUT_OWNER_REQUIRED (review 2026-10-31)', async () => {
-    process.env.SHORTCUT_CAPTURE_TOKEN = 'test-token-value';
-    const headers = { 'X-Shortcut-Capture-Token': 'test-token-value', 'X-Shortcut-User-Id': '900000152' };
-
-    const tunnelled = await call(method, path, { ...headers, ...TUNNEL });
-    expect([tunnelled.status, tunnelled.body.code]).toEqual([403, 'SHORTCUT_OWNER_REQUIRED']);
-    // From this machine the header still names the owner, as X-Dev-User-Id does (2026-10-21)
-    expect((await call(method, path, headers)).body).toEqual({ id: 900000152 });
-    // A capture through the tunnel keeps the FT-075 rule: the header names whom it is written for
-    expect((await call('POST', '/capture', { ...headers, ...TUNNEL }, { text: 'такси 18к' })).body)
-      .toEqual({ userId: '900000152', source: 'ios_shortcut' });
+  it('without SHORTCUT_CAPTURE_TOKEN only this machine gets an answer, as for a capture', async () => {
+    delete process.env.SHORTCUT_CAPTURE_TOKEN;
+    expect((await call('GET', '/ping', { 'X-Shortcut-User-Id': '131184740' })).body).toEqual({ owner: '131184740', signedIn: null });
+    const tunnelled = await call('GET', '/ping', { 'X-Shortcut-User-Id': '131184740', ...TUNNEL });
+    expect([tunnelled.status, tunnelled.body.code]).toEqual([403, 'SHORTCUT_CAPTURE_TOKEN_REQUIRED']);
   });
 
-  it('without an owner the token alone signs in nobody: 403 SHORTCUT_OWNER_REQUIRED', async () => {
+  it('with the token but no owner, nobody to act for: 403 SHORTCUT_OWNER_REQUIRED', async () => {
     process.env.SHORTCUT_CAPTURE_TOKEN = 'test-token-value';
-    const res = await call(method, path, { 'X-Shortcut-Capture-Token': 'test-token-value' });
+    const res = await call('GET', '/ping', { 'X-Shortcut-Capture-Token': 'test-token-value' });
     expect([res.status, res.body.code]).toEqual([403, 'SHORTCUT_OWNER_REQUIRED']);
   });
 });

@@ -15,7 +15,7 @@ enum ConnectionReport: Equatable, Sendable {
 }
 
 enum TokenCheck: Equatable, Sendable {
-    /// `GET /api/categories` answered with the records' envelope: the token signs the owner in (FT-218).
+    /// `GET /api/quick-capture/ping` answered `ok`: the server takes the token for its owner (#464).
     case accepted
     /// 401 and the other 403s — as the queue's «проверь токен».
     case refused
@@ -33,9 +33,9 @@ enum TokenCheck: Equatable, Sendable {
 
 /// «Проверить связь» with the fields as typed, before «Сохранить». First `GET /api/health` without the token: is it
 /// Kapelka (`status` and `telegramBot.state` in the body, `healthRoutes.ts`) and does its bot work. Only then
-/// `GET /api/categories` — a route the app token opens (FT-218) — with the field's token, or the saved one when the
-/// field is empty, as «Сохранить» keeps it. Two reads and nothing else: the check gets only the transport, so it saves
-/// nothing and touches neither the queue nor the cache of «Записи».
+/// `GET /api/quick-capture/ping` — the token's own check, which answers nothing but `ok` (#464) — with the field's
+/// token, or the saved one when the field is empty, as «Сохранить» keeps it. Two reads and nothing else: the check gets
+/// only the transport, so it saves nothing and touches neither the queue nor the cache of «Записи».
 struct HealthCheck: Sendable {
     static let timeout: TimeInterval = 10
 
@@ -70,8 +70,8 @@ struct HealthCheck: Sendable {
     private static func tokenCheck(status: Int, body: Data) -> TokenCheck {
         switch status {
         case 200..<300:
-            let answer = try? JSONDecoder().decode(Envelope.self, from: body)
-            return answer?.success == true ? .accepted : .unknown
+            let answer = try? JSONDecoder().decode(Pong.self, from: body)
+            return answer?.isPong == true ? .accepted : .unknown
         case 403 where ServerError(body: body)?.code == "SHORTCUT_CAPTURE_DISABLED":
             return .notSetUp
         case 401, 403:
@@ -101,7 +101,7 @@ struct HealthCheck: Sendable {
             guard let valid = try? CaptureToken.validated(typed) else { return .malformed }
             token = valid
         }
-        var request = Self.request(base, path: "api/categories")
+        var request = Self.request(base, path: "api/quick-capture/ping")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.setValue(token, forHTTPHeaderField: "X-Shortcut-Capture-Token")
         do {
@@ -144,8 +144,19 @@ private struct HealthBody: Decodable {
     }
 }
 
-private struct Envelope: Decodable {
+/// The ping's answer, `{"success":true,"data":{"ok":true}}`: pinned by `tests/appTokenRoutes.test.ts`. Another 200 — an
+/// older server's, a proxy's — does not say the token is taken.
+private struct Pong: Decodable {
+    struct Answer: Decodable {
+        let ok: Bool
+    }
+
     let success: Bool
+    let data: Answer
+
+    var isPong: Bool {
+        success && data.ok
+    }
 }
 
 extension ConnectionReport {

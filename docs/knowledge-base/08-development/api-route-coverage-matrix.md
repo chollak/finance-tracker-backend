@@ -43,7 +43,7 @@ Prefer unit/use-case tests for pure business logic and route tests for HTTP/midd
 | User | removed in #274: `GET /api/users/:telegramId`, `POST /api/users`, `PUT /api/users/:id` had no client, and `PUT` wrote the time zone unchecked; a user is made on the first request, settings change through `PATCH /api/settings` | `tests/deadUserRoutes.test.ts`: the routes are `404` and change no `users` row; `PATCH /api/settings` refuses `timezone` (`400`) and still saves a setting | — | — |
 | Dashboard | removed in #205 with `DashboardService`, `AlertService` and `requirePremium`: nothing called it | `tests/deadDashboardRoutes.test.ts`: the seven routes are `404` | — | — |
 | OpenAI usage | removed with `OpenAIUsageModule` (FT-174): `requireAdmin` without `requireAuth` always answered `401`, nothing called it | `tests/deadAdminRoutes.test.ts`: the routes are `404` | — | — |
-| App token (FT-218) | the iOS app's six records routes: `GET /api/transactions`, `GET /api/categories`, `GET /api/accounts`, `DELETE /api/transactions/:id`, `POST …/restore`, `PUT /api/transactions/:id`; capture: `POST /api/quick-capture`, `/payment` | `tests/appTokenRecords.test.ts`: each of the six as with initData, refusals, someone else's record; **every route of `buildServer`** with the token only vs. without — exactly these eight differ | high | When a route is added or its sign-in changes, the sweep says whether the token opens it |
+| App token (#464; FT-218 until then) | capture: `POST /api/quick-capture`, `/payment`; its check `GET /api/quick-capture/ping`. The six records routes it opened since FT-218 sign in as every route | `tests/appTokenRoutes.test.ts`: the six with the token only — `401`, with initData and the session as before; the ping's answers; **every route of `buildServer`** with the token only vs. without — exactly these three differ | high | When a route is added or its sign-in changes, the sweep says whether the token opens it |
 
 ## Current Tested API Behaviors
 
@@ -101,18 +101,20 @@ subscription status; the dashboard ones until #205 removed them, the budget ones
 - subscription actions and `POST /api/transactions` act for the signed-in user without a body userId; someone else's
   — `403`; a non-string — `400`; the admin grant's non-string target — `400`, not `500`
 
-From `tests/appTokenRecords.test.ts` (FT-218), production with `SHORTCUT_CAPTURE_TOKEN` and `SHORTCUT_CAPTURE_OWNER`:
+From `tests/appTokenRoutes.test.ts` (#464), production with `SHORTCUT_CAPTURE_TOKEN` and `SHORTCUT_CAPTURE_OWNER`:
 
-- the six records routes with the token answer exactly as with the owner's initData: history with `cursor`, categories,
-  accounts, delete, restore, `PUT { categoryId }` (which teaches as from the Mini App, FT-184)
-- someone else's record — the Mini App's answer (`403`), nothing changes
-- a wrong, empty or cut token — `401 INVALID_SHORTCUT_TOKEN` on all six, also beside valid initData; the path off —
-  `403 SHORTCUT_CAPTURE_DISABLED`; `X-Shortcut-User-Id` naming someone else — `403 ACCESS_DENIED`
+- the six records routes (history, categories, accounts, delete, restore, `PUT`) with the token only — right, wrong,
+  empty, with `X-Shortcut-User-Id`, the path off — `401 MISSING_AUTH_HEADER`, nothing changes
+- the same six with the owner's initData or session, beside a token too — read and edit as before
+- someone else's record with the session — `403`; the two `404 NOT_FOUND` texts the iOS app reads (#282)
+- `GET /api/quick-capture/ping`: the right token — `200 { ok: true }`, no user made; wrong, empty or missing, also beside
+  initData or a session — `401 INVALID_SHORTCUT_TOKEN`; the path off — `403 SHORTCUT_CAPTURE_DISABLED`;
+  `X-Shortcut-User-Id` naming someone else — `403 ACCESS_DENIED`; the general limit by address (100 / 15 minutes)
 - `POST /api/transactions`, `PATCH /api/categories/:id`, `POST`/`PATCH /api/accounts`, `GET /api/accounts/:id/operations`,
   `GET /api/export` and others with the token — the same answer as without sign-in
 - every route of `buildServer` (read from the routers' stacks) sent with the token only and without it: only the two
-  capture routes and the six records routes answer differently
-- the token never in the log; a token request counts against the general limit by address (100 / 15 minutes)
+  capture routes and the ping answer differently
+- the token never in the log
 
 ## High-Value Next Route Tests
 

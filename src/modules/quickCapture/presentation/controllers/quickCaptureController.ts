@@ -8,20 +8,27 @@ import { handleControllerError, handleControllerSuccess } from '../../../../shar
 import { ErrorFactory } from '../../../../shared/domain/errors/AppError';
 import { UserModule } from '../../../user/userModule';
 import { resolveUserIdToUUID } from '../../../../shared/application/helpers/userIdResolver';
-import { allowShortcutCapture } from '../../../../delivery/web/express/middleware/authMiddleware';
-import { aiRateLimiter } from '../../../../delivery/web/express/middleware/rateLimitMiddleware';
+import { allowShortcutCapture, requireShortcutToken } from '../../../../delivery/web/express/middleware/authMiddleware';
+import { aiRateLimiter, standardRateLimiter } from '../../../../delivery/web/express/middleware/rateLimitMiddleware';
 
 const MAX_TEXT_LENGTH = 2000;
 
 /**
- * Mounted at `/quick-capture` inside buildServer, so the public routes are POST /api/quick-capture (a phrase) and
- * POST /api/quick-capture/payment (a card payment from Apple Pay, FT-176).
+ * Mounted at `/quick-capture` inside buildServer, so the public routes are POST /api/quick-capture (a phrase),
+ * POST /api/quick-capture/payment (a card payment from Apple Pay, FT-176) and GET /api/quick-capture/ping (the token's
+ * check, #464).
  */
 export function createQuickCaptureRouter(
   quickCaptureService: QuickCaptureService,
   userModule?: UserModule
 ): Router {
   const router = Router();
+
+  // «Проверить связь» of the iOS app (#464): does the server take this token. The answer carries nothing but `ok`, and
+  // the route reads and writes nothing, so it counts against the general limit, not the AI one below
+  router.get('/ping', standardRateLimiter, requireShortcutToken, (_req: Request, res: Response) => {
+    handleControllerSuccess({ ok: true }, res);
+  });
 
   // Capture can reach OpenAI, so it shares the AI rate limit with /voice.
   router.use(aiRateLimiter);

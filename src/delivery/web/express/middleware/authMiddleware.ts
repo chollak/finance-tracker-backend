@@ -42,7 +42,7 @@ declare global {
       /** Whether request is authenticated */
       isAuthenticated?: boolean;
       /**
-       * The Telegram id the iOS app's token signed in as (`shortcutOwnerOrRefuse`): set only once the token is accepted,
+       * The Telegram id the iOS app's token acts for (`shortcutOwnerOrRefuse`): set only once the token is accepted,
        * so what the app reports by headers is kept only for the token's owner (#450).
        */
       appTokenOwner?: string;
@@ -550,9 +550,6 @@ function isShortcutRequest(req: Request): boolean {
   return claimedShortcutOwner(req) !== '' || req.headers[SHORTCUT_TOKEN_HEADER] !== undefined;
 }
 
-/** What a Shortcut request is for: a capture (FT-075) or the iOS app's records routes (FT-218). */
-type ShortcutUse = 'capture' | 'records';
-
 /**
  * The owner a Shortcut request goes for (FT-075, FT-155), or null once the refusal is answered. A Shortcut cannot
  * produce Telegram initData, so it sends the token, `X-Shortcut-Capture-Token`, and optionally `X-Shortcut-User-Id`.
@@ -560,15 +557,13 @@ type ShortcutUse = 'capture' | 'records';
  * - Production (the live instance): on only with a token of 32+ characters and an owner on ALLOWED_TELEGRAM_IDS —
  *   otherwise `403 SHORTCUT_CAPTURE_DISABLED`, loudly. The token is always required.
  * - Outside production, as before: without an owner the header names it; without a token only a request from this
- *   machine goes through (`403 SHORTCUT_CAPTURE_TOKEN_REQUIRED` through the tunnel or the Wi-Fi). On the records
- *   routes the header names the owner only from this machine, like `X-Dev-User-Id`: through the tunnel the token holder
- *   would read and edit anyone's records (`403 SHORTCUT_OWNER_REQUIRED`, review of FT-218).
+ *   machine goes through (`403 SHORTCUT_CAPTURE_TOKEN_REQUIRED` through the tunnel or the Wi-Fi).
  *
  * The token is checked first, in constant time (`401 INVALID_SHORTCUT_TOKEN`), so an answer to a wrong token says
  * nothing about the owner or the list. A header naming anyone but the owner is `403 ACCESS_DENIED`. The log names the
  * route's pattern, never the token or a record id.
  */
-function shortcutOwnerOrRefuse(req: Request, res: Response, use: ShortcutUse): string | null {
+function shortcutOwnerOrRefuse(req: Request, res: Response): string | null {
   const route = `${req.baseUrl}${req.route?.path ?? ''}`;
   const setting = currentShortcutCapture();
   if (!setting.enabled) {
@@ -593,14 +588,6 @@ function shortcutOwnerOrRefuse(req: Request, res: Response, use: ShortcutUse): s
       refuse(res, 401, 'INVALID_SHORTCUT_TOKEN', 'Invalid or missing shortcut capture token');
       return null;
     }
-  }
-
-  // Outside production without SHORTCUT_CAPTURE_OWNER the header says whom the token acts for. A capture may still be
-  // written so through the tunnel (FT-075); reading and editing records only from this machine
-  if (use === 'records' && setting.owner === null && !isLocalRequest(req)) {
-    logger.warn('Shortcut records request without an owner from outside this machine refused', { route });
-    refuse(res, 403, 'SHORTCUT_OWNER_REQUIRED', 'Reading and editing records by the token needs SHORTCUT_CAPTURE_OWNER on this server');
-    return null;
   }
 
   const resolved = shortcutOwner(setting.owner, claimedShortcutOwner(req));
@@ -638,7 +625,7 @@ export function allowShortcutCapture(req: Request, res: Response, next: NextFunc
     return;
   }
 
-  const owner = shortcutOwnerOrRefuse(req, res, 'capture');
+  const owner = shortcutOwnerOrRefuse(req, res);
   if (owner === null) return;
 
   req.isAuthenticated = true;
@@ -653,36 +640,17 @@ export function allowShortcutCapture(req: Request, res: Response, next: NextFunc
 }
 
 /**
- * The app token as one more way to sign in (FT-218, decision 2026-10-31), next to initData and the session cookie: a
- * Shortcut request signs in as SHORTCUT_CAPTURE_OWNER, by the rules of `shortcutOwnerOrRefuse`; any other request goes
- * to `signIn` as before. The owner is then `req.telegramUser`, so user resolution and the record ownership check work
- * as for the owner's initData — someone else's record gets the answer the Mini App gets.
+ * The token's own check (#464): «Проверить связь» of the iOS app asks `GET /api/quick-capture/ping` whether the server
+ * takes its token, by the rules of `shortcutOwnerOrRefuse` — the same answers a capture gets — and nothing else. Only the
+ * token counts: initData or the session cookie next to it, or instead of it, sign nobody in here.
  *
- * Only on the routes the iOS app reads and edits records with, named one by one (`requireAuthOrAppToken`). Every other
- * route does not look at the token: a token there signs nobody in.
+ * The token signs in nowhere since #464: the six records routes it opened since FT-218 (the history, the categories,
+ * the accounts list; delete, restore and edit a record) sign in as every other route, so a leaked token reads nothing.
  */
-function signInWithAppTokenOr(signIn: RequestHandler): RequestHandler {
-  return (req: Request, res: Response, next: NextFunction): void => {
-    if (!isShortcutRequest(req)) {
-      signIn(req, res, next);
-      return;
-    }
-
-    const owner = shortcutOwnerOrRefuse(req, res, 'records');
-    if (owner === null) return;
-
-    // The owner is a whole Telegram id: `telegramIdOf` and the start checks allow no other
-    req.telegramUser = { id: Number(owner), first_name: '' };
-    req.isAuthenticated = true;
-    next();
-  };
+export function requireShortcutToken(req: Request, res: Response, next: NextFunction): void {
+  if (shortcutOwnerOrRefuse(req, res) === null) return;
+  next();
 }
-
-/**
- * `requireAuth`, or the app token as its owner (FT-218): the history, the categories and the accounts list; delete,
- * restore and edit a record (#271: these sign in first too, a request without a user is 401).
- */
-export const requireAuthOrAppToken: RequestHandler = signInWithAppTokenOr(requireAuth);
 
 /**
  * A write for the signed-in user (2026-10-21). A `userId` the path, query or body still carries — the Mini App's
