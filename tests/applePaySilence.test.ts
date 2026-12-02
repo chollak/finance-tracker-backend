@@ -238,6 +238,8 @@ describe('Apple Pay silence note in the bot (#451)', () => {
     expect(await tick()).toEqual([]);
 
     await payEveryDay(owner, '2026-11-01', '2026-11-14', 'telegram');
+    // A new process: the day is read again, not taken as handled by the tick above
+    await restart();
     expect(await tick()).toEqual([]);
     expect(sent()).toEqual([]);
   });
