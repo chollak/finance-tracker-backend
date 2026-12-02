@@ -114,8 +114,8 @@ describe('Apple Pay silence note in the bot (#451)', () => {
   let running: Running;
   const migrated = prepareDatabaseOnce();
 
-  async function start(shortcutOwner: string | null = OWNER_ID): Promise<Running> {
-    const ds = await db.open();
+  /** The modules the app builds over one connection: a process of its own when `ds` is another `open()` (#466). */
+  function modulesOn(ds: DataSource, shortcutOwner: string | null) {
     const categoryModule = new CategoryModule(new SqliteCategoryRepository(ds));
     const accountModule = new AccountModule(new SqliteAccountRepository(ds), undefined, new SqliteAccountMoveRepository(ds));
     const transactionModule = new TransactionModule(new SqliteTransactionRepository(ds));
@@ -127,6 +127,12 @@ describe('Apple Pay silence note in the bot (#451)', () => {
       { transactionModule, userModule, access: telegramAccess([OWNER_ID, OTHER_ID]), shortcutOwner },
       () => clock
     );
+    return { categoryModule, accountModule, transactionModule, userModule, notificationModule };
+  }
+
+  async function start(shortcutOwner: string | null = OWNER_ID): Promise<Running> {
+    const ds = await db.open();
+    const { categoryModule, accountModule, transactionModule, userModule, notificationModule } = modulesOn(ds, shortcutOwner);
     stand.start({ transactionModule, userModule, notificationModule, categoryModule, accountModule });
     return { ds, transactionModule, userModule, notificationModule };
   }
@@ -380,5 +386,58 @@ describe('Apple Pay silence note in the bot (#451)', () => {
     const sender = applePaySilenceSender(stand.telegram);
     await Promise.all([tick(), second.getApplePaySilence()!.tick(sender)]);
     expect(sent()).toHaveLength(1);
+  });
+
+  it('a restart between the morning and the evening: the note the morning took back goes once, the evening says nothing (#466)', async () => {
+    const owner = await user();
+    await payEveryDay(owner, '2026-11-01', '2026-11-14');
+
+    stand.refuse('sendMessage', noNetwork(), { times: Infinity });
+    at('2026-11-17', '21:00');
+    expect(await tick()).toEqual([{ userId: owner, period: '2026-11-14', outcome: 'retry' }]);
+    at('2026-11-18', '08:00');
+    expect(await tick()).toEqual([{ userId: owner, period: '2026-11-14', outcome: 'retry' }]);
+
+    // A restart in the morning: what the process kept in memory is gone, the row `not_sent` stays in the file
+    await restart();
+    stand.stopRefusing('sendMessage');
+    at('2026-11-18', '08:01');
+    expect(await tick()).toEqual([{ userId: owner, period: '2026-11-14', outcome: 'sent' }]);
+    expect(await logEntry(owner, '2026-11-14')).toMatchObject({ status: 'sent', attempts: 3 });
+
+    // Another restart before the evening: the rest of the morning, the summary's time and the next morning say nothing
+    await restart();
+    at('2026-11-18', '12:00');
+    expect(await tick()).toEqual([]);
+    at('2026-11-18', '21:00');
+    expect(await tick()).toEqual([]);
+    at('2026-11-19', '08:00');
+    expect(await tick()).toEqual([]);
+    expect(sent().map(message => message.text)).toEqual([NOTE]);
+  });
+
+  it('two processes over the same file in the morning and the evening: the note that did not leave goes once (#466)', async () => {
+    const owner = await user();
+    await payEveryDay(owner, '2026-11-01', '2026-11-14');
+
+    stand.refuse('sendMessage', noNetwork(), { times: Infinity });
+    at('2026-11-17', '21:00');
+    expect(await tick()).toEqual([{ userId: owner, period: '2026-11-14', outcome: 'retry' }]);
+    stand.stopRefusing('sendMessage');
+
+    // The second process starts over the same file (its own connection) and ticks at the same minutes as the first
+    const second = modulesOn(await db.open(), OWNER_ID).notificationModule.getApplePaySilence()!;
+    const sender = applePaySilenceSender(stand.telegram);
+    const bothTick = async () => (await Promise.all([tick(), second.tick(sender)])).flat();
+
+    at('2026-11-18', '08:00');
+    expect(await bothTick()).toEqual([{ userId: owner, period: '2026-11-14', outcome: 'sent' }]);
+    expect(await logEntry(owner, '2026-11-14')).toMatchObject({ status: 'sent', attempts: 2 });
+
+    at('2026-11-18', '08:01');
+    expect(await bothTick()).toEqual([]);
+    at('2026-11-18', '21:00');
+    expect(await bothTick()).toEqual([]);
+    expect(sent().map(message => message.text)).toEqual([NOTE]);
   });
 });

@@ -227,10 +227,16 @@ describe('the signature date the iOS app sends (#450)', () => {
 
     const expires = '2026-12-09T10:15:00Z';
 
-    it('a records route with the token keeps the date', async () => {
-      const status = await call('GET', '/categories', { 'X-Shortcut-Capture-Token': TOKEN, 'X-App-Signature-Expires': expires });
+    it('«Проверить связь» with the token keeps the date (#464)', async () => {
+      const status = await call('GET', '/quick-capture/ping', { 'X-Shortcut-Capture-Token': TOKEN, 'X-App-Signature-Expires': expires });
       expect(status).toBe(200);
       expect(await storedDate()).toBe('2026-12-09T10:15:00.000Z');
+    });
+
+    it('a records route does not: the token signs in nowhere there since #464', async () => {
+      const status = await call('GET', '/categories', { 'X-Shortcut-Capture-Token': TOKEN, 'X-App-Signature-Expires': expires });
+      expect(status).toBe(401);
+      expect(remember).not.toHaveBeenCalled();
     });
 
     it('a capture with the token keeps it too, even when the capture itself is refused', async () => {
@@ -240,7 +246,7 @@ describe('the signature date the iOS app sends (#450)', () => {
     });
 
     it('a wrong date is ignored, the request answers as without it', async () => {
-      const status = await call('GET', '/categories', { 'X-Shortcut-Capture-Token': TOKEN, 'X-App-Signature-Expires': 'tomorrow' });
+      const status = await call('GET', '/quick-capture/ping', { 'X-Shortcut-Capture-Token': TOKEN, 'X-App-Signature-Expires': 'tomorrow' });
       expect(status).toBe(200);
       expect(remember).not.toHaveBeenCalled();
       expect(await storedDate()).toBeNull();
@@ -249,7 +255,7 @@ describe('the signature date the iOS app sends (#450)', () => {
     it('only the token sets it: not initData, not a wrong token', async () => {
       const initData = { Authorization: `tma ${signedInitData(OWNER, BOT_TOKEN)}`, 'X-App-Signature-Expires': expires };
       expect(await call('GET', '/categories', initData)).toBe(200);
-      expect(await call('GET', '/categories', { 'X-Shortcut-Capture-Token': 'wrong', 'X-App-Signature-Expires': expires })).toBe(401);
+      expect(await call('GET', '/quick-capture/ping', { 'X-Shortcut-Capture-Token': 'wrong', 'X-App-Signature-Expires': expires })).toBe(401);
       expect(remember).not.toHaveBeenCalled();
     });
   });
