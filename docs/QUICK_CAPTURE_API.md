@@ -149,8 +149,11 @@ What it still is not (decision 2026-10-26: one owner, the API only in the tailne
   `403 SHORTCUT_CAPTURE_TOKEN_REQUIRED`, `401 INVALID_SHORTCUT_TOKEN`, `403 ACCESS_DENIED` / `SHORTCUT_OWNER_REQUIRED`,
   `403 ACCESS_NOT_ALLOWED`.
 - **Only the token counts.** A request without the token header is `401 INVALID_SHORTCUT_TOKEN` too; initData or the
-  session cookie sign nobody in here. The route makes no user and reads no record.
-- **Limits.** The general limiter, by address: 100 requests per 15 minutes — not the AI limiter of the capture routes.
+  session cookie sign nobody in here. The route reads no record, and without `X-App-Signature-Expires` it makes no
+  user; with the header the owner's user is made if there is none and the date is kept, as for a capture (below).
+- **Limits.** Not the AI limiter of the capture routes and no budget of its own: the general limiter, whose one counter
+  the API's routes share. The app's ping carries only the token — no sign-in — so it counts against its address: 100
+  requests per 15 minutes for everything sent from that address without sign-in, the ping included.
 - **Signature date.** A ping that carries `X-App-Signature-Expires` keeps it as a capture does
   ([below](#the-apps-signature-date-450)); the app does not send it there today.
 

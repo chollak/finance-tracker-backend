@@ -447,8 +447,8 @@ Apple Pay или задним числом придёт оплата между 
   `domain/appSignatureReminder.ts` (`appSignatureReminderDay`, `isAppSignatureReminderDue`); дату читает из
   `UserModule.listAppSignatures`. Строка в `notifications_log`: `kind = 'app_signature'`, период — конец подписи
   (ISO 8601). Цикл попытки — `noticeAttempts.ts`, последний день — день напоминания; пропущенный день — строка
-  `failed` на следующий (`closeOverdue`, как FT-173), только за вчера — за более долгий простой следа нет (#460). Рисует и отправляет бот: `formatters/appSignatureMessage.ts`,
-  `handlers/appSignatureHandlers.ts`.
+  `failed` на следующий (`closeOverdue`, как FT-173), только за вчера — за более долгий простой следа нет (#460).
+  Рисует и отправляет бот: `formatters/appSignatureMessage.ts`, `handlers/appSignatureHandlers.ts`.
 - `SqliteNotificationLogRepository` — TypeORM, `INSERT OR IGNORE` + перечитывание (как FT-140); переходы между
   статусами — `transition` (`UPDATE … WHERE id = ? AND status = ?`, из двух тиков выигрывает один).
 - Отправляет и рисует бот: `summarySender` и «Да, не было» — `src/delivery/messaging/telegram/handlers/summaryHandlers.ts`,

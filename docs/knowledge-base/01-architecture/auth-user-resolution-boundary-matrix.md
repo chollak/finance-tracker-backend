@@ -2,6 +2,10 @@
 
 > Status: FT-024 audit/decision matrix. This document records current auth, ownership, and userId-resolution boundaries before any strict resolver implementation. There are no guests: the browser's guest mode went with decision Д4 (FT-128), the backend's guest branches in #206.
 >
+> The dated sections below are history, newest first: each tells what one change did on its day, and its «Unchanged» lists only what that change left alone. The rule in force is the newest section that touches it and the [Route Boundary Matrix](#route-boundary-matrix).
+>
+> #464 (2026-12-02): the app token signs in on no records route any more — only on the two capture routes and its check `GET /api/quick-capture/ping` ([the #464 section](#2026-12-02--the-token-reads-no-records-проверить-связь-has-its-own-route-464)); «the app token on the six FT-218 routes» in the older sections is history.
+>
 > #264 (2026-11-04): budgets — `BudgetModule`, `/api/budgets/*` — are removed; the budget routes in the dated sections below are history.
 >
 > #265 (2026-11-04): the debt routes — `/api/debts/*` — and the debt use cases that resolved their owner themselves are removed; the debt routes in the dated sections below are history.
@@ -21,7 +25,7 @@ token opened since FT-218 had no client left but a leaked token.
 |---|---|
 | `GET /api/transactions`, `GET /api/categories`, `GET /api/accounts` on `createCurrentUserOrAppTokenMiddleware`; `DELETE /api/transactions/:id`, `POST …/restore`, `PUT …/:id` on `requireAuthOrAppToken` | `createCurrentUserMiddleware` and `requireAuth`, as every other route: initData, the session cookie, `X-Dev-User-Id` outside production from this machine. The Shortcut headers are not read there: a token alone is `401 MISSING_AUTH_HEADER`, a token next to initData or a session changes nothing (before: `401 INVALID_SHORTCUT_TOKEN`) |
 | `GET /` of `/api/categories` and `/api/accounts` registered before the router's own sign-in | after it, with the other routes |
-| «Проверить связь» asked `GET /api/categories` with the token | `GET /api/quick-capture/ping` (`requireShortcutToken`): `shortcutOwnerOrRefuse` as for a capture, `200 { ok: true }`, no user made, nothing read; general limiter |
+| «Проверить связь» asked `GET /api/categories` with the token | `GET /api/quick-capture/ping` (`requireShortcutToken`): `shortcutOwnerOrRefuse` as for a capture, `200 { ok: true }`, nothing read; no user made unless `X-App-Signature-Expires` comes with it (then the owner's user and the date are kept, as for a capture); the general limiter's shared counter |
 | `shortcutOwnerOrRefuse(req, res, 'capture' \| 'records')`; outside production without an owner the records routes answered `403 SHORTCUT_OWNER_REQUIRED` through the tunnel | one use; that rule went with the records routes. The ping through the tunnel keeps the capture's FT-075 rule — it reads nothing |
 | `requireAuthOrAppToken`, `createCurrentUserOrAppTokenMiddleware` | removed |
 
