@@ -60,8 +60,10 @@ final class AppModel {
                 self?.auth.ended()
             }
         }
-        // «Записи» read the copy again after each of its changes (#483)
+        // «Записи» read the copy again after each of its changes (#483); once at launch, so a copy left by a session
+        // the server closed shows without a session (#499)
         Task { await records.watch() }
+        Task { await records.reload() }
         Task { [weak self, updates = services.queue.updates] in
             var previous: QueueState?
             for await state in updates {

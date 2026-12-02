@@ -174,7 +174,7 @@ struct HistoryListTests {
         #expect(list.titles == ["кофе", "хлеб", "бензин"])
     }
 
-    @Test("сессия кончилась или вошёл другой — на экране ничего от прошлого входа (#467)")
+    @Test("«Выйти» или вошёл другой — на экране ничего от прошлого входа (#467)")
     func forget() async throws {
         let harness = try OfflineHarness()
         try await harness.seeded()

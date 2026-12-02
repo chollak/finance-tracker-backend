@@ -91,13 +91,40 @@ struct RecordDaysTests {
             try record("lunch", amountMinor: 120_050, currency: "USD", category: "Обед", description: "обед"),
         ]).flatMap(\.rows)
 
-        #expect(rows[0] == RecordRow(
-            id: "coffee", title: "кофе", details: "Кафе · Карта", amount: "\u{2212}25\u{00A0}000\u{00A0}сум",
-            isIncome: false, needsReview: false
-        ))
+        #expect(rows[0].id == "coffee")
+        #expect(rows[0].title == "кофе")
+        #expect(rows[0].details == "Кафе · Карта")
+        #expect(rows[0].amount == "\u{2212}25\u{00A0}000\u{00A0}сум")
+        #expect(!rows[0].isIncome && !rows[0].needsReview)
         #expect(rows[1].amount == "+12\u{00A0}000\u{00A0}000\u{00A0}сум")
         #expect(rows[1].isIncome)
         #expect(rows[2].amount == "\u{2212}1\u{00A0}200,50\u{00A0}USD")
+    }
+
+    @Test("строка Пастели: категория, «заметка · счёт», сумы без «сум», доллары с USD; VoiceOver — с единицей (#499)")
+    func line() throws {
+        let rows = days([
+            try record("coffee"),
+            try record("salary", type: "income", amountMinor: 1_200_000_000, category: "Зарплата", description: "аванс"),
+            try record("lunch", amountMinor: 120_050, currency: "USD", category: "Обед", description: "", accountId: nil),
+            try record("bare", category: "", description: "", needsReview: true),
+        ]).flatMap(\.rows)
+
+        #expect(rows[0].line == RecordLine(
+            name: "Кафе", caption: "кофе · Карта", color: "rose", amount: "\u{2212}25\u{00A0}000",
+            spokenAmount: "\u{2212}25\u{00A0}000\u{00A0}сум", isIncome: false, needsReview: false
+        ))
+        #expect(rows[0].line.letter == "К")
+        #expect(rows[0].line.color == "rose")
+        #expect(RecordLine(name: "x", caption: "", color: nil, amount: "", spokenAmount: "", isIncome: false, needsReview: false).color == "mist")
+        #expect(rows[0].line.spoken == "Кафе, кофе · Карта, \u{2212}25\u{00A0}000\u{00A0}сум")
+        #expect(rows[1].line.amount == "+12\u{00A0}000\u{00A0}000")
+        #expect(rows[1].line.isIncome)
+        #expect(rows[2].line.caption == "")
+        #expect(rows[2].line.amount == "\u{2212}1\u{00A0}200,50\u{00A0}USD")
+        #expect(rows[3].line.name == "Расход")
+        #expect(rows[3].line.caption == "Карта")
+        #expect(rows[3].line.spoken == "Расход, проверить, Карта, \u{2212}25\u{00A0}000\u{00A0}сум")
     }
 
     @Test("без заметки — магазин; без обоих — категория, и она не повторяется под ней")

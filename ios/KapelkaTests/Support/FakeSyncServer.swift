@@ -46,10 +46,11 @@ actor FakeSyncServer: HTTPTransport {
         name: String,
         type: Record.Kind = .expense,
         isHidden: Bool = false,
+        color: String = "peach",
         user: String = CopyFixtures.owner
     ) {
         counter += 1
-        let category = CopyFixtures.category(id, seq: counter, name: name, type: type, isHidden: isHidden)
+        let category = CopyFixtures.category(id, seq: counter, name: name, type: type, isHidden: isHidden, color: color)
         rows.append(Row(user: user, seq: counter, entity: "category", json: Self.object(category)))
     }
 

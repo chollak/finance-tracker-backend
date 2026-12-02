@@ -28,3 +28,27 @@ struct SignInTab: View {
         }
     }
 }
+
+/// The sign-in over «Записи» read from the copy (#499): the same screen in a sheet, which closes by itself once signed
+/// in (`RootView`). No gear: the address is there already — the copy came from it.
+struct SignInSheet: View {
+    @State private var flow: SignInFlow
+    @Environment(\.dismiss) private var dismiss
+
+    init(model: AppModel) {
+        _flow = State(initialValue: model.makeSignInFlow())
+    }
+
+    var body: some View {
+        NavigationStack {
+            SignInView(flow: flow)
+                .navigationTitle("Вход")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Закрыть") { dismiss() }
+                    }
+                }
+        }
+    }
+}

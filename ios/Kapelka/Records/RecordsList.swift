@@ -124,6 +124,11 @@ final class RecordsList {
         RecordsCaption.text(status, now: moment, calendar: calendar)
     }
 
+    /// The copy was read and holds a first synchronisation: the history can show without a session (#499).
+    var hasCopy: Bool {
+        loaded && history.meta.hasCopy
+    }
+
     /// The record behind a row.
     func record(id: String) -> Record? {
         history.records.first { $0.id == id }

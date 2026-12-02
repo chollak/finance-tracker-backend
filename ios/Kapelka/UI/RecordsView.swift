@@ -5,10 +5,14 @@ import SwiftUI
 /// не найдено»). Pull to refresh. A swipe deletes, with «Вернуть» on the bar at the bottom for 5 s; a tap opens the
 /// sheet of categories (FT-221). FT-254: the line over the list says how fresh it is, each day's header has its total,
 /// a tap on «Записал: …» scrolls to its record and lights it. Notes about edits the server did not take as asked sit
-/// over the days.
+/// over the days. #499: the days are Pastel's cards on the grey of the screen, a row is `RecordLineView` — the system
+/// `List` stays under them for the swipe and VoiceOver. Without a session (the server closed it) the history is the
+/// copy on the phone, with «Войдите снова, чтобы правки ушли» and the sign-in over it.
 struct RecordsView: View {
     let list: RecordsList
     let openSettings: () -> Void
+    /// Set while signed out with a copy on the phone (`RecordsTab.signedOutCopy`): the note's button opens the sign-in.
+    var signIn: (() -> Void)?
 
     /// The line over the list: where «вкладка сверху» scrolls to.
     private static let top = "records-top"
@@ -58,6 +62,12 @@ struct RecordsView: View {
 
     private var records: some View {
         List {
+            if let signIn {
+                Section {
+                    RecordsSignInNote(signIn: signIn)
+                        .listRowBackground(PastelColor.card.color)
+                }
+            }
             if filters {
                 Section {
                     RecordsFilterChips(list: list)
@@ -69,6 +79,7 @@ struct RecordsView: View {
                 Section {
                     ForEach(list.notes) { note in
                         RecordsNoteView(note: note, list: list)
+                            .listRowBackground(PastelColor.card.color)
                     }
                 }
             }
@@ -77,26 +88,32 @@ struct RecordsView: View {
                     Section {
                         HStack {
                             Text(summary)
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(PastelColor.muted.color)
                             Spacer()
                             Button("Сбросить", action: list.resetQuery)
-                                .font(.subheadline.weight(.semibold))
+                                .font(.subheadline.weight(.bold))
                                 .foregroundStyle(PastelColor.ink.color)
                         }
+                        .listRowBackground(Color.clear)
                     }
                 } else if list.status != nil {
                     Section {
                         RecordsCaptionView(list: list)
                             .id(Self.top)
+                            .listRowBackground(Color.clear)
                     }
                 }
                 ForEach(list.days) { day in
                     Section {
                         ForEach(day.rows) { row in
                             recordRow(row)
-                                // The system's look of a tapped row, for a second
-                                .listRowBackground(row.id == list.highlighted ? Color(uiColor: .systemGray4) : nil)
+                                .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+                                .listRowSeparator(.hidden)
+                                // The tapped row lights for a second, as a pressed row does
+                                .listRowBackground(
+                                    (row.id == list.highlighted ? PastelColor.track : PastelColor.card).color
+                                )
                                 // The highlight is a colour only: VoiceOver comes to the row (#285)
                                 .accessibilityFocused($focusedRecord, equals: row.id)
                         }
@@ -106,6 +123,11 @@ struct RecordsView: View {
                 }
             }
         }
+        .listStyle(.insetGrouped)
+        .listSectionSpacing(.compact)
+        // Pastel's grey under the days' cards (`bg`), in both themes
+        .scrollContentBackground(.hidden)
+        .background(PastelColor.background.color.ignoresSafeArea())
         .animation(.easeOut(duration: 0.4), value: list.highlighted)
     }
 
@@ -134,8 +156,10 @@ struct RecordsView: View {
         Button {
             list.openPicker(for: row.id)
         } label: {
-            RecordRowView(row: row)
+            RecordLineView(line: row.line)
         }
+        // In a button the name and the amount keep their own colours, not the tint
+        .buttonStyle(.plain)
         // «!» opens the same sheet, with why and «Да, верно» over the categories (FT-254)
         .accessibilityHint(row.needsReview ? "Почему «проверить» и сменить категорию" : "Сменить категорию")
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
@@ -210,18 +234,62 @@ struct RecordsView: View {
     }
 }
 
-/// «Сегодня · −120 000 сум · +12,00 USD» (FT-254): a net above zero green with «+», as income is in the rows and in the
-/// Mini App's history; the rest in the header's own colour. One text, so it wraps as one at the large sizes.
+/// The day over its card (FT-254, board «История»): «Сегодня» on the left, the day's net on the right — above zero
+/// `income` with «+», as income is in the rows and in the Mini App's history; the rest `muted`. With large type the net
+/// goes under the day. VoiceOver hears it as one: «Сегодня · −120 000 сум».
 private struct DayHeader: View {
     let day: RecordDay
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     var body: some View {
-        day.totals.reduce(Text(verbatim: day.title)) { header, total in
-            // A style on the rest would apply on top of the header's own grey and pale it
-            let amount = total.isIncome ? Text(verbatim: total.text).foregroundStyle(.green) : Text(verbatim: total.text)
-            return Text("\(header) · \(amount)")
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
+        layout {
+            Text(verbatim: day.title)
+                .foregroundStyle(PastelColor.muted.color)
+            if !typeSize.isAccessibilitySize {
+                Spacer(minLength: 8)
+            }
+            day.totals.enumerated().reduce(Text(verbatim: "")) { line, pair in
+                let (index, total) = pair
+                let amount = Text(verbatim: total.text)
+                    .foregroundStyle((total.isIncome ? PastelColor.income : PastelColor.muted).color)
+                return index == 0 ? amount : Text("\(line) · \(amount)")
+            }
+            .fontWeight(.heavy)
+            .monospacedDigit()
         }
+        .font(.footnote.weight(.semibold))
+        // The system's capitals of a grouped list's header: the board writes the day as it is
+        .textCase(nil)
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel(day.header)
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// Over the history while signed out (#499): the session ended, the history is the copy on the phone, the edits wait in
+/// the queue — and the way to sign in again.
+private struct RecordsSignInNote: View {
+    let signIn: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(RecordsTab.signInNote)
+                    .font(.body.weight(.bold))
+                    .foregroundStyle(PastelColor.ink.color)
+                Text(RecordsTab.signInDetail)
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(PastelColor.muted.color)
+            }
+            .accessibilityElement(children: .combine)
+            Button(RecordsTab.signInButton, action: signIn)
+                .buttonStyle(.pastelPrimary)
+        }
+        .padding(.vertical, 8)
     }
 }
 
@@ -243,49 +311,3 @@ enum RecordRowLayout {
     }
 }
 
-/// The note or the merchant, «категория · счёт» under it, the amount with its sign; «проверить» as a mark.
-private struct RecordRowView: View {
-    let row: RecordRow
-
-    @Environment(\.dynamicTypeSize) private var typeSize
-
-    var body: some View {
-        let stacked = RecordRowLayout.stacks(at: typeSize)
-        let layout = stacked
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
-            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
-        layout {
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    // In a button: without its own style the title would take the tint
-                    Text(row.title)
-                        .foregroundStyle(.primary)
-                        .lineLimit(2)
-                    if row.needsReview {
-                        Image(systemName: "exclamationmark.circle")
-                            .foregroundStyle(.orange)
-                            .accessibilityLabel("Проверить")
-                    }
-                }
-                if !row.details.isEmpty {
-                    // Two lines: at the largest sizes before the accessibility ones the account's name was cut off
-                    Text(row.details)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                }
-            }
-            if !stacked {
-                Spacer(minLength: 8)
-            }
-            Text(row.amount)
-                .monospacedDigit()
-                .foregroundStyle(row.isIncome ? Color.green : Color.primary)
-                .lineLimit(1)
-                // Digit groups hold together with non-breaking spaces: under the title it shrinks rather than cuts
-                .minimumScaleFactor(stacked ? 0.7 : 1)
-                .layoutPriority(1)
-        }
-        .accessibilityElement(children: .combine)
-    }
-}
