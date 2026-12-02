@@ -221,6 +221,11 @@ final class SignInFlowTests {
         await session.signOut()
         // A refresh started after the screens forgot the list finds no session to go with
         #expect(sessionWhenChanged.values == [nil])
+        // The server still closes the session the phone left (#478): without its cookie it would keep it for 30 days
+        let request = try #require(await harness.transport.requests.first)
+        #expect(request.httpMethod == "DELETE")
+        #expect(request.url?.path() == "/api/auth/session")
+        #expect(request.value(forHTTPHeaderField: "Cookie") == "daftar_session=\(SignInReply.sessionSecret)")
     }
 
     @Test("вход, открытый до #467, узнаёт аккаунт при старте приложения (#475)")
