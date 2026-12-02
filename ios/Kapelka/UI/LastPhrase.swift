@@ -112,7 +112,7 @@ struct LastPhrase: Equatable, Sendable {
     static let removedLineId = "removed"
     /// The card's words for a phrase taken off the phone; the swipe «Удалить» on «Записать» says them too (#346).
     static let removedText = "Удалено с телефона"
-    static let notFoundText = "Не нашёл операцию — скажи с суммой, например: „кофе 25 тысяч“"
+    static let notFoundText = "Не нашёл операцию — скажите с суммой, например: „кофе 25 тысяч“"
     static let repeatedFootnote = "Первый ответ потерялся — не знаю, было ли что-то без суммы"
 
     /// The last phrase in the queue, payments left out: added last, so the newest.
@@ -190,7 +190,7 @@ struct LastPhrase: Equatable, Sendable {
         let sending = LastPhrase(id: capture.clientId, heard: heard(capture.text), lines: [sendingLine], note: note)
         // One request at a time, oldest first: one out now means this one goes in the same pass
         if state.sendingId != nil { return sending }
-        if !context.configured { return card(.notConfigured, "Укажи адрес и токен", settings: true) }
+        if !context.configured { return card(.notConfigured, "Укажите адрес и токен", settings: true) }
         if state.tokenRefused { return card(.tokenRefused, "Сервер не принял токен", settings: true) }
         if let notBefore = state.notBefore, notBefore > context.now {
             let time = RussianDate.formatter("HH:mm", context.calendar).string(from: notBefore)
@@ -219,7 +219,7 @@ struct LastPhrase: Equatable, Sendable {
 
     private static func removedCard(_ clientId: UUID, _ removed: LastPhraseMarks.Removed) -> LastPhrase {
         let text = removed.mayBeOnServer
-            ? "\(removedText) — она уже уходила на сервер, проверь «Записи»"
+            ? "\(removedText) — она уже уходила на сервер, проверьте «Записи»"
             : removedText
         let line = Line(id: removedLineId, kind: .deleted, text: text, explanation: nil, record: nil)
         return LastPhrase(id: clientId, heard: heard(removed.text), lines: [line])
@@ -272,7 +272,7 @@ struct LastPhrase: Equatable, Sendable {
     private static func unwritten(_ reply: CaptureReply) -> [Line] {
         let names = reply.withoutAmount.map(\.description).filter { !$0.isEmpty }
         if !names.isEmpty {
-            let text = "Без суммы, не записал: \(names.joined(separator: ", ")) — скажи с суммой"
+            let text = "Без суммы, не записал: \(names.joined(separator: ", ")) — скажите с суммой"
             return [Line(id: "without-amount", kind: .withoutAmount, text: text, explanation: nil, record: nil)]
         }
         guard reply.records.isEmpty else { return [] }

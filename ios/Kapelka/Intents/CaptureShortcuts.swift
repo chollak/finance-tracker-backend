@@ -37,7 +37,7 @@ final class ListenRequest {
 struct RecordExpenseIntent: AppIntent {
     static var title: LocalizedStringResource { "Записать трату" }
     static var description: IntentDescription {
-        IntentDescription("Открывает Kapelka и сразу слушает. Скажи трату — после паузы она записана.")
+        IntentDescription("Открывает Kapelka и сразу слушает. Скажите трату — после паузы она записана.")
     }
     static var openAppWhenRun: Bool { true }
 
@@ -149,7 +149,7 @@ struct RecordPaymentIntent: AppIntent {
 
     @Parameter(
         title: "Сумма текстом (старое)",
-        description: "Прежнее поле — очисти его: с суммой текстом быстрые команды падают, когда Wallet ещё не знает суммы."
+        description: "Прежнее поле — очистите его: с суммой текстом быстрые команды падают, когда Wallet ещё не знает суммы."
     )
     var amount: String?
 

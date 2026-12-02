@@ -63,7 +63,7 @@ struct CaptureClient: CaptureSending {
             request = try Self.request(for: capture, to: configuration, accountName: account)
         } catch {
             // A payment without an amount is refused when queued and never pending; this only keeps it from looping
-            return .rejected("Kapelka не может отправить эту запись — запиши её в Mini App")
+            return .rejected("Kapelka не может отправить эту запись — запишите её в Mini App")
         }
         let outcome: SendOutcome
         do {

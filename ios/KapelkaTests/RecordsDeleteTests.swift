@@ -127,7 +127,7 @@ struct RecordsDeleteTests {
         ])
     }
 
-    @Test("без связи удаление ничего не меняет: строка на месте, «Нет связи — попробуй позже»")
+    @Test("без связи удаление ничего не меняет: строка на месте, «Нет связи — попробуйте позже»")
     func deleteOffline() async throws {
         let routes = RoutedTransport(page: [page([Self.c, Self.b, Self.a])], edits: [.failure(.notConnectedToInternet)])
         let list = try list(routes)
@@ -136,7 +136,7 @@ struct RecordsDeleteTests {
         await list.delete("b")
 
         #expect(ids(list) == ["c", "b", "a"])
-        #expect(list.notice?.text == "Нет связи — попробуй позже")
+        #expect(list.notice?.text == "Нет связи — попробуйте позже")
         #expect(list.notice?.restorable.isEmpty == true)
     }
 
@@ -249,7 +249,7 @@ struct RecordsDeleteTests {
         answer.open()
         await deleting
         #expect(ids(list) == ["c", "b", "a"])
-        #expect(list.notice?.text == "Нет связи — попробуй позже")
+        #expect(list.notice?.text == "Нет связи — попробуйте позже")
     }
 
     @Test("«Вернуть» последней загруженной строки, пока следующая страница в пути, — строка снова в конце, и на диске")

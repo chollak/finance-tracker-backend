@@ -165,10 +165,10 @@ extension ConnectionReport {
     var text: String {
         switch self {
         case .badAddress: SettingsMessage.badAddress
-        case .noAnswer(.offline): "Нет связи — проверь сеть, Tailscale и адрес"
+        case .noAnswer(.offline): "Нет связи — проверьте сеть, Tailscale и адрес"
         case .noAnswer(.noAnswer): "Сервер не ответил — ПК спит или Kapelka не запущена"
-        case .noAnswer(.busy): "Сервер просит подождать — попробуй позже"
-        case .notKapelka: "По этому адресу отвечает не Kapelka — проверь адрес"
+        case .noAnswer(.busy): "Сервер просит подождать — попробуйте позже"
+        case .notKapelka: "По этому адресу отвечает не Kapelka — проверьте адрес"
         case let .kapelka(botWorks, token): botWorks ? token.text : "\(token.text). \(Self.botFailed(token))"
         }
     }
@@ -184,9 +184,9 @@ private extension TokenCheck {
         switch self {
         case .accepted: "Сервер доступен, токен принят"
         case .refused: "Сервер не принял токен"
-        case .notSetUp: "На сервере не задан токен — задай его и перезапусти Kapelka"
-        case .unknown: "Сервер доступен, токен не проверен — попробуй позже"
-        case .missing: "Сервер доступен — вставь токен"
+        case .notSetUp: "На сервере не задан токен — задайте его и перезапустите Kapelka"
+        case .unknown: "Сервер доступен, токен не проверен — попробуйте позже"
+        case .missing: "Сервер доступен — вставьте токен"
         case .malformed: "Сервер доступен. \(SettingsMessage.text(for: .badToken))"
         }
     }

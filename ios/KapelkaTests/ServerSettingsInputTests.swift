@@ -38,4 +38,9 @@ struct ServerSettingsInputTests {
     func refusesToken(raw: String) {
         #expect(throws: SettingsError.badToken) { try CaptureToken.validated(raw) }
     }
+
+    @Test("пустой токен — «Вставьте токен», на «вы» (#312)")
+    func noTokenMessage() {
+        #expect(SettingsMessage.text(for: .noToken) == "Вставьте токен")
+    }
 }

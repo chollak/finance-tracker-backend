@@ -21,14 +21,16 @@ struct SignatureLine: Equatable, Sendable {
         isExpired
             ? "Подпись истекла: после закрытия приложение не откроется, а оплаты Apple Pay не запишутся. "
                 + "Подключите iPhone к маку и снова нажмите Run в Xcode."
-            : "Сборка с бесплатным Apple ID живёт 7 дней. До срока подключи iPhone и снова нажми Run в Xcode — "
+            : "Сборка с бесплатным Apple ID живёт 7 дней. До срока подключите iPhone и снова нажмите Run в Xcode — "
                 + "иначе приложение не откроется, а оплаты Apple Pay не запишутся."
     }
 
     /// Nil when the build has no signature date (the simulator, the App Store).
     static func of(expiresAt: Date?, now: Date, calendar: Calendar) -> SignatureLine? {
         guard let expiresAt else { return nil }
+        // A non-breaking space: «9 декабря» never splits across lines (#312)
         let day = RussianDate.formatter("d MMMM", calendar).string(from: expiresAt)
+            .replacingOccurrences(of: " ", with: "\u{00A0}")
         let time = RussianDate.formatter("HH:mm", calendar).string(from: expiresAt)
         guard expiresAt > now else {
             return SignatureLine(text: "Подпись сборки истекла \(day) в \(time)", isUrgent: true, isExpired: true)

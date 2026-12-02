@@ -145,13 +145,13 @@ struct RecordsView: View {
             ContentUnavailableView(
                 "Записей пока нет",
                 systemImage: "tray",
-                description: Text("Скажи или напиши трату во вкладке «Записать»")
+                description: Text("Скажите или напишите трату во вкладке «Записать»")
             )
         case .notConfigured:
             ContentUnavailableView {
                 Label("Нет адреса сервера", systemImage: "gearshape")
             } description: {
-                Text("Укажи его в настройках — и здесь появятся записи")
+                Text("Укажите его в настройках — и здесь появятся записи")
             } actions: {
                 // Not `.borderedProminent`: with the black-or-white tint it is white on white in the dark theme
                 Button("Настройки", action: openSettings)

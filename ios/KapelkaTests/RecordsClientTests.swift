@@ -148,7 +148,7 @@ struct RecordsClientTests {
         #expect(ended.value.isEmpty)
     }
 
-    @Test("нет адреса — запрос не уходит, «укажи адрес»")
+    @Test("нет адреса — запрос не уходит, «укажите адрес»")
     func notConfigured() async throws {
         let harness = try RecordsHarness(settings: TestSettings(configured: false))
         let client = harness.client

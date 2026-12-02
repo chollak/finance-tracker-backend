@@ -101,7 +101,7 @@ struct CategoryPickerTests {
         #expect(await routes.recordEdits.requests.isEmpty)
     }
 
-    @Test("без связи — ничего не меняется, «Нет связи — попробуй позже», шторка открыта")
+    @Test("без связи — ничего не меняется, «Нет связи — попробуйте позже», шторка открыта")
     func choiceOffline() async throws {
         let routes = RoutedTransport(
             page: [Self.firstPage],
@@ -115,7 +115,7 @@ struct CategoryPickerTests {
 
         #expect(await picker.choose("cat-food") == false)
 
-        #expect(picker.problem == "Нет связи — попробуй позже")
+        #expect(picker.problem == "Нет связи — попробуйте позже")
         #expect(picker.savingId == nil)
         #expect(row("b", in: list)?.details == "Кафе")
         #expect(list.record(id: "b")?.categoryId == "cat-cafe")
@@ -129,7 +129,7 @@ struct CategoryPickerTests {
         let picker = try picker(for: "b", in: list)
 
         await picker.load()
-        #expect(picker.choices == .failed(.later(.noAnswer), message: "Сервер не ответил — попробуй позже"))
+        #expect(picker.choices == .failed(.later(.noAnswer), message: "Сервер не ответил — попробуйте позже"))
 
         await picker.load()
         #expect(try picker.choices == loaded([Self.cafe, Self.food]))
@@ -211,7 +211,7 @@ struct CategoryPickerTests {
 
         #expect(await picker.choose("cat-food") == false)
 
-        #expect(picker.choices == .failed(.later(.offline), message: "Категории уже нет. Нет связи — попробуй позже"))
+        #expect(picker.choices == .failed(.later(.offline), message: "Категории уже нет. Нет связи — попробуйте позже"))
     }
 
     @Test(
@@ -219,9 +219,9 @@ struct CategoryPickerTests {
         arguments: [
             (FakeTransport.Reply.http(401, body: ServerReply.invalidToken), RecordsFailure.signedOut,
              "Войдите через Telegram во вкладке «Записи»"),
-            (.failure(.notConnectedToInternet), .later(.offline), "Нет связи — попробуй позже"),
+            (.failure(.notConnectedToInternet), .later(.offline), "Нет связи — попробуйте позже"),
             (.http(429, body: ServerReply.rateLimited, headers: ["Retry-After": "60"]), .later(.busy),
-             "Сервер просит подождать — попробуй позже"),
+             "Сервер просит подождать — попробуйте позже"),
             (.http(400, body: "bad"), .refused, "Сервер не принял запрос"),
         ]
     )

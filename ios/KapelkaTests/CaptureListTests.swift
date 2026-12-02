@@ -94,7 +94,7 @@ struct CaptureListTests {
         #expect(row.kind == .error)
         #expect(row.status == "Ошибка · 14:32")
         #expect(row.text == "кофе 25к")
-        #expect(row.reason == "старше 30 дней — сервер такие не берёт, запиши в Mini App")
+        #expect(row.reason == "старше 30 дней — сервер такие не берёт, запишите в Mini App")
         #expect(row.canDelete == false)
     }
 
@@ -171,11 +171,11 @@ struct CaptureListTests {
 
     @Test("оплата не ушла с телефона — «Не отправлено» и причина; ответ 400 — «Ошибка»")
     func refusedPayment() throws {
-        let kept = try #require(rows([payment(.rejected, rejection: "валюта EUR — Kapelka пишет только сумы и доллары, запиши в Mini App")]).first)
+        let kept = try #require(rows([payment(.rejected, rejection: "валюта EUR — Kapelka пишет только сумы и доллары, запишите в Mini App")]).first)
         #expect(kept.kind == .error)
         #expect(kept.status == "Не отправлено · 14:32 · Apple Pay")
         #expect(kept.text == "Ooo Mazzali Super Food · 28\u{00A0}000,00\u{00A0}UZS")
-        #expect(kept.reason == "валюта EUR — Kapelka пишет только сумы и доллары, запиши в Mini App")
+        #expect(kept.reason == "валюта EUR — Kapelka пишет только сумы и доллары, запишите в Mini App")
         #expect(kept.canDelete == false)
 
         let refused = try #require(rows([payment(.rejected, rejection: "currency must be UZS or USD", attempts: 1)]).first)
@@ -293,16 +293,16 @@ struct CaptureListTests {
     @Test("ответ «Отправить очередь»: «всё отправлено»; токен и настройки — первыми, какой бы ни была причина")
     func afterSending() {
         var state = waitingQueue(.offline)
-        #expect(QueueStatus.afterSending(state, configured: false) == "Укажи адрес и токен в настройках Kapelka")
+        #expect(QueueStatus.afterSending(state, configured: false) == "Укажите адрес и токен в настройках Kapelka")
         state.tokenRefused = true
-        #expect(QueueStatus.afterSending(state, configured: true) == "Сервер не принял токен — проверь токен в настройках Kapelka")
+        #expect(QueueStatus.afterSending(state, configured: true) == "Сервер не принял токен — проверьте токен в настройках Kapelka")
 
         state.tokenRefused = false
         state.captures = [capture("кофе", .rejected, rejection: "Text is too long (maximum 2000 characters)")]
         #expect(QueueStatus.afterSending(state, configured: true) == "Всё отправлено")
 
         state.tokenRefused = true
-        #expect(QueueStatus.afterSending(state, configured: true) == "Сервер не принял токен — проверь токен в настройках Kapelka")
-        #expect(QueueStatus.afterSending(state, configured: false) == "Укажи адрес и токен в настройках Kapelka")
+        #expect(QueueStatus.afterSending(state, configured: true) == "Сервер не принял токен — проверьте токен в настройках Kapelka")
+        #expect(QueueStatus.afterSending(state, configured: false) == "Укажите адрес и токен в настройках Kapelka")
     }
 }

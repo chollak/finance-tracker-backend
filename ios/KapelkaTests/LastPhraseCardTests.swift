@@ -154,9 +154,9 @@ struct LastPhraseCardTests {
 
         await card.delete(.fromPhone(id))
 
-        #expect(texts(card) == ["Удалено с телефона — она уже уходила на сервер, проверь «Записи»"])
+        #expect(texts(card) == ["Удалено с телефона — она уже уходила на сервер, проверьте «Записи»"])
         let restarted = await self.card(parts)
-        #expect(texts(restarted) == ["Удалено с телефона — она уже уходила на сервер, проверь «Записи»"])
+        #expect(texts(restarted) == ["Удалено с телефона — она уже уходила на сервер, проверьте «Записи»"])
     }
 
     @Test("отметка «удалено с телефона», сохранённая до FT-256, читается")
@@ -264,7 +264,7 @@ struct LastPhraseCardTests {
         #expect(parts.memory.marks?.deleted == [])
     }
 
-    @Test("без связи — ничего не меняется: «Нет связи — попробуй позже», «Удалить» на месте")
+    @Test("без связи — ничего не меняется: «Нет связи — попробуйте позже», «Удалить» на месте")
     func deleteOffline() async throws {
         defer { cleanUp() }
         let parts = try await writtenParts(edits: [.failure(.notConnectedToInternet), .failure(.notConnectedToInternet)])
@@ -272,7 +272,7 @@ struct LastPhraseCardTests {
 
         await card.delete(.onServer(Self.both))
 
-        #expect(parts.list.notice?.text == "Нет связи — попробуй позже")
+        #expect(parts.list.notice?.text == "Нет связи — попробуйте позже")
         #expect(shown(card)?.lines.map(\.kind) == [.written, .written])
         #expect(shown(card)?.deletion == .onServer(Self.both))
     }

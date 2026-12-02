@@ -79,7 +79,7 @@ struct CaptureDeleteTests {
         #expect(try harness.store.load().captures.map(\.text) == ["такси 18к"])
     }
 
-    @Test("свайп «Удалить»: запрос не уходил с телефона (нет сети) — молча; уходил (таймаут) — «проверь «Записи»» (FT-256)")
+    @Test("свайп «Удалить»: запрос не уходил с телефона (нет сети) — молча; уходил (таймаут) — «проверьте «Записи»» (FT-256)")
     func swipeTellsOnlyWhenItMayBeOnServer() async throws {
         let harness = try QueueHarness(transport: FakeTransport([.failure(.notConnectedToInternet), .failure(.timedOut)]))
         let queue = harness.makeQueue()
@@ -91,13 +91,13 @@ struct CaptureDeleteTests {
         await queue.flush()
         #expect(
             CaptureRow.deleteNote(try await queue.remove(timedOut.clientId))
-                == "Удалено. Запись уже уходила на сервер — проверь «Записи»"
+                == "Удалено. Запись уже уходила на сервер — проверьте «Записи»"
         )
     }
 
     @Test("свайп «Удалить», а запрос уже ушёл — не удалено, и сказано почему")
     func swipeWhileSending() {
-        #expect(CaptureRow.deleteNote(nil) == "Запись уже отправляется — если сервер её запишет, удали её в «Записях»")
+        #expect(CaptureRow.deleteNote(nil) == "Запись уже отправляется — если сервер её запишет, удалите её в «Записях»")
     }
 
     /// The same delete as the card's «Удалить с телефона», so the card's words when the field has none (#346, decision
@@ -115,9 +115,9 @@ struct CaptureDeleteTests {
         let timedOut = try await queue.add("такси 18к")
         await queue.flush()
         #expect(said(CaptureRow.deleteNote(try await queue.remove(timedOut.clientId)))
-            == "Удалено. Запись уже уходила на сервер — проверь «Записи»")
+            == "Удалено. Запись уже уходила на сервер — проверьте «Записи»")
         #expect(said(CaptureRow.deleteNote(nil))
-            == "Запись уже отправляется — если сервер её запишет, удали её в «Записях»")
+            == "Запись уже отправляется — если сервер её запишет, удалите её в «Записях»")
         let failed = "Не удалилось: \(QueueError.unavailable.localizedDescription)"
         #expect(said(failed) == failed)
     }

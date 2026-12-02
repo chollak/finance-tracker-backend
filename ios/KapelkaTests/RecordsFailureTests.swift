@@ -71,7 +71,7 @@ struct RecordsFailureTests {
             let failure = try await failure(of: call, answering: reply)
             #expect(failure == .later(.offline), "\(name)")
         }
-        #expect(RecordsFailure.later(.offline).message == "Нет связи — попробуй позже")
+        #expect(RecordsFailure.later(.offline).message == "Нет связи — попробуйте позже")
         #expect(RecordsFailure.later(.offline).reason == "нет связи")
     }
 
@@ -93,7 +93,7 @@ struct RecordsFailureTests {
             let failure = try await failure(of: call, answering: reply)
             #expect(failure == .later(.noAnswer), "\(name)")
         }
-        #expect(RecordsFailure.later(.noAnswer).message == "Сервер не ответил — попробуй позже")
+        #expect(RecordsFailure.later(.noAnswer).message == "Сервер не ответил — попробуйте позже")
         #expect(RecordsFailure.later(.noAnswer).reason == "сервер не ответил")
     }
 
@@ -104,7 +104,7 @@ struct RecordsFailureTests {
             let failure = try await failure(of: call, answering: reply)
             #expect(failure == .later(.busy), "\(name)")
         }
-        #expect(RecordsFailure.later(.busy).message == "Сервер просит подождать — попробуй позже")
+        #expect(RecordsFailure.later(.busy).message == "Сервер просит подождать — попробуйте позже")
         #expect(RecordsFailure.later(.busy).reason == "сервер просит подождать")
     }
 
@@ -199,9 +199,9 @@ struct RecordsFailureTests {
         #expect(RecordsFailure.refused.systemImage == "xmark.circle")
     }
 
-    @Test("нет адреса — «укажи адрес сервера»")
+    @Test("нет адреса — «укажите адрес сервера»")
     func notConfiguredMessage() {
-        #expect(RecordsFailure.notConfigured.message == "Укажи адрес сервера в настройках Kapelka")
+        #expect(RecordsFailure.notConfigured.message == "Укажите адрес сервера в настройках Kapelka")
     }
 
     private func failure(

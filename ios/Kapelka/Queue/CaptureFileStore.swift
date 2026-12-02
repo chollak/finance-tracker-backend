@@ -39,7 +39,7 @@ enum QueueError: Error, Equatable, LocalizedError {
     case unavailable
 
     var errorDescription: String? {
-        "очередь на телефоне пока закрыта — разблокируй телефон и попробуй ещё раз"
+        "очередь на телефоне пока закрыта — разблокируйте телефон и попробуйте ещё раз"
     }
 }
 

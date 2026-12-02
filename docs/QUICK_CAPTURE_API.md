@@ -490,7 +490,7 @@ also sent again). Sent again with the same `clientId`, the payment is written on
 answers a user lookup that failed, with the message `The user could not be looked up, send it again` (#315,
 [User id resolution](#user-id-resolution)): nothing is written, and the queue sends the payment again.
 
-For the queue of FT-161: `400` — an error at the record, it is not sent again; `401`/`403` — stop, «проверь токен»;
+For the queue of FT-161: `400` — an error at the record, it is not sent again; `401`/`403` — stop, «проверьте токен»;
 `429`, `5xx`, no network — later, with the same `clientId` and `capturedAt`.
 
 ### For the iOS client (FT-179)

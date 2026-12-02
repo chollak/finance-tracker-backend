@@ -27,7 +27,7 @@ enum WrittenText {
     }
 
     static func title(needsReview: Bool) -> String {
-        needsReview ? "Записал, проверь" : "Записал"
+        needsReview ? "Записал, проверьте" : "Записал"
     }
 
     /// «1 запись», «3 записи», «5 записей».
