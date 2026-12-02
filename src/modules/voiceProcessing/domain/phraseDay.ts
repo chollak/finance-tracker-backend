@@ -1,4 +1,4 @@
-import { addDaysToDateOnly } from '../../../shared/domain/dates/dateOnly';
+import { addDaysToDateOnly, isValidDateOnly } from '../../../shared/domain/dates/dateOnly';
 import { conservativeKeywordPattern } from '../../../shared/domain/semantics/semanticKeywords';
 
 /** «сегодня», «вчера», «позавчера» — and in Uzbek and English: how many days before the day the phrase was said. */
@@ -52,4 +52,25 @@ export function phraseDayOf(text: string, today: string): PhraseDay | null {
     text: text.replace(DAY_WORD_PATTERN, ' ').replace(/\s+/g, ' ').trim(),
     date: addDaysToDateOnly(today, -daysBack),
   };
+}
+
+// «25го», «25-го», «25 числа»: a day of the month, without its month
+const DAY_OF_MONTH = /(?<![\p{L}\p{N}.,])([1-9]|[12]\d|3[01])(?:\s?-?го|\s+числа)(?![\p{L}\p{N}])/giu;
+
+/** The day of the month a phrase names without a month («коммуналка 25го», #300); null for none or more than one. */
+export function dayOfMonthNamed(text: string): number | null {
+  const days = [...text.matchAll(DAY_OF_MONTH)].map(match => Number(match[1]));
+  return days.length === 1 ? days[0] : null;
+}
+
+/** The latest `day` of a month up to `today`: this month's once it has come, else that of the latest month with one. */
+export function latestDayOfMonth(day: number, today: string): string {
+  const [year, month] = today.split('-').map(Number);
+  // A 31st is at most two months back; twelve is a bound, not a case
+  for (let back = 0; back < 12; back += 1) {
+    const first = new Date(Date.UTC(year, month - 1 - back, 1));
+    const date = `${first.toISOString().slice(0, 8)}${String(day).padStart(2, '0')}`;
+    if (isValidDateOnly(date) && date <= today) return date;
+  }
+  return today;
 }

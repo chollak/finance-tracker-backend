@@ -76,16 +76,19 @@ describe('the set of typical phrases (#307)', () => {
   });
 
   describe('phrases today\'s code writes wrongly — held to what it writes now, until their issue is fixed', () => {
-    it.each(known.map(phrase => [phrase.id, phrase.knownIssue!.issue, phrase.phrase, phrase] as const))(
-      '%s (#%i): «%s»',
-      async (_id, _issue, _text, phrase) => {
-        const outcome = await written(phrase);
+    // None may be left (#300 fixed the last two): `it.each` refuses an empty table
+    if (known.length > 0) {
+      it.each(known.map(phrase => [phrase.id, phrase.knownIssue!.issue, phrase.phrase, phrase] as const))(
+        '%s (#%i): «%s»',
+        async (_id, _issue, _text, phrase) => {
+          const outcome = await written(phrase);
 
-        expect(outcome).toEqual(phrase.knownIssue!.now);
-        // Once the code writes the expected records, the mark goes: the phrase is an ordinary one of the set
-        expect(differences(phrase.expected, outcome)).not.toEqual([]);
-      }
-    );
+          expect(outcome).toEqual(phrase.knownIssue!.now);
+          // Once the code writes the expected records, the mark goes: the phrase is an ordinary one of the set
+          expect(differences(phrase.expected, outcome)).not.toEqual([]);
+        }
+      );
+    }
 
     it('are listed with their issues', () => {
       const lines = known.map(phrase => `#${phrase.knownIssue!.issue} ${phrase.id}: ${phrase.knownIssue!.note}`);

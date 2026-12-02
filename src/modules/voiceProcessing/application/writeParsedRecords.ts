@@ -31,6 +31,7 @@ import { MAX_RECORD_AMOUNT_MINOR, noteWithinLimit } from '../../../shared/applic
 import { MINOR_PER_MAJOR } from '../../../shared/domain/money/money';
 import { isSuspiciouslyLarge } from '../domain/largeAmount';
 import { CaptureNotSavedError } from '../domain/voiceErrors';
+import { checkAiAnswer } from './checkAiAnswer';
 
 /**
  * The one place a parsed phrase becomes records (#301): what the text and the voice paths both call once the phrase
@@ -208,8 +209,11 @@ export class ParsedRecordWriter {
    * Everything a parsed phrase holds, written: its records checked against the phrase first, its debts, and the items
    * named without an amount handed back for the «Сколько?» question.
    */
-  async writeParsed(parsed: AnalysisResult, phrase: PhraseWrite): Promise<ProcessedTransaction> {
+  async writeParsed(answer: AnalysisResult, phrase: PhraseWrite): Promise<ProcessedTransaction> {
     const { text } = phrase;
+    // The answer within its contract first — amounts above zero, real days up to the day of input (#300) — so the
+    // checks against the phrase read what will be written
+    const parsed = checkAiAnswer(answer, text, phrase.today);
     // «нал», «картой», «$» in the phrase: which account and currency (FT-103)
     const hints = detectPaymentHints(text);
 
