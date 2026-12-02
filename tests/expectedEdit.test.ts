@@ -58,6 +58,7 @@ describe('PUT /api/transactions/:id with expected (#480)', () => {
   afterEach(async () => {
     await api.close();
     await db.close();
+    jest.restoreAllMocks();
   });
 
   async function call(method: string, url: string, body?: unknown): Promise<{ status: number; body: any }> {
@@ -294,7 +295,84 @@ describe('PUT /api/transactions/:id with expected (#480)', () => {
     });
   });
 
+  it('a note or a merchant kept with spaces around it in the database is compared trimmed: no endless conflict (#491)', async () => {
+    const id = await record();
+    await db.dataSource.query(`UPDATE transactions SET description = '  кофе ', merchant = ' Bon  ' WHERE id = ?`, [id]);
+
+    // The phone saw them as the server sends them, spaces and all
+    const res = await put(id, {
+      description: 'латте', merchant: 'Starbucks', expected: { description: '  кофе ', merchant: ' Bon  ' },
+    });
+
+    expect(res.body.data.conflicts).toEqual([]);
+    expect(await seen(id)).toMatchObject({ description: 'латте', merchant: 'Starbucks' });
+  });
+
+  /**
+   * #491: an edit of the Mini App and one of the phone over the same record at once. Without a queue the phone's would
+   * read the record before the Mini App's write lands and write its category over it, silently.
+   */
+  it('two PUTs of one record at once run one after another: the second sees what the first wrote (#491)', async () => {
+    const id = await record();
+    const saw = await seen(id);
+    const repository = transactionModule.getRepository();
+    const update = repository.update.bind(repository);
+    jest.spyOn(repository, 'update').mockImplementation(async (...args) => {
+      await new Promise(resolve => setTimeout(resolve, 50));
+      return update(...args);
+    });
+    const transport = await categoryIdOf('Транспорт');
+    const groceries = await categoryIdOf('Продукты');
+
+    const [miniApp, phone] = await Promise.all([
+      transactionModule.getUpdateTransactionUseCase().execute({ id, categoryId: transport }),
+      transactionModule.getUpdateTransactionUseCase().executeChecked(
+        { id, categoryId: groceries }, pick(saw, ['categoryId', 'needsReview', 'type'])
+      ),
+    ]);
+
+    expect(miniApp.success && phone.success).toBe(true);
+    expect(phone.success && phone.data.conflicts.map(conflict => conflict.field)).toEqual(['categoryId', 'needsReview']);
+    expect((await seen(id)).categoryId).toBe(transport);
+  });
+
+  it('the learning PUT of the Mini App waits for the same record’s edit too (#491)', async () => {
+    const id = await record();
+    const saw = await seen(id);
+    const repository = transactionModule.getRepository();
+    const update = repository.update.bind(repository);
+    jest.spyOn(repository, 'update').mockImplementation(async (...args) => {
+      await new Promise(resolve => setTimeout(resolve, 50));
+      return update(...args);
+    });
+    const transport = await categoryIdOf('Транспорт');
+
+    const [, phone] = await Promise.all([
+      transactionModule.getUpdateTransactionWithLearningUseCase().execute({ id, categoryId: transport }),
+      transactionModule.getUpdateTransactionUseCase().executeChecked(
+        { id, categoryId: await categoryIdOf('Продукты') }, pick(saw, ['categoryId', 'needsReview', 'type'])
+      ),
+    ]);
+
+    expect(phone.success && phone.data.conflicts).toHaveLength(2);
+    expect((await seen(id)).categoryId).toBe(transport);
+  });
+
   describe('400, nothing written', () => {
+    it.each(['__proto__', 'hasOwnProperty', 'constructor', 'toString'])(
+      'a key of every object, %s, is not a field of an edit (#491)',
+      async key => {
+        const id = await record();
+        const before = await seen(id);
+
+        // Written by hand: an object literal would make `__proto__` the prototype, not a key
+        const res = await put(id, JSON.parse(`{"description":"латте","expected":{"description":"кофе","${key}":"x"}}`));
+
+        expect([res.status, res.body.error?.code]).toEqual([400, 'VALIDATION_ERROR']);
+        expect(await seen(id)).toEqual(before);
+      }
+    );
+
     it.each([
       ['expected not an object', () => ({ description: 'латте', expected: 'x' })],
       ['a field expected does not know', () => ({ description: 'латте', expected: { description: 'кофе', colour: 'red' } })],
