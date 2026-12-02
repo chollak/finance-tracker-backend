@@ -59,9 +59,13 @@ export function storedEditValues(record: Transaction): Required<EditValues> {
   };
 }
 
-/** The stored value of a field as the record shows it: no merchant is null, as in the history. */
+/**
+ * The stored value of a field as the record shows it: the note and the merchant as kept, not trimmed as compared
+ * (#495); no merchant is null, as in the history.
+ */
 function shownValue(record: Transaction, field: EditField): unknown {
   if (field === 'merchant') return record.merchant || null;
+  if (field === 'description') return record.description ?? '';
   return storedEditValues(record)[field];
 }
 

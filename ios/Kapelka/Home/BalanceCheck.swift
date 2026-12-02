@@ -1,0 +1,232 @@
+import Foundation
+import os
+
+/// The server's numbers on the last page of a synchronisation (`checks` of `GET /api/sync`): its balances, the total
+/// and the month, from the same snapshot as the copy.
+struct SyncChecks: Codable, Equatable, Sendable {
+    struct AccountCheck: Codable, Equatable, Sendable {
+        let id: String
+        let balanceMinor: Int
+    }
+
+    struct MonthCheck: Codable, Equatable, Sendable {
+        let from: String
+        let to: String
+        let incomeMinor: Int
+        let expenseMinor: Int
+        let needsReviewCount: Int
+
+        var range: MonthRange { MonthRange(from: from, to: to) }
+    }
+
+    let cursor: Int
+    let accounts: [AccountCheck]
+    let totalMinor: Int
+    let month: MonthCheck
+
+    /// As the copy keeps them (`LocalStore.checks`); `nil` for anything else.
+    init?(_ value: JSONValue?) {
+        guard let value, value != .null,
+              let data = try? JSONEncoder().encode(value),
+              let checks = try? JSONDecoder().decode(SyncChecks.self, from: data) else { return nil }
+        self = checks
+    }
+}
+
+/// One number the phone counted otherwise than the server.
+struct CheckDifference: Equatable, Sendable {
+    /// «счёт acc-1», «итог», «доход месяца»…
+    let what: String
+    let phone: Int
+    let server: Int
+    /// Money in this currency; `nil` — a count of records.
+    var currency: String? = "UZS"
+
+    /// «счёт acc-1: на телефоне 25 000 сум, на сервере 20 000 сум, разница 5 000 сум» — for the journal on the phone;
+    /// the difference is how far the phone is off.
+    var text: String {
+        let shown = { (number: Int) in currency.map { MoneyText.format(minor: number, currency: $0) } ?? "\(number)" }
+        return "\(what): на телефоне \(shown(phone)), на сервере \(shown(server)), разница \(shown(phone - server))"
+    }
+}
+
+extension MoneyBook {
+    /// What differs from `checks`, the month being `checks.month` — not the phone's clock (раздел 5). The copy given is
+    /// the clean one, without the waiting operations: the server has not seen them.
+    func differences(from checks: SyncChecks) -> [CheckDifference] {
+        let summary = balances()
+        let phone = Dictionary(summary.accounts.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var differences: [CheckDifference] = []
+        for check in checks.accounts {
+            let counted = phone[check.id]
+            if counted?.balanceMinor != check.balanceMinor {
+                differences.append(CheckDifference(
+                    what: "счёт \(check.id)", phone: counted?.balanceMinor ?? 0, server: check.balanceMinor,
+                    currency: counted?.account.currency ?? "UZS"
+                ))
+            }
+        }
+        if summary.totalMinor != checks.totalMinor {
+            differences.append(CheckDifference(what: "итог", phone: summary.totalMinor, server: checks.totalMinor))
+        }
+        let month = self.month(checks.month.range)
+        let server = checks.month
+        if month.incomeMinor != server.incomeMinor {
+            differences.append(CheckDifference(what: "доход месяца", phone: month.incomeMinor, server: server.incomeMinor))
+        }
+        if month.expenseMinor != server.expenseMinor {
+            differences.append(CheckDifference(what: "расход месяца", phone: month.expenseMinor, server: server.expenseMinor))
+        }
+        if month.needsReviewCount != server.needsReviewCount {
+            differences.append(CheckDifference(
+                what: "записей на проверке", phone: month.needsReviewCount, server: server.needsReviewCount, currency: nil
+            ))
+        }
+        return differences
+    }
+
+    /// The copy as the server sent it: no waiting operations laid over.
+    static func clean(_ store: LocalStore) async throws(StoreError) -> MoneyBook {
+        MoneyBook(
+            accounts: try await store.accounts(),
+            records: try await store.records(),
+            moves: try await store.moves(),
+            usdRateMinor: UsdRate.effectiveMinor(try await store.usdRate())
+        )
+    }
+}
+
+/// The rate in effect from the copy's `usdRate` (`GET /api/rates/usd`): `effective.rateMinor`, the user's own or the
+/// Central Bank's.
+enum UsdRate {
+    static func effectiveMinor(_ value: JSONValue?) -> Int? {
+        guard case let .object(rate)? = value, case let .object(effective)? = rate["effective"],
+              case let .number(minor)? = effective["rateMinor"], minor > 0 else { return nil }
+        return Int(minor)
+    }
+}
+
+/// What the check after a synchronisation found.
+enum BalanceCheckOutcome: Equatable, Sendable {
+    /// The last page brought no checks: nothing to check.
+    case noChecks
+    case matched
+    /// It did not match, a full load came and then it did.
+    case reloaded
+    /// It did not match after a full load: the screens show the server's numbers until it does.
+    case serverNumbers
+    /// It did not match and the full load did not come: the phone's own numbers, another try with the next sync.
+    case different
+}
+
+/// What the check keeps between launches: when it last loaded the copy anew, and the checks whose numbers the screens
+/// show instead of their own.
+protocol BalanceCheckMemory: Sendable {
+    func lastReload() -> Date?
+    func setLastReload(_ moment: Date)
+    /// The `cursor` of the checks the screens show; `nil` — the phone's own numbers.
+    func serverCursor() -> Int?
+    func setServerCursor(_ cursor: Int?)
+}
+
+/// `UserDefaults` of the app: two numbers, no money.
+struct DefaultsBalanceCheckMemory: BalanceCheckMemory {
+    private static let reloadKey = "balanceCheck.lastReload"
+    private static let cursorKey = "balanceCheck.serverCursor"
+
+    func lastReload() -> Date? {
+        UserDefaults.standard.object(forKey: Self.reloadKey) as? Date
+    }
+
+    func setLastReload(_ moment: Date) {
+        UserDefaults.standard.set(moment, forKey: Self.reloadKey)
+    }
+
+    func serverCursor() -> Int? {
+        UserDefaults.standard.object(forKey: Self.cursorKey) as? Int
+    }
+
+    func setServerCursor(_ cursor: Int?) {
+        UserDefaults.standard.set(cursor, forKey: Self.cursorKey)
+    }
+}
+
+/// The check of the copy against `checks` after each synchronisation (#482, раздел 5): matched — nothing; not — one full
+/// load; not after it — the screens show the server's numbers and the journal (#241) keeps «Остаток не сошёлся» with
+/// what differs. That is a fault of the formula, fixed by the journal: a load for it comes at most once a day, so it
+/// never turns into loading the whole history on every synchronisation. One check at a time.
+actor BalanceReconciler {
+    static let reloadInterval: TimeInterval = 24 * 3600
+    static let failureText = "Остаток не сошёлся — на экране числа сервера"
+
+    private static let logger = Logger(subsystem: "kapelka", category: "balance-check")
+
+    private let store: LocalStore
+    private let resync: @Sendable () async -> SyncResult
+    private let journal: CommandJournal
+    private let memory: any BalanceCheckMemory
+    private let now: @Sendable () -> Date
+    private var running = false
+
+    init(
+        store: LocalStore,
+        resync: @escaping @Sendable () async -> SyncResult,
+        journal: CommandJournal,
+        memory: any BalanceCheckMemory,
+        now: @escaping @Sendable () -> Date = { Date() }
+    ) {
+        self.store = store
+        self.resync = resync
+        self.journal = journal
+        self.memory = memory
+        self.now = now
+    }
+
+    /// After a synchronisation that brought the copy up to the server. A call while one runs is that one's: `.matched`.
+    @discardableResult
+    func check() async -> BalanceCheckOutcome {
+        guard !running else { return .matched }
+        running = true
+        defer { running = false }
+        guard let (checks, differences) = await compare() else { return .noChecks }
+        guard !differences.isEmpty else { return matched() }
+        if let last = memory.lastReload(), now().timeIntervalSince(last) < Self.reloadInterval {
+            memory.setServerCursor(checks.cursor)
+            return .serverNumbers
+        }
+        Self.logger.notice("Balance check: \(differences.count, privacy: .public) differences, loading the copy anew")
+        guard await resync() == .synced else { return .different }
+        memory.setLastReload(now())
+        guard let (reloaded, still) = await compare() else { return .noChecks }
+        guard !still.isEmpty else {
+            memory.setServerCursor(nil)
+            return .reloaded
+        }
+        memory.setServerCursor(reloaded.cursor)
+        await write(still)
+        return .serverNumbers
+    }
+
+    private func matched() -> BalanceCheckOutcome {
+        memory.setServerCursor(nil)
+        return .matched
+    }
+
+    private func compare() async -> (SyncChecks, [CheckDifference])? {
+        do {
+            guard let checks = SyncChecks(try await store.checks()) else { return nil }
+            return (checks, try await MoneyBook.clean(store).differences(from: checks))
+        } catch {
+            Self.logger.error("Balance check: the copy is not readable: \(String(describing: error), privacy: .public)")
+            return nil
+        }
+    }
+
+    private func write(_ differences: [CheckDifference]) async {
+        let run = await journal.begin(.balanceCheck)
+        for difference in differences {
+            await journal.step(run, difference.text)
+        }
+        await journal.fail(run, Self.failureText)
+    }
+}

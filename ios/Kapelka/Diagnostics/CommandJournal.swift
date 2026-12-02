@@ -22,6 +22,8 @@ actor CommandJournal {
         switch command {
         case .recordPayment, .recordExpense: 200
         case .sendQueue: 50
+        // At most one a day (`BalanceReconciler.reloadInterval`)
+        case .balanceCheck: 30
         }
     }
 

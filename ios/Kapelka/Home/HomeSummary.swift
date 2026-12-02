@@ -1,0 +1,270 @@
+import Foundation
+
+/// What Home reads to draw itself (#482): the copy with the waiting operations laid over it, its settings and rate,
+/// the last `checks` and whether to show them, and what waits in the queue.
+struct HomeInput: Sendable {
+    var accounts: [CopyAccount] = []
+    /// With the waiting edits, deletions and «Вернуть» laid over (`OfflineCopy.records`).
+    var records: [CopyRecord] = []
+    var moves: [CopyMove] = []
+    var categories: [CopyCategory] = []
+    var settings: JSONValue?
+    var usdRate: JSONValue?
+    var checks: SyncChecks?
+    /// The `cursor` of the checks the screens show instead of their own numbers (`BalanceReconciler`).
+    var serverCursor: Int?
+    /// Phrases and payments in the queue: not in the sums, the server gives their amount (раздел 5).
+    var queued = 0
+}
+
+/// Home after the board «Главная» of the Mini App (FT-111): the balance card, the month's tiles, the queue's line and
+/// the newest records, as text ready for the screen.
+struct HomeSummary: Equatable, Sendable {
+    /// A name and an amount: «Всего на 3 счетах · 9 743 000», «Карта · 1 250 000 сум».
+    struct Line: Equatable, Sendable {
+        let label: String
+        let value: String
+    }
+
+    struct Card: Equatable, Sendable {
+        /// The account shown large: the default one (`defaultAccountId` while visible and in сум), else the first
+        /// visible in сум, else the first visible; «Всего на счетах» without one.
+        let title: String
+        /// «9 743 000» — without the unit.
+        let amount: String
+        let unit: String
+        /// «Всего на 3 счетах» with its amount; only with two visible accounts and more.
+        let total: Line?
+        /// Each visible account in its own currency, for the card opened.
+        let accounts: [Line]
+        /// The dollars are not in the total: no rate yet.
+        let missingRateNote: String?
+        let share: Share
+    }
+
+    /// The one line under the balance (`spendShare` of the Mini App).
+    enum Share: Equatable, Sendable {
+        /// «В октябре потрачено 47% дохода», the bar filled as much.
+        case share(lead: String, percent: String, tail: String, bar: Int)
+        /// «Расходы больше дохода на 1 250 000 сум», the bar full.
+        case over(lead: String, amount: String)
+        /// No income this month: what will appear here.
+        case hint(String)
+    }
+
+    struct Tile: Equatable, Sendable {
+        /// «Доход за октябрь».
+        let label: String
+        /// «+16 295 000», «−7 684 400», «0».
+        let value: String
+    }
+
+    struct Day: Equatable, Sendable, Identifiable {
+        /// «Сегодня», «Вчера», «27 октября».
+        let title: String
+        let rows: [Row]
+        var id: String { title }
+    }
+
+    struct Row: Equatable, Sendable, Identifiable {
+        let id: String
+        /// The category's name.
+        let title: String
+        /// The note or the merchant; empty without them.
+        let caption: String
+        /// The first letter of the category, in its circle.
+        let letter: String
+        /// A Pastel colour of the category: `mint`, `peach`…
+        let color: String
+        /// «−25 000», «+1 200,50 USD» — сумы without the unit, as the board.
+        let amount: String
+        let isIncome: Bool
+        let needsReview: Bool
+    }
+
+    let card: Card
+    let income: Tile
+    let expense: Tile
+    /// The month's dollar records are left out: no rate yet.
+    let monthNote: String?
+    /// «2 в очереди», or nil with nothing waiting.
+    let queued: String?
+    /// The five newest records by day, deleted ones left out.
+    let days: [Day]
+
+    static let recentLimit = 5
+    static let firstRecordHint =
+        "Пока пусто. Скажите или напишите «такси 18к» на вкладке «Записать» — Kapelka сама поймёт сумму и категорию."
+    static let shareHint = "Здесь появится, какую часть дохода вы потратили за месяц."
+}
+
+extension HomeSummary {
+    /// Home at this moment: the month is Tashkent's (раздел 5). With `serverCursor` equal to the checks' cursor the
+    /// balances, the total and — for the same month — its sums are the server's (`BalanceReconciler`).
+    static func make(_ input: HomeInput, now: Date) -> HomeSummary {
+        let month = MonthRange.current(at: now) ?? MonthRange(from: "", to: "")
+        let book = MoneyBook(
+            accounts: input.accounts, records: input.records, moves: input.moves,
+            usdRateMinor: UsdRate.effectiveMinor(input.usdRate)
+        )
+        var balances = book.balances()
+        var totals = book.month(month)
+        if let checks = input.checks, checks.cursor == input.serverCursor {
+            balances = serverBalances(balances, checks)
+            if checks.month.range == month {
+                totals = MonthTotals(
+                    incomeMinor: checks.month.incomeMinor, expenseMinor: checks.month.expenseMinor,
+                    needsReviewCount: checks.month.needsReviewCount, missingRate: totals.missingRate
+                )
+            }
+        }
+        let monthName = HomeWords.monthNominative[month.month - 1]
+        return HomeSummary(
+            card: card(balances, defaultAccountId: defaultAccountId(input.settings), totals: totals, month: month.month),
+            income: Tile(label: "Доход за \(monthName)", value: number(totals.incomeMinor, sign: true)),
+            expense: Tile(label: "Расход за \(monthName)", value: number(-totals.expenseMinor, sign: true)),
+            monthNote: totals.missingRate ? "Доллары не вошли в итоги месяца: курса пока нет" : nil,
+            queued: input.queued > 0 ? "\(input.queued) в очереди" : nil,
+            days: days(input.records, categories: input.categories, now: now)
+        )
+    }
+
+    private static func serverBalances(_ own: AccountsSummary, _ checks: SyncChecks) -> AccountsSummary {
+        let server = Dictionary(checks.accounts.map { ($0.id, $0.balanceMinor) }, uniquingKeysWith: { first, _ in first })
+        let accounts = own.accounts.map { AccountBalance(account: $0.account, balanceMinor: server[$0.id] ?? $0.balanceMinor) }
+        return AccountsSummary(accounts: accounts, totalMinor: checks.totalMinor, missingRate: own.missingRate)
+    }
+
+    private static func defaultAccountId(_ settings: JSONValue?) -> String? {
+        guard case let .object(values)? = settings, case let .string(id)? = values["defaultAccountId"] else { return nil }
+        return id
+    }
+
+    // MARK: - The card
+
+    private static func card(_ summary: AccountsSummary, defaultAccountId: String?, totals: MonthTotals, month: Int) -> Card {
+        let visible = summary.accounts.filter { !$0.account.isHidden }
+        let inSum = visible.filter { $0.account.currency == "UZS" }
+        let main = inSum.first { $0.id == defaultAccountId } ?? inSum.first ?? visible.first
+        let label = "Всего на \(visible.count) \(HomeWords.accountsIn(visible.count))"
+        let totalShown = visible.count > 1
+        let large = main.map { ($0.balanceMinor, $0.account.currency) } ?? (summary.totalMinor, "UZS")
+        return Card(
+            title: main?.account.name ?? "Всего на счетах",
+            amount: number(large.0, currency: large.1),
+            unit: MoneyText.unit(large.1),
+            total: totalShown ? Line(label: label, value: number(summary.totalMinor, unit: large.1 != "UZS")) : nil,
+            accounts: visible.map {
+                Line(label: $0.account.name, value: MoneyText.format(minor: $0.balanceMinor, currency: $0.account.currency))
+            },
+            missingRateNote: totalShown && summary.missingRate ? "Доллары не вошли в итог: курса пока нет" : nil,
+            share: share(totals, month: month)
+        )
+    }
+
+    /// `spendShare` of the Mini App: the share of the month's income spent; over it — by how much; no income — a hint.
+    static func share(_ totals: MonthTotals, month: Int) -> Share {
+        guard totals.incomeMinor > 0 else { return .hint(shareHint) }
+        let over = totals.expenseMinor - totals.incomeMinor
+        if over > 0, MoneyText.format(minor: over, currency: "UZS") != MoneyText.format(minor: 0, currency: "UZS") {
+            return .over(lead: "Расходы больше дохода на", amount: MoneyText.format(minor: over, currency: "UZS"))
+        }
+        // `Math.round` of the Mini App: half up
+        let percent = (totals.expenseMinor * 200 + totals.incomeMinor) / (totals.incomeMinor * 2)
+        return .share(
+            lead: "В \(HomeWords.monthPrepositional[month - 1]) потрачено", percent: "\(percent)%", tail: "дохода",
+            bar: min(100, max(0, percent))
+        )
+    }
+
+    // MARK: - The records
+
+    private static func days(_ records: [CopyRecord], categories: [CopyCategory], now: Date) -> [Day] {
+        let byId = Dictionary(categories.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let recent = records.filter { !$0.isDeleted && !$0.isArchived }
+            .sorted { ($0.date.prefix(10), $0.createdAt ?? "") > ($1.date.prefix(10), $1.createdAt ?? "") }
+            .prefix(recentLimit)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = MonthRange.serverZone
+        let titles = HomeDayTitles(now: now, calendar: calendar)
+        var days: [Day] = []
+        for record in recent {
+            let row = row(record, category: record.categoryId.flatMap { byId[$0] })
+            let title = titles.title(of: String(record.date.prefix(10)))
+            if let last = days.last, last.title == title {
+                days[days.count - 1] = Day(title: title, rows: last.rows + [row])
+            } else {
+                days.append(Day(title: title, rows: [row]))
+            }
+        }
+        return days
+    }
+
+    private static func row(_ record: CopyRecord, category: CopyCategory?) -> Row {
+        let note = [record.description, record.merchant ?? ""]
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first { !$0.isEmpty } ?? ""
+        let name = category?.name ?? (record.type == .income ? "Доход" : "Расход")
+        let signed = record.type == .income ? record.amountMinor : -record.amountMinor
+        return Row(
+            id: record.id, title: name, caption: note, letter: String(name.prefix(1)).uppercased(),
+            color: category?.color ?? "mist",
+            amount: number(signed, currency: record.currency, sign: true, unit: record.currency != "UZS"),
+            isIncome: record.type == .income, needsReview: record.needsReview
+        )
+    }
+
+    // MARK: - Numbers
+
+    /// `formatMinor` without the unit by default: «9 743 000», «+16 295 000», «−7 684 400».
+    static func number(_ minor: Int, currency: String = "UZS", sign: Bool = false, unit: Bool = false) -> String {
+        let text = MoneyText.format(minor: minor, currency: currency, sign: sign ? .always : .auto)
+        guard !unit else { return text }
+        let suffix = MoneyText.nonBreakingSpace + MoneyText.unit(currency)
+        return text.hasSuffix(suffix) ? String(text.dropLast(suffix.count)) : text
+    }
+}
+
+/// The words of Home.
+enum HomeWords {
+    /// «Доход за октябрь».
+    static let monthNominative = ["январь", "февраль", "март", "апрель", "май", "июнь", "июль", "август", "сентябрь",
+                                  "октябрь", "ноябрь", "декабрь"]
+    /// «В октябре потрачено».
+    static let monthPrepositional = ["январе", "феврале", "марте", "апреле", "мае", "июне", "июле", "августе",
+                                     "сентябре", "октябре", "ноябре", "декабре"]
+
+    /// «на 1 счёте», «на 21 счёте», «на 3 счетах», «на 11 счетах».
+    static func accountsIn(_ count: Int) -> String {
+        count % 10 == 1 && count % 100 != 11 ? "счёте" : "счетах"
+    }
+}
+
+/// «Сегодня», «Вчера», «27 октября»; another year — «29 октября 2025», on Tashkent's calendar.
+private struct HomeDayTitles {
+    let today: String
+    let yesterday: String
+    let calendar: Calendar
+
+    init(now: Date, calendar: Calendar) {
+        self.calendar = calendar
+        today = Self.key(now, calendar)
+        yesterday = calendar.date(byAdding: .day, value: -1, to: now).map { Self.key($0, calendar) } ?? ""
+    }
+
+    func title(of day: String) -> String {
+        if day == today { return "Сегодня" }
+        if day == yesterday { return "Вчера" }
+        let numbers = day.split(separator: "-").compactMap { Int($0) }
+        guard numbers.count == 3,
+              let date = calendar.date(from: DateComponents(year: numbers[0], month: numbers[1], day: numbers[2], hour: 12))
+        else { return day }
+        let sameYear = numbers[0] == Int(today.prefix(4))
+        return RussianDate.formatter(sameYear ? "d MMMM" : "d MMMM y", calendar).string(from: date)
+    }
+
+    private static func key(_ date: Date, _ calendar: Calendar) -> String {
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+    }
+}
