@@ -98,6 +98,21 @@ struct RecordDayTotalsTests {
         #expect(list.map(\.header) == ["Сегодня, 29 октября", "Вчера, 28 октября · \u{2212}5\u{00A0}000\u{00A0}сум"])
     }
 
+    @Test("каждая долларовая запись округляется до сума отдельно — как usdToUzsMinor в netInUzs у Mini App")
+    func roundsEachDollar() throws {
+        // 0,01 $ × 12 650,50 = 126,505 сум → 127 each, three — 381; the sum rounded once would give 380
+        let list = try RecordDays.days(
+            [
+                record("a", amountMinor: 1, currency: "USD"),
+                record("b", amountMinor: 1, currency: "USD"),
+                record("c", amountMinor: 1, currency: "USD"),
+            ],
+            accountNames: [:], now: Self.now, calendar: calendar, lastDayComplete: true, usdRateMinor: 1_265_050
+        )
+
+        #expect(list.map(\.total?.text) == ["≈\u{00A0}\u{2212}381\u{00A0}сум"])
+    }
+
     @Test("сумы складываются в тийинах и округляются один раз — как formatMinor у Mini App")
     func roundsOnce() throws {
         // 25 000,50 + 25 000,50 = 50 001 сум; each rounded first would give 50 002

@@ -8,7 +8,7 @@ struct AccountSection: View {
     let auth: AuthSession
     /// A copy of the records is on the phone (`RecordsList.hasCopy`).
     let hasCopy: Bool
-    /// Erases the copy and the session's operations (`RecordsList.eraseCopy`).
+    /// Erases the copy and the session's operations (`RecordsList.eraseCopy`), once `EraseCopySheet` is confirmed.
     let eraseCopy: () async -> Void
 
     @State private var signingOut = false
@@ -21,10 +21,6 @@ struct AccountSection: View {
     }
 
     static let eraseButton = "Стереть записи с телефона"
-    static let eraseTitle = "Стереть записи с телефона?"
-    static let eraseMessage = "Записи и правки, которые ждут входа, сотрутся с телефона. На сервере записи останутся. "
-        + "Фразы из очереди и оплаты Apple Pay уйдут, как раньше."
-    static let eraseConfirm = "Стереть"
 
     var body: some View {
         Section {
@@ -54,17 +50,18 @@ struct AccountSection: View {
             Text(footer)
         }
         .task(id: auth.isSignedIn) { await auth.loadUser() }
-        .confirmationDialog(Self.eraseTitle, isPresented: $confirmsErase, titleVisibility: .visible) {
-            Button(Self.eraseConfirm, role: .destructive) {
-                erasing = true
-                Task {
-                    await eraseCopy()
-                    erasing = false
-                }
-            }
-            Button("Отмена", role: .cancel) {}
-        } message: {
-            Text(Self.eraseMessage)
+        .sheet(isPresented: $confirmsErase) {
+            EraseCopySheet(erase: erase, cancel: { confirmsErase = false })
+        }
+    }
+
+    /// The sheet closes at once; the button stays off while the copy is erased.
+    private func erase() {
+        confirmsErase = false
+        erasing = true
+        Task {
+            await eraseCopy()
+            erasing = false
         }
     }
 
