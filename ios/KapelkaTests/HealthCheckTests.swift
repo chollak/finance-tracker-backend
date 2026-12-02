@@ -264,6 +264,16 @@ struct HealthCheckTests {
         #expect(requests.map(\.httpMethod) == ["GET", "GET"])
         #expect(requests.allSatisfy { $0.httpBody == nil })
     }
+
+    /// The server keeps the signature date only from a request with the token (#450). The check saves nothing and may
+    /// carry a typed token that is not the saved one, so neither of its reads tells the date (#460).
+    @Test("проверка не несёт срок подписи — ни /api/health, ни ping (#460)")
+    func noSignatureDate() async {
+        let (_, requests) = await Self.check(.http(200, body: Self.healthy), .http(200, body: Self.pong))
+
+        #expect(requests.count == 2)
+        #expect(requests.allSatisfy { $0.value(forHTTPHeaderField: AppSignature.header) == nil })
+    }
 }
 
 /// The line under «Проверить связь» belongs to the fields it was checked with (#283): «токен принят» must not stay on
