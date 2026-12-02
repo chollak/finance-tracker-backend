@@ -2,7 +2,8 @@ import { AnalysisResult, ParsedTransaction } from '../domain/transcriptionServic
 import { ItemWithoutAmount } from '../domain/processedTransaction';
 import { aiAnswerCalendarDay, aiAnswerDay } from '../domain/aiAnswer';
 import { dayOfMonthNamed, latestDayOfMonth } from '../domain/phraseDay';
-import { readTextAmounts, TextAmount } from '../domain/textAmounts';
+import { namesSum, readTextAmounts, TextAmount } from '../domain/textAmounts';
+import { detectPaymentHints } from '../domain/paymentHints';
 import { isValidDateOnly } from '../../../shared/domain/dates/dateOnly';
 import { getLogger, LogCategory } from '../../../shared/application/logging';
 
@@ -47,22 +48,56 @@ function phraseAmountOf(record: ParsedTransaction, amounts: TextAmount[]): numbe
   return values.length === 1 ? values[0] : 'several';
 }
 
-/** What was wrong with a record of the answer; only the kinds go to the log, never the values (#269). */
-type Problem = 'negative_amount' | 'amount' | 'date' | 'type';
+/** What the phrase says of its money, read once for every record of the answer. */
+interface Phrase {
+  amounts: TextAmount[];
+  /** «сум», «сўм», «uzs» anywhere in the phrase (#514). */
+  sum: boolean;
+  /** «$», «usd», «доллар», «бакс» anywhere in the phrase, as the writer reads them (FT-103). */
+  dollar: boolean;
+  /** One item in the answer: the writer then takes «$» of the phrase as this record's currency (FT-103). */
+  single: boolean;
+}
 
-function checkedRecord(record: ParsedTransaction, today: string, amounts: TextAmount[], problems: Problem[]): ParsedTransaction {
+/** The phrase writes this amount, and every time it does, with this mark. */
+function markedOnly(amount: number, amounts: TextAmount[], marked: (written: TextAmount) => boolean): boolean {
+  const same = amounts.filter(({ value }) => value === amount);
+  return same.length > 0 && same.every(marked);
+}
+
+/**
+ * The record's currency is not the one the phrase names (#514), so the record is to check; its currency stays — which
+ * one is right, the person says. Dollars are to check when the phrase says «сум» and names no dollar, or writes this
+ * amount only in сум («кофе 25000 сум и подписка 9.99$» with the coffee in dollars). Сум are to check when the phrase
+ * writes this amount only in dollars, among several items: with one item, the writer makes it dollars itself (FT-103).
+ * Matched by the amount, not the whole phrase, so «кофе 25к и подписка 9.99$» answered right flags neither.
+ */
+function currencyAgainstPhrase(record: ParsedTransaction, phrase: Phrase): boolean {
+  const amount = Math.abs(record.amount);
+  if (record.currency === 'USD') {
+    return (phrase.sum && !phrase.dollar) || markedOnly(amount, phrase.amounts, a => a.currencyMarked);
+  }
+  return !phrase.single && markedOnly(amount, phrase.amounts, a => a.dollarMarked);
+}
+
+/** What was wrong with a record of the answer; only the kinds go to the log, never the values (#269). */
+type Problem = 'negative_amount' | 'amount' | 'date' | 'type' | 'currency';
+
+function checkedRecord(record: ParsedTransaction, today: string, phrase: Phrase, problems: Problem[]): ParsedTransaction {
   const day = aiAnswerDay(record.date, today);
   const negative = record.amount < 0;
-  const phraseAmount = phraseAmountOf(record, amounts);
+  const phraseAmount = phraseAmountOf(record, phrase.amounts);
   const foreignType = record.type !== 'income' && record.type !== 'expense';
+  const currency = currencyAgainstPhrase(record, phrase);
   // An ISO time is its day (`aiAnswerDay`), nothing to check
-  if (!negative && phraseAmount === 'none' && !day.doubtful && !foreignType) {
+  if (!negative && phraseAmount === 'none' && !day.doubtful && !foreignType && !currency) {
     return day.date === record.date ? record : { ...record, date: day.date };
   }
   if (negative) problems.push('negative_amount');
   if (phraseAmount !== 'none') problems.push('amount');
   if (day.doubtful) problems.push('date');
   if (foreignType) problems.push('type');
+  if (currency) problems.push('currency');
   return {
     ...record,
     amount: typeof phraseAmount === 'number' ? phraseAmount : Math.abs(record.amount),
@@ -92,13 +127,19 @@ function checkedItem(item: ItemWithoutAmount, today: string, problems: Problem[]
  * real day up to the day of input is that day, a type outside «income»/«expense» is an expense — each to check
  * («Нужно проверить»), never dropped. The amount as a number is the parser's (`aiAnswerMoney`): only it sees the
  * string the model sent; an amount that is the phrase's «1,5 млн» without its «млн» is the phrase's, to check (#506).
- * A day of the month the phrase names («25го») is read from the phrase first. Checking an answer twice changes nothing.
+ * A currency the phrase does not name for the record is to check (#514). A day of the month the phrase names («25го») is
+ * read from the phrase first. Checking an answer twice changes nothing.
  */
 export function checkAiAnswer(answer: AnalysisResult, text: string, today: string): AnalysisResult {
   const parsed = datedByNamedDay(answer, text, today);
-  const amounts = readTextAmounts(text);
+  const phrase: Phrase = {
+    amounts: readTextAmounts(text),
+    sum: namesSum(text),
+    dollar: detectPaymentHints(text).currency === 'USD',
+    single: parsed.transactions.length + (parsed.withoutAmount?.length ?? 0) === 1,
+  };
   const problems: Problem[] = [];
-  const transactions = parsed.transactions.map(record => checkedRecord(record, today, amounts, problems));
+  const transactions = parsed.transactions.map(record => checkedRecord(record, today, phrase, problems));
   const withoutAmount = parsed.withoutAmount?.map(item => checkedItem(item, today, problems));
   if (problems.length > 0) {
     const count = (kind: Problem) => problems.filter(problem => problem === kind).length;
@@ -107,6 +148,7 @@ export function checkAiAnswer(answer: AnalysisResult, text: string, today: strin
       amount: count('amount'),
       date: count('date'),
       type: count('type'),
+      currency: count('currency'),
     });
   }
   return { ...parsed, transactions, ...(withoutAmount ? { withoutAmount } : {}) };

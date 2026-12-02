@@ -3,8 +3,10 @@ import { PaymentHints } from '../domain/paymentHints';
 import { TransactionSemanticType } from '../../transaction/domain/transactionSemanticType';
 import { readWrittenNumber, writtenNumbersIn } from '../domain/writtenNumber';
 
-// A magnitude word («к», «тыс», «млн») or a currency word right after the number: written in full.
-const UNIT_AFTER = /^\s?(?:млрд|миллиард\p{L}*|mlrd|млн|миллион\p{L}*|mln|тысяч\p{L}*|тыщ\p{L}*|тыс|ming|[кk]|сум|sum|uzs|\$)(?![\p{L}\p{N}_])/iu;
+// A magnitude word («к», «тыс», «млн») or a currency word right after the number: written in full. «9.99 долларов»
+// too: a dollar amount the AI answered in сум is not 9 990 сум (#514)
+const UNIT_AFTER =
+  /^\s?(?:млрд|миллиард\p{L}*|mlrd|млн|миллион\p{L}*|mln|тысяч\p{L}*|тыщ\p{L}*|тыс|ming|[кk]|сум|sum|uzs|\$|usd|доллар(?:а|ов)?|dollars?)(?![\p{L}\p{N}_])/iu;
 
 /** Below this a сум amount is not a real price: «кофе 45» is 45 000 сум (design-system «Догадки бота видны»). */
 const SHORTENED_BELOW = 1000;

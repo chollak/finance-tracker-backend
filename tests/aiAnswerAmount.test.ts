@@ -236,7 +236,7 @@ describe('the log says what was checked, never an amount or the phrase (#269)', 
 
     expect(lines).toContainEqual([
       'The AI answer was corrected before writing',
-      { negativeAmount: 0, amount: 1, date: 0, type: 0 },
+      { negativeAmount: 0, amount: 1, date: 0, type: 0, currency: 0 },
     ]);
     expect(JSON.stringify(lines)).not.toMatch(/1500000|1\.5|аренда/);
   });
@@ -282,7 +282,7 @@ describe('a number of two different amounts of the phrase is not moved, but is t
 
     expect(mockLogLines).toContainEqual([
       'The AI answer was corrected before writing',
-      { negativeAmount: 0, amount: 1, date: 0, type: 0 },
+      { negativeAmount: 0, amount: 1, date: 0, type: 0, currency: 0 },
     ]);
   });
 });
