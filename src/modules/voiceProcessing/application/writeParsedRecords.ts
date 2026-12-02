@@ -24,6 +24,7 @@ import { debtLogFields, transactionLogFields } from './captureLogFields';
 import { itemClientId } from '../../transaction/domain/clientId';
 import { fromMinor } from '../../../shared/domain/money/money';
 import { readTextAmounts, TextAmount } from '../domain/textAmounts';
+import { namesExchange } from '../domain/exchangeWords';
 import { normalizeSemanticType, TransactionSemanticType } from '../../transaction/domain/transactionSemanticType';
 import { conservativeKeywordPattern, REPAYMENT_KEYWORDS_PATTERN } from '../../../shared/domain/semantics/semanticKeywords';
 import { AppError, ValidationError } from '../../../shared/domain/errors/AppError';
@@ -40,9 +41,6 @@ import { checkAiAnswer } from './checkAiAnswer';
  */
 
 const logger = getLogger(LogCategory.OPENAI);
-
-// Money changed from one currency into another (FT-104): «обмен», «поменял», «по курсу» — not «курсы» (courses)
-const EXCHANGE_WORDS_PATTERN = conservativeKeywordPattern(['обмен\\p{L}*', 'поменя\\p{L}*', 'по курсу', 'курсом']);
 
 /**
  * OpenAI sometimes reads a bare trailing number — an order id, a note, a phone number — as the
@@ -74,7 +72,7 @@ function reconcileAmountWithCurrencyMarkedText(
   const own = ignoredMarkedAmounts(transaction.amount, amounts, ownMarked);
   const writtenInDollars = amounts.some(written => dollarMarked(written) && written.value === transaction.amount);
   // In dollars, a number in сум the amount is not is no amount to take — only a reason to check
-  const foreignToCheck = !own && dollars && (!writtenInDollars || EXCHANGE_WORDS_PATTERN.test(text));
+  const foreignToCheck = !own && dollars && (!writtenInDollars || namesExchange(text));
   const foreign = foreignToCheck ? ignoredMarkedAmounts(transaction.amount, amounts, sumMarked) : null;
   if (!own && !foreign) {
     return transaction;
