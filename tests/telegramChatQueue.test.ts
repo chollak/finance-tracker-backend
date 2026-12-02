@@ -377,8 +377,9 @@ describe('the bot on the real Telegraf: one batch of getUpdates (#317)', () => {
     await batch;
     expect(stand.caught).toEqual([expect.objectContaining({ name: 'TimeoutError' })]);
 
-    // The person blocked the bot meanwhile: the answer is refused, and the handler's error has nowhere to go
-    stand.block();
+    // Telegram cannot be reached meanwhile: the answer and the handler's «Произошла ошибка» fail, and its error has
+    // nowhere to go. Not a 403: a chat that blocked the bot is not answered at all, so nothing is thrown (#309)
+    stand.refuse('sendMessage', networkError('sendMessage'), { times: 2 });
     parsed.resolve({ transactions: [], debts: [] });
     const lateLines = async () => (await log.lines()).filter(line => line.includes('failed after the limit'));
     const deadline = Date.now() + 5_000;
@@ -387,9 +388,9 @@ describe('the bot on the real Telegraf: one batch of getUpdates (#317)', () => {
     const late = await lateLines();
     expect(late).toEqual([expect.stringContaining('error')]);
     expect(late[0]).toMatch(/"updateId":\d+/);
-    expect(late[0]).toContain('403');
+    expect(late[0]).toContain('ECONNRESET');
     expect(late[0]).not.toContain('такси');
-    // Nothing more reached bot.catch; the bot's own notices were refused like the answer, Telegram took nothing
+    // Nothing more reached bot.catch; the bot's own notices failed like the answer, Telegram took nothing
     expect(stand.caught).toHaveLength(1);
     expect(stand.sent()).toEqual([]);
   });

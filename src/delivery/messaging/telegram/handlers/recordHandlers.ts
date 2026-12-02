@@ -37,6 +37,7 @@ import {
 } from '../utils/recordMessageView';
 import { AmountReply, parseAmountCorrection, parseAmountReply, refusalText, writtenAmountMatches } from '../utils/amountReply';
 import { botUserId } from '../utils/userCategories';
+import { COMMAND } from '../utils/command';
 import { messageClientId, withMessageClientId } from '../utils/messageClientId';
 import { checkTelegramLimit } from '../middleware/subscriptionMiddleware';
 import { notWrittenText } from '../utils/notWrittenText';
@@ -316,7 +317,8 @@ const UNDO_COMMAND = /^\/undo(@\S+)?(\s|$)/;
  */
 export async function closeAmountQuestionOnCommand(ctx: BotContext, next: () => Promise<void>): Promise<void> {
   const text = ctx.message && 'text' in ctx.message ? ctx.message.text : '';
-  if (text.startsWith('/') && !UNDO_COMMAND.test(text)) {
+  // The same test as the text handlers' (#309): «/ 25к» is an answer to «Сумму», not a command closing it
+  if (COMMAND.test(text) && !UNDO_COMMAND.test(text)) {
     try {
       await closeOpenQuestion(ctx);
     } catch (error) {

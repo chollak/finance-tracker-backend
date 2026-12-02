@@ -127,7 +127,7 @@ describe('the amount after a quick-add category (FT-207)', () => {
     const { create, reply, session } = await sendAmount('кофе 25000');
 
     expect(create).not.toHaveBeenCalled();
-    expect(lastReply(reply)).toContain('Например: <b>25к</b> или <b>25 000</b>');
+    expect(lastReply(reply)).toBe('Напишите сумму, например: <b>25к</b> или <b>25 000</b>.');
     expect(session.pendingAction).toEqual({ type: 'awaiting_amount', category: 'coffee' });
   });
 });
