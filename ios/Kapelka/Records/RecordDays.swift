@@ -19,31 +19,26 @@ struct RecordRow: Identifiable, Equatable, Sendable {
     let line: RecordLine
 }
 
-/// One currency of a day's net: «−120 000 сум», «+12,00 USD».
+/// A day's net in сум: «−210 400 сум», «≈ +16 118 000 сум» when dollars were converted at the rate.
 struct DayTotal: Equatable, Sendable {
     let text: String
     /// Above zero: green with «+», as in the Mini App's history and as income is everywhere («Пастель»).
     let isIncome: Bool
 }
 
-/// The records of one day, under «Сегодня», «Вчера» or «27 октября».
+/// The records of one day, under «Сегодня, 14 октября» or «Понедельник, 12 октября».
 struct RecordDay: Identifiable, Equatable, Sendable {
     /// The day, `YYYY-MM-DD`.
     let id: String
     let title: String
-    /// The day's net, as the Mini App's history sums it (FT-254): сумы, then dollars apart. Empty for the last loaded
-    /// day while the next page may go on with it.
-    let totals: [DayTotal]
+    /// The day's net, as the Mini App's history sums it (FT-254, #508). `nil` for the last loaded day while the next
+    /// page may go on with it, and for a day with dollars while there is no rate.
+    let total: DayTotal?
     let rows: [RecordRow]
 
-    /// «−120 000 сум · −12,00 USD»; `nil` while the day waits for the next page.
-    var total: String? {
-        totals.isEmpty ? nil : totals.map(\.text).joined(separator: " · ")
-    }
-
-    /// «Сегодня · −120 000 сум · −12,00 USD».
+    /// «Сегодня, 14 октября · −210 400 сум».
     var header: String {
-        [title, total].compactMap { $0 }.joined(separator: " · ")
+        [title, total?.text].compactMap { $0 }.joined(separator: " · ")
     }
 }
 
@@ -51,13 +46,15 @@ struct RecordDay: Identifiable, Equatable, Sendable {
 /// goes on stays one section.
 enum RecordDays {
     /// `lastDayComplete`: no page follows the loaded ones. Until then the last day may go on there, and its total
-    /// waits — as `lastDayComplete` of the Mini App's history (`recordDays.ts`).
+    /// waits — as `lastDayComplete` of the Mini App's history (`recordDays.ts`). `usdRateMinor`: the rate in effect,
+    /// сум×100 for a dollar, from the copy (`UsdRate.effectiveMinor`); `nil` — none yet.
     static func days(
         _ records: [Record],
         accountNames: [String: String],
         now: Date,
         calendar: Calendar,
-        lastDayComplete: Bool
+        lastDayComplete: Bool,
+        usdRateMinor: Int?
     ) -> [RecordDay] {
         let titles = DayTitles(now: now, calendar: calendar)
         var order: [String] = []
@@ -75,15 +72,33 @@ enum RecordDays {
             return RecordDay(
                 id: day,
                 title: titles.title(of: day),
-                totals: complete ? totals(of: ofDay) : [],
+                total: complete ? total(of: ofDay, usdRateMinor: usdRateMinor) : nil,
                 rows: ofDay.map { row(for: $0, accountNames: accountNames) }
             )
         }
     }
 
-    /// The net of the records, as the Mini App's history sums a day (`netInUzs`, `formatNetMinor`): all of them,
-    /// «проверить» ones too; income adds, expenses subtract; summed in hundredths and rounded once, by `MoneyText`.
-    /// Each currency apart and as it is — сумы first, then dollars, not at a rate (decision 2026-10-31).
+    /// The day's net in сум, as the Mini App's history sums a day (`netInUzs`, `formatNetMinor`; board «История»):
+    /// all the records, «проверить» ones too; income adds, expenses subtract; dollars at the rate, each rounded to
+    /// whole сум as the server's totals are, and then «≈» before it. Dollars without a rate — no total, as there.
+    static func total(of records: [Record], usdRateMinor: Int?) -> DayTotal? {
+        var netMinor = 0
+        var converted = false
+        for record in records {
+            var minor = record.amountMinor
+            if record.currency == "USD" {
+                guard let rate = usdRateMinor else { return nil }
+                minor = MoneyBook.uzsMinor(usdMinor: minor, rateMinor: rate)
+                converted = true
+            }
+            netMinor += record.type == .income ? minor : -minor
+        }
+        let sum = MoneyText.format(minor: netMinor, currency: "UZS", sign: .always)
+        return DayTotal(text: converted ? "≈" + MoneyText.nonBreakingSpace + sum : sum, isIncome: netMinor > 0)
+    }
+
+    /// The net of the records each currency apart and as it is — сумы first, then dollars, not at a rate (decision
+    /// 2026-10-31): the line under the filters (`RecordsFilters.summary`).
     static func totals(of records: [Record]) -> [DayTotal] {
         var currencies: [String] = []
         var net: [String: Int] = [:]
@@ -138,8 +153,12 @@ enum RecordDays {
     }
 }
 
-/// «Сегодня», «Вчера», «27 октября»; another year — «29 октября 2025».
+/// As the board «История» and the Mini App's history (`dayGroupLabel` with `withDate`): «Сегодня, 14 октября»,
+/// «Вчера, 13 октября», «Понедельник, 12 октября»; another year than today's — with it: «Среда, 29 октября 2025».
 private struct DayTitles {
+    /// `WEEKDAYS_LONG` of the Mini App, by `Calendar`'s weekday (1 — Sunday). The formatter's «EEEE» is lowercase.
+    private static let weekdays = ["Воскресенье", "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота"]
+
     let today: String
     let yesterday: String
     let year: Int
@@ -157,10 +176,14 @@ private struct DayTitles {
     }
 
     func title(of day: String) -> String {
-        if day == today { return "Сегодня" }
-        if day == yesterday { return "Вчера" }
         guard let date = Self.date(of: day, calendar) else { return day }
-        return calendar.component(.year, from: date) == year ? sameYear.string(from: date) : otherYear.string(from: date)
+        let dated = calendar.component(.year, from: date) == year ? sameYear.string(from: date) : otherYear.string(from: date)
+        let lead = switch day {
+        case today: "Сегодня"
+        case yesterday: "Вчера"
+        default: Self.weekdays[(calendar.component(.weekday, from: date) - 1) % 7]
+        }
+        return "\(lead), \(dated)"
     }
 
     private static func key(_ date: Date, _ calendar: Calendar) -> String {

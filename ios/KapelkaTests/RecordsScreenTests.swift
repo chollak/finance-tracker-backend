@@ -79,7 +79,13 @@ struct RecordsScreenTests {
     func rowsOfTheBoard() async throws {
         let (_, list) = try await harness()
 
-        #expect(list.days.map(\.title) == ["Сегодня", "Вчера", "12 октября"])
+        #expect(list.days.map(\.title) == ["Сегодня, 14 октября", "Вчера, 13 октября", "Понедельник, 12 октября"])
+        // Dollars at the copy's rate (12 600 сум), with «≈» — the board's «≈ +16 118 000 сум» at its 12 650
+        #expect(list.days.map(\.total?.text) == [
+            "\u{2212}210\u{00A0}400\u{00A0}сум",
+            "≈\u{00A0}+16\u{00A0}103\u{00A0}000\u{00A0}сум",
+            "\u{2212}239\u{00A0}000\u{00A0}сум",
+        ])
         let first = try #require(list.days.first?.rows.first?.line)
         #expect(first.name == "Продукты")
         #expect(first.caption == "Супермаркет · Карта")

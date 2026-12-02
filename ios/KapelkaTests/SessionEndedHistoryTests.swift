@@ -54,6 +54,48 @@ struct SessionEndedHistoryTests {
         #expect(RecordsTab.content(isSignedIn: false, hasCopy: list.hasCopy) == .signIn)
     }
 
+    @Test("без сессии «Стереть записи с телефона» — копии и правок сессии нет; фраза и оплата в очереди, токен и адрес целы; вкладка — вход")
+    func eraseCopyWithoutSession() async throws {
+        let harness = try OfflineHarness()
+        try await harness.seeded()
+        harness.settings.signIn(nil, account: nil)
+        let list = harness.makeList()
+        await list.reload()
+        try await list.setCategory(CopyFixtures.cafe, of: "rec-1")
+        let phrase = try await harness.queue.add("такси 18к")
+        let payment = try await harness.queue.addPayment(
+            PaymentInput(amount: "28\u{00A0}000,00\u{00A0}UZS", merchant: "Shop", card: "TBC Uzbekistan")
+        )
+        #expect(await harness.queue.state().operations.count == 1)
+        #expect(list.hasCopy)
+
+        await list.eraseCopy()
+
+        #expect(try await harness.store.meta() == CopyMeta())
+        #expect(try await harness.store.records().isEmpty)
+        let state = await harness.queue.state()
+        #expect(state.operations.isEmpty)
+        #expect(state.captures.map(\.clientId) == [phrase.clientId, payment.clientId])
+        #expect(state.captures.map(\.state) == [.pending, .pending])
+        #expect(state.captures.last?.payment?.merchant == "Shop")
+        // The token and the address stay: the queue still knows where to send, and sends both with the token
+        #expect(harness.settings.configuration == ServerConfiguration(baseURL: TestSettings.address, token: TestSettings.token))
+        await harness.queue.flush()
+        let sent = await harness.queues.transport.requests
+        #expect(sent.map { $0.url?.absoluteString } == [
+            "https://kapelka-pc.example-tailnet.ts.net/api/quick-capture",
+            "https://kapelka-pc.example-tailnet.ts.net/api/quick-capture/payment"
+        ])
+        #expect(sent.allSatisfy { $0.value(forHTTPHeaderField: "X-Shortcut-Capture-Token") == TestSettings.token })
+        #expect(!list.hasCopy)
+        #expect(list.days.isEmpty)
+        #expect(RecordsTab.content(isSignedIn: false, hasCopy: list.hasCopy) == .signIn)
+        // The settings offer it only while there is a copy to erase and no session
+        #expect(AccountSection.offersErase(isSignedIn: false, hasCopy: true))
+        #expect(!AccountSection.offersErase(isSignedIn: false, hasCopy: false))
+        #expect(!AccountSection.offersErase(isSignedIn: true, hasCopy: true))
+    }
+
     @Test("копия читается и без открытой вкладки — после перезапуска без сессии вкладка сразу из копии")
     func copyReadWithoutSession() async throws {
         let harness = try OfflineHarness()

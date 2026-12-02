@@ -255,6 +255,14 @@ final class RecordsList {
         rebuild()
     }
 
+    /// «Стереть записи с телефона» in the settings while signed out (#508): the copy and the session's operations go,
+    /// as on «Выйти» (`OfflineCopy.signedOut`); the queue's phrases and payments, the token and the address stay. The
+    /// tab drops what it shows and becomes the sign-in.
+    func eraseCopy() async {
+        await copy.signedOut()
+        forget()
+    }
+
     // MARK: To a record (FT-254)
 
     /// A tap on «Записал: …» or «Показать» on a note: the list scrolls to the record and lights it for a second. A
@@ -499,7 +507,10 @@ final class RecordsList {
     private func rebuild() {
         let names = Dictionary(history.accounts.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
         let shown = Self.filtered(history.records, by: query, accountNames: names)
-        days = RecordDays.days(shown, accountNames: names, now: now(), calendar: calendar, lastDayComplete: true)
+        days = RecordDays.days(
+            shown, accountNames: names, now: now(), calendar: calendar, lastDayComplete: true,
+            usdRateMinor: history.usdRateMinor
+        )
         accountChips = RecordsFilters.accountChips(history.accounts, chosen: query.accountId)
         categoryGroups = RecordsFilters.categoryGroups(history.categories)
         summary = query.isEmpty || shown.isEmpty ? nil : RecordsFilters.summary(shown)

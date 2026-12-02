@@ -36,10 +36,12 @@ struct RecordDaysTests {
     }
 
     private func days(_ records: [Record], accounts: [String: String] = ["acc-card": "Карта"]) -> [RecordDay] {
-        RecordDays.days(records, accountNames: accounts, now: Self.now, calendar: calendar, lastDayComplete: true)
+        RecordDays.days(
+            records, accountNames: accounts, now: Self.now, calendar: calendar, lastDayComplete: true, usdRateMinor: nil
+        )
     }
 
-    @Test("секции: «Сегодня», «Вчера», «27 октября», другой год — с годом; порядок сервера")
+    @Test("секции с датой, как на доске «История»: «Сегодня, 29 октября», «Вторник, 27 октября», другой год — с годом")
     func sections() throws {
         let list = days([
             try record("a"),
@@ -49,7 +51,9 @@ struct RecordDaysTests {
             try record("e", date: "2025-10-29"),
         ])
 
-        #expect(list.map(\.title) == ["Сегодня", "Вчера", "27 октября", "29 октября 2025"])
+        #expect(list.map(\.title) == [
+            "Сегодня, 29 октября", "Вчера, 28 октября", "Вторник, 27 октября", "Среда, 29 октября 2025",
+        ])
         #expect(list.map(\.id) == ["2026-10-29", "2026-10-28", "2026-10-27", "2025-10-29"])
         #expect(list.map { $0.rows.map(\.id) } == [["a", "b"], ["c"], ["d"], ["e"]])
     }
@@ -60,9 +64,10 @@ struct RecordDaysTests {
         let newYear = Date(timeIntervalSince1970: 1_798_779_600)
         let list = RecordDays.days(
             [try record("a", date: "2026-12-31"), try record("b", date: "2026-12-30")],
-            accountNames: [:], now: newYear, calendar: calendar, lastDayComplete: true
+            accountNames: [:], now: newYear, calendar: calendar, lastDayComplete: true, usdRateMinor: nil
         )
-        #expect(list.map(\.title) == ["Вчера", "30 декабря 2026"])
+        // Another year than today's — with the year, as the Mini App's `dayGroupLabel`
+        #expect(list.map(\.title) == ["Вчера, 31 декабря 2026", "Среда, 30 декабря 2026"])
     }
 
     @Test("запись до FT-100 с полным моментом в `date` — в своём дне по часам телефона")
@@ -70,7 +75,7 @@ struct RecordDaysTests {
         // 2026-10-28 20:30 UTC is 2026-10-29 01:30 in Tashkent
         let list = days([try record("a"), try record("old", date: "2026-10-28T20:30:00.000Z"), try record("b", date: "2026-10-28")])
 
-        #expect(list.map(\.title) == ["Сегодня", "Вчера"])
+        #expect(list.map(\.title) == ["Сегодня, 29 октября", "Вчера, 28 октября"])
         #expect(list.map { $0.rows.map(\.id) } == [["a", "old"], ["b"]])
     }
 
