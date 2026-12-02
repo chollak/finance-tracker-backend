@@ -23,7 +23,8 @@
   Mini App и не обновляет, пока Mini App открыт или свёрнут.
 - **iOS-приложение** читает и правит записи с сессией входа через бота (#454), как браузер: `GET /api/transactions`
   (история), `GET /api/categories`, `GET /api/accounts` (только список), `DELETE /api/transactions/:id`,
-  `POST /api/transactions/:id/restore`, `PUT /api/transactions/:id`. Ответы те же, что у Mini App, — iOS читает этот
+  `POST /api/transactions/:id/restore`, `PUT /api/transactions/:id` (с `expected` — правка без связи, #480) и
+  `GET /api/sync` (копия на телефоне, #480). Ответы те же, что у Mini App, — iOS читает этот
   контракт, поэтому, меняя его, меняют и iOS. Токен `X-Shortcut-Capture-Token` на этих маршрутах с #464 не читается
   (с FT-218 до #464 он входил на них как `SHORTCUT_CAPTURE_OWNER`): ответ как без входа. Токен — только для записи и
   своей проверки, [`QUICK_CAPTURE_API.md`](../QUICK_CAPTURE_API.md#checking-the-token-get-apiquick-captureping-464).
@@ -309,6 +310,109 @@
   Неизвестный или чужой id — прежний ответ (`404`);
 - `date` не строкой (список, число, `null`) — «date must be a string»; строка не `YYYY-MM-DD` — «Invalid date format.
   Use YYYY-MM-DD».
+
+## Правка поверх увиденного: `expected` (#480)
+
+Правку, сделанную на телефоне без связи, iOS шлёт с тем, что видел, когда её делал
+([`ios-offline-sync.md`](../knowledge-base/07-data-flow/ios-offline-sync.md), раздел 4):
+
+```json
+PUT /api/transactions/:id
+{ "categoryId": "cafe-id", "expected": { "categoryId": "other-id", "needsReview": true, "type": "expense" } }
+```
+
+Поля пишутся группами, только целиком:
+
+| Группа | Поля | В `expected` |
+|---|---|---|
+| деньги | `amountMinor` (или старое `amount`), `currency`, `accountId` | все три |
+| вид | `type`, `semanticType` | оба; при новом `type` — ещё `categoryId` и `needsReview` |
+| категория | `categoryId`, `needsReview` | оба и `type` записи |
+| заметка | `description` | оно |
+| магазин | `merchant` | оно |
+| день | `date` | оно |
+
+По каждой группе из тела: на сервере уже новые значения (`expected`, поверх — присланные) — ничего, это повтор; на
+сервере то, что в `expected`, — группа пишется; иначе группу правили в другом месте — она не пишется целиком, и все её
+поля приходят в `conflicts` со значениями сервера (`merchant` без магазина — `null`). Сравнение — как в «Правке без
+изменений»: сумма в `amountMinor`, день строкой, заметка и магазин после обрезки пробелов, нет — `''` или `null`.
+Группы независимы, кроме вида и категории: новый `type` пишется, только если категория записи всё ещё та, что видел
+телефон (иначе сервер сам перенёс бы чужую категорию в «Другое» нового типа), а новая категория, присланная вместе с
+новым `type`, пишется только вместе с ним — категория принадлежит типу. Урок категории (FT-184) — только если группа
+«категория» записана. Записанное идёт тем же путём, что правка без `expected`: те же проверки счёта и категории, та же
+«Правка без изменений».
+
+Ответ — `200` с записью, как сейчас, и полем `conflicts` (пустой список, если конфликтов нет):
+
+```json
+{ "id": "…", "categoryId": "products-id", "…": "…",
+  "conflicts": [{ "field": "categoryId", "value": "products-id" }, { "field": "needsReview", "value": false }] }
+```
+
+`conflicts` есть **только в ответе на `PUT` с `expected`**: Mini App и бот шлют правку без него, и их ответ прежний.
+`400 VALIDATION_ERROR`, запись не меняется: `expected` не объект; поле, которого у правки нет; значение не того вида
+(`amountMinor` не целым, `currency` не `UZS`/`USD`, `needsReview` не `true`/`false`, `description`/`merchant` не
+строкой или `null`…); в `expected` нет поля группы, которую правка меняет; категория старым способом (`category`) —
+с `expected` только `categoryId`. Отказы до этого — те же, что у любой правки (`401`, `403`, `404`, «ни одного поля»).
+
+## Синхронизация iOS: `GET /api/sync` (#480)
+
+Изменения копии iOS после её курсора ([`ios-offline-sync.md`](../knowledge-base/07-data-flow/ios-offline-sync.md),
+раздел 2). Только со входом (сессия iOS, initData, `X-Dev-User-Id` вне production), под `standardRateLimiter`; токен
+Shortcut не открывает — `401`, как без входа.
+
+`GET /api/sync?since=<cursor>&epoch=<epoch>&limit=<n>`
+
+| Параметр | Что |
+|---|---|
+| `since` | курсор прошлого ответа; `0` или нет — всё с начала |
+| `epoch` | `epoch` прошлого ответа; при `since > 0` без него или пустой — `reset` |
+| `limit` | изменений на странице, по умолчанию 500, от 1 до 2000 |
+
+Каждая запись в `transactions`, `accounts`, `account_moves`, `categories` получает от триггера номер изменения
+`seq` из одного счётчика базы (`sync_counter`); строка, удалённая насовсем, оставляет надгробие (`sync_tombstones`,
+90 дней). Ответ читается одним снимком через отдельное соединение только для чтения:
+
+```json
+{
+  "epoch": "6f1c…", "cursor": 18342, "hasMore": false, "reset": false,
+  "transactions": [{ "id": "…", "amountMinor": 4500000, "deletedAt": null, "clientId": null, "updatedAt": "…", "seq": 18340, "…": "…" }],
+  "accounts":     [{ "id": "…", "openingBalanceMinor": 0, "openingDate": "2026-10-16", "openingAt": null, "seq": 18001, "…": "…" }],
+  "moves":        [{ "id": "…", "kind": "transfer", "deletedAt": "…", "seq": 18341, "…": "…" }],
+  "categories":   [{ "id": "…", "name": "Кафе", "isHidden": false, "seq": 17000, "…": "…" }],
+  "deleted":      [{ "entity": "transaction", "id": "…", "seq": 18338 }],
+  "settings":     { "…": "как GET /api/settings" },
+  "usdRate":      { "…": "как GET /api/rates/usd" },
+  "checks": {
+    "cursor": 18342,
+    "accounts": [{ "id": "…", "balanceMinor": 12345600 }],
+    "totalMinor": 12345600,
+    "month": { "from": "2026-12-01", "to": "2026-12-31", "incomeMinor": 0, "expenseMinor": 768440000, "needsReviewCount": 1 }
+  }
+}
+```
+
+- Изменения — строки пользователя с `since < seq ≤ S` (`S` — счётчик в снимке) и его надгробия, по возрастанию номера,
+  не больше `limit` всего. Каждый элемент несёт свой `seq`; телефон применяет страницу по `seq` (надгробие счёта и
+  новая строка с тем же id — по порядку номеров).
+- Запись — как в истории (`GET /api/transactions`), плюс `deletedAt`, `clientId` (`null`, если нет), `updatedAt`, `seq`;
+  без `originalText` и `originalParsing`. Удалённые мягко и архивные приходят тоже. Счёт — как в `GET /api/accounts`,
+  без `balanceMinor`; перемещение — как в ответе `POST /api/moves`, удалённые тоже; категория — как в
+  `GET /api/categories`, скрытые тоже. `deleted[].entity` — `transaction`, `account`, `move` или `category`.
+- `cursor`: на промежуточной странице (`hasMore: true`) — номер её последнего изменения, на последней — `S`, даже если
+  последние номера достались другому пользователю. `checks` — только на последней странице, из того же снимка,
+  `checks.cursor = S`; на промежуточной — `null`. Остатки — формула `GET /api/accounts`, итоги месяца — `GET
+  /api/transactions/totals` за текущий месяц по поясу сервера (`Asia/Tashkent`), `needsReviewCount` — записи на
+  проверке. `settings` и `usdRate` — в каждом ответе целиком.
+- До снимка маршрут один раз читает счета и категории через основное соединение: «Карта» нового пользователя и
+  недостающие стартовые категории создаются там и приходят в ответе обычным изменением.
+- `reset: true` ⇔ `since > 0` и хотя бы одно: `since < purged_seq` (надгробие после курсора уже стёрто), `since > S`
+  (база старше копии — бэкап), `epoch` не тот, `epoch` нет или он пустой. Ответ с `reset` — пустые списки, `cursor: 0`,
+  `hasMore: false`, `checks: null`, текущий `epoch`, `settings` и `usdRate`; телефон выбрасывает копию и грузит с
+  `since=0`. При `since=0` `epoch` не читается.
+- `epoch` меняет `npm run sync:new-epoch` — шаг восстановления из бэкапа и отката (`live-instance.md`).
+- Ошибки: без входа — `401`; `since` не целое неотрицательное, `limit` не целое от 1 до 2000, параметр дважды —
+  `400 VALIDATION_ERROR`; `429` — как везде.
 
 ## Удаление и восстановление записей (FT-105)
 

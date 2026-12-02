@@ -166,6 +166,21 @@ describe('GET /api/sync (#480)', () => {
       });
     });
 
+    it('for a known user it writes nothing (#335): the app’s connection sends only reads, and no row changes', async () => {
+      await recordOf(OWNER);
+      await sync();
+      const changes = async () => Number((await app.query(`SELECT total_changes() AS n`))[0].n);
+      const before = await changes();
+      const logged = jest.spyOn(app.logger, 'logQuery');
+
+      await sync();
+
+      const writing = logged.mock.calls.map(([query]) => query).filter(query => !/^\s*(SELECT|PRAGMA)\b/i.test(query));
+      logged.mockRestore();
+      expect(writing).toEqual([]);
+      expect(await changes()).toBe(before);
+    });
+
     it('a starter category added since (one more in CATEGORY_PRESETS than the user has) is made and comes as a change', async () => {
       const first = await sync();
       // As if the presets got one more after the user's were made: one of the user's is missing now
