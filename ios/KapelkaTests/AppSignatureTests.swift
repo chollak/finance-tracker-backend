@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 @testable import Kapelka
 
@@ -79,8 +80,37 @@ struct AppSignatureTests {
     func lineExpiredOrNone() {
         let expires = Self.moment("2026-12-09T10:15:00Z")
         let past = SignatureLine.of(expiresAt: expires, now: Self.moment("2026-12-09T11:00:00Z"), calendar: Self.tashkent)
-        #expect(past == SignatureLine(text: "Подпись сборки истекла 9 декабря в 15:15", isUrgent: true))
+        #expect(past == SignatureLine(text: "Подпись сборки истекла 9 декабря в 15:15", isUrgent: true, isExpired: true))
         #expect(SignatureLine.of(expiresAt: nil, now: expires, calendar: Self.tashkent) == nil)
+    }
+
+    /// «До срока подключи iPhone» under a signature that has already ended is wrong (#460).
+    @Test("подпись под строкой: до срока — как успеть, после — что делать сейчас (#460)")
+    func footer() throws {
+        let expires = Self.moment("2026-12-09T10:15:00Z")
+        let ahead = try #require(SignatureLine.of(expiresAt: expires, now: Self.moment("2026-12-09T03:00:00Z"), calendar: Self.tashkent))
+        #expect(!ahead.isExpired)
+        #expect(ahead.footer.hasPrefix("Сборка с бесплатным Apple ID живёт 7 дней. До срока"))
+
+        let past = try #require(SignatureLine.of(expiresAt: expires, now: Self.moment("2026-12-09T10:15:00Z"), calendar: Self.tashkent))
+        #expect(past.isExpired)
+        #expect(past.footer == "Подпись истекла: после закрытия приложение не откроется, а оплаты Apple Pay не запишутся. "
+            + "Подключите iPhone к маку и снова нажмите Run в Xcode.")
+    }
+
+    /// The row's text must not move when the line turns urgent: both signs take one width (#460).
+    @Test("знак строки одной ширины — обычный и срочный (#460)", arguments: [DynamicTypeSize.large, .accessibility3])
+    @MainActor
+    func iconWidth(size: DynamicTypeSize) {
+        func width(_ view: some View) -> CGFloat {
+            UIHostingController(rootView: view.environment(\.dynamicTypeSize, size))
+                .sizeThatFits(in: CGSize(width: 400, height: 400)).width
+        }
+        let usual = width(SignatureIcon(isUrgent: false))
+        #expect(usual == width(SignatureIcon(isUrgent: true)))
+        // Neither glyph is cut: the width holds the wider of the two
+        #expect(usual >= width(Image(systemName: "signature")))
+        #expect(usual >= width(Image(systemName: "exclamationmark.triangle.fill")))
     }
 
     private static let signed = ServerConfiguration(

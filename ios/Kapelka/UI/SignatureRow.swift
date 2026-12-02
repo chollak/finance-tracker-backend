@@ -12,8 +12,26 @@ struct SignatureRow: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .fontWeight(line.isUrgent ? .semibold : .regular)
         } icon: {
-            Image(systemName: line.isUrgent ? "exclamationmark.triangle.fill" : "signature")
-                .foregroundStyle(line.isUrgent ? Color.orange : Color.secondary)
+            SignatureIcon(isUrgent: line.isUrgent)
+        }
+    }
+}
+
+/// The row's sign: the pen as usual, an orange triangle when urgent. Both take the width of the wider glyph at the
+/// current type size, so the text does not move when the line turns urgent (#460).
+struct SignatureIcon: View {
+    private static let usual = "signature"
+    private static let urgent = "exclamationmark.triangle.fill"
+
+    let isUrgent: Bool
+
+    var body: some View {
+        ZStack {
+            // Not drawn: they only hold the width
+            Image(systemName: Self.usual).hidden()
+            Image(systemName: Self.urgent).hidden()
+            Image(systemName: isUrgent ? Self.urgent : Self.usual)
+                .foregroundStyle(isUrgent ? Color.orange : Color.secondary)
         }
     }
 }
