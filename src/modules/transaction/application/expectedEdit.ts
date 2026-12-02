@@ -32,9 +32,11 @@ export function parseExpected(raw: unknown): Result<EditValues, ValidationError>
   }
   const values: EditValues = {};
   for (const [field, value] of Object.entries(raw as Record<string, unknown>)) {
-    const check = CHECKS[field as EditField];
-    if (!check) return ResultHelper.failure(new ValidationError(`expected.${field} is not a field of an edit`, 'expected'));
-    const checked = check(value);
+    // Own keys only: `__proto__`, `constructor`, `toString` are keys of every object, not fields (#491)
+    if (!Object.prototype.hasOwnProperty.call(CHECKS, field)) {
+      return ResultHelper.failure(new ValidationError(`expected.${field} is not a field of an edit`, 'expected'));
+    }
+    const checked = CHECKS[field as EditField](value);
     if (checked === undefined) return ResultHelper.failure(new ValidationError(`expected.${field} is not a valid value`, 'expected'));
     values[field as EditField] = checked;
   }

@@ -12,6 +12,7 @@ import { resolveAccountForUpdate } from './resolveAccountForUpdate';
 import { changesRecord, RecordEdit } from '../domain/recordEdit';
 import { fieldsForUpdate } from './fieldsForUpdate';
 import { TransactionSemanticType } from '../domain/transactionSemanticType';
+import { KeyedQueue } from '../../../shared/application/concurrency/keyedQueue';
 
 const logger = getLogger(LogCategory.LEARNING);
 
@@ -51,10 +52,16 @@ export class UpdateTransactionWithLearningUseCase {
   constructor(
     private repository: TransactionRepository,
     private categoryResolver?: CategoryResolver,
-    private accountResolver?: AccountResolver
+    private accountResolver?: AccountResolver,
+    /** The module's queue of edits of one record (#491), shared with `UpdateTransactionUseCase`. */
+    private recordEdits: KeyedQueue = new KeyedQueue()
   ) {}
 
-  async execute(request: UpdateTransactionWithLearningRequest): Promise<Result<Transaction>> {
+  execute(request: UpdateTransactionWithLearningRequest): Promise<Result<Transaction>> {
+    return this.recordEdits.run(request.id?.trim() ?? '', () => this.edit(request));
+  }
+
+  private async edit(request: UpdateTransactionWithLearningRequest): Promise<Result<Transaction>> {
     const { id } = request;
 
     // Validate ID

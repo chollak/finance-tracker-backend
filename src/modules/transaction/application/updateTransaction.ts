@@ -14,6 +14,7 @@ import { changesRecord, RecordEdit } from '../domain/recordEdit';
 import { fieldsForUpdate } from './fieldsForUpdate';
 import { EditConflict, EditField, EditValues, missingExpected, planGroupedEdit } from '../domain/editGroups';
 import { parseExpected } from './expectedEdit';
+import { KeyedQueue } from '../../../shared/application/concurrency/keyedQueue';
 
 const logger = getLogger(LogCategory.TRANSACTION);
 
@@ -64,7 +65,9 @@ export class UpdateTransactionUseCase {
     private repository: TransactionRepository,
     private categoryResolver?: CategoryResolver,
     private accountResolver?: AccountResolver,
-    private categoryLessons?: CategoryLessons
+    private categoryLessons?: CategoryLessons,
+    /** Edits of one record one after another (#491): shared by every update use case of the module. */
+    private recordEdits: KeyedQueue = new KeyedQueue()
   ) {}
 
   /**
@@ -73,7 +76,16 @@ export class UpdateTransactionUseCase {
    * elsewhere stays whole and comes back in `conflicts`. What is written goes the way of `execute` — resolvers, the
    * no-op check of FT-248, the lesson of FT-184 — so a category not written teaches nothing.
    */
-  async executeChecked(request: UpdateTransactionRequest, rawExpected: unknown): Promise<Result<CheckedEditResult>> {
+  executeChecked(request: UpdateTransactionRequest, rawExpected: unknown): Promise<Result<CheckedEditResult>> {
+    // Checked and written in one turn of the record's queue: an edit of the Mini App cannot land between (#491)
+    return this.recordEdits.run(request.id?.trim() ?? '', () => this.checkedEdit(request, rawExpected));
+  }
+
+  execute(request: UpdateTransactionRequest): Promise<Result<Transaction>> {
+    return this.recordEdits.run(request.id?.trim() ?? '', () => this.edit(request));
+  }
+
+  private async checkedEdit(request: UpdateTransactionRequest, rawExpected: unknown): Promise<Result<CheckedEditResult>> {
     if (!request.id?.trim()) return ResultHelper.failure(new ValidationError('Transaction ID is required'));
     const fields = fieldsForUpdate(request);
     if (!fields.success) return ResultHelper.failure(fields.error);
@@ -116,7 +128,7 @@ export class UpdateTransactionUseCase {
       }
       if (Object.keys(written).length === 1) return ResultHelper.success({ record: existing, conflicts: plan.conflicts });
 
-      const updated = await this.execute(written);
+      const updated = await this.edit(written);
       if (!updated.success) return ResultHelper.failure(updated.error);
       return ResultHelper.success({ record: updated.data, conflicts: plan.conflicts });
     } catch (error) {
@@ -125,7 +137,7 @@ export class UpdateTransactionUseCase {
     }
   }
 
-  async execute(request: UpdateTransactionRequest): Promise<Result<Transaction>> {
+  private async edit(request: UpdateTransactionRequest): Promise<Result<Transaction>> {
     const { id } = request;
 
     // Validate ID

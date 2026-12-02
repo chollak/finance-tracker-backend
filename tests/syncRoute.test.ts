@@ -25,6 +25,7 @@ import { SqliteUserSettingsRepository } from '../src/modules/user/infrastructure
 import { SyncModule } from '../src/modules/sync/syncModule';
 import { SqliteSyncStore } from '../src/modules/sync/infrastructure/SqliteSyncStore';
 import { purgeOldTombstones, startNewEpoch } from '../src/modules/sync/infrastructure/syncCounter';
+import * as syncCounterModule from '../src/modules/sync/infrastructure/syncCounter';
 import { todayDateOnly } from '../src/shared/domain/dates/dateOnly';
 import { DatabaseFile, prepareDatabaseOnce } from './helpers/testDatabase';
 import { recordsOn } from './helpers/records';
@@ -359,6 +360,46 @@ describe('GET /api/sync (#480)', () => {
     it('limit 2000 is the most', async () => {
       expect((await call('/sync?limit=2000')).status).toBe(200);
     });
+  });
+
+  /**
+   * #491: the read-only connection is one; two answers at once would mix their BEGINs on it, and the second would read
+   * inside the first's read transaction. The store's queue runs one snapshot after another. Here the first is held
+   * open after its counter: the second does not answer meanwhile; the app's write, asked for after it, waits for the
+   * first (the file is locked while it reads) and lands before the second reads, so the second has it.
+   */
+  it('two /api/sync at once with a write between them: the second reads after the first, and has the write', async () => {
+    const id = await recordOf(OWNER);
+    const first = await sync();
+    const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    let firstRead!: () => void;
+    const counterRead = new Promise<void>(resolve => { firstRead = resolve; });
+    const readCounter = syncCounterModule.readSyncCounter;
+    jest.spyOn(syncCounterModule, 'readSyncCounter')
+      .mockImplementationOnce(async dataSource => {
+        const read = await readCounter(dataSource);
+        firstRead();
+        await gate;
+        return read;
+      })
+      .mockImplementation(readCounter);
+
+    const a = sync({ since: first.cursor, epoch: first.epoch });
+    await counterRead;
+    let bAnswered = false;
+    const b = sync({ since: first.cursor, epoch: first.epoch }).then(answer => { bAnswered = true; return answer; });
+    await pause(100);
+    const write = transactionModule.getUpdateTransactionUseCase().execute({ id, description: 'какао' });
+    await pause(100);
+
+    const answeredInside = bAnswered;
+    release();
+    expect(answeredInside).toBe(false);
+    expect((await write).success).toBe(true);
+    expect([(await a).cursor, (await a).transactions]).toEqual([first.cursor, []]);
+    expect((await b).transactions).toEqual([expect.objectContaining({ id, description: 'какао', seq: first.cursor + 1 })]);
   });
 
   /**
