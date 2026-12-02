@@ -3,11 +3,11 @@ import { cn } from '@/shared/lib/utils';
 import { Button } from './button';
 
 interface ProblemScreenProps {
-  /** Line icon of the situation: crossed microphone, crossed camera, no network, clock. */
+  /** Line icon of the situation: crossed camera, no network, clock, broken link. */
   icon: ReactNode;
   /** The icon pulses while something is awaited (the login); still with reduced motion. */
   iconPulse?: boolean;
-  /** Names the situation in human words, never «ошибка»: «Ничего не расслышал». */
+  /** Names the situation in human words, never «ошибка»: «Такой страницы нет». */
   title: string;
   /** Focus goes here when the situation changes on the same screen (the login boards' `lg-title`). */
   titleRef?: Ref<HTMLHeadingElement>;
