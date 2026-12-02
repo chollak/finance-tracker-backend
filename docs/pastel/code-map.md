@@ -47,7 +47,7 @@ presentation` внутри каждого модуля `src/modules/`; прав�
 `synchronize` выключен (Д6, FT-090). Пути `supabase-js` в `src/` нет; SQL Supabase из корневой `migrations/` и
 скрипты `supabase:*` удалены в #324. Таблицы: `transactions`, `categories`, `accounts`,
 `account_moves`, `fx_rates`, `users`, `user_settings`, `subscriptions`, `usage_limits`, `bot_messages`,
-`handled_messages`, `notifications_log`, `login_tokens`, `audits`, `goals`; `budgets`, `debts` и `debt_payments`
+`handled_messages`, `notifications_log`, `login_tokens`, `audits`, `goals`, `app_signatures` (#450); `budgets`, `debts` и `debt_payments`
 остались с прежними строками, код их не читает.
 
 `transactions`: `amount_minor` (целые минорные единицы), `currency`, `account_id`, `category_id`, `type`,

@@ -257,6 +257,11 @@ new ProcessVoiceInputUseCase(
 ### Настройки (FT-098)
 `GetUserSettingsUseCase`, `UpdateUserSettingsUseCase` и таблица `user_settings`; маршрут `GET/PATCH /api/settings`. Контракт — [`docs/pastel/api.md`](../../pastel/api.md).
 
+### Срок подписи iOS-сборки (#450)
+`rememberAppSignature` хранит в `app_signatures` дату окончания подписи, которую iOS-приложение шлёт с токеном
+(`X-App-Signature-Expires`, `createAppSignatureMiddleware` в `buildServer`); `listAppSignatures` отдаёт её с
+пользователем — для напоминания бота. Не настройка: `GET /api/settings` её не показывает.
+
 ---
 
 ## 5. CategoryModule

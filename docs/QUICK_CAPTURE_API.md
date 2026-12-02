@@ -180,6 +180,27 @@ one, the token is one more way to sign in, next to initData and the browser sess
 - **What the token now gives.** Whoever holds it reads all the owner's records and can delete and edit them. The API is
   reachable only in the tailnet, and the iOS app keeps the token in Keychain.
 
+### The app's signature date (#450)
+
+The iOS build is signed with a free Apple ID and lives 7 days; after that it does not start, and Apple Pay payments are
+lost without a word (#449). So the app tells the server when its signature ends, and the bot reminds the owner the day
+before.
+
+| Header | Sent by | Meaning |
+|---|---|---|
+| `X-App-Signature-Expires` | the iOS app, with every request that carries its token: both capture routes and the six records routes; not «Проверить связь» | `ExpirationDate` of the build's `embedded.mobileprovision`, ISO 8601 with a zone — `2026-12-09T10:15:00Z`. A build without the file (the simulator, the App Store) sends no header |
+
+- **Only with the token.** The date is kept for `SHORTCUT_CAPTURE_OWNER` once the token is accepted
+  (`shortcutOwnerOrRefuse` marks `req.appTokenOwner`); next to initData, the session cookie or a refused token the header
+  is ignored. It is read after the answer has gone (`createAppSignatureMiddleware`, `res` `finish`), so it never changes
+  the answer: a capture refused for its body still keeps a valid date.
+- **A wrong date is ignored, not refused** — the record matters more. Not RFC 3339 with seconds and a zone, a day that
+  does not exist, two headers joined, more than 30 days past or more than two years ahead (`APP_SIGNATURE_LIMITS`): a
+  `warn` in the log without the value, and the request goes on as without the header. A failed write is logged too.
+- **Where it is kept.** `app_signatures` — one row per user, `expires_at` and `updated_at` (migration
+  `AppSignatures1762800000000`); the same date is not written again, as every request of the app carries it. Not a
+  setting: `GET /api/settings` does not show it.
+
 ### User id resolution
 
 When a `UserModule` is wired (it is, in `buildServer`), `userId` goes through
@@ -924,6 +945,8 @@ Read these before changing the contract:
 - `src/delivery/web/express/middleware/authMiddleware.ts` — `allowShortcutCapture` (the Shortcut token and its owner);
   `requireAuthOrAppToken` on the records routes (FT-218; `optionalAuthOrAppToken` went in #271), over `shortcutOwnerOrRefuse`
 - `src/shared/domain/access/shortcutCaptureAccess.ts` — the Shortcut setting rules, also checked at start
+- `src/delivery/web/express/middleware/appSignatureMiddleware.ts` and `src/modules/user/domain/appSignature.ts` — the
+  app's signature date: when it is kept, its format and limits (#450)
 - `src/delivery/web/express/expressServer.ts` + `src/index.ts` — mount path
 - `src/delivery/messaging/telegram/handlers/messageHandlers.ts` — Telegram as a client
 
@@ -935,6 +958,7 @@ Tests that pin this behavior:
   someone else's record, refusals, learning, the log, the limit, and every route of `buildServer` with the token only
   (FT-218); outside production — the FT-218 cases in `tests/localDevAuth.test.ts`
 - `tests/localDevAuth.test.ts`, `tests/allowedTelegramIds.test.ts` — the Shortcut outside production and the list
+- `tests/appSignature.test.ts` — the signature date: its format, only with the token, a wrong one ignored, the table (#450)
 - `tests/quickCaptureService.test.ts` — status resolution, semantic safeguards, multi-item, debts
 - `tests/captureTimeOfInput.test.ts`, `tests/capturedAt.test.ts`, `tests/captureDay.test.ts` — the time of input, its
   limits and repeats, the day words of the fast paths, the Tashkent day before 05:00 (FT-175)
