@@ -15,6 +15,9 @@ actor CaptureQueue {
 
     private let store: CaptureFileStore
     private let sender: any CaptureSending
+    /// The edits, deletions and «Вернуть» made over the copy, with the session (#481).
+    private let operations: any OperationSending
+    private let hooks: QueueCopyHooks
     private let now: @Sendable () -> Date
     private let timeZone: @Sendable () -> TimeZone
     private let waitForRetry: @Sendable (TimeInterval) async throws -> Void
@@ -45,10 +48,14 @@ actor CaptureQueue {
         now: @escaping @Sendable () -> Date = { Date() },
         timeZone: @escaping @Sendable () -> TimeZone = { .current },
         waitForRetry: @escaping @Sendable (TimeInterval) async throws -> Void = { try await Task.sleep(for: .seconds($0)) },
-        onPass: @escaping @Sendable ([QueueEvent]) async -> Void = { _ in }
+        onPass: @escaping @Sendable ([QueueEvent]) async -> Void = { _ in },
+        operations: any OperationSending = NoOperations(),
+        hooks: QueueCopyHooks = QueueCopyHooks()
     ) {
         self.store = store
         self.sender = sender
+        self.operations = operations
+        self.hooks = hooks
         self.now = now
         self.timeZone = timeZone
         self.waitForRetry = waitForRetry
@@ -150,6 +157,32 @@ actor CaptureQueue {
         return true
     }
 
+    /// Puts an edit, a deletion or «Вернуть» of a record of the copy in the queue (раздел 3). One right after another of
+    /// the same record, neither sent, becomes one: two edits merge, and an edit that puts back what the first saw, or a
+    /// deletion and «Вернуть», take each other off. `false` — nothing waits for the record now.
+    @discardableResult
+    func addOperation(_ operation: RecordOperation) throws -> Bool {
+        guard loadIfNeeded() else { throw QueueError.unavailable }
+        var next = current
+        next.operations = OperationMerge.adding(operation, to: next.operations, sending: next.sendingOperationId)
+        try store.save(next)
+        publish(next)
+        return next.operations.contains { $0.recordId == operation.recordId }
+    }
+
+    /// «Выйти» or another account (раздел 1): the session's operations of the copy go with it — all of them, or those
+    /// not made over `owner`'s copy. Phrases and payments stay: they go with the token.
+    func dropSessionOperations(keeping owner: String? = nil) {
+        guard loadIfNeeded() else { return }
+        var next = current
+        next.operations.removeAll { owner == nil || $0.owner != owner }
+        if owner == nil {
+            next.notes = []
+        }
+        guard next != current else { return }
+        persist(next)
+    }
+
     private static func wroteNothing(_ capture: Capture) -> Bool {
         capture.state == .rejected || (capture.state == .sent && capture.reply?.status == "no_transaction")
     }
@@ -206,33 +239,67 @@ actor CaptureQueue {
     /// is awaited: a background refresh or a command ends only after the notices of what it sent (FT-253). The pass
     /// may already be cancelled by then — the records it wrote are news all the same.
     private func sendPending() async {
-        await sendEach()
+        let finishedOperations = await sendEach()
         let events = QueueEvents.between(reported, current)
         // Before the wait: a phrase added meanwhile goes into the next report
         reported = current
         if !events.isEmpty {
             await onPass(events)
         }
+        // Once the operations are all gone, not after each: 30 edits make one synchronisation (раздел 2)
+        if finishedOperations > 0, current.operations.isEmpty {
+            await hooks.operationsDrained()
+        }
     }
 
-    private func sendEach() async {
+    /// The pass: oldest first, phrases and operations alike. A session the server ended stops only the operations of the
+    /// session; the phrases after them go on (раздел 3). The number of operations it took off the queue.
+    private func sendEach() async -> Int {
         // The server answered in this pass: the PC is up, and a request cut short later ran out of time (#219)
         var answered = false
-        while !Task.isCancelled, let capture = nextToSend() {
-            let generation = settingsGeneration
-            markSending(capture.clientId)
-            let outcome = await sender.send(capture)
-            markSending(nil)
-            // Cut short by `cancelSending()`: not the server's answer, so not an attempt
-            if Task.isCancelled, case let .retryLater(_, wait, mayBeOnServer) = outcome {
-                cutShort(capture.clientId, wait: answered ? nil : wait, mayBeOnServer: mayBeOnServer)
-                break
+        var sessionWaits = false
+        var finished = 0
+        passing: while !Task.isCancelled, let item = nextToSend(sessionWaits: sessionWaits) {
+            switch item {
+            case let .capture(capture):
+                let generation = settingsGeneration
+                markSending(capture.clientId)
+                let outcome = await sender.send(capture)
+                markSending(nil)
+                // Cut short by `cancelSending()`: not the server's answer, so not an attempt
+                if Task.isCancelled, case let .retryLater(_, wait, mayBeOnServer) = outcome {
+                    cutShort(capture.clientId, wait: answered ? nil : wait, mayBeOnServer: mayBeOnServer)
+                    break passing
+                }
+                answered = answered || Self.isAnswer(outcome)
+                // Refused with the settings of before: the next round goes with the new ones
+                if outcome == .tokenRefused, generation != settingsGeneration { continue }
+                let goOn = apply(outcome, to: capture.clientId)
+                if case let .sent(reply) = outcome {
+                    await hooks.captured(capture, reply)
+                }
+                guard goOn else { break passing }
+            case let .operation(operation):
+                markSendingOperation(operation.id)
+                let outcome = await operations.send(operation)
+                // The copy takes the answer before the operation leaves the queue: the screen never shows the old value
+                if case .done = outcome {
+                    await hooks.operationDone(operation, outcome)
+                }
+                markSendingOperation(nil)
+                if Task.isCancelled, case .retryLater = outcome { break passing }
+                switch apply(outcome, to: operation) {
+                case .goOn:
+                    answered = true
+                    finished += 1
+                case .sessionWaits:
+                    sessionWaits = true
+                case .stop:
+                    break passing
+                }
             }
-            answered = answered || Self.isAnswer(outcome)
-            // Refused with the settings of before: the next round goes with the new ones
-            if outcome == .tokenRefused, generation != settingsGeneration { continue }
-            guard apply(outcome, to: capture.clientId) else { break }
         }
+        return finished
     }
 
     /// The server's own answer that lets the pass go on: written, refused (400), a token refused with the settings of
@@ -271,7 +338,7 @@ actor CaptureQueue {
         retryTimer = nil
         guard
             let notBefore = current.notBefore, !current.tokenRefused,
-            current.captures.contains(where: { $0.state == .pending })
+            current.captures.contains(where: { $0.state == .pending }) || !current.operations.isEmpty
         else { return }
         let delay = notBefore.timeIntervalSince(now())
         guard delay > 0 else { return }
@@ -307,10 +374,82 @@ actor CaptureQueue {
         }
     }
 
-    private func nextToSend() -> Capture? {
+    private enum Item {
+        case capture(Capture)
+        case operation(RecordOperation)
+    }
+
+    /// A refused token stops the whole queue — the operations too: the queue is one (раздел 3).
+    private func nextToSend(sessionWaits: Bool) -> Item? {
         guard !current.tokenRefused else { return nil }
         if let notBefore = current.notBefore, notBefore > now() { return nil }
-        return current.captures.first { $0.state == .pending }
+        let capture = current.captures.first { $0.state == .pending }
+        let operation = sessionWaits ? nil : current.operations.first
+        switch (capture, operation) {
+        case let (capture?, operation?):
+            return operation.queuedAt < capture.capturedAt ? .operation(operation) : .capture(capture)
+        case let (capture?, nil):
+            return .capture(capture)
+        case let (nil, operation?):
+            return .operation(operation)
+        case (nil, nil):
+            return nil
+        }
+    }
+
+    private enum OperationStep {
+        case goOn
+        case sessionWaits
+        case stop
+    }
+
+    /// Records what came of an operation (раздел 3, «Ответы операций сессии»).
+    private func apply(_ outcome: OperationOutcome, to operation: RecordOperation) -> OperationStep {
+        guard let index = current.operations.firstIndex(where: { $0.id == operation.id }) else { return .goOn }
+        var next = current
+        let step: OperationStep
+        switch outcome {
+        case .notConfigured:
+            return .stop
+        case .waitForSession:
+            return .sessionWaits
+        case let .done(_, conflicts):
+            next.operations.remove(at: index)
+            if !conflicts.isEmpty {
+                next.notes = noted(next.notes, operation, .conflict(conflicts))
+            }
+            next.notBefore = nil
+            next.wait = nil
+            step = .goOn
+        case let .rejected(reason):
+            next.operations.remove(at: index)
+            next.notes = noted(next.notes, operation, .rejected(reason))
+            next.notBefore = nil
+            next.wait = nil
+            step = .goOn
+        case .notOwner:
+            // Made over another account's copy that was not erased in time: it is never sent (раздел 1)
+            next.operations.remove(at: index)
+            step = .goOn
+        case let .retryLater(after, wait):
+            next.operations[index].attempts += 1
+            next.notBefore = after.map { now().addingTimeInterval($0) }
+            next.wait = wait
+            step = .stop
+        }
+        persist(next)
+        return step
+    }
+
+    private func noted(_ notes: [OperationNote], _ operation: RecordOperation, _ kind: OperationNote.Kind) -> [OperationNote] {
+        let note = OperationNote(id: operation.id, recordId: operation.recordId, kind: kind, at: now())
+        return Array((notes + [note]).suffix(Self.keptFinished))
+    }
+
+    private func markSendingOperation(_ id: UUID?) {
+        var next = current
+        next.sendingOperationId = id
+        publish(next)
     }
 
     /// Records the outcome; `true` when the pass may go on with the next record.

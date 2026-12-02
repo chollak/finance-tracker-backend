@@ -13,12 +13,20 @@ struct QueueState: Codable, Equatable, Sendable {
     var wait: QueueWait?
     /// The record whose request is out now: shown as «Отправляю» and not deleted. Not kept on disk.
     var sendingId: UUID?
+    /// The edits, deletions and «Вернуть» of the copy, oldest first (#481): they go with the session.
+    var operations: [RecordOperation] = []
+    /// What became of the operations the server did not do as asked: conflicts and refusals, for the history (#483).
+    var notes: [OperationNote] = []
+    /// The operation whose request is out now: nothing merges into it. Not kept on disk.
+    var sendingOperationId: UUID?
 
     private enum CodingKeys: String, CodingKey {
         case captures
         case tokenRefused
         case notBefore
         case wait
+        case operations
+        case notes
     }
 
     init() {}
@@ -31,6 +39,8 @@ struct QueueState: Codable, Equatable, Sendable {
         notBefore = try container.decodeIfPresent(Date.self, forKey: .notBefore)
         // A reason this build does not know is no reason, not a broken file
         wait = try? container.decodeIfPresent(QueueWait.self, forKey: .wait)
+        operations = (try? container.decodeIfPresent([RecordOperation].self, forKey: .operations)) ?? []
+        notes = (try? container.decodeIfPresent([OperationNote].self, forKey: .notes)) ?? []
     }
 }
 
