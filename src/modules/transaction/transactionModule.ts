@@ -17,6 +17,7 @@ import { Transaction } from './domain/transactionEntity';
 import { RepositoryFactory } from '../../shared/infrastructure/database/repositoryFactory';
 import { SubscriptionModule } from '../subscription/subscriptionModule';
 import { UserModule } from '../user/userModule';
+import { KeyedQueue } from '../../shared/application/concurrency/keyedQueue';
 
 export class TransactionModule {
   private deleteTransactionUseCase: DeleteTransactionUseCase;
@@ -25,6 +26,8 @@ export class TransactionModule {
   private accountResolver?: AccountResolver;
   private categoryLessons?: CategoryLessons;
   private periodTotals = new PeriodTotalsService();
+  /** One queue for every edit of a record, whichever use case makes it (#491). */
+  private recordEdits = new KeyedQueue();
 
   private restoreTransactionUseCase: RestoreTransactionUseCase;
 
@@ -136,11 +139,15 @@ export class TransactionModule {
   }
 
   getUpdateTransactionUseCase(): UpdateTransactionUseCase {
-    return new UpdateTransactionUseCase(this.repository, this.categoryResolver, this.accountResolver, this.categoryLessons);
+    return new UpdateTransactionUseCase(
+      this.repository, this.categoryResolver, this.accountResolver, this.categoryLessons, this.recordEdits
+    );
   }
 
   getUpdateTransactionWithLearningUseCase(): UpdateTransactionWithLearningUseCase {
-    return new UpdateTransactionWithLearningUseCase(this.repository, this.categoryResolver, this.accountResolver);
+    return new UpdateTransactionWithLearningUseCase(
+      this.repository, this.categoryResolver, this.accountResolver, this.recordEdits
+    );
   }
 
   getRepository(): TransactionRepository {

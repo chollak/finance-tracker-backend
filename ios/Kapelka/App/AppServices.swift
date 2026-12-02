@@ -24,6 +24,9 @@ struct AppServices: Sendable {
     let sessionEnds: SessionEnds
     /// The copy of the user's data on the phone, its synchronisation and the edits without a connection (#481).
     let copy: OfflineCopy
+    /// Whether Home shows the server's numbers of `checks` instead of its own: the copy did not match them (#482).
+    /// A `var` with a default, so the tests' services need not name it.
+    var balanceCheck: any BalanceCheckMemory = DefaultsBalanceCheckMemory()
 
     /// One per process: the screen, the background refresh and the App Shortcuts share the queue, so two of them
     /// never send at once. «Записать оплату» runs here too, the app not opened.
@@ -64,13 +67,23 @@ struct AppServices: Sendable {
             settings.address.map { RecordsAccess(baseURL: $0, session: signIn.session, account: signIn.account) }
         }
         let store = LocalStore.inApplicationSupport
+        let reconciler = Later<BalanceReconciler>()
         let sync = CopySync(
             store: store,
             client: SyncClient(configuration: access, transport: transport, signedOut: sessionEnded),
             accountChanged: { account in
                 await later.value?.accountChanged(to: account)
-            }
+            },
+            // The copy's sums against the server's (#482): it may load the copy anew once a day
+            synced: { _ = await reconciler.value?.check() }
         )
+        let balanceCheck = DefaultsBalanceCheckMemory()
+        reconciler.set(BalanceReconciler(
+            store: store,
+            resync: { await sync.resync() },
+            journal: journal,
+            memory: balanceCheck
+        ))
         let queue = CaptureQueue(
             store: .inApplicationSupport,
             sender: CaptureClient(
@@ -117,7 +130,8 @@ struct AppServices: Sendable {
             feedback: feedback,
             signIn: signIn,
             sessionEnds: sessionEnds,
-            copy: copy
+            copy: copy,
+            balanceCheck: balanceCheck
         )
     }
 }

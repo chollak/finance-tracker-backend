@@ -1,0 +1,235 @@
+import Foundation
+import Testing
+@testable import Kapelka
+
+/// The check of the copy's sums against `checks` after a synchronisation (#482, `ios-offline-sync.md`, раздел 5):
+/// matched — nothing; not — one full load; not again — the server's numbers and «Остаток не сошёлся» in the journal,
+/// a load for it not more often than once a day; the month of the check is the one of `checks`.
+@Suite("Сверка с числами сервера")
+struct BalanceCheckTests {
+    /// The seeded copy: «Карта» from 0 with one expense of 25 000 сум on 2026-12-01.
+    private static let card = CopyFixtures.card
+
+    private static func checks(
+        cursor: Int = 10,
+        balance: Int = -2_500_000,
+        total: Int? = nil,
+        month: (from: String, to: String) = ("2026-12-01", "2026-12-31"),
+        expense: Int = 2_500_000
+    ) -> JSONValue {
+        .object([
+            "cursor": .number(Double(cursor)),
+            "accounts": .array([.object(["id": .string(card), "balanceMinor": .number(Double(balance))])]),
+            "totalMinor": .number(Double(total ?? balance)),
+            "month": .object([
+                "from": .string(month.from), "to": .string(month.to), "incomeMinor": .number(0),
+                "expenseMinor": .number(Double(expense)), "needsReviewCount": .number(0),
+            ]),
+        ])
+    }
+
+    private final class Harness: Sendable {
+        let storeHarness: StoreHarness
+        let journal: JournalHarness
+        let memory = MemoryBalanceCheck()
+        let reloads = CallCount()
+        let clock = TestClock()
+
+        init() throws {
+            storeHarness = try StoreHarness()
+            journal = try JournalHarness()
+        }
+
+        var store: LocalStore { storeHarness.store }
+
+        /// The copy as after a synchronisation whose last page brought these checks.
+        func seed(checks: JSONValue) async throws {
+            try await storeHarness.seeded()
+            try await store.apply(SyncPage(epoch: "epoch-1", cursor: 10, checks: checks), owner: CopyFixtures.owner,
+                                  generation: store.generation, at: Date())
+        }
+
+        /// `reload` is what the full load brings: the copy's checks after it.
+        func reconciler(reload: JSONValue? = nil) -> BalanceReconciler {
+            let store = store
+            let reloads = reloads
+            let clock = clock
+            return BalanceReconciler(
+                store: store,
+                resync: {
+                    reloads.add()
+                    if let reload {
+                        try? await store.apply(SyncPage(epoch: "epoch-1", cursor: 11, checks: reload),
+                                               owner: CopyFixtures.owner, generation: store.generation, at: Date())
+                    }
+                    return .synced
+                },
+                journal: journal.makeJournal(),
+                memory: memory,
+                now: { clock.now }
+            )
+        }
+
+        func runs() async -> [JournalRun] {
+            await journal.makeJournal().runs()
+        }
+    }
+
+    @Test("совпало — ничего: ни загрузки, ни строки журнала")
+    func matched() async throws {
+        let harness = try Harness()
+        try await harness.seed(checks: Self.checks())
+
+        let outcome = await harness.reconciler().check()
+
+        #expect(outcome == .matched)
+        #expect(harness.reloads.value == 0)
+        #expect(await harness.runs().isEmpty)
+        #expect(harness.memory.serverCursor() == nil)
+    }
+
+    @Test("не совпало — одна полная загрузка; после неё сошлось — ничего больше")
+    func reloadFixes() async throws {
+        let harness = try Harness()
+        try await harness.seed(checks: Self.checks(balance: -2_000_000))
+
+        let outcome = await harness.reconciler(reload: Self.checks(cursor: 11)).check()
+
+        #expect(outcome == .reloaded)
+        #expect(harness.reloads.value == 1)
+        #expect(await harness.runs().isEmpty)
+        #expect(harness.memory.serverCursor() == nil)
+    }
+
+    @Test("снова не совпало — числа сервера и «Остаток не сошёлся» с id счёта и разницей")
+    func stillDifferent() async throws {
+        let harness = try Harness()
+        try await harness.seed(checks: Self.checks(balance: -2_000_000))
+
+        let outcome = await harness.reconciler(reload: Self.checks(cursor: 11, balance: -2_000_000)).check()
+
+        #expect(outcome == .serverNumbers)
+        #expect(harness.reloads.value == 1)
+        #expect(harness.memory.serverCursor() == 11)
+        let runs = await harness.runs()
+        #expect(runs.count == 1)
+        let run = try #require(runs.first)
+        #expect(run.command == .balanceCheck)
+        guard case let .failed(_, message) = run.outcome else {
+            Issue.record("сверка не записана как ошибка: \(run.outcome)")
+            return
+        }
+        #expect(message.hasPrefix("Остаток не сошёлся"))
+        let steps = run.texts.joined(separator: "\n")
+        #expect(steps.contains(Self.card))
+        #expect(steps.contains("разница −5\u{00A0}000\u{00A0}сум"))
+    }
+
+    @Test("загрузка из-за расхождения — не чаще раза в сутки, строка журнала — тоже")
+    func oncePerDay() async throws {
+        let harness = try Harness()
+        try await harness.seed(checks: Self.checks(balance: -2_000_000))
+        let different = Self.checks(cursor: 11, balance: -2_000_000)
+        _ = await harness.reconciler(reload: different).check()
+
+        harness.clock.advance(by: 23 * 3600)
+        let soon = await harness.reconciler(reload: different).check()
+
+        #expect(soon == .serverNumbers)
+        #expect(harness.reloads.value == 1)
+        #expect(await harness.runs().count == 1)
+
+        harness.clock.advance(by: 2 * 3600)
+        let nextDay = await harness.reconciler(reload: different).check()
+
+        #expect(nextDay == .serverNumbers)
+        #expect(harness.reloads.value == 2)
+        #expect(await harness.runs().count == 2)
+    }
+
+    @Test("сошлось позже — числа сервера больше не показываются")
+    func matchesLater() async throws {
+        let harness = try Harness()
+        try await harness.seed(checks: Self.checks(balance: -2_000_000))
+        _ = await harness.reconciler(reload: Self.checks(cursor: 11, balance: -2_000_000)).check()
+        try await harness.store.apply(SyncPage(epoch: "epoch-1", cursor: 12, checks: Self.checks(cursor: 12)),
+                                      owner: CopyFixtures.owner, generation: harness.store.generation, at: Date())
+
+        let outcome = await harness.reconciler().check()
+
+        #expect(outcome == .matched)
+        #expect(harness.memory.serverCursor() == nil)
+    }
+
+    @Test("месяц сверки — из checks, а не из часов телефона")
+    func monthOfChecks() async throws {
+        let harness = try Harness()
+        // Запись — в декабре; сервер сверял ноябрь, а на телефоне уже март
+        try await harness.seed(checks: Self.checks(month: ("2026-11-01", "2026-11-30"), expense: 0))
+        harness.clock.advance(by: 100 * 86400)
+
+        let outcome = await harness.reconciler().check()
+
+        #expect(outcome == .matched)
+        #expect(harness.reloads.value == 0)
+    }
+
+    @Test("сверка идёт после каждой синхронизации, но не после полной загрузки, которую она попросила")
+    func runsAfterSync() async throws {
+        let checks = CallCount()
+        let harness = try SyncHarness(synced: { checks.add() })
+        await harness.seedServer()
+
+        #expect(await harness.sync.sync(.pull) == .synced)
+        #expect(checks.value == 1)
+        #expect(await harness.sync.resync() == .synced)
+        #expect(checks.value == 1)
+    }
+
+    @Test("нет checks — нечего сверять")
+    func noChecks() async throws {
+        let harness = try Harness()
+        try await harness.storeHarness.seeded()
+
+        #expect(await harness.reconciler().check() == .noChecks)
+        #expect(harness.reloads.value == 0)
+    }
+
+    @Test("загрузка не удалась — свои числа, следующая попытка — со следующей синхронизацией")
+    func reloadFailed() async throws {
+        let harness = try Harness()
+        try await harness.seed(checks: Self.checks(balance: -2_000_000))
+        let reloads = harness.reloads
+        let failing = BalanceReconciler(
+            store: harness.store,
+            resync: {
+                reloads.add()
+                return .failed(.later(.offline))
+            },
+            journal: harness.journal.makeJournal(),
+            memory: harness.memory,
+            now: { harness.clock.now }
+        )
+
+        #expect(await failing.check() == .different)
+        #expect(await harness.reconciler(reload: Self.checks(cursor: 11)).check() == .reloaded)
+        #expect(reloads.value == 2)
+        #expect(await harness.runs().isEmpty)
+    }
+}
+
+/// What the check keeps, in memory.
+final class MemoryBalanceCheck: BalanceCheckMemory, @unchecked Sendable {
+    private let lock = NSLock()
+    private var reload: Date?
+    private var cursor: Int?
+
+    init(serverCursor: Int? = nil) {
+        cursor = serverCursor
+    }
+
+    func lastReload() -> Date? { lock.withLock { reload } }
+    func setLastReload(_ moment: Date) { lock.withLock { reload = moment } }
+    func serverCursor() -> Int? { lock.withLock { cursor } }
+    func setServerCursor(_ cursor: Int?) { lock.withLock { self.cursor = cursor } }
+}

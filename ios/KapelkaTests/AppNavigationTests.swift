@@ -212,4 +212,21 @@ struct AppNavigationTests {
         listening.appeared(isConfigured: false)
         #expect(listening.showsSettings == false)
     }
+
+    @Test("вошли через бота — приложение открывается на «Главной»; без входа и при «Записать трату» — на «Записать» (#482)")
+    func opensHome() {
+        let signedIn = AppNavigation(listenRequest: ListenRequest())
+        signedIn.appeared(isConfigured: true, isSignedIn: true)
+        #expect(signedIn.tab == .home)
+
+        let signedOut = AppNavigation(listenRequest: ListenRequest())
+        signedOut.appeared(isConfigured: true, isSignedIn: false)
+        #expect(signedOut.tab == .capture)
+
+        let asked = ListenRequest()
+        asked.ask()
+        let listening = AppNavigation(listenRequest: asked)
+        listening.appeared(isConfigured: true, isSignedIn: true)
+        #expect(listening.tab == .capture)
+    }
 }

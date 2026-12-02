@@ -52,15 +52,20 @@ export function storedEditValues(record: Transaction): Required<EditValues> {
     semanticType: record.semanticType ?? record.type,
     categoryId: record.categoryId ?? '',
     needsReview: normalizeNeedsReview(record.needsReview),
-    description: record.description ?? '',
-    merchant: record.merchant ?? '',
+    // Trimmed as `expected` is (`textEdit`): a value kept with spaces around it would otherwise never match (#491)
+    description: record.description?.trim() ?? '',
+    merchant: record.merchant?.trim() ?? '',
     date: record.date,
   };
 }
 
-/** The stored value of a field as the record shows it: no merchant is null, as in the history. */
+/**
+ * The stored value of a field as the record shows it: the note and the merchant as kept, not trimmed as compared
+ * (#495); no merchant is null, as in the history.
+ */
 function shownValue(record: Transaction, field: EditField): unknown {
   if (field === 'merchant') return record.merchant || null;
+  if (field === 'description') return record.description ?? '';
   return storedEditValues(record)[field];
 }
 
