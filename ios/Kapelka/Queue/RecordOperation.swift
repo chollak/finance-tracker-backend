@@ -183,4 +183,7 @@ struct OperationNote: Codable, Equatable, Identifiable, Sendable {
     let recordId: String
     let kind: Kind
     let at: Date
+    /// What the phone asked for: the note names it, and a conflict's «Поставить «Кафе»» asks for it again in one tap
+    /// (#483). `nil` in a note of a build before it.
+    var action: RecordOperation.Action?
 }

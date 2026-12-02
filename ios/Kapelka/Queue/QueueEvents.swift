@@ -21,8 +21,7 @@ enum QueueEvent: Equatable, Sendable {
 }
 
 enum QueueEvents {
-    /// The events between two reports of the queue (`CaptureQueue` reads them at the end of each pass), like
-    /// `QueueStatus.wroteRecords`. Written and refused — the server's answers: a record whose attempts grew. Waiting —
+    /// The events between two reports of the queue (`CaptureQueue` reads them at the end of each pass). Written and refused — the server's answers: a record whose attempts grew. Waiting —
     /// a record new since the last report. A payment refused on the phone, a record deleted or taken off are no news.
     static func between(_ old: QueueState, _ new: QueueState) -> [QueueEvent] {
         let earlier = Dictionary(old.captures.map { ($0.clientId, $0.attempts) }, uniquingKeysWith: { first, _ in first })

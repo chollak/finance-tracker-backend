@@ -35,14 +35,21 @@ actor FakeSyncServer: HTTPTransport {
         rows.append(Row(user: user, seq: counter, entity: "transaction", json: Self.object(stamped)))
     }
 
-    func putAccount(_ id: String = CopyFixtures.card, user: String = CopyFixtures.owner) {
+    func putAccount(_ id: String = CopyFixtures.card, name: String = "Карта", user: String = CopyFixtures.owner) {
         counter += 1
-        rows.append(Row(user: user, seq: counter, entity: "account", json: Self.object(CopyFixtures.account(id, seq: counter))))
+        let account = CopyFixtures.account(id, seq: counter, name: name)
+        rows.append(Row(user: user, seq: counter, entity: "account", json: Self.object(account)))
     }
 
-    func putCategory(_ id: String, name: String, type: Record.Kind = .expense, user: String = CopyFixtures.owner) {
+    func putCategory(
+        _ id: String,
+        name: String,
+        type: Record.Kind = .expense,
+        isHidden: Bool = false,
+        user: String = CopyFixtures.owner
+    ) {
         counter += 1
-        let category = CopyFixtures.category(id, seq: counter, name: name, type: type)
+        let category = CopyFixtures.category(id, seq: counter, name: name, type: type, isHidden: isHidden)
         rows.append(Row(user: user, seq: counter, entity: "category", json: Self.object(category)))
     }
 

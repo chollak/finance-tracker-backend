@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// The categories of a record (FT-221), standard components only: a `List` in a `NavigationStack`, the current one
-/// with a checkmark. A tap saves at once and closes the sheet once the server took it — this sheet only: not
-/// `dismiss`, which a slow answer would apply to a sheet opened since for another row. A record with «!» (FT-254)
+/// with a checkmark. A tap saves into the copy at once (#483) and closes the sheet once the copy took it — this sheet
+/// only: not `dismiss`, which a late answer would apply to a sheet opened since for another row. A record with «!» (FT-254)
 /// says why over the categories, with «Да, верно».
 struct CategorySheet: View {
     let picker: CategoryPicker

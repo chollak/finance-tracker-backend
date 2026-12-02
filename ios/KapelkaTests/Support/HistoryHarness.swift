@@ -122,42 +122,26 @@ enum RecordsReply {
         """
 }
 
-/// One cache file in its own temporary folder, removed with the harness. `makeFeed()` again over the same file is
-/// the app started anew.
-final class RecordsHarness: Sendable {
-    let cache: RecordsCacheFile
-    let clock = TestClock()
-    let transport: FakeTransport
-    let settings: TestSettings
-    /// What the client sends through: `transport`, or a server with a script per route (`RoutedTransport`).
-    private let http: any HTTPTransport
-
-    init(transport: FakeTransport = FakeTransport(), settings: TestSettings = TestSettings()) throws {
-        cache = RecordsCacheFile(fileURL: try TestFolders.make().appending(path: "records.json"))
-        self.transport = transport
-        self.settings = settings
-        http = transport
-    }
-
-    init(routes: RoutedTransport, settings: TestSettings = TestSettings()) throws {
-        cache = RecordsCacheFile(fileURL: try TestFolders.make().appending(path: "records.json"))
-        transport = FakeTransport()
-        self.settings = settings
-        http = routes
-    }
-
-    deinit {
-        try? FileManager.default.removeItem(at: cache.fileURL.deletingLastPathComponent())
-    }
-
-    var client: RecordsClient {
-        let settings = settings
-        return RecordsClient(configuration: { settings.recordsAccess }, transport: http)
-    }
-
-    func makeFeed() -> RecordsFeed {
-        let clock = clock
-        return RecordsFeed(client: client, cache: cache, now: { clock.now })
+extension OfflineHarness {
+    /// «Записи» over this copy (#483), on the harness's clock.
+    @MainActor
+    func makeList(
+        calendar: Calendar = .current,
+        wait: @escaping @Sendable (Duration) async -> Void = { _ in },
+        keepsNotices: @escaping @MainActor () -> Bool = { false },
+        feedback: @escaping @MainActor (FeedbackEvent) -> Void = { _ in },
+        answer: @escaping @Sendable (Record) async -> CapturedRecord? = { _ in nil }
+    ) -> RecordsList {
+        let clock = queues.clock
+        return RecordsList(
+            copy: copy,
+            now: { clock.now },
+            calendar: calendar,
+            wait: wait,
+            keepsNotices: keepsNotices,
+            feedback: feedback,
+            answer: answer
+        )
     }
 }
 
@@ -168,5 +152,10 @@ extension RecordsList {
         if setOnScreen(onScreen) {
             await startRefresh().value
         }
+    }
+
+    /// The titles of the rows, newest first.
+    var titles: [String] {
+        days.flatMap(\.rows).map(\.title)
     }
 }

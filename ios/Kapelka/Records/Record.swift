@@ -3,8 +3,8 @@ import os
 
 private let logger = Logger(subsystem: "kapelka", category: "records")
 
-/// One record of the history (`GET /api/transactions`, FT-107) — the same answer the Mini App reads
-/// (`docs/pastel/api.md`). Also how the first page lies on disk (`RecordsCacheFile`).
+/// One record of the history as the screens show it (FT-107, `docs/pastel/api.md`): since #483 made from the copy on
+/// the phone (`CopyRecord` with its category's current name).
 struct Record: Codable, Equatable, Identifiable, Sendable {
     enum Kind: String, Codable, Sendable {
         case income
@@ -74,22 +74,7 @@ extension Record {
     }
 }
 
-/// One page of the history: the records newest first and the cursor of the next page, `nil` on the last one. The
-/// server's `summary` belongs to a search or a filter, which the app does not send.
-struct RecordsPage: Codable, Equatable, Sendable {
-    let items: [Record]
-    let nextCursor: String?
-}
-
-extension RecordsPage {
-    init(from decoder: any Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        items = try container.decode(LossyList<Record>.self, forKey: .items).elements
-        nextCursor = try container.decodeIfPresent(String.self, forKey: .nextCursor)
-    }
-}
-
-/// A category of `GET /api/categories` (FT-099): hidden ones come too, the server's order kept.
+/// A category of the user (FT-099) for the sheet and the filter: hidden ones too, in the server's order.
 struct RecordCategory: Codable, Equatable, Identifiable, Sendable {
     let id: String
     let type: Record.Kind
