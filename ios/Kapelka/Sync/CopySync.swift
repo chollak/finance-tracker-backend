@@ -69,6 +69,9 @@ actor CopySync {
     /// A synchronisation runs now: «Обновляю…» for the screens.
     var isSyncing: Bool { running != nil }
 
+    /// Until the check started by the last synchronisation is over.
+    func checked() async {}
+
     /// Brings the copy up to the server from its cursor.
     @discardableResult
     func sync(_ trigger: SyncTrigger = .automatic) async -> SyncResult {

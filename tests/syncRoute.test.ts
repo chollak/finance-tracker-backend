@@ -300,6 +300,25 @@ describe('GET /api/sync (#480)', () => {
     expect(answer.usdRate).toEqual({ effective: null, cbu: null, own: null });
   });
 
+  it('checks list the accounts as /accounts does: by sortOrder, then by createdAt — the phone orders by it (#500)', async () => {
+    await sync();
+    const userId = await userIdOf(OWNER);
+    // Equal sortOrder; the ids in another order than the moments they were made
+    for (const [id, createdAt] of [['acc-c', '2026-01-01 09:00:00'], ['acc-a', '2026-01-02 09:00:00'], ['acc-b', '2026-01-03 09:00:00']]) {
+      await app.query(
+        `INSERT INTO accounts (id, user_id, name, kind, currency, opening_balance_minor, opening_date, is_hidden, sort_order, created_at, updated_at)
+         VALUES (?, ?, ?, 'card', 'UZS', 0, '2026-01-01', 0, 5, ?, ?)`,
+        [id, userId, `Счёт ${id}`, createdAt, createdAt]
+      );
+    }
+
+    const answer = await sync();
+
+    const ids = answer.checks.accounts.map((account: { id: string }) => account.id);
+    expect(ids.slice(0, 3)).toEqual(['acc-c', 'acc-a', 'acc-b']);
+    expect(ids).toEqual((await call('/accounts')).body.data.accounts.map((account: { id: string }) => account.id));
+  });
+
   describe('reset', () => {
     async function firstSync() {
       await recordOf(OWNER);

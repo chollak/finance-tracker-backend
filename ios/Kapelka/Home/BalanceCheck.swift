@@ -117,6 +117,9 @@ enum BalanceCheckOutcome: Equatable, Sendable {
     case serverNumbers
     /// It did not match and the full load did not come: the phone's own numbers, another try with the next sync.
     case different
+    /// The copy changed after the last page — a phrase's records, an edit's answer, a deletion — so the page's checks
+    /// do not count that row yet: no check until the next synchronisation brings it (#500).
+    case copyChanged
 }
 
 /// What the check keeps between launches: when it last loaded the copy anew, and the checks whose numbers the screens

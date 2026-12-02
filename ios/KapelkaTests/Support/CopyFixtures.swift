@@ -32,10 +32,10 @@ enum CopyFixtures {
         )
     }
 
-    static func account(_ id: String = card, seq: Int, name: String = "Карта") -> CopyAccount {
+    static func account(_ id: String = card, seq: Int, name: String = "Карта", sortOrder: Int = 0) -> CopyAccount {
         CopyAccount(
             id: id, name: name, kind: "card", currency: "UZS", openingBalanceMinor: 0, openingDate: "2026-10-16",
-            openingAt: nil, isHidden: false, sortOrder: 0, seq: seq
+            openingAt: nil, isHidden: false, sortOrder: sortOrder, seq: seq
         )
     }
 
