@@ -19,6 +19,7 @@ import { registerCommandHandlers, setCommandMenu } from './handlers/commandHandl
 import { registerSummaryHandlers, summarySender } from './handlers/summaryHandlers';
 import { registerReminderHandlers, reminderSender } from './handlers/reminderHandlers';
 import { applePaySilenceSender } from './handlers/applePaySilenceHandlers';
+import { appSignatureSender } from './handlers/appSignatureHandlers';
 import { registerMessageHandlers } from './handlers/messageHandlers';
 import { registerCallbackHandlers } from './handlers/callbackHandlers';
 import { registerLoginHandlers } from './handlers/loginHandlers';
@@ -325,9 +326,12 @@ export function startTelegramBot(
     const reminders = notificationModule?.getReminders();
     // «Два дня нет оплат Apple Pay» to the owner of the Shortcut token (#451); none without the token
     const applePaySilence = notificationModule?.getApplePaySilence();
+    // «Подпись Kapelka на iPhone истекает завтра» to the owner of the Shortcut token (#450); none without the token
+    const appSignature = notificationModule?.getAppSignature();
     const sender = summarySender(bot.telegram);
     const remindersSender = reminderSender(bot.telegram);
     const silenceSender = applePaySilenceSender(bot.telegram);
+    const signatureSender = appSignatureSender(bot.telegram);
     // Set by the shutdown: no relaunch, no polling started by a getMe that answers late (FT-154, FT-167)
     let stopping = false;
     let retryTimer: NodeJS.Timeout | undefined;
@@ -338,11 +342,13 @@ export function startTelegramBot(
       dailySummary?.start(sender, { firstTickInMs: SUMMARY_TICK_MS });
       reminders?.start(remindersSender, { firstTickInMs: SUMMARY_TICK_MS });
       applePaySilence?.start(silenceSender, { firstTickInMs: SUMMARY_TICK_MS });
+      appSignature?.start(signatureSender, { firstTickInMs: SUMMARY_TICK_MS });
     };
     const stopNotices = () => {
       dailySummary?.stop();
       reminders?.stop();
       applePaySilence?.stop();
+      appSignature?.stop();
     };
 
     const launchWithRetry = (attempt: number) => {
