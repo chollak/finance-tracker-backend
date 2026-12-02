@@ -3,7 +3,8 @@ import Testing
 @testable import Kapelka
 
 /// «Проверить связь» (#283): `GET /api/health` without the token — is it Kapelka, and does its bot poll Telegram; then,
-/// only from Kapelka, `GET /api/categories` with the token of the field, or the saved one when the field is empty.
+/// only from Kapelka, `GET /api/quick-capture/ping` (#464) with the token of the field, or the saved one when the field is
+/// empty.
 @Suite("Проверить связь")
 struct HealthCheckTests {
     private static let address = TestSettings.address.absoluteString
@@ -18,7 +19,8 @@ struct HealthCheckTests {
         {"status":"unhealthy","timestamp":"2026-11-05T10:00:00.000Z","uptime":125.4,"version":"1.0.0",\
         "environment":"production","telegramBot":{"state":"failed","attempts":5,"lastError":"409: Conflict"}}
         """
-    static let categories = RecordsReply.categories([RecordsReply.category()])
+    /// The ping's answer to a token it takes (`quickCaptureController.ts`, `tests/appTokenRoutes.test.ts`).
+    static let pong = #"{"success":true,"data":{"ok":true},"timestamp":"2026-12-02T10:00:00.000Z"}"#
     /// `shortcutOwnerOrRefuse` in production without `SHORTCUT_CAPTURE_TOKEN` and `SHORTCUT_CAPTURE_OWNER`.
     static let disabled = """
         {"success":false,"error":"Shortcut capture is not set up on this server","code":"SHORTCUT_CAPTURE_DISABLED"}
@@ -40,7 +42,7 @@ struct HealthCheckTests {
 
     @Test("Kapelka и токен верны — сервер доступен, токен принят")
     func accepted() async throws {
-        let (report, requests) = await Self.check(.http(200, body: Self.healthy), .http(200, body: Self.categories))
+        let (report, requests) = await Self.check(.http(200, body: Self.healthy), .http(200, body: Self.pong))
 
         #expect(report == .kapelka(botWorks: true, token: .accepted))
         #expect(report.text == "Сервер доступен, токен принят")
@@ -50,12 +52,12 @@ struct HealthCheckTests {
         #expect(health.url?.absoluteString == "https://kapelka-pc.example-tailnet.ts.net/api/health")
         #expect(health.value(forHTTPHeaderField: "X-Shortcut-Capture-Token") == nil)
         #expect(health.timeoutInterval == HealthCheck.timeout)
-        let categories = requests[1]
-        #expect(categories.httpMethod == "GET")
-        #expect(categories.url?.absoluteString == "https://kapelka-pc.example-tailnet.ts.net/api/categories")
-        #expect(categories.value(forHTTPHeaderField: "X-Shortcut-Capture-Token") == TestSettings.token)
-        #expect(categories.value(forHTTPHeaderField: "Accept") == "application/json")
-        #expect(categories.timeoutInterval == HealthCheck.timeout)
+        let ping = requests[1]
+        #expect(ping.httpMethod == "GET")
+        #expect(ping.url?.absoluteString == "https://kapelka-pc.example-tailnet.ts.net/api/quick-capture/ping")
+        #expect(ping.value(forHTTPHeaderField: "X-Shortcut-Capture-Token") == TestSettings.token)
+        #expect(ping.value(forHTTPHeaderField: "Accept") == "application/json")
+        #expect(ping.timeoutInterval == HealthCheck.timeout)
     }
 
     @Test(
@@ -88,22 +90,22 @@ struct HealthCheckTests {
     @Test("пустое поле — проверяется сохранённый токен", arguments: ["", "   \n"])
     func emptyFieldSendsSavedToken(typed: String) async throws {
         let (report, requests) = await Self.check(
-            .http(200, body: Self.healthy), .http(200, body: Self.categories), typed: typed
+            .http(200, body: Self.healthy), .http(200, body: Self.pong), typed: typed
         )
 
         #expect(report == .kapelka(botWorks: true, token: .accepted))
-        let categories = try #require(requests.last)
-        #expect(categories.value(forHTTPHeaderField: "X-Shortcut-Capture-Token") == TestSettings.token)
+        let ping = try #require(requests.last)
+        #expect(ping.value(forHTTPHeaderField: "X-Shortcut-Capture-Token") == TestSettings.token)
     }
 
     @Test("токен в поле — проверяется он, а не сохранённый")
     func typedTokenGoesFirst() async throws {
         let (_, requests) = await Self.check(
-            .http(200, body: Self.healthy), .http(200, body: Self.categories), typed: "  \(Self.typedToken)\n"
+            .http(200, body: Self.healthy), .http(200, body: Self.pong), typed: "  \(Self.typedToken)\n"
         )
 
-        let categories = try #require(requests.last)
-        #expect(categories.value(forHTTPHeaderField: "X-Shortcut-Capture-Token") == Self.typedToken)
+        let ping = try #require(requests.last)
+        #expect(ping.value(forHTTPHeaderField: "X-Shortcut-Capture-Token") == Self.typedToken)
     }
 
     @Test("ни в поле, ни сохранённого — вставь токен, токен не проверяется")
@@ -134,6 +136,9 @@ struct HealthCheckTests {
             .http(404, body: "Not Found"),
             .http(200, body: "<html>login</html>"),
             .http(200, body: #"{"success":false,"data":[]}"#),
+            // A 200 that is not the ping's — an older server's or a proxy's: the token does not count as taken
+            .http(200, body: #"{"success":true,"data":[]}"#),
+            .http(200, body: #"{"success":true,"data":{"ok":false}}"#),
         ]
     )
     func tokenNotChecked(reply: FakeTransport.Reply) async {
@@ -147,7 +152,7 @@ struct HealthCheckTests {
 
     @Test("503 бота — сервер доступен, запись с iPhone работает")
     func botFailed() async {
-        let (report, requests) = await Self.check(.http(503, body: Self.botFailed), .http(200, body: Self.categories))
+        let (report, requests) = await Self.check(.http(503, body: Self.botFailed), .http(200, body: Self.pong))
 
         #expect(report == .kapelka(botWorks: false, token: .accepted))
         #expect(report.text == "Сервер доступен, токен принят. Бот Telegram не работает — запись с iPhone работает")
@@ -236,16 +241,16 @@ struct HealthCheckTests {
     @Test("адрес сводится, как у «Сохранить»: путь Mini App отпадает, http — для localhost")
     func normalizedAddress() async throws {
         let (_, pasted) = await Self.check(
-            .http(200, body: Self.healthy), .http(200, body: Self.categories),
+            .http(200, body: Self.healthy), .http(200, body: Self.pong),
             address: "kapelka-pc.example-tailnet.ts.net/webapp/"
         )
         #expect(pasted.map { $0.url?.absoluteString } == [
             "https://kapelka-pc.example-tailnet.ts.net/api/health",
-            "https://kapelka-pc.example-tailnet.ts.net/api/categories",
+            "https://kapelka-pc.example-tailnet.ts.net/api/quick-capture/ping",
         ])
 
         let (_, local) = await Self.check(
-            .http(200, body: Self.healthy), .http(200, body: Self.categories), address: "http://localhost:3177"
+            .http(200, body: Self.healthy), .http(200, body: Self.pong), address: "http://localhost:3177"
         )
         #expect(local.first?.url?.absoluteString == "http://localhost:3177/api/health")
     }
@@ -254,7 +259,7 @@ struct HealthCheckTests {
 
     @Test("проверка только читает: два GET, без тела")
     func readsOnly() async {
-        let (_, requests) = await Self.check(.http(200, body: Self.healthy), .http(200, body: Self.categories))
+        let (_, requests) = await Self.check(.http(200, body: Self.healthy), .http(200, body: Self.pong))
 
         #expect(requests.map(\.httpMethod) == ["GET", "GET"])
         #expect(requests.allSatisfy { $0.httpBody == nil })
