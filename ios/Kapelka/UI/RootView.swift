@@ -14,7 +14,7 @@ struct RootView: View {
             CaptureView(model: model, openSettings: openSettings, open: navigation.open)
                 .tabItem { Label("Записать", systemImage: "mic") }
                 .tag(AppNavigation.Tab.capture)
-            RecordsView(list: model.records, openSettings: openSettings)
+            recordsTab
                 .tabItem { Label("Записи", systemImage: "list.bullet") }
                 .tag(AppNavigation.Tab.records)
         }
@@ -33,12 +33,23 @@ struct RootView: View {
         // A press while the settings were open listens once they close; new settings refresh the list
         .onChange(of: navigation.showsSettings) { screenChanged() }
         .onChange(of: navigation.tab) { screenChanged() }
+        // Signed in: the list is read with the new session (#454)
+        .onChange(of: model.auth.isSignedIn) { screenChanged() }
         // VoiceOver hears each bar once, whichever tab shows it (FT-252); «Вернуть» on its way is not news
         .onChange(of: model.records.notice?.id) {
             guard let notice = model.records.notice, notice.undo?.isRestoring != true else { return }
             AccessibilityNotification.Announcement(notice.text).post()
         }
         .modifier(LastPhraseAnnouncements(model: model))
+    }
+
+    /// «Записи» need the session of the sign-in through the bot (#454); «Записать» goes with the token and does not.
+    @ViewBuilder private var recordsTab: some View {
+        if model.auth.isSignedIn {
+            RecordsView(list: model.records, openSettings: openSettings)
+        } else {
+            SignInTab(model: model, openSettings: openSettings)
+        }
     }
 
     private func openSettings() {
@@ -52,7 +63,8 @@ struct RootView: View {
         if navigation.takeListenRequest(sceneActive: scenePhase == .active) {
             model.commandPressed(runs: navigation.takeListenRuns())
         }
-        if model.records.setOnScreen(navigation.recordsOnScreen(scenePhase: scenePhase)) {
+        let recordsOnScreen = model.auth.isSignedIn && navigation.recordsOnScreen(scenePhase: scenePhase)
+        if model.records.setOnScreen(recordsOnScreen) {
             model.records.startRefresh()
         }
         if let record {

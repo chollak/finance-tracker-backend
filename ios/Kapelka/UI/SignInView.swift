@@ -1,8 +1,9 @@
 import SwiftUI
 
 /// The sign-in screen (#454) after the browser's (FT-128, `LoginView.tsx`; boards «Вход по прямой ссылке», «Вход · ждём
-/// подтверждения», «Вход не подтвердили»): the same three states and words, in the app's standard components — the
-/// logo, a sign, the title, the text and the buttons at the bottom.
+/// подтверждения», «Вход не подтвердили»): the same three states and words — on «вы», as the bot and the Mini App
+/// (the rest of the app moves to «вы» in #312) — in the app's standard components: the logo, a sign, the title, the
+/// text and the buttons at the bottom.
 struct SignInView: View {
     let flow: SignInFlow
 
@@ -10,8 +11,8 @@ struct SignInView: View {
 
     private static let steps = [
         "Откроется чат с ботом Kapelka",
-        "Нажми там «Запустить» и «Подтвердить»",
-        "Вернись сюда — вход завершится сам",
+        "Нажмите там «Запустить» и «Подтвердить»",
+        "Вернитесь сюда — вход завершится сам",
     ]
 
     var body: some View {
@@ -46,7 +47,7 @@ struct SignInView: View {
             header(
                 symbol: "rectangle.portrait.and.arrow.right",
                 title: "Траты и доходы — голосом, текстом и фото чека",
-                text: "Kapelka живёт в Telegram. Войди тем же аккаунтом — в приложении будут те же счета и записи, "
+                text: "Kapelka живёт в Telegram. Войдите тем же аккаунтом — в приложении будут те же счета и записи, "
                     + "что в боте."
             )
             VStack(alignment: .leading, spacing: 10) {
@@ -54,17 +55,17 @@ struct SignInView: View {
                     Label(step, systemImage: "\(index + 1).circle")
                 }
             }
-            Text("Пароль не нужен. Kapelka видит только твоё имя в Telegram — не чаты и не контакты.")
+            Text("Пароль не нужен. Kapelka видит только ваше имя в Telegram — не чаты и не контакты.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         case let .waiting(login):
             header(
                 symbol: "ellipsis.bubble",
-                title: "Подтверди вход в Telegram",
-                text: "В чате с ботом Kapelka нажми «Подтвердить» — вход здесь завершится сам.",
+                title: "Подтвердите вход в Telegram",
+                text: "В чате с ботом Kapelka нажмите «Подтвердить» — вход здесь завершится сам.",
                 pulses: true
             )
-            Text("Чат не открылся или кнопки нет? Нажми «Открыть Telegram», а в чате — «Запустить».")
+            Text("Чат не открылся или кнопки нет? Нажмите «Открыть Telegram», а в чате — «Запустить».")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 2) {
@@ -79,8 +80,8 @@ struct SignInView: View {
             header(
                 symbol: "clock",
                 title: "Вход не подтвердили",
-                text: "Ссылка для входа действует 5 минут, и это время вышло. Нажми ниже — откроется чат с ботом "
-                    + "Kapelka, там нажми «Подтвердить»."
+                text: "Ссылка для входа действует 5 минут, и это время вышло. Нажмите ниже — откроется чат с ботом "
+                    + "Kapelka, там нажмите «Подтвердить»."
             )
         }
         if let notice = flow.notice {

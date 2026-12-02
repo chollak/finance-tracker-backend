@@ -1,7 +1,7 @@
 import Foundation
 
 /// What the sign-in screen says under its button when the sign-in went back to the start or did not begin — the
-/// browser's notices (`webLogin.ts`, `LOGIN_NOTICES`) in the app's words.
+/// browser's notices (`webLogin.ts`, `LOGIN_NOTICES`), on «вы» as there.
 struct SignInNotice: Equatable, Sendable {
     let title: String
     let detail: String
@@ -9,22 +9,22 @@ struct SignInNotice: Equatable, Sendable {
     static let rejected = SignInNotice(title: "Вход отклонён", detail: "В Telegram нажали «Это не я»")
     static let unavailable = SignInNotice(
         title: "Вход через Telegram недоступен",
-        detail: "Попробуй через несколько минут"
+        detail: "Попробуйте через несколько минут"
     )
-    static let tooMany = SignInNotice(title: "Слишком много попыток", detail: "Попробуй через 15 минут")
+    static let tooMany = SignInNotice(title: "Слишком много попыток", detail: "Попробуйте через 15 минут")
     static let failed = SignInNotice(
         title: "Не получилось начать вход",
-        detail: "Проверь связь и попробуй ещё раз"
+        detail: "Проверьте связь и попробуйте ещё раз"
     )
-    static let noAddress = SignInNotice(title: "Нет адреса сервера", detail: "Укажи адрес в настройках Kapelka")
+    static let noAddress = SignInNotice(title: "Нет адреса сервера", detail: "Укажите адрес в настройках Kapelka")
     static let notAllowed = SignInNotice(
         title: "Этому аккаунту вход закрыт",
-        detail: "Войди тем аккаунтом Telegram, которым пишешь боту"
+        detail: "Войдите тем аккаунтом Telegram, которым пишете боту"
     )
     /// The session ended by itself (401): the user did not press «Выйти».
     static let ended = SignInNotice(
         title: "Вход закончился",
-        detail: "Войди снова — записи в очереди на телефоне никуда не делись"
+        detail: "Войдите снова — записи в очереди на телефоне никуда не делись"
     )
 
     /// Why a login could not start, by the server's answer.

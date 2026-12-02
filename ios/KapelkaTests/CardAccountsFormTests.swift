@@ -257,8 +257,8 @@ struct CardAccountsFormTests {
             (RecordsFailure.later(.offline), "Нет связи"),
             (.later(.noAnswer), "Сервер не ответил"),
             (.later(.busy), "Сервер просит подождать"),
-            (.tokenRefused, "Сервер не принял токен"),
-            (.notConfigured, "Нет адреса и токена"),
+            (.signedOut, "Нужно войти"),
+            (.notConfigured, "Нет адреса сервера"),
             (.refused, "Сервер не принял запрос"),
         ]
     )

@@ -2,8 +2,8 @@ import Foundation
 import Testing
 @testable import Kapelka
 
-/// What each answer of the records routes means for the screen (FT-219, «ответы»): 401 and 403 — «проверь токен» as
-/// with the queue; 404 on delete or edit — «запись уже удалена»; the rest in the words of the card on «Записать» (#282):
+/// What each answer of the records routes means for the screen (FT-219, «ответы»): 401 and 403 — «нужно войти» (the
+/// session of the sign-in, #454); 404 on delete or edit — «запись уже удалена»; the rest in the words of the card on «Записать» (#282):
 /// no network — «нет связи», timeout and 5xx — «сервер не ответил», 429 — «сервер просит подождать».
 @Suite("Клиент записей: ответы")
 struct RecordsFailureTests {
@@ -23,19 +23,19 @@ struct RecordsFailureTests {
     ]
 
     @Test(
-        "401 и 403 — «проверь токен», как у очереди",
+        "401 и 403 — сессии нет: «нужно войти»",
         arguments: [
             FakeTransport.Reply.http(401, body: ServerReply.invalidToken),
             .http(403, body: #"{"success":false,"error":"Shortcut capture is disabled","code":"SHORTCUT_CAPTURE_DISABLED"}"#),
             .http(403, body: ""),
         ]
     )
-    func tokenRefused(reply: FakeTransport.Reply) async throws {
+    func signedOut(reply: FakeTransport.Reply) async throws {
         for (name, call) in Self.calls {
             let failure = try await failure(of: call, answering: reply)
-            #expect(failure == .tokenRefused, "\(name)")
+            #expect(failure == .signedOut, "\(name)")
         }
-        #expect(RecordsFailure.tokenRefused.message == "Сервер не принял токен — проверь токен в настройках Kapelka")
+        #expect(RecordsFailure.signedOut.message == "Войдите через Telegram во вкладке «Записи»")
     }
 
     @Test(
@@ -169,7 +169,7 @@ struct RecordsFailureTests {
         #expect(RecordsFailure.later(.noAnswer).title == "Сервер не ответил")
         #expect(RecordsFailure.later(.busy).title == "Сервер просит подождать")
         #expect(RecordsFailure.refused.title == "Сервер не принял запрос")
-        #expect(RecordsFailure.tokenRefused.title == "Сервер не принял токен")
+        #expect(RecordsFailure.signedOut.title == "Нужно войти")
     }
 
     @Test("значок причины — как у карточки «Записать»: Wi-Fi только без связи, ключ у токена")
@@ -177,14 +177,14 @@ struct RecordsFailureTests {
         #expect(RecordsFailure.later(.offline).systemImage == "wifi.slash")
         #expect(RecordsFailure.later(.noAnswer).systemImage == "clock")
         #expect(RecordsFailure.later(.busy).systemImage == "hourglass")
-        #expect(RecordsFailure.tokenRefused.systemImage == "key")
+        #expect(RecordsFailure.signedOut.systemImage == "person.crop.circle.badge.exclamationmark")
         #expect(RecordsFailure.notConfigured.systemImage == "gearshape")
         #expect(RecordsFailure.refused.systemImage == "xmark.circle")
     }
 
-    @Test("нет адреса или токена — «укажи адрес и токен»")
+    @Test("нет адреса — «укажи адрес сервера»")
     func notConfiguredMessage() {
-        #expect(RecordsFailure.notConfigured.message == "Укажи адрес и токен в настройках Kapelka")
+        #expect(RecordsFailure.notConfigured.message == "Укажи адрес сервера в настройках Kapelka")
     }
 
     private func failure(

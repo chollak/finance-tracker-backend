@@ -2,13 +2,13 @@ import Foundation
 import Testing
 @testable import Kapelka
 
-/// The six routes the app token opens (FT-218), as the records client calls them (FT-219).
+/// The records routes as the client calls them (FT-219), with the session of the sign-in through the bot (#454).
 @Suite("Клиент записей: запросы")
 struct RecordsClientTests {
     private let base = "https://kapelka-pc.example-tailnet.ts.net"
     private let id = "3f1c0d2e-7a4b-4c55-9d8e-2a6f1b3c4d5e"
 
-    @Test("первая страница: GET /api/transactions?limit=50, токен в заголовке, как у очереди")
+    @Test("первая страница: GET /api/transactions?limit=50, с сессией входа, без токена")
     func firstPage() async throws {
         let harness = try RecordsHarness(transport: FakeTransport([.http(200, body: RecordsReply.page([]))]))
         _ = try await harness.client.page()
@@ -16,7 +16,8 @@ struct RecordsClientTests {
         let request = try #require(await harness.transport.requests.first)
         #expect(request.httpMethod == "GET")
         #expect(request.url?.absoluteString == "\(base)/api/transactions?limit=50")
-        #expect(request.value(forHTTPHeaderField: "X-Shortcut-Capture-Token") == TestSettings.token)
+        #expect(request.value(forHTTPHeaderField: "Cookie") == "daftar_session=\(TestSettings.session)")
+        #expect(request.value(forHTTPHeaderField: "X-Shortcut-Capture-Token") == nil)
         #expect(request.value(forHTTPHeaderField: "Accept") == "application/json")
         #expect(request.httpBody == nil)
         #expect(request.timeoutInterval == RecordsClient.timeout)
@@ -39,7 +40,8 @@ struct RecordsClientTests {
         let request = try #require(await harness.transport.requests.first)
         #expect(request.httpMethod == "GET")
         #expect(request.url?.absoluteString == "\(base)/api/categories")
-        #expect(request.value(forHTTPHeaderField: "X-Shortcut-Capture-Token") == TestSettings.token)
+        #expect(request.value(forHTTPHeaderField: "Cookie") == "daftar_session=\(TestSettings.session)")
+        #expect(request.value(forHTTPHeaderField: "X-Shortcut-Capture-Token") == nil)
     }
 
     @Test("счета: GET /api/accounts — ради имени счёта в строке")
@@ -50,7 +52,8 @@ struct RecordsClientTests {
         let request = try #require(await harness.transport.requests.first)
         #expect(request.httpMethod == "GET")
         #expect(request.url?.absoluteString == "\(base)/api/accounts")
-        #expect(request.value(forHTTPHeaderField: "X-Shortcut-Capture-Token") == TestSettings.token)
+        #expect(request.value(forHTTPHeaderField: "Cookie") == "daftar_session=\(TestSettings.session)")
+        #expect(request.value(forHTTPHeaderField: "X-Shortcut-Capture-Token") == nil)
         #expect(request.httpBody == nil)
     }
 
@@ -62,7 +65,8 @@ struct RecordsClientTests {
         let request = try #require(await harness.transport.requests.first)
         #expect(request.httpMethod == "DELETE")
         #expect(request.url?.absoluteString == "\(base)/api/transactions/\(id)")
-        #expect(request.value(forHTTPHeaderField: "X-Shortcut-Capture-Token") == TestSettings.token)
+        #expect(request.value(forHTTPHeaderField: "Cookie") == "daftar_session=\(TestSettings.session)")
+        #expect(request.value(forHTTPHeaderField: "X-Shortcut-Capture-Token") == nil)
         #expect(request.httpBody == nil)
     }
 
@@ -74,7 +78,8 @@ struct RecordsClientTests {
         let request = try #require(await harness.transport.requests.first)
         #expect(request.httpMethod == "POST")
         #expect(request.url?.absoluteString == "\(base)/api/transactions/\(id)/restore")
-        #expect(request.value(forHTTPHeaderField: "X-Shortcut-Capture-Token") == TestSettings.token)
+        #expect(request.value(forHTTPHeaderField: "Cookie") == "daftar_session=\(TestSettings.session)")
+        #expect(request.value(forHTTPHeaderField: "X-Shortcut-Capture-Token") == nil)
     }
 
     @Test("сменить категорию: PUT /api/transactions/:id и в теле только categoryId")
@@ -86,7 +91,8 @@ struct RecordsClientTests {
         #expect(request.httpMethod == "PUT")
         #expect(request.url?.absoluteString == "\(base)/api/transactions/\(id)")
         #expect(request.value(forHTTPHeaderField: "Content-Type") == "application/json")
-        #expect(request.value(forHTTPHeaderField: "X-Shortcut-Capture-Token") == TestSettings.token)
+        #expect(request.value(forHTTPHeaderField: "Cookie") == "daftar_session=\(TestSettings.session)")
+        #expect(request.value(forHTTPHeaderField: "X-Shortcut-Capture-Token") == nil)
         let body = try JSONSerialization.jsonObject(with: try #require(request.httpBody)) as? [String: String]
         #expect(body == ["categoryId": "cat-food"])
     }
@@ -100,7 +106,31 @@ struct RecordsClientTests {
         #expect(request.url?.absoluteString == "\(base)/api/transactions/..%2Faccounts")
     }
 
-    @Test("нет адреса или токена — запрос не уходит, «укажи адрес и токен»")
+    @Test("без входа — запрос не уходит, «нужно войти»")
+    func signedOut() async throws {
+        let transport = FakeTransport()
+        let client = RecordsClient(
+            configuration: { RecordsAccess(baseURL: TestSettings.address, session: nil) },
+            transport: transport
+        )
+        await #expect(throws: RecordsFailure.signedOut) { try await client.page() }
+        await #expect(throws: RecordsFailure.signedOut) { try await client.delete(id) }
+        #expect(await transport.requests.isEmpty)
+    }
+
+    @Test("401 — сессия кончилась: клиент говорит об этом приложению", arguments: [401, 403])
+    func sessionEnded(status: Int) async throws {
+        let ended = Counter()
+        let client = RecordsClient(
+            configuration: { RecordsAccess(baseURL: TestSettings.address, session: TestSettings.session) },
+            transport: FakeTransport([.http(status, body: #"{"success":false,"error":"Authentication required"}"#)]),
+            signedOut: { ended.add() }
+        )
+        await #expect(throws: RecordsFailure.signedOut) { try await client.page() }
+        #expect(ended.value == 1)
+    }
+
+    @Test("нет адреса — запрос не уходит, «укажи адрес»")
     func notConfigured() async throws {
         let harness = try RecordsHarness(settings: TestSettings(configured: false))
         let client = harness.client
@@ -112,5 +142,17 @@ struct RecordsClientTests {
         await #expect(throws: RecordsFailure.notConfigured) { try await client.restore(id) }
         await #expect(throws: RecordsFailure.notConfigured) { try await client.setCategory("cat-food", of: id) }
         #expect(await harness.transport.requests.isEmpty)
+    }
+}
+
+/// How many times the client said the session ended.
+private final class Counter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+
+    var value: Int { lock.withLock { count } }
+
+    func add() {
+        lock.withLock { count += 1 }
     }
 }

@@ -54,7 +54,7 @@ struct RecordsCacheTests {
         }
 
         #expect(await feed.refresh() == .saved(fresh, .later(.noAnswer)))
-        #expect(await feed.refresh() == .saved(fresh, .tokenRefused))
+        #expect(await feed.refresh() == .saved(fresh, .signedOut))
         #expect(harness.cache.load() == fresh)
     }
 

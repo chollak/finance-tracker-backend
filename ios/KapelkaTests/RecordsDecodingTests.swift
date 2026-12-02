@@ -164,6 +164,6 @@ struct RecordsDecodingTests {
 
     private func client(_ transport: FakeTransport) -> RecordsClient {
         let settings = TestSettings()
-        return RecordsClient(configuration: { settings.configuration }, transport: transport)
+        return RecordsClient(configuration: { settings.recordsAccess }, transport: transport)
     }
 }

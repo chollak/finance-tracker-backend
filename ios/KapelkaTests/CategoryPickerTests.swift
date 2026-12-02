@@ -217,8 +217,8 @@ struct CategoryPickerTests {
     @Test(
         "категории не загрузились — причина своя, не всегда «нет связи»: токен, просит подождать, не принял (#282)",
         arguments: [
-            (FakeTransport.Reply.http(401, body: ServerReply.invalidToken), RecordsFailure.tokenRefused,
-             "Сервер не принял токен — проверь токен в настройках Kapelka"),
+            (FakeTransport.Reply.http(401, body: ServerReply.invalidToken), RecordsFailure.signedOut,
+             "Войдите через Telegram во вкладке «Записи»"),
             (.failure(.notConnectedToInternet), .later(.offline), "Нет связи — попробуй позже"),
             (.http(429, body: ServerReply.rateLimited, headers: ["Retry-After": "60"]), .later(.busy),
              "Сервер просит подождать — попробуй позже"),

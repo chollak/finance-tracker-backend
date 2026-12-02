@@ -12,6 +12,8 @@ final class AppModel {
     let records: RecordsList
     /// The card «Последняя фраза» on «Записать» (FT-252).
     let card: LastPhraseCard
+    /// The sign-in through the bot (#454): «Записи» need it, «Записать» does not.
+    let auth: AuthSession
     /// The journal's runs of «Записать трату», which go on with the phrase (#241).
     private let expenseRuns: ExpenseRuns
     private(set) var queueState: QueueState
@@ -48,8 +50,14 @@ final class AppModel {
             memory: LastPhraseMemory(),
             accounts: { [feed = services.records] in try? await feed.accounts() }
         )
+        auth = AuthSession(client: services.signIn)
         queueState = QueueState()
         isConfigured = services.settings.configuration() != nil
+        Task { [weak self, ends = services.sessionEnds.stream] in
+            for await _ in ends {
+                self?.auth.ended()
+            }
+        }
         Task { [weak self, updates = services.queue.updates] in
             // The first state is the file as it was read: nothing was sent yet
             var previous: QueueState?
@@ -122,6 +130,7 @@ final class AppModel {
     /// marks the runs left without an end and keeps the newest of each command (#241, #243) — not while a command runs.
     func appBecameActive() async {
         isConfigured = services.settings.configuration() != nil
+        auth.appBecameActive()
         Task { [journal = services.journal] in await journal.tidy() }
         await services.queue.flush()
     }
@@ -158,6 +167,14 @@ final class AppModel {
         // `run()` asks for the next refresh itself once the pass is over
         await sending.value
         finishing.end()
+    }
+
+    /// A new sign-in screen each time the tab shows it: no state of the last sign-in carries over. Telegram opens by the
+    /// bot link (`t.me` is Telegram's universal link; without Telegram — Safari).
+    func makeSignInFlow() -> SignInFlow {
+        SignInFlow(client: services.signIn, session: auth) { url in
+            await UIApplication.shared.open(url)
+        }
     }
 
     /// Wallet cards → Kapelka accounts, in the order the cards first paid (FT-179).

@@ -149,23 +149,17 @@ struct RecordsView: View {
             )
         case .notConfigured:
             ContentUnavailableView {
-                Label("Нет адреса и токена", systemImage: "gearshape")
+                Label("Нет адреса сервера", systemImage: "gearshape")
             } description: {
-                Text("Укажи их в настройках — и здесь появятся записи")
+                Text("Укажи его в настройках — и здесь появятся записи")
             } actions: {
                 // Not `.borderedProminent`: with the black-or-white tint it is white on white in the dark theme
                 Button("Настройки", action: openSettings)
                     .buttonStyle(.bordered)
             }
-        case .tokenRefused:
-            ContentUnavailableView {
-                Label("Сервер не принял токен", systemImage: "key")
-            } description: {
-                Text("Проверь токен в настройках")
-            } actions: {
-                Button("Настройки", action: openSettings)
-                    .buttonStyle(.bordered)
-            }
+        case .signedOut:
+            // A moment only: the tab shows the sign-in once the session is forgotten (#454)
+            ContentUnavailableView("Нужно войти", systemImage: "person.crop.circle.badge.exclamationmark")
         case let .failed(failure):
             // «Нет связи», «Сервер не ответил», «Сервер просит подождать» — as the card on «Записать» says it; a
             // refusal — «Сервер не принял запрос» (#282)

@@ -152,7 +152,7 @@ final class RecordsHarness: Sendable {
 
     var client: RecordsClient {
         let settings = settings
-        return RecordsClient(configuration: { settings.configuration }, transport: http)
+        return RecordsClient(configuration: { settings.recordsAccess }, transport: http)
     }
 
     func makeFeed() -> RecordsFeed {
