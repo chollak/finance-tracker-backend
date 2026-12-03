@@ -59,4 +59,20 @@ struct PaymentNoticeTests {
         #expect(notice.opens == .capture)
         #expect(notice.id == capture.clientId.uuidString)
     }
+
+    @Test("«Не уходит» после ошибок сервера — так и говорит, что бы ни ждала очередь; нажатие — «Записать» (#618)")
+    func stuck() throws {
+        var capture = waiting()
+        capture.state = .stuck
+        capture.attempts = 5
+        var state = QueueState()
+        state.wait = .offline
+        state.tokenRefused = true
+
+        let notice = try #require(PaymentNotice.notice(for: capture, state, configured: false, now: Date()))
+
+        #expect(notice.body == "\(Self.line) — не уходит: ошибка сервера")
+        #expect(notice.opens == .capture)
+        #expect(notice.id == capture.clientId.uuidString)
+    }
 }
