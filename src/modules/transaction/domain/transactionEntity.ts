@@ -48,6 +48,11 @@ export interface Transaction {
         confidence?: number;
         /** The category the record was written to (FT-184); not on records written before it. */
         categoryId?: string;
+        /**
+         * The rule of a large amount put `needsReview` on the record, nothing else had (#448): the answer to «сумма
+         * верная?» takes off only such a flag. Not on records written before it.
+         */
+        largeAmount?: boolean;
     };
     // Archive support
     isArchived?: boolean;

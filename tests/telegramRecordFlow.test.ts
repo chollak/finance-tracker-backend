@@ -67,6 +67,8 @@ interface PlannedRecord {
   phrase?: string;
   /** The parse itself flagged the record (returned money, an amount it misread): stored with it, as the parser stores it. */
   parseFlagged?: boolean;
+  /** Flagged with nothing stored about what put the flag: a record written before #448. */
+  flaggedBefore448?: boolean;
 }
 
 /** What the free limit says for the next record (FT-091: off by default, on here when a test says so). */
@@ -119,6 +121,7 @@ describe('bot record messages (FT-122)', () => {
           originalText: planned.phrase,
           originalParsing: { amount: planned.amountMinor / 100, category: planned.category, type: planned.type ?? 'expense' },
         } : {}),
+        ...(planned.flaggedBefore448 ? { needsReview: true } : {}),
         ...(planned.parseFlagged ? {
           needsReview: true,
           originalParsing: { amount: planned.amountMinor / 100, category: planned.category, type: planned.type ?? 'expense', needsReview: true },
@@ -1721,6 +1724,34 @@ describe('bot record messages (FT-122)', () => {
           await write('25000000');
 
           const { transactions: [{ id }] } = await running.captureWithAmount.mock.results[0].value;
+          expect(await inApp(id)).toBe(true);
+          expect((await record(id)).needsReview).toBe(true);
+        });
+
+        it('keeps the flag the account put: no visible account in сум, the record went to the dollar one (#448)', async () => {
+          for (const account of await running.accountModule.getBook().listForUser(userId)) {
+            if (account.currency !== 'UZS') continue;
+            const hidden = await running.accountModule.getUpdateAccountUseCase().execute({ userId, accountId: account.id, body: { isHidden: true } });
+            if (!hidden.success) throw hidden.error;
+          }
+          const { message, id } = await askLarge();
+          expect((await record(id)).needsReview).toBe(true);
+          expect(labels(message)).toEqual([[`Это 25${NB}000${NB}сум`], ['Да, верная'], ['Не записывать']]);
+
+          await press(message, 'Да, верная');
+
+          expect(await inApp(id)).toBe(true);
+          expect(await record(id)).toEqual(expect.objectContaining({ amountMinor: 2_500_000_000, needsReview: true }));
+          expect(text(message)).toContain('Нужно проверить');
+        });
+
+        it('a record written before the rule was remembered keeps its flag: what put it is not known (#448)', async () => {
+          const message = await write('кофе 25000000', [{ ...bigCoffee, flaggedBefore448: true }]);
+          const [id] = await recordIdsOf(message);
+          expect(await record(id)).toEqual(expect.objectContaining({ needsReview: true, originalParsing: undefined }));
+
+          await press(message, 'Да, верная');
+
           expect(await inApp(id)).toBe(true);
           expect((await record(id)).needsReview).toBe(true);
         });

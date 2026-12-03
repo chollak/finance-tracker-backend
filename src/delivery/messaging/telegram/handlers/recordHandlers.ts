@@ -331,12 +331,14 @@ export async function closeAmountQuestionOnCommand(ctx: BotContext, next: () => 
 /**
  * The large amount is answered (#305): the person said what the amount is, so the `needsReview` the rule put on the
  * record when it was written goes — the record is an ordinary one, in the totals, as before the rule reached the
- * writer. A flag the parse itself put (returned money, an amount it misread) stays: `originalParsing` keeps it.
+ * writer. Only that flag (#448): the writer marks it `originalParsing.largeAmount`. A flag the parse itself put
+ * (returned money, an amount it misread) or the account (no visible account in сум) stays, and so does the flag of a
+ * record written before the mark — what put it is not known, and one left on is seen in the app.
  */
 async function largeAmountChecked(ctx: BotContext, big: RecordView | undefined): Promise<void> {
   if (!big?.needsReview) return;
   const stored = await readRecord(ctx, big.id);
-  if (!stored || stored.originalParsing?.needsReview === true) return;
+  if (stored?.originalParsing?.largeAmount !== true) return;
   await update(ctx, big.id, { needsReview: false });
 }
 
