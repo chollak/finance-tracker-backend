@@ -3,6 +3,7 @@ import { findCategory, pickableCategories, type Category } from '@/entities/cate
 import type { TransactionPatch } from '@/entities/transaction';
 import { addDays, dayGroupLabel, dayMonth, monthNameOf, parseLocalDate, toLocalDate, type LocalDate } from '@/shared/lib/dates';
 import {
+  AMOUNT_TOO_LARGE,
   amountFontSize,
   CURRENCY_UNIT,
   formatMinor,
@@ -10,6 +11,7 @@ import {
   keypadToMinor,
   MINUS,
   NBSP,
+  overRecordLimit,
   recalculationAfterMove,
   usdToUzsMinor,
   uzsToUsdMinor,
@@ -158,9 +160,9 @@ export function chooseAccount(state: SheetState, account: Account, rateMinor: nu
   };
 }
 
-/** «Пересчитать»: the converted amount becomes the record's. */
+/** «Пересчитать»: the converted amount becomes the record's — not one over the server's limit (#577). */
 export function applyRecalculation(state: SheetState): SheetChange | null {
-  if (!state.recalculation) return null;
+  if (!state.recalculation || overRecordLimit(state.recalculation.amountMinor)) return null;
   const amountMinor = state.recalculation.amountMinor;
   return { state: { ...withRecord(state, { amountMinor }), recalculation: null }, patch: { amountMinor } };
 }
@@ -233,8 +235,19 @@ export interface RecordSheetModel {
     large: boolean;
     aria: string;
   };
-  recalculation: { note: string; label: string } | null;
+  /** `ready: false` — the converted amount is over the server's limit: the button says so and is off (#577). */
+  recalculation: { note: string; label: string; ready: boolean } | null;
   fields: SheetField[];
+}
+
+/** «Сумма больше 1 000 000 000»: the words manual entry and the server's refusal use (#422). */
+const TOO_LARGE_LABEL = AMOUNT_TOO_LARGE.charAt(0).toLocaleUpperCase('ru-RU') + AMOUNT_TOO_LARGE.slice(1);
+
+function recalculationOffer(recalculation: Recalculation | null, currency: Currency): RecordSheetModel['recalculation'] {
+  if (!recalculation) return null;
+  const note = 'Валюта сменилась, число осталось прежним';
+  if (overRecordLimit(recalculation.amountMinor)) return { note, label: TOO_LARGE_LABEL, ready: false };
+  return { note, label: `Пересчитать: ${formatMinor(recalculation.amountMinor, currency)}`, ready: true };
 }
 
 function signedAmount(record: Pick<SheetRecord, 'type' | 'amountMinor' | 'currency'>): string {
@@ -274,12 +287,7 @@ export function recordSheetModel(state: SheetState, context: SheetContext): Reco
     type: record.type,
     dialogLabel: `Операция: ${category?.name ?? 'без категории'}, ${text} ${unit}`,
     amount: { text, unit, tone: record.type, large: text.length <= 11, aria: `Сумма: ${text} ${unit}. Изменить` },
-    recalculation: state.recalculation
-      ? {
-          note: 'Валюта сменилась, число осталось прежним',
-          label: `Пересчитать: ${formatMinor(state.recalculation.amountMinor, record.currency)}`,
-        }
-      : null,
+    recalculation: recalculationOffer(state.recalculation, record.currency),
     fields: [
       field('category', 'Категория', category?.name ?? null, 'Выберите', category?.color),
       ...(hasAccounts ? [field('account', 'Счёт', account?.name ?? null, 'Выберите')] : []),
@@ -324,7 +332,8 @@ export interface AmountEntryModel {
   size: 50 | 40 | 32;
   /** «≈ 11,46 USD», «1 USD = 12 650 сум»; null without a rate. */
   conversion: string | null;
-  save: { label: 'Готово' | 'Введите сумму'; ready: boolean };
+  /** «Сумма больше 1 000 000 000» over the server's limit, off (#577). */
+  save: { label: string; ready: boolean };
 }
 
 function conversionLine(minor: number | null, currency: Currency, rateMinor: number | null): string | null {
@@ -333,6 +342,12 @@ function conversionLine(minor: number | null, currency: Currency, rateMinor: num
   return currency === 'UZS'
     ? `≈ ${formatMinor(uzsToUsdMinor(minor, rateMinor), 'USD')}`
     : `≈ ${formatMinor(usdToUzsMinor(minor, rateMinor), 'UZS')}`;
+}
+
+function amountSave(minor: number | null): AmountEntryModel['save'] {
+  if (minor === null) return { label: 'Введите сумму', ready: false };
+  if (overRecordLimit(minor)) return { label: TOO_LARGE_LABEL, ready: false };
+  return { label: 'Готово', ready: true };
 }
 
 export function amountEntryModel(record: SheetRecord, keypad: KeypadState, rateMinor: number | null): AmountEntryModel {
@@ -346,7 +361,7 @@ export function amountEntryModel(record: SheetRecord, keypad: KeypadState, rateM
     pale: keypad.pristine,
     size: amountFontSize(text),
     conversion: conversionLine(minor, record.currency, rateMinor),
-    save: minor === null ? { label: 'Введите сумму', ready: false } : { label: 'Готово', ready: true },
+    save: amountSave(minor),
   };
 }
 

@@ -289,6 +289,83 @@ describe('an account of another currency', () => {
   });
 });
 
+/**
+ * #577: the server refuses an amount over 1 000 000 000 (#422) — the sheet does not send one and says why, as manual
+ * entry does; a refusal (a 4xx) is not named a lost connection.
+ */
+describe('#577: an amount over 1 000 000 000 and a refused change', () => {
+  const TOO_LARGE = `Сумма больше 1${NBSP}000${NBSP}000${NBSP}000`;
+
+  it('typed on the keypad: the button says so, is off and sends nothing', async () => {
+    await openT4();
+    await press(button(`Сумма: ${MINUS}145${NBSP}000 сум. Изменить`));
+    for (const key of ['2', 'Три нуля', 'Три нуля', 'Три нуля']) {
+      await press(key === 'Три нуля' ? button('Три нуля') : buttons().find((item) => item.textContent === key)!);
+    }
+
+    expect(button(TOO_LARGE).disabled).toBe(true);
+    await press(button(TOO_LARGE));
+    expect(patchTransaction).not.toHaveBeenCalled();
+  });
+
+  it('«Пересчитать» in сум over it: said instead of offered, nothing is sent', async () => {
+    const dollars: Transaction = { ...T4, id: 't9', amount: 100_000, amountMinor: 10_000_000, currency: 'USD', accountId: 'usd' };
+    client.setQueryData(transactionKeys.record('t9'), dollars);
+    await act(async () => openRecordSheet('t9', dollars));
+    await press(button('Счёт: Доллары. Изменить'));
+    await press(radio('Карта'));
+    await settle();
+
+    expect(page()).toContain('Валюта сменилась, число осталось прежним');
+    expect(button(TOO_LARGE).disabled).toBe(true);
+    expect(buttons().some((item) => item.textContent?.startsWith('Пересчитать'))).toBe(false);
+    expect(patchTransaction).toHaveBeenCalledTimes(1);
+  });
+
+  it('a 400 goes back and says the check was not passed, not «Проверьте связь»', async () => {
+    vi.mocked(patchTransaction).mockRejectedValueOnce({ statusCode: 400, message: 'Validation failed' });
+    await openT4();
+    await press(button('Дата: Вчера, 13 октября. Изменить'));
+    await press(button('Сегодня'));
+    await settle();
+
+    expect(button('Дата: Вчера, 13 октября. Изменить')).toBeTruthy();
+    expect(page()).toContain('Не сохранил: проверка не пройдена');
+    expect(page()).not.toContain('Проверьте связь');
+  });
+
+  it('a 400 after «Готово»: the toast says the check, not the connection', async () => {
+    let refuse!: (error: unknown) => void;
+    vi.mocked(patchTransaction).mockImplementationOnce(() => new Promise<void>((_, reject) => (refuse = reject)));
+    await openT4();
+    await press(button('Дата: Вчера, 13 октября. Изменить'));
+    await press(button('Сегодня'));
+    await press(button('Готово'));
+
+    await act(async () => refuse({ statusCode: 400, message: 'Validation failed' }));
+    expect(toastNow()).toMatchObject({ kind: 'info', title: 'Не сохранил', detail: 'Проверка не пройдена' });
+  });
+
+  it('a quick pick refused with a 400: the same words', async () => {
+    vi.mocked(patchTransaction).mockRejectedValueOnce({ statusCode: 400, message: 'Validation failed' });
+    await act(async () => openRecordCategory('t4', T4));
+    await press(radio('Продукты'));
+    await settle();
+
+    expect(toastNow()).toMatchObject({ kind: 'info', title: 'Не сохранил', detail: 'Проверка не пройдена' });
+  });
+
+  it('no connection is still «Проверьте связь»', async () => {
+    vi.mocked(patchTransaction).mockRejectedValueOnce({ statusCode: 0, message: 'offline' });
+    await openT4();
+    await press(button('Дата: Вчера, 13 октября. Изменить'));
+    await press(button('Сегодня'));
+    await settle();
+
+    expect(page()).toContain('Не получилось сохранить. Проверьте связь');
+  });
+});
+
 describe('«Готово» and the ring on the row', () => {
   it('after a change «Готово» closes the sheet and rings the row for 2 seconds', async () => {
     await openT4();

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Account } from '@/entities/account';
 import type { Category } from '@/entities/category';
-import { emptyKeypad, keypadFromMinor, MINUS, NBSP, pressKey } from '@/shared/lib/money';
+import { emptyKeypad, keypadFromMinor, MINUS, NBSP, pressKey, type KeypadKey } from '@/shared/lib/money';
 import type { Transaction } from '@/shared/types';
 import {
   amountEntryModel,
@@ -181,6 +181,7 @@ describe('another account (TxnSheet.md: the number stays, «Пересчитат
     expect(recordSheetModel(moved.state, CONTEXT).recalculation).toEqual({
       note: 'Валюта сменилась, число осталось прежним',
       label: `Пересчитать: 11,46${NBSP}USD`,
+      ready: true,
     });
   });
 
@@ -207,6 +208,18 @@ describe('another account (TxnSheet.md: the number stays, «Пересчитат
 
   it('without a rate the record moves and nothing is offered', () => {
     expect(recordSheetModel(chooseAccount(sheet(), USD, null).state, CONTEXT).recalculation).toBeNull();
+  });
+
+  it('#577: converted over 1 000 000 000 — not offered as a press, said why, and nothing is written', () => {
+    // 100 000 USD on a сум account is 1 265 000 000 сум: the server refuses more than 1 000 000 000
+    const moved = chooseAccount(sheet({ amount: 100_000, amountMinor: 10_000_000, currency: 'USD', accountId: 'usd' }), CARD, RATE);
+
+    expect(recordSheetModel(moved.state, CONTEXT).recalculation).toEqual({
+      note: 'Валюта сменилась, число осталось прежним',
+      label: `Сумма больше 1${NBSP}000${NBSP}000${NBSP}000`,
+      ready: false,
+    });
+    expect(applyRecalculation(moved.state)).toBeNull();
   });
 
   it('of the same currency it just moves; the same account sends nothing', () => {
@@ -246,6 +259,15 @@ describe('the amount on the keypad (board «Карточка · правка с�
 
     expect(model).toMatchObject({ text: '0', tone: 'placeholder', conversion: `1${NBSP}USD = 12${NBSP}650${NBSP}сум` });
     expect(model.save).toEqual({ label: 'Введите сумму', ready: false });
+  });
+
+  it('#577: over 1 000 000 000 the button says so and does not save; exactly the limit saves', () => {
+    // 1 000 000 000 typed is the limit itself; one more digit is over it
+    const limit = ['1', '000', '000', '000'].reduce((keypad, key) => pressKey(keypad, key as KeypadKey, 'UZS'), emptyKeypad());
+    expect(amountEntryModel(sheet().record, limit, RATE).save).toEqual({ label: 'Готово', ready: true });
+
+    const over = pressKey(limit, '1', 'UZS');
+    expect(amountEntryModel(sheet().record, over, RATE).save).toEqual({ label: `Сумма больше 1${NBSP}000${NBSP}000${NBSP}000`, ready: false });
   });
 
   it('without a rate there is no conversion line', () => {
