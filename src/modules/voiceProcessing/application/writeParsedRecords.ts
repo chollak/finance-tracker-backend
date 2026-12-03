@@ -56,7 +56,8 @@ const logger = getLogger(LogCategory.OPENAI);
  * сум. «обмен 100$ по 12500 сум» is 100 USD, not 12 500 USD; to check all the same, because an exchange written as
  * one record is not an expense the parser can tell (FT-104). Without a word of exchange, a dollar amount that is the
  * phrase's number in dollars is right whatever else it writes in сум: «подписка 10 долларов или 125000 сум» answered
- * 10 USD is not to check (#523).
+ * 10 USD is not to check (#523). An exchange whose rate is written without «сум» — «100 долларов по 12800» — is to
+ * check too (#541).
  */
 function reconcileAmountWithCurrencyMarkedText(
   transaction: ParsedTransaction,
@@ -74,7 +75,11 @@ function reconcileAmountWithCurrencyMarkedText(
   // In dollars, a number in сум the amount is not is no amount to take — only a reason to check
   const foreignToCheck = !own && dollars && (!writtenInDollars || namesExchange(text));
   const foreign = foreignToCheck ? ignoredMarkedAmounts(transaction.amount, amounts, sumMarked) : null;
-  if (!own && !foreign) {
+  // An exchange with its rate written bare — «курс 12800 за доллар», «100 долларов по 12800» (#541): a number of the
+  // phrase that is not this amount in dollars is the rate, so the record is to check; «поменял масло 20$» is not
+  const exchange = !own && !foreign && dollars && namesExchange(text)
+    && amounts.some(written => !(dollarMarked(written) && written.value === transaction.amount));
+  if (!own && !foreign && !exchange) {
     return transaction;
   }
 
@@ -83,6 +88,7 @@ function reconcileAmountWithCurrencyMarkedText(
     markedAmounts: (own ?? foreign ?? []).length,
     corrected: pulledBackTo !== null,
     sameCurrency: own !== null,
+    bareRateExchange: exchange,
   });
 
   return {

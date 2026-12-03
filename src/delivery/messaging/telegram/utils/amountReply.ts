@@ -1,7 +1,7 @@
 import { MAX_ABS_AMOUNT_MINOR, MINOR_PER_MAJOR } from '../../../../shared/domain/money/money';
 import { detectPaymentHints, stripPaymentWords } from '../../../../modules/voiceProcessing/domain/paymentHints';
 import { readWrittenNumber, writtenNumbersIn } from '../../../../modules/voiceProcessing/domain/writtenNumber';
-import { MISSPELT_SUM_WORDS, SUM_UNIT } from '../../../../modules/voiceProcessing/domain/textAmounts';
+import { MISSPELT_SUM_WORDS, namesDollarAdjective, SUM_UNIT } from '../../../../modules/voiceProcessing/domain/textAmounts';
 import { RU } from '../i18n/ru';
 
 /**
@@ -76,6 +76,9 @@ function factorOf(magnitude: string | undefined): number {
 }
 
 export function parseAmountReply(text: string, record: AmountReplyRecord): AmountReply | null {
+  // «60 долларовый» is a number and a word, as in a phrase, where the adjective is no unit of an amount (#541): no
+  // amount, the bot asks again — not 60 dollars
+  if (namesDollarAdjective(text)) return null;
   // «$», «долл», «нал», «картой» are read as hints and taken out; what is left must be the amount alone
   const hints = detectPaymentHints(text);
   // A «/» before the amount («/ 25к») is not a command (#309): the answer is read without it, as a phrase is

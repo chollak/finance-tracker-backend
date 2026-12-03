@@ -36,9 +36,17 @@ const DOLLAR_UNIT_WORDS = [
   `dollar(?:s|${UZBEK_LATIN_DOLLAR_ENDINGS})`,
   `baks${UZBEK_LATIN_DOLLAR_ENDINGS}`,
 ];
+const DOLLAR_ADJECTIVE = `долл[ао]р${RUSSIAN_DOLLAR_ADJECTIVE_ENDINGS}`;
 // A dollar named anywhere in the phrase (FT-103): the currency word, and the adjective — «долларовой картой» — which
 // is no unit of an amount: «60 долларовый» is no 60 dollars (#514)
-export const DOLLAR_WORDS = [...DOLLAR_UNIT_WORDS, `долл[ао]р${RUSSIAN_DOLLAR_ADJECTIVE_ENDINGS}`];
+export const DOLLAR_WORDS = [...DOLLAR_UNIT_WORDS, DOLLAR_ADJECTIVE];
+
+const DOLLAR_ADJECTIVE_PATTERN = new RegExp(`(?<![\\p{L}\\p{N}_])${DOLLAR_ADJECTIVE}(?![\\p{L}\\p{N}_])`, 'iu');
+
+/** «долларовый», «долларовой картой»: the adjective, which names dollars but is no unit of an amount (#514, #541). */
+export function namesDollarAdjective(text: string): boolean {
+  return DOLLAR_ADJECTIVE_PATTERN.test(text);
+}
 
 // «сума», «суму», «сумы»: never a unit in a phrase (#523), but a unit in an answer to «Сколько?» — «2 сума» (#525)
 export const MISSPELT_SUM_WORDS = ['сум[ауы]'];
