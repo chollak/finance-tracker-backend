@@ -291,10 +291,12 @@ HTTP API → Controller → Use Case → Repository → Database
 
 **Принцип:** Нормализовать данные на входе в систему, не на выходе.
 
-**Пример (OpenAI):**
+**Пример (категория записи):** ИИ отвечает названием категории (`openAITranscriptionService.ts` его не
+переводит), а id выбирает `CreateTransactionUseCase.prepare()` через `CategoryResolver` перед записью:
 ```typescript
-// В openAITranscriptionService.ts
-const category = normalizeCategory(rawCategory); // всегда ID
+// В createTransaction.ts
+const resolved = await this.categoryResolver.resolveForRecord({ userId, type, categoryId, category });
+transaction.categoryId = resolved.data.id; // в базе всегда id категории пользователя
 ```
 
 **Почему:** Единообразие данных в БД упрощает запросы и matching.
