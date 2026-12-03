@@ -306,6 +306,13 @@ struct CardAccountsFormTests {
         #expect(form.note(for: "TBC Uzbekistan") == nil)
     }
 
+    @Test("VoiceOver называет значок предупреждения: «Внимание» перед текстом; у подсказки — только текст (#433)")
+    func spokenNote() {
+        #expect(CardAccountNoteLine.spoken(CardAccountNote(text: "Без счёта…", isWarning: true)) == "Внимание. Без счёта…")
+        #expect(CardAccountNoteLine.spoken(CardAccountNote(text: "Счёт переименован…", isWarning: false))
+            == "Счёт переименован…")
+    }
+
     @Test("выбор из списка запоминает валюту счёта")
     func choosingKeepsTheCurrency() async {
         let form = form([CardAccount(card: "TBC Uzbekistan", account: "")])
