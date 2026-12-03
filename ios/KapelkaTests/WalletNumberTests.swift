@@ -58,7 +58,10 @@ struct WalletNumberTests {
         #expect(WalletAmount.read(number: 12_000_000_000, code: "UZS") == .problem(.tooLarge))
     }
 
-    @Test("сколь угодно большая — тоже «больше 1 000 000 000», а не «не понял сумму» (#401)", arguments: [1e15, 1e20, 1e300])
+    @Test(
+        "сколь угодно большая — тоже «больше 1 000 000 000», а не «не понял сумму» (#401)",
+        arguments: [1e15, 1e20, 1e300]
+    )
     func farTooLarge(number: Double) {
         #expect(WalletAmount.read(number: number, code: "UZS") == .problem(.tooLarge))
     }
