@@ -7,8 +7,10 @@ import {
   amountFontSize,
   CURRENCY_UNIT,
   formatMinor,
+  groupDigits,
   keypadDisplay,
   keypadToMinor,
+  MAX_RECORD_AMOUNT_MINOR,
   MINUS,
   NBSP,
   overRecordLimit,
@@ -243,10 +245,16 @@ export interface RecordSheetModel {
 /** «Сумма больше 1 000 000 000»: the words manual entry and the server's refusal use (#422). */
 const TOO_LARGE_LABEL = AMOUNT_TOO_LARGE.charAt(0).toLocaleUpperCase('ru-RU') + AMOUNT_TOO_LARGE.slice(1);
 
+/**
+ * «Пересчёт больше 1 000 000 000» (#583): the button stands under the amount as it is, so «Сумма больше…» read as that
+ * amount; it is the converted one that is over the limit.
+ */
+const RECALCULATION_TOO_LARGE_LABEL = `Пересчёт больше ${groupDigits(String(MAX_RECORD_AMOUNT_MINOR / 100))}`;
+
 function recalculationOffer(recalculation: Recalculation | null, currency: Currency): RecordSheetModel['recalculation'] {
   if (!recalculation) return null;
   const note = 'Валюта сменилась, число осталось прежним';
-  if (overRecordLimit(recalculation.amountMinor)) return { note, label: TOO_LARGE_LABEL, ready: false };
+  if (overRecordLimit(recalculation.amountMinor)) return { note, label: RECALCULATION_TOO_LARGE_LABEL, ready: false };
   return { note, label: `Пересчитать: ${formatMinor(recalculation.amountMinor, currency)}`, ready: true };
 }
 

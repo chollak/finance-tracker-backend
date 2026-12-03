@@ -216,7 +216,8 @@ describe('another account (TxnSheet.md: the number stays, «Пересчитат
 
     expect(recordSheetModel(moved.state, CONTEXT).recalculation).toEqual({
       note: 'Валюта сменилась, число осталось прежним',
-      label: `Сумма больше 1${NBSP}000${NBSP}000${NBSP}000`,
+      // #583: the converted amount, not the one above the button
+      label: `Пересчёт больше 1${NBSP}000${NBSP}000${NBSP}000`,
       ready: false,
     });
     expect(applyRecalculation(moved.state)).toBeNull();

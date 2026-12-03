@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import type { QueryClient } from '@tanstack/react-query';
 import { useUserStore } from '@/entities/user';
-import { apiClient } from '@/shared/api';
+import { apiClient, requestFailure } from '@/shared/api';
 import { API_ENDPOINTS } from '@/shared/lib/constants';
 import {
   addToOutbox,
@@ -163,26 +163,8 @@ function showSent(queryClient: QueryClient, record: QueuedRecord, id: string): v
   );
 }
 
-const statusOf = (error: unknown) => (error as { statusCode?: number } | null)?.statusCode;
-
-/** The server will take it later: no answer, the session (FT-128), too many requests, or the server itself is down. */
-function worthRetrying(error: unknown): boolean {
-  if (isNoConnectionError(error)) return true;
-  const status = statusOf(error);
-  return status === undefined || status === 401 || status === 408 || status === 429 || status >= 500;
-}
-
 /** «Отменить» came while it was being sent — in this session or before the app was opened again. */
 const takenBack = (clientId: string) => outboxRow(clientId)?.cancelled === true;
-
-/** Deletes on the server a record that was taken back; «not found» means it is gone already. */
-async function deleteTakenBack(queryClient: QueryClient, id: string, userId: string): Promise<void> {
-  try {
-    await deleteTransaction(queryClient, { id, userId });
-  } catch (error) {
-    if (statusOf(error) !== 404) throw error;
-  }
-}
 
 /** What `POST /api/transactions` answers: a repeat of a client id brings the record it has, deleted or not (FT-106). */
 interface SendAnswer {
@@ -214,8 +196,9 @@ async function flush(queryClient: QueryClient, userId: string): Promise<OutboxFl
       });
       const id = response.data?.id;
       if (takenBack(record.clientId)) {
-        // The server must not keep it; a failed delete leaves it taken back for the next send
-        if (id && !response.data?.transaction?.deletedAt) await deleteTakenBack(queryClient, id, userId);
+        // The server must not keep it; a failed delete leaves it taken back for the next send. «Not found» is done:
+        // it is gone already (`deleteTransaction`, #583)
+        if (id && !response.data?.transaction?.deletedAt) await deleteTransaction(queryClient, { id, userId });
       } else {
         sent += 1;
         if (id) {
@@ -225,7 +208,8 @@ async function flush(queryClient: QueryClient, userId: string): Promise<OutboxFl
       }
       await removeFromOutbox([record.clientId]);
     } catch (error) {
-      if (worthRetrying(error)) {
+      // The server will take it later: no answer, the session (FT-128), too many requests, the server itself (#583)
+      if (requestFailure(error) === 'retry') {
         if (isNoConnectionError(error)) connectionLost();
         stopped = isNoConnectionError(error) ? 'no-connection' : 'server';
         break;

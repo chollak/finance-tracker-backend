@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/shared/api';
+import { requestFailure } from '@/shared/api/requestFailure';
 import { API_ENDPOINTS } from '@/shared/lib/constants';
 import type { Transaction, CreateTransactionDTO } from '@/shared/types';
 import { transactionKeys } from './keys';
@@ -40,10 +41,10 @@ const deletedRecords = new Map<string, Transaction>();
  * to read it again: a reader still on screen (History's record just changed, the sheet that is closing) is left
  * with no record rather than a fresh query that would ask the server for a deleted one.
  */
-function forgetRecordRead(queryClient: QueryClient, id: string): void {
+function forgetRecordRead(queryClient: QueryClient, id: string, { keep = true } = {}): void {
   const query = queryClient.getQueryCache().find<Transaction>({ queryKey: transactionKeys.record(id), exact: true });
   const known = query?.state.data;
-  if (known) deletedRecords.set(id, known);
+  if (known && keep) deletedRecords.set(id, known);
   else deletedRecords.delete(id);
   if (!query) return;
   query.reset();
@@ -53,10 +54,27 @@ function forgetRecordRead(queryClient: QueryClient, id: string): void {
 /**
  * Deletes a record — softly on the server (FT-105) — takes it out of the cache it was read into and refreshes what
  * showed it. Not a hook: «Отменить» in a toast runs it after the screen that wrote the record is gone (FT-113).
+ *
+ * A 404 is done too (#583): the record was deleted elsewhere — another device, the bot — and is gone as asked.
  */
 export async function deleteTransaction(queryClient: QueryClient, { id, userId }: { id: string; userId: string }): Promise<void> {
-  await deleteRecord(id);
+  try {
+    await deleteRecord(id);
+  } catch (error) {
+    if (requestFailure(error) !== 'gone') throw error;
+  }
   forgetRecordRead(queryClient, id);
+  refreshAfterRecordsChanged(queryClient, userId);
+}
+
+/**
+ * A record the server no longer has (#583: deleted on another device or in the bot, so a change of it is 404): the
+ * device forgets it and reads the lists again. The lists live 5 minutes before they are read again by themselves and
+ * are kept on the device for the offline mode, so without this the record would stay in them — and come back with
+ * the kept reads. Nothing remembers it for «Отменить»: it was not deleted here.
+ */
+function forgetGoneRecord(queryClient: QueryClient, id: string, userId: string): void {
+  forgetRecordRead(queryClient, id, { keep: false });
   refreshAfterRecordsChanged(queryClient, userId);
 }
 
@@ -87,13 +105,17 @@ export type TransactionPatch =
 
 /**
  * Changes a saved record at once (the AI review of FT-114, the record sheet of FT-115) and refreshes what shows
- * it. The record is changed on the server, whose answer becomes the record the sheet shows.
+ * it. The record is changed on the server, whose answer becomes the record the sheet shows. A record the server no
+ * longer has (404) is forgotten and the lists are read again before the change fails (#583).
  */
 export async function patchTransaction(
   queryClient: QueryClient,
   { id, userId, patch }: { id: string; userId: string; patch: TransactionPatch }
 ): Promise<void> {
-  const response = await apiClient.put<Transaction>(API_ENDPOINTS.TRANSACTIONS.UPDATE(id), patch);
+  const response = await apiClient.put<Transaction>(API_ENDPOINTS.TRANSACTIONS.UPDATE(id), patch).catch((error: unknown) => {
+    if (requestFailure(error) === 'gone') forgetGoneRecord(queryClient, id, userId);
+    throw error;
+  });
   queryClient.setQueryData(transactionKeys.record(id), response.data);
   refreshAfterRecordsChanged(queryClient, userId);
 }
