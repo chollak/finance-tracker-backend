@@ -4,6 +4,7 @@ import { BotContext } from '../types';
 import { RU } from '../i18n/ru';
 import { appLinkRows, formatDaySummary, formatMonthSummary } from '../formatters/summaryMessage';
 import { appLinks } from '../utils/webAppUrl';
+import { commandTrigger } from '../utils/command';
 import { todayDateOnly } from '../../../../shared/domain/dates/dateOnly';
 import { LOGIN_START_PREFIX } from '../../../../modules/auth/domain/webLogin';
 import { handleLoginStart } from './loginHandlers';
@@ -35,12 +36,12 @@ export async function setCommandMenu(telegram: Pick<Telegram, 'setMyCommands'>):
 
 /** /start, /help, /today and /month (FT-124); /undo is the record handlers'. */
 export function registerCommandHandlers(bot: Telegraf<BotContext>) {
-  bot.command('start', handleStart);
-  bot.command('help', handleHelp);
-  bot.command('today', handleToday);
-  bot.command('month', handleMonth);
+  bot.command(commandTrigger('start'), handleStart);
+  bot.command(commandTrigger('help'), handleHelp);
+  bot.command(commandTrigger('today'), handleToday);
+  bot.command(commandTrigger('month'), handleMonth);
   // The month in numbers before FT-124: it answers as /month, outside the menu
-  bot.command('stats', handleMonth);
+  bot.command(commandTrigger('stats'), handleMonth);
 }
 
 function keyboard(rows: InlineKeyboardButton[][]) {

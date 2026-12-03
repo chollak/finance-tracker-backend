@@ -1904,6 +1904,16 @@ describe('bot record messages (FT-122)', () => {
         expect(text(message)).toContain('Пока не записал — сумма верная?\n«Такси» — без суммы, не записал.');
       });
 
+      it('«Не записывать» of the one large amount keeps what had no amount in the message (#421)', async () => {
+        const message = await write('кофе 25000000, такси', [bigCoffee], { missing: [taxiItem] });
+
+        await press(message, 'Не записывать');
+
+        expect(text(message)).toBe(
+          `<s><b>Сумма большая: ${MINUS}25${NB}000${NB}000${NB}сум за «Кофе».</b></s>\n\nНе записал.\n«Такси» — без суммы, не записал.`
+        );
+      });
+
       it('holds only everyday spending in сум from 10 000 000', async () => {
         for (const planned of [
           { amountMinor: 2_500_000_000, category: 'Покупки', description: 'диван' },
@@ -2004,6 +2014,31 @@ describe('bot record messages (FT-122)', () => {
         expect(text(again)).toBe(`Отменил последнюю запись: ${MINUS}145${NB}000${NB}сум · «Обед с командой»`);
         expect(await inApp(lunchId)).toBe(false);
         expect(await inApp(taxiId)).toBe(false);
+        expect(await inApp(coffeeId)).toBe(false);
+      });
+
+      it('a large amount with an item without an amount: the reply and the message name it too (#421)', async () => {
+        const milkItem: ItemWithoutAmount = { description: 'молоко', category: 'Продукты', type: 'expense', date: today };
+        const question = await write('кофе 25000000, такси 18к, молоко', [bigCoffee, taxi], { missing: [milkItem] });
+
+        const reply = await write('/undo');
+
+        expect(text(reply)).toBe('Не записал «Кофе», «Такси», «Молоко».');
+        expect(text(question)).toBe(
+          `<s>${MINUS}25${NB}000${NB}000${NB}сум · «Кофе»</s>\n<s>${MINUS}18${NB}000${NB}сум · «Такси»</s>\n\n` +
+          'Ничего из сообщения не записал.\n«Молоко» — без суммы, не записал.'
+        );
+      });
+
+      it('/UNDO and /Undo are /undo: the open question is what they take back (#421)', async () => {
+        const first = await write('кофе 25к', [coffee]);
+        const [coffeeId] = await recordIdsOf(first);
+        await write('такси', [], { missing: [taxiItem] });
+
+        expect(text(await write('/UNDO'))).toBe('Не записал «Такси».');
+        expect(await inApp(coffeeId)).toBe(true);
+
+        expect(text(await write('/Undo'))).toBe(`Отменил последнюю запись: ${MINUS}25${NB}000${NB}сум · «Кофе»`);
         expect(await inApp(coffeeId)).toBe(false);
       });
 

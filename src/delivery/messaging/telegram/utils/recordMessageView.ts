@@ -331,6 +331,7 @@ export async function sendRecordMessage(ctx: BotContext, input: SendRecordMessag
     state.large = { index: large };
     if (missing.length) {
       state.notes = missing.map(item => RU.record.withoutAmountNotWritten(quoted(itemName(item))));
+      state.unasked = missing;
       delete state.missing;
     }
   }

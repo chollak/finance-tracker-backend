@@ -174,6 +174,10 @@ function stateOf(raw: unknown): RecordMessageState {
     const missing = parsed.missing.filter(isItemWithoutAmount);
     if (missing.length > 0) state.missing = missing;
   }
+  if (Array.isArray(parsed.unasked)) {
+    const unasked = parsed.unasked.filter(isItemWithoutAmount);
+    if (unasked.length > 0) state.unasked = unasked;
+  }
   if (Array.isArray(parsed.notes)) {
     const notes = parsed.notes.filter((note): note is string => typeof note === 'string' && note.length > 0);
     if (notes.length > 0) state.notes = notes;
