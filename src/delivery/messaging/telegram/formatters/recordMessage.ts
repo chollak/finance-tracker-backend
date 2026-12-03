@@ -2,6 +2,7 @@ import { TransactionSemanticType } from '../../../../modules/transaction/domain/
 import { RecordMessageMode, RecordMessageState } from '../../../../modules/botMessage/domain/botMessage';
 import { ItemWithoutAmount } from '../../../../modules/voiceProcessing/domain/processedTransaction';
 import { MONTHS_OF, plural } from '../../../../shared/domain/text/russianWords';
+import { cutText } from '../../../../shared/domain/text/cutText';
 
 /**
  * The bot's message about records (FT-122, docs/pastel/components/BotRecord.md). Telegram draws it, so
@@ -140,8 +141,7 @@ function sameWords(a: string, b: string): boolean {
 export function shownNote(record: Pick<RecordView, 'note' | 'categoryName'>): string {
   const note = record.note.trim().replace(/\s+/g, ' ');
   if (!note || sameWords(note, record.categoryName)) return '';
-  const cut = note.length > NOTE_MAX_LENGTH ? `${note.slice(0, NOTE_MAX_LENGTH - 1).trim()}…` : note;
-  return capitalize(cut);
+  return capitalize(cutText(note, NOTE_MAX_LENGTH));
 }
 
 /** What a record is called in the bot's sentences and buttons: its note, else its category. */
@@ -152,7 +152,7 @@ export function recordName(record: Pick<RecordView, 'note' | 'categoryName'>): s
 /** What was heard as quoted: spaces collapsed, cut to HEARD_MAX_LENGTH with «…». */
 function shownHeard(heard: string): string {
   const text = heard.trim().replace(/\s+/g, ' ');
-  return text.length > HEARD_MAX_LENGTH ? `${text.slice(0, HEARD_MAX_LENGTH - 1).trim()}…` : text;
+  return cutText(text, HEARD_MAX_LENGTH);
 }
 
 export function quoted(text: string): string {
@@ -185,8 +185,7 @@ export function isEditing(mode: RecordMessageMode): boolean {
 /** «Такси»: an item named without an amount, as the bot names it (FT-123). */
 export function itemName(item: Pick<ItemWithoutAmount, 'description'>): string {
   const name = item.description.trim().replace(/\s+/g, ' ');
-  const cut = name.length > NOTE_MAX_LENGTH ? `${name.slice(0, NOTE_MAX_LENGTH - 1).trim()}…` : name;
-  return capitalize(cut);
+  return capitalize(cutText(name, NOTE_MAX_LENGTH));
 }
 
 /**

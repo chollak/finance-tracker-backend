@@ -90,13 +90,17 @@ async function replyWithError(ctx: BotContext, error: unknown): Promise<void> {
  * Text in a chat where a message waits for an amount (FT-122, FT-123): after «Сумму», «не 25, а 28», a large
  * amount, «Сколько?». It runs ahead of the free limit: an amount there corrects a record already written, so
  * the paywall must not answer it. The answer to «Сколько?» adds a record, so it checks the limit itself
- * (answerMissing). Any other text closes the question and goes on to the capture.
+ * (answerMissing). Any other text closes the question and goes on to the capture; a text too long to parse leaves it
+ * open (#559).
  */
 export function createAmountAnswerMiddleware(userModule?: UserModule) {
   return async function answerAmount(ctx: BotContext, next: () => Promise<void>): Promise<void> {
     const text = ctx.message && 'text' in ctx.message ? ctx.message.text : '';
     // Commands, an empty text and the amount of a quick-add category are not answers to «Сумму»
     if (!text.trim() || COMMAND.test(text) || ctx.session?.pendingAction?.type === 'awaiting_amount') return next();
+    // Longer than the capture path parses (#559): refused by the text handler, and the question stays open — as a voice
+    // heard that long is not offered as the answer either
+    if (text.length > MAX_CAPTURE_TEXT_LENGTH) return next();
 
     let answered: boolean;
     try {
@@ -469,10 +473,13 @@ export function createVoiceMessageHandler(userModule?: UserModule, subscriptionM
       // Created transactions are counted by CreateTransactionUseCase.
       incrementUsage(subscriptionModule, userId, 'voice_inputs').catch(() => {});
     } catch (error) {
-      logger.error('Voice message error', error instanceof Error ? error : new Error(String(error)), {
-        userId,
-        fileId: voice.file_id,
-      });
+      // A voice heard too long is an expected refusal, logged once as a warning by the use case (#559)
+      if (!(error instanceof HeardTextTooLongError)) {
+        logger.error('Voice message error', error instanceof Error ? error : new Error(String(error)), {
+          userId,
+          fileId: voice.file_id,
+        });
+      }
 
       if (isChatClosed(error)) {
         // The chat refuses the bot's messages (#309): an answer would be one more 403

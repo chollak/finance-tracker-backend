@@ -512,6 +512,25 @@ describe('bot record messages (FT-122)', () => {
     expect(await running.botMessageModule.getLog().awaitingAmount(String(TELEGRAM_ID))).toBeNull();
   });
 
+  // #559: as a voice heard that long — refused before it is offered as the answer, so the question stays open
+  it('a text longer than the capture path parses is refused and leaves the amount question open', async () => {
+    const message = await write('обед с командой 145к', [lunch]);
+    const [id] = await recordIdsOf(message);
+    await press(message, 'Изменить');
+    await press(message, 'Сумму');
+    const asked = text(message);
+
+    const refusal = await write('кофе 25к '.repeat(300));
+
+    expect(text(refusal)).toContain('Сообщение слишком длинное');
+    expect(running.capture).toHaveBeenCalledTimes(1);
+    expect((await awaiting())?.messageId).toBe(message);
+    expect(text(message)).toBe(asked);
+
+    await write('150к');
+    expect((await record(id)).amountMinor).toBe(15_000_000);
+  });
+
   it('a voice message that is not an amount closes the question: a later number does not touch the record', async () => {
     const message = await write('обед с командой 145к', [lunch]);
     const [id] = await recordIdsOf(message);

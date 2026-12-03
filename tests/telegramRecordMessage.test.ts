@@ -1,7 +1,9 @@
 import {
   formatRecordMessage,
+  itemName,
   RecordMessageInput,
   RecordView,
+  shownNote,
 } from '../src/delivery/messaging/telegram/formatters/recordMessage';
 import { recordKeyboard } from '../src/delivery/messaging/telegram/keyboards/recordKeyboard';
 import { MAX_CAPTURE_TEXT_LENGTH } from '../src/modules/voiceProcessing/domain/captureTextLimit';
@@ -579,6 +581,17 @@ describe('a long heard text (#310)', () => {
     expect(heard.startsWith(cut.slice(0, -1))).toBe(true);
 
     expect(quote(formatRecordMessage(input({ heard: 'такси восемнадцать тысяч' })))).toBe('такси восемнадцать тысяч');
+  });
+
+  // #559: cut by UTF-16 units, an emoji at the border left half of its pair and Telegram refused the message
+  it('does not leave half of an emoji in the quote, the note or the item name', () => {
+    const loneSurrogate = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
+    const smile = '😀';
+    const note = `${'а'.repeat(38)}${smile}${'б'.repeat(20)}`;
+
+    expect(quote(formatRecordMessage(input({ heard: `${'а'.repeat(498)}${smile}${'б'.repeat(100)}` })))).not.toMatch(loneSurrogate);
+    expect(shownNote({ note, categoryName: 'Кафе' })).not.toMatch(loneSurrogate);
+    expect(itemName({ description: note })).not.toMatch(loneSurrogate);
   });
 
   it('with 20 records and the longest heard text the bot parses, the message fits in 4096 characters', () => {
