@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as notices from './captureNotices';
-import { sendFailedNotice } from './captureNotices';
+import { sendFailedNotice, withoutAmountLine, withoutAmountNotice } from './captureNotices';
 
 /**
  * A phrase the server refused with 401. In a browser the session is over and the login screen opens (FT-128): «Вход —
@@ -35,5 +35,26 @@ describe('the notices about voice', () => {
 
     expect(texts.length).toBeGreaterThan(0);
     expect(texts.filter((text) => /[Гг]олос/.test(text))).toEqual([]);
+  });
+});
+
+/**
+ * #304: what the phrase names without an amount is not written. The words are the iOS app's
+ * (`ios/Kapelka/UI/LastPhrase.swift`), «напишите» for its «скажите»: the Mini App has no voice.
+ */
+describe('what was named without an amount', () => {
+  it('is one line on the review screen', () => {
+    expect(withoutAmountLine(['такси'])).toBe('Без суммы, не записал: такси — напишите с суммой');
+    expect(withoutAmountLine(['такси', 'обед'])).toBe('Без суммы, не записал: такси, обед — напишите с суммой');
+  });
+
+  it('is the toast when nothing else was in the phrase', () => {
+    expect(withoutAmountNotice(['такси'])).toEqual({ title: 'Без суммы, не записал: такси', detail: 'Напишите с суммой' });
+  });
+
+  it('names only what has a name, and nothing when there is none', () => {
+    expect(withoutAmountLine(['такси', '  '])).toBe('Без суммы, не записал: такси — напишите с суммой');
+    expect(withoutAmountLine([])).toBeNull();
+    expect(withoutAmountNotice([' '])).toBeNull();
   });
 });

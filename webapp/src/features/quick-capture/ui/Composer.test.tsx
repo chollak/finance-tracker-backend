@@ -278,6 +278,35 @@ describe('sending a phrase (FT-146)', () => {
     expect(shownPath).toBe(ROUTES.CAPTURE_REVIEW);
   });
 
+  const TAXI = { description: 'такси', category: 'Транспорт', type: 'expense', date: '2026-10-14' };
+
+  it('«кофе 25к, такси»: the review opens with the coffee and says the taxi was not written (#304)', async () => {
+    await renderComposer();
+    await typeAndSend('кофе 25к, такси');
+
+    await serverAnswers({ ...SAVED, data: { ...SAVED.data, text: 'кофе 25к, такси', withoutAmount: [TAXI] } });
+
+    expect(shownPath).toBe(ROUTES.CAPTURE_REVIEW);
+    expect(useCaptureStore.getState().review?.withoutAmount).toEqual(['такси']);
+  });
+
+  it('«такси» alone: not «Не понял», but that it was not written without an amount; the phrase stays (#304)', async () => {
+    await renderComposer();
+    await typeAndSend('такси');
+
+    await serverAnswers({
+      success: true,
+      data: {
+        status: 'no_transaction', text: 'такси', transactions: [], debts: [], withoutAmount: [TAXI],
+        ack: { title: 'Не нашёл операцию', summary: '', actions: [] }, review: { reasons: [] },
+      },
+    });
+
+    expect(shownPath).toBe(ROUTES.HOME);
+    expect(field()?.value).toBe('такси');
+    expect(shownToast()).toMatchObject({ kind: 'info', title: 'Без суммы, не записал: такси', detail: 'Напишите с суммой' });
+  });
+
   it('stops when the send failed, and the phrase stays in the field', async () => {
     await renderComposer();
     await typeAndSend(PHRASE);

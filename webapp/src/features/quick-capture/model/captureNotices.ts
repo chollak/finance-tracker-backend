@@ -39,6 +39,27 @@ export const NO_DOLLAR_ACCOUNT: CaptureNotice = {
  */
 export const CAPTURE_TIMED_OUT: CaptureNotice = { title: 'Не дождался ответа', detail: 'Текст остался в поле — отправьте ещё раз' };
 
+function named(names: readonly string[]): string | null {
+  const shown = names.map((name) => name.trim()).filter(Boolean);
+  return shown.length > 0 ? shown.join(', ') : null;
+}
+
+/**
+ * What the phrase named without an amount and so did not write (#304, FT-123): «Без суммы, не записал: такси —
+ * напишите с суммой». The iOS app's words (`ios/Kapelka/UI/LastPhrase.swift`), «напишите» for its «скажите». Null
+ * when nothing has a name.
+ */
+export function withoutAmountLine(names: readonly string[]): string | null {
+  const list = named(names);
+  return list ? `Без суммы, не записал: ${list} — напишите с суммой` : null;
+}
+
+/** The same as a toast, for a phrase that named nothing else: the text stays in the field to add the amount. */
+export function withoutAmountNotice(names: readonly string[]): CaptureNotice | null {
+  const list = named(names);
+  return list ? { title: `Без суммы, не записал: ${list}`, detail: 'Напишите с суммой' } : null;
+}
+
 function field(error: unknown, key: 'name' | 'message' | 'statusCode' | 'code'): unknown {
   return typeof error === 'object' && error !== null ? (error as Record<string, unknown>)[key] : undefined;
 }

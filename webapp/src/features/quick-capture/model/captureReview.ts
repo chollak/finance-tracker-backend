@@ -6,6 +6,7 @@ import { CURRENCY_UNIT, formatMinor, MINUS, NBSP, recalculationAfterMove, type C
 import type { PastelColor } from '@/shared/lib/pastel/categoryColors';
 import type { PickerAccount, PickerCategory } from '@/shared/ui/pastel';
 import { pluralRu } from '@/shared/lib/plural';
+import { withoutAmountLine } from './captureNotices';
 import type { CapturedTransaction, QuickCaptureResult } from './types';
 
 /**
@@ -38,6 +39,8 @@ export interface ReviewSession {
   /** The phrase as sent. */
   text: string;
   items: ReviewItem[];
+  /** What the phrase named without an amount, not written (#304): «такси». */
+  withoutAmount?: readonly string[];
 }
 
 export interface ReviewContext {
@@ -85,7 +88,11 @@ function toItem(record: CapturedTransaction, categories: readonly Category[]): R
 }
 
 export function reviewSessionFrom(result: QuickCaptureResult, categories: readonly Category[]): ReviewSession {
-  return { text: result.text, items: result.transactions.map((record) => toItem(record, categories)) };
+  return {
+    text: result.text,
+    items: result.transactions.map((record) => toItem(record, categories)),
+    withoutAmount: (result.withoutAmount ?? []).map((item) => item.description),
+  };
 }
 
 export function liveItems(session: ReviewSession): ReviewItem[] {
@@ -189,6 +196,8 @@ export interface ReviewModel {
   /** «3 операции · 1 проверить», «Ничего не осталось». */
   summary: string;
   items: ReviewItemView[];
+  /** «Без суммы, не записал: такси — напишите с суммой» (#304); null when the phrase named nothing so. */
+  withoutAmount: string | null;
   save: { label: string; ready: boolean };
 }
 
@@ -249,6 +258,7 @@ export function reviewModel(session: ReviewSession, context: ReviewContext): Rev
     text: `«${session.text}»`,
     summary: count === 0 ? 'Ничего не осталось' : `${count} ${pluralRu(count, ...OPERATIONS)}${guessed ? ` · ${guessed} проверить` : ''}`,
     items: live.map((item) => itemView(item, context)),
+    withoutAmount: withoutAmountLine(session.withoutAmount ?? []),
     save:
       count === 0
         ? { label: 'Нечего сохранять', ready: false }

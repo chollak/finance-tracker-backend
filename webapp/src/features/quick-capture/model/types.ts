@@ -97,4 +97,20 @@ export interface QuickCaptureResult {
   review: CaptureReview;
   /** A repeated `clientId` (FT-106): nothing new was written. */
   repeated?: boolean;
+  /** What the phrase names without an amount (FT-123): nothing is written for it. Absent when there is none. */
+  withoutAmount?: CapturedWithoutAmount[];
+}
+
+/** «такси» in «кофе 25к, такси» (FT-123): named without an amount, so not written. */
+export interface CapturedWithoutAmount {
+  /** As the phrase names it: «такси». */
+  description: string;
+  /** The parser's choice, by name. */
+  category: string;
+  type: 'income' | 'expense';
+  semanticType?: TransactionSemanticType;
+  /** YYYY-MM-DD. */
+  date?: string;
+  paymentKind?: 'cash' | 'card';
+  merchant?: string;
 }
