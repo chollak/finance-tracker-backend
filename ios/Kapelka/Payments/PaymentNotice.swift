@@ -8,7 +8,7 @@ import Foundation
 /// which a later «Записал: …» replaces, and a refusal on the phone.
 enum PaymentNotice {
     /// `nil` when the server answered: the pass has said it already.
-    static func notice(for capture: Capture, _ state: QueueState, configured: Bool) -> Notice? {
+    static func notice(for capture: Capture, _ state: QueueState, configured: Bool, now: Date = Date()) -> Notice? {
         let id = capture.clientId.uuidString
         switch capture.state {
         case .sent:
@@ -26,7 +26,7 @@ enum PaymentNotice {
                 return Notice(id: id, body: "\(line) — в очереди до нового токена", opens: .settings)
             }
             // Why it goes later, by the reason the queue kept: the words «Отправить очередь» answers with too (#236)
-            return Notice(id: id, body: "\(line) — \(QueueStatus.whyLater(state))", opens: .capture)
+            return Notice(id: id, body: "\(line) — \(QueueStatus.whyLater(state, now: now))", opens: .capture)
         }
     }
 

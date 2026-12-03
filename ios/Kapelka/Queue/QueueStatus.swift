@@ -5,29 +5,33 @@ import Foundation
 enum QueueStatus {
     /// What «Отправить очередь» answers once it has sent what it could: «В очереди: N — » and why, in the words of the
     /// payment's notice (#236).
-    static func afterSending(_ state: QueueState, configured: Bool) -> String {
+    static func afterSending(_ state: QueueState, configured: Bool, now: Date = Date()) -> String {
         if let problem = problem(state, configured: configured) { return problem }
         let pending = pendingCount(state)
-        return pending > 0 ? "В очереди: \(pending) — \(whyLater(state))" : "Всё отправлено"
+        return pending > 0 ? "В очереди: \(pending) — \(whyLater(state, now: now))" : "Всё отправлено"
     }
 
     /// Why a record goes later, by the reason the queue kept (`QueueWait`), as the card on «Записать» says it (FT-252,
     /// FT-256): after the dash of the payment's notice and of «Отправить очередь» (#236). The settings and the token
     /// come before it, each with its own words.
-    static func whyLater(_ state: QueueState) -> String {
-        let busy = "сервер просит подождать, уйдёт позже"
+    static func whyLater(_ state: QueueState, now: Date = Date()) -> String {
         switch state.wait {
         case .offline?:
             return "нет связи, уйдёт, когда появится сеть"
         case .noAnswer?:
             return "сервер не ответил, уйдёт позже"
-        case .busy?:
-            return busy
-        case nil:
-            // No reason kept: not tried yet; the server answered the records before it in the same pass and the time
-            // ran out on a long queue (#219); or a file of a build before FT-252 — there only a 429 leaves `notBefore`
-            return state.notBefore == nil ? "уйдёт позже" : busy
+        case .busy?, nil:
+            // No reason kept: not tried yet, or the server answered the records before it in the same pass and the time
+            // ran out on a long queue (#219)
+            return asksToWait(state, now: now) ? "сервер просит подождать, уйдёт позже" : "уйдёт позже"
         }
+    }
+
+    /// The server's 429 pause is still on (`QueueState.notBefore` ahead), or a 429 came without a time. New settings
+    /// take the reason off and keep `notBefore`, so a pause long over says nothing.
+    static func asksToWait(_ state: QueueState, now: Date) -> Bool {
+        guard let notBefore = state.notBefore else { return state.wait == .busy }
+        return notBefore > now
     }
 
     static func pendingCount(_ state: QueueState) -> Int {

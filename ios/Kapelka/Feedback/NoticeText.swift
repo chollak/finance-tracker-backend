@@ -85,7 +85,7 @@ enum NoticeText {
         // A server before FT-255 answers with the ack alone: one record each
         let acks = replies.filter(\.records.isEmpty)
         let count = records.count + acks.count
-        let review = records.count(where: \.needsReview) + acks.count { $0.status == "needs_review" }
+        let review = records.count(where: \.needsReview) + acks.count { $0.status == .needsReview }
         var body: String
         if count == 1, let record = records.first {
             body = WrittenText.wrote(record)

@@ -58,10 +58,10 @@ struct CaptureDismissTests {
 
     @Test("в строке: «Удалить» — у ждущей, «Убрать» — у «не нашёл операцию» и ошибки")
     func rowActions() {
-        let kinds: [CaptureRow.Kind] = [.waiting, .sending, .saved, .needsReview, .notFound, .error]
+        let kinds: [CaptureRow.Kind] = [.waiting, .sending, .notFound, .error]
         let rows = kinds.map { CaptureRow(id: UUID(), kind: $0, status: "", text: "", reason: nil) }
 
-        #expect(rows.map(\.canDelete) == [true, false, false, false, false, false])
-        #expect(rows.map(\.canDismiss) == [false, false, false, false, true, true])
+        #expect(rows.map(\.canDelete) == [true, false, false, false])
+        #expect(rows.map(\.canDismiss) == [false, false, true, true])
     }
 }

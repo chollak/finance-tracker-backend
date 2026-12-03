@@ -4,8 +4,7 @@ import Foundation
 /// `docs/QUICK_CAPTURE_API.md`): the ack the screens show and, since FT-255, what was written, record by record — what
 /// the haptics, the notices, «!» and the card of FT-251…FT-254 are built on.
 struct CaptureReply: Codable, Equatable, Sendable {
-    /// `saved`, `needs_review` or `no_transaction`.
-    let status: String
+    let status: CaptureStatus
     let title: String
     let summary: String
     /// The records the server wrote (`transactions`), in its order; none in a file from before FT-255.
@@ -19,7 +18,7 @@ struct CaptureReply: Codable, Equatable, Sendable {
     let repeated: Bool
 
     init(
-        status: String,
+        status: CaptureStatus,
         title: String,
         summary: String,
         records: [CapturedRecord] = [],
@@ -37,12 +36,27 @@ struct CaptureReply: Codable, Equatable, Sendable {
     // A file from before FT-255 has the ack alone: the rest takes «nothing written»
     init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        status = try container.decode(String.self, forKey: .status)
+        status = try container.decode(CaptureStatus.self, forKey: .status)
         title = try container.decode(String.self, forKey: .title)
         summary = try container.decode(String.self, forKey: .summary)
         records = container.lenientList(CapturedRecord.self, forKey: .records)
         withoutAmount = container.lenientList(CapturedWithoutAmount.self, forKey: .withoutAmount)
         repeated = (try? container.decodeIfPresent(Bool.self, forKey: .repeated)) ?? false
+    }
+}
+
+/// `status` of the answer: written, written with a record to look at, or nothing found in the phrase. Kept in the queue's
+/// file as the server's own string, so a file written before the enum reads the same.
+enum CaptureStatus: String, Codable, Equatable, Sendable {
+    case saved
+    case needsReview = "needs_review"
+    /// The server found no amount or operation: it wrote nothing.
+    case noTransaction = "no_transaction"
+
+    /// A value this build does not know is read as `saved`: the server took the record, and it is not sent again.
+    init(from decoder: any Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = CaptureStatus(rawValue: raw) ?? .saved
     }
 }
 
