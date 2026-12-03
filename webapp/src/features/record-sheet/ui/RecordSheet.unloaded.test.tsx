@@ -3,26 +3,39 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
+import { useConnectivityStore } from '@/shared/lib/offline';
+import { reloadHere } from '@/shared/lib/navigation/reload';
 import { useUndoToastStore } from '@/shared/lib/undo';
 import { openRecordSheet, useRecordSheetStore } from '../model/recordSheetStore';
 import { RecordSheet } from './RecordSheet';
 
 /**
- * #378: the sheet's own piece did not load — the sheet closes and says so; the screen under it stays. The failure is
- * not kept: the next record opened tries the piece again, and shows the sheet's skeleton until it is in (the review of
- * #607). One test, in order: the lazy component lives as long as the module.
+ * #378: the sheet's own piece did not load. A browser may keep a failed module until the app is loaded again (and a
+ * piece the sheet's piece imports fails the same way under any URL), so the sheet offers «Обновить», as a screen whose
+ * code did not load does (#240); «Проверьте связь» only when there is no connection. The failure is not kept: the next
+ * record opened tries the piece again, with the sheet's skeleton until it is in. The lazy component lives as long as
+ * the module, so the tests run in order.
  */
 
-const piece = vi.hoisted(() => ({ fails: true, loads: 0, gate: null as Promise<void> | null }));
+const piece = vi.hoisted(() => ({ fails: true, loads: 0, loaded: false, gate: null as Promise<void> | null, quiet: [] as boolean[] }));
 
 vi.mock('./loadRecordSheet', () => ({
   loadRecordSheet: async () => {
     piece.loads += 1;
     if (piece.gate) await piece.gate;
-    if (piece.fails) throw new TypeError('Failed to fetch dynamically imported module: /assets/RecordSheetSession-x.js');
-    return { RecordSheetSession: ({ target }: { target: { id: string } }) => <p>Операция {target.id}</p> };
+    if (piece.fails) throw new TypeError('Failed to fetch dynamically imported module');
+    piece.loaded = true;
+    return {
+      RecordSheetSession: ({ target, quiet }: { target: { id: string }; quiet?: boolean }) => {
+        piece.quiet.push(quiet === true);
+        return <p>Операция {target.id}</p>;
+      },
+    };
   },
+  recordSheetLoaded: () => piece.loaded,
 }));
+
+vi.mock('@/shared/lib/navigation/reload', () => ({ reloadHere: vi.fn(), reloadHome: vi.fn() }));
 
 let container: HTMLDivElement;
 let root: Root;
@@ -31,26 +44,10 @@ beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   useRecordSheetStore.setState({ target: null, flashId: null });
   useUndoToastStore.setState({ stack: [], openSheets: 0 });
+  useConnectivityStore.setState({ browserOnline: true, lost: false });
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
-});
-
-afterEach(() => {
-  act(() => root.unmount());
-  container.remove();
-});
-
-async function open(id: string) {
-  await act(async () => {
-    openRecordSheet(id);
-  });
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  });
-}
-
-it('closes the sheet and says «Не получилось открыть операцию», then opens the next record once the piece loads, its skeleton meanwhile', async () => {
   act(() =>
     root.render(
       <MemoryRouter>
@@ -59,29 +56,82 @@ it('closes the sheet and says «Не получилось открыть опе�
       </MemoryRouter>
     )
   );
+});
 
-  await open('t4');
+afterEach(() => {
+  act(() => root.unmount());
+  container.remove();
+});
 
-  expect(useRecordSheetStore.getState().target).toBeNull();
-  expect(useUndoToastStore.getState().stack.map((entry) => entry.title)).toEqual(['Не получилось открыть операцию']);
-  expect(container.textContent).toBe('Главная');
-
-  let arrive = () => {};
-  piece.fails = false;
-  piece.gate = new Promise<void>((resolve) => {
-    arrive = resolve;
-  });
-  await open('t5');
-
-  expect(piece.loads).toBe(2);
-  expect(document.querySelector('[role="dialog"] [aria-busy="true"]')?.textContent).toBe('Загружаем операцию…');
-
-  await act(async () => {
-    arrive();
+const settle = () =>
+  act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
 
-  expect(document.querySelector('[role="dialog"]')).toBeNull();
-  expect(useRecordSheetStore.getState().target?.id).toBe('t5');
-  expect(container.textContent).toBe('ГлавнаяОперация t5');
+async function open(id: string) {
+  await act(async () => {
+    openRecordSheet(id);
+  });
+  await settle();
+}
+
+const dialog = () => document.querySelector('[role="dialog"]');
+const button = (label: string) =>
+  [...document.querySelectorAll('button')].find((item) => item.textContent?.trim() === label || item.getAttribute('aria-label') === label);
+
+it('offers «Обновить» when the piece did not load, without blaming the connection', async () => {
+  piece.fails = true;
+  await open('t1');
+
+  expect(dialog()?.textContent).toContain('Операция не открылась');
+  expect(dialog()?.textContent).not.toContain('связ');
+  await act(async () => button('Обновить')?.click());
+  expect(reloadHere).toHaveBeenCalledTimes(1);
+
+  await act(async () => button('Закрыть')?.click());
+  expect(useRecordSheetStore.getState().target).toBeNull();
+  expect(dialog()).toBeNull();
+});
+
+it('names the connection when there is none', async () => {
+  piece.fails = true;
+  useConnectivityStore.setState({ browserOnline: false });
+  await open('t2');
+
+  expect(dialog()?.textContent).toContain('Нет связи');
+  expect(button('Обновить')).toBeDefined();
+  await act(async () => button('Закрыть')?.click());
+});
+
+it('loads the piece again for the next record, its skeleton meanwhile, which Escape closes', async () => {
+  piece.fails = false;
+  const loadsBefore = piece.loads;
+  let arrive = () => {};
+  piece.gate = new Promise<void>((resolve) => {
+    arrive = resolve;
+  });
+  await open('t3');
+
+  expect(piece.loads).toBe(loadsBefore + 1);
+  expect(dialog()?.querySelector('[aria-busy="true"]')?.textContent).toBe('Загружаем операцию…');
+  expect(button('Закрыть')).toBeDefined();
+
+  await act(async () => {
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  });
+  expect(useRecordSheetStore.getState().target).toBeNull();
+  expect(dialog()).toBeNull();
+
+  await open('t4');
+  await act(async () => {
+    arrive();
+  });
+  await settle();
+
+  expect(dialog()).toBeNull();
+  expect(useRecordSheetStore.getState().target?.id).toBe('t4');
+  expect(container.textContent).toBe('ГлавнаяОперация t4');
+  // It takes the skeleton's place without sliding in a second time
+  expect(piece.quiet.every(Boolean)).toBe(true);
+  piece.gate = null;
 });

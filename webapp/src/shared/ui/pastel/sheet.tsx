@@ -20,6 +20,11 @@ interface SheetProps {
   children: ReactNode;
   /** Pinned under the scrolling content: the main button of the sheet. */
   footer?: ReactNode;
+  /**
+   * Opens in place, without sliding in or fading its scrim: it takes the place of a sheet already on screen (the
+   * record sheet's skeleton while its code loads, #378), which slid in itself.
+   */
+  quiet?: boolean;
   className?: string;
 }
 
@@ -31,7 +36,7 @@ const CLOSE_DRAG_PX = 80;
  * and Escape; dragging the grabber or the title down closes it. At most one sheet over another.
  * Height is limited to the window minus 64px; the content scrolls inside. Toasts hide meanwhile.
  */
-export function Sheet({ open, onOpenChange, title, header, subtitle, children, footer, className }: SheetProps) {
+export function Sheet({ open, onOpenChange, title, header, subtitle, children, footer, quiet = false, className }: SheetProps) {
   const sheetOpened = useUndoToastStore((state) => state.sheetOpened);
   const sheetClosed = useUndoToastStore((state) => state.sheetClosed);
   const [dragY, setDragY] = useState(0);
@@ -70,13 +75,14 @@ export function Sheet({ open, onOpenChange, title, header, subtitle, children, f
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay data-pastel="" className="fixed inset-0 z-50 bg-scrim animate-fade-in" />
+        <Dialog.Overlay data-pastel="" className={cn('fixed inset-0 z-50 bg-scrim', !quiet && 'animate-fade-in')} />
         <Dialog.Content
           data-pastel=""
           aria-describedby={undefined}
           className={cn(
             'fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-[calc(100dvh-64px)] w-full max-w-md flex-col',
-            'rounded-t-hero bg-sheet text-ink shadow-none outline-none animate-slide-in-up',
+            'rounded-t-hero bg-sheet text-ink shadow-none outline-none',
+            !quiet && 'animate-slide-in-up',
             className
           )}
           style={dragY > 0 ? { transform: `translateY(${dragY}px)`, transition: 'none' } : undefined}

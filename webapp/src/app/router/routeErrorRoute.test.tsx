@@ -5,7 +5,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { useUserStore } from '@/entities/user';
-import { reloadHere, reloadHome } from '@/pages/route-error/model/reload';
+import { reloadHere, reloadHome } from '@/shared/lib/navigation/reload';
 import { apiClient } from '@/shared/api';
 import { appRoutes } from './appRoutes';
 import { ignoreWindowScroll, squash, until } from './screenTesting';
@@ -32,7 +32,7 @@ const { fall } = vi.hoisted(() => ({
 vi.mock('@/pages/home', () => ({ HomePage: fall }));
 vi.mock('@/pages/analytics', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/pages/analytics')>()), AnalyticsPage: fall }));
 
-vi.mock('@/pages/route-error/model/reload', () => ({ reloadHere: vi.fn(), reloadHome: vi.fn() }));
+vi.mock('@/shared/lib/navigation/reload', () => ({ reloadHere: vi.fn(), reloadHome: vi.fn() }));
 
 const USER_ID = '900000143';
 const TITLE = 'Экран не открылся';

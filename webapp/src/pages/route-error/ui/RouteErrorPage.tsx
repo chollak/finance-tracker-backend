@@ -1,5 +1,5 @@
 import { ProblemScreen, Wordmark } from '@/shared/ui/pastel';
-import { reloadHere, reloadHome } from '../model/reload';
+import { reloadHere, reloadHome } from '@/shared/lib/navigation/reload';
 
 /** The board's icon: an arrow in a circle — the circle almost closed, the arrowhead a corner at the top right (24px, line 1.8). */
 function ReloadIcon() {

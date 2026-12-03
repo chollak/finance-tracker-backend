@@ -15,9 +15,6 @@ export default defineConfig({
       // The app's only manifest (FT-257), in its own module: the tests read the object, not this file (#217)
       manifest: pwaManifest,
       workbox: {
-        // A piece asked for again after a failed `import()` comes as `?retry=N` (#378, `shared/lib/retryImport.ts`):
-        // the precache answers it as the piece itself
-        ignoreURLParametersMatching: [/^utm_/, /^fbclid$/, /^retry$/],
         // Cache strategies. No rule for `/api/` (#322): the worker passes every API request to the network and never
         // answers one itself — a slow server is waited for, not replaced by an old copy. Without connection the app
         // opens on the reads it keeps per user (FT-129, `shared/lib/offline`). The cache an earlier version filled is

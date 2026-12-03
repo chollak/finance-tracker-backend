@@ -50,8 +50,19 @@ const UNREADABLE_TOAST = {
  * One open record of the record sheet (FT-115, TxnSheet.md): the sheet, its pickers, the calendar and the keypad. In
  * its own piece of the build (#378): `RecordSheet` loads it when a record is first opened, so Home opens without it.
  */
-export function RecordSheetSession({ target, period }: { target: RecordSheetTarget; period?: RecordPeriod }) {
+export function RecordSheetSession({
+  target,
+  period,
+  quiet = false,
+}: {
+  target: RecordSheetTarget;
+  period?: RecordPeriod;
+  /** The sheet's skeleton was on screen while this code loaded: the sheet takes its place without sliding in again. */
+  quiet?: boolean;
+}) {
   const [today] = useState(() => toLocalDate(new Date()));
+  // As it was when the sheet opened: a later render must not start the sliding in
+  const [opensInPlace] = useState(quiet);
   const record = useRecord(target.id, target.seed);
   const gone = record.isError && isGone(record.error);
   // The record as read; until then, or when the read failed (a 5xx, no connection, a 429), the record the list
@@ -207,7 +218,7 @@ export function RecordSheetSession({ target, period }: { target: RecordSheetTarg
 
   return (
     <>
-      <Sheet open onOpenChange={onOpenChange} title={title} header={header ?? undefined}>
+      <Sheet open onOpenChange={onOpenChange} title={title} header={header ?? undefined} quiet={opensInPlace}>
         {body}
       </Sheet>
 
