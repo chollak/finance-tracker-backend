@@ -395,7 +395,8 @@ interface PhraseCapture {
   /**
    * «Отправить ещё раз» (#618): records found by the client id that a bot message of the chat already shows are not
    * confirmed again — a press after the one that wrote them. Found and shown nowhere — the failed write did land —
-   * they are confirmed.
+   * they are confirmed. Only the last 20 bot messages (`RECENT_MESSAGES_LIMIT`) are looked at: a confirmation older
+   * than that comes again, which is harmless.
    */
   confirmOnce?: boolean;
 }

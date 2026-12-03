@@ -185,6 +185,8 @@ describe('«Отправить ещё раз» under a phrase that was not writt
     await retry(first as any);
     await retry(second as any);
 
+    // the first press let its client id go: the second one sent the phrase again
+    expect(capture).toHaveBeenCalledTimes(2);
     expect(confirmations(first)).toHaveLength(1);
     expect(confirmations(second)).toHaveLength(0);
     expect(second.answerCbQuery).toHaveBeenCalled();
