@@ -271,6 +271,29 @@ describe('the line under the balance', () => {
     });
   });
 
+  it('in dollars the share is of the tiles too: 150 сум of income and 100 сум spent are 0,01 USD each, so 100% (#596)', () => {
+    expect(spendShare(totals(15_000, 10_000), 5, { currency: 'USD', rateMinor: 1_265_000 })).toEqual({
+      kind: 'share',
+      lead: 'В мае потрачено',
+      percent: '100%',
+      tail: 'дохода',
+      barPercent: 100,
+    });
+  });
+
+  it('in dollars an income the tiles show as 0,00 USD, with no more spent, is no income to take a share of (#596)', () => {
+    // 50 сум at 12 650 is less than half a cent
+    expect(spendShare(totals(5_000, 5_000), 5, { currency: 'USD', rateMinor: 1_265_000 })).toEqual({
+      kind: 'hint',
+      text: 'Здесь появится, какую часть дохода вы потратили за месяц.',
+    });
+  });
+
+  it('in сум the share is of whole сум, as the tiles show them (#596)', () => {
+    // 1,40 сум of income and 1,00 сум spent are «1 сум» each
+    expect(spendShare(totals(140, 100), 5)).toMatchObject({ kind: 'share', percent: '100%' });
+  });
+
   it('without a rate dollars are not shown, so the amount stays in сум', () => {
     expect(spendShare(totals(100_000_000, 130_000_000), 5, { currency: 'USD', rateMinor: null })).toMatchObject({
       amount: `300${NBSP}000${NBSP}сум`,

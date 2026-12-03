@@ -116,37 +116,38 @@ export type SpendShare =
   | { kind: 'hint'; text: string };
 
 /**
- * By how much the month's expenses are over its income, in the shown currency. In dollars — the difference
- * of the two sums as the month tiles show them (each at the rate), so the line and the tiles agree to the cent.
+ * A month sum as the month tiles show it, in minor units of the shown currency: in dollars — at the rate, to
+ * the cent; in сум — to the whole сум. The share and the overspend are taken of these, so the line under the
+ * balance never says what the tiles below it do not (#413, #596).
  */
-function overspendMinor(totals: PeriodTotals, currency: Currency, rateMinor: number | null): number {
-  if (currency === 'USD') return uzsToUsdMinor(totals.expenseMinor, rateMinor!) - uzsToUsdMinor(totals.incomeMinor, rateMinor!);
-  return totals.expenseMinor - totals.incomeMinor;
+function tileMinor(uzsMinor: number, currency: Currency, rateMinor: number | null): number {
+  if (currency === 'USD') return uzsToUsdMinor(uzsMinor, rateMinor!);
+  return Math.round(uzsMinor / 100) * 100;
 }
 
 /**
- * The one line under the balance (design-system «Выводы вместо голых цифр»), with a bar:
- * - expenses up to the income — «В октябре потрачено 47% дохода», the bar filled as much;
+ * The one line under the balance (design-system «Выводы вместо голых цифр»), with a bar. Everything is
+ * compared as the month tiles show it, in the currency of «Сум / USD» (`tileMinor`, #596):
+ * - expenses up to the income — «В октябре потрачено 47% дохода», the bar filled as much; the same sums on
+ *   the tiles are 100%, never more (#413);
  * - expenses over the income (#368) — «Расходы больше дохода на 1 250 000 сум», the bar full: a share of
  *   299% or 1000% says nothing. The month is not named (#412): it is on the tiles below, and with it the
- *   line took two at 390px and Home moved down after its skeleton. The sums are compared, not the rounded
- *   share, and the amount is in the currency of «Сум / USD», as the month tiles. A difference too small to
- *   show («0 сум», «0,00 USD») stays a share, 100% and never more (#413);
+ *   line took two at 390px and Home moved down after its skeleton;
  * - no income this month — there is no share to name, so the line says what will appear here, as on the
- *   board after the first launch.
+ *   board after the first launch; so too an income the tiles show as zero with no more spent.
  */
 export function spendShare(totals: PeriodTotals, month: number, display: DisplayMoney = IN_UZS): SpendShare {
-  if (totals.incomeMinor <= 0) {
-    return { kind: 'hint', text: 'Здесь появится, какую часть дохода вы потратили за месяц.' };
-  }
   const currency = shownCurrency(display);
-  const over = formatMinor(overspendMinor(totals, currency, display.rateMinor), currency);
-  if (totals.expenseMinor > totals.incomeMinor && over !== formatMinor(0, currency)) {
-    return { kind: 'over', lead: 'Расходы больше дохода на', amount: over, barPercent: 100 };
+  const income = tileMinor(totals.incomeMinor, currency, display.rateMinor);
+  const expense = tileMinor(totals.expenseMinor, currency, display.rateMinor);
+  const hint: SpendShare = { kind: 'hint', text: 'Здесь появится, какую часть дохода вы потратили за месяц.' };
+  if (totals.incomeMinor <= 0) return hint;
+  if (expense > income) {
+    return { kind: 'over', lead: 'Расходы больше дохода на', amount: formatMinor(expense - income, currency), barPercent: 100 };
   }
-  // Expenses over the income that show as no difference (in dollars a few сум round to the same cent,
-  // #413) are «100%», as the sums on the tiles say, never 150%
-  const percent = Math.min(100, Math.round((totals.expenseMinor * 100) / totals.incomeMinor));
+  // An income the tiles show as zero, with nothing spent over it: no share to take
+  if (income <= 0) return hint;
+  const percent = Math.round((expense * 100) / income);
   return {
     kind: 'share',
     lead: `В ${monthNameIn(month)} потрачено`,
