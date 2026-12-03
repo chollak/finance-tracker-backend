@@ -242,6 +242,32 @@ extension LocalStoreTests {
 
         #expect(try await harness.store.accounts().map(\.id) == ["acc-c", "acc-a", "acc-b"])
     }
+
+    @Test("счета читаются заново после каждого изменения копии: страница, полная загрузка, стирание (#521)")
+    func accountsAfterChanges() async throws {
+        let harness = try StoreHarness()
+        let store = harness.store
+        try await harness.seeded()
+        #expect(try await store.accounts().map(\.name) == ["Карта"])
+
+        try await store.apply(
+            SyncPage(epoch: "epoch-1", cursor: 11, accounts: [CopyFixtures.account(seq: 11, name: "Основная")]),
+            owner: CopyFixtures.owner, generation: store.generation, at: Date()
+        )
+        #expect(try await store.accounts().map(\.name) == ["Основная"])
+
+        let loaded = LocalStore(fileURL: store.stagingURL)
+        try await loaded.apply(
+            SyncPage(epoch: "epoch-1", cursor: 12, accounts: [CopyFixtures.account(seq: 12, name: "Зарплатная")]),
+            owner: CopyFixtures.owner, generation: 0, at: Date()
+        )
+        #expect(try await store.adopt(loaded.fileURL, generation: store.generation))
+        await loaded.removeFile()
+        #expect(try await store.accounts().map(\.name) == ["Зарплатная"])
+
+        try await store.erase()
+        #expect(try await store.accounts().isEmpty)
+    }
 }
 
 /// What the store asked of the file system, in order.
