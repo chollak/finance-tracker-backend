@@ -1,3 +1,5 @@
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import { cutText } from '../src/shared/domain/text/cutText';
 
 /**
@@ -9,6 +11,9 @@ import { cutText } from '../src/shared/domain/text/cutText';
 const LONE_SURROGATE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
 const SMILE = '😀';
 const FAMILY = '👨‍👩‍👧';
+const FLAG = '🇺🇿';
+// A regional indicator (the half of a flag) Telegram draws as a letter in a box
+const INDICATOR = /[\u{1F1E6}-\u{1F1FF}]/u;
 
 describe('cutText (#559)', () => {
   it('keeps a text that fits whole', () => {
@@ -39,6 +44,31 @@ describe('cutText (#559)', () => {
     const cut = cutText(`${'а'.repeat(35)}${FAMILY}${'б'.repeat(20)}`, 40);
     expect(cut).not.toMatch(LONE_SURROGATE);
     expect(cut).toBe(`${'а'.repeat(35)}👨…`);
+  });
+
+  // #562: a flag is two regional indicators; cut between them, the first one is drawn as a letter in a box
+  it('does not leave half of a flag whose second indicator crosses the border', () => {
+    // UTF-16: 36 letters, the flag at units 36–39 (two indicators of two units each); 39 units before «…»
+    const cut = cutText(`${'а'.repeat(36)}${FLAG}${'б'.repeat(20)}`, 40);
+    expect(cut).not.toMatch(INDICATOR);
+    expect(cut).toBe(`${'а'.repeat(36)}…`);
+  });
+
+  it('keeps a whole flag, and flags in a row are counted by pairs', () => {
+    expect(cutText(`${'а'.repeat(35)}${FLAG}${'б'.repeat(20)}`, 40)).toBe(`${'а'.repeat(35)}${FLAG}…`);
+    // Three flags: 12 units; at 10 units before «…» two whole flags are kept, not two and a half
+    expect(cutText(`${FLAG}${FLAG}${FLAG}${'б'.repeat(20)}`, 11)).toBe(`${FLAG}${FLAG}…`);
+    // Three flags: 12 units; at 8 units before «…» exactly two whole flags fit — an even run, nothing to drop
+    expect(cutText(`${FLAG}${FLAG}${FLAG}${'б'.repeat(3)}`, 9)).toBe(`${FLAG}${FLAG}…`);
+    // A lone indicator the text itself had is not the cut's doing: kept
+    expect(cutText(`${'а'.repeat(37)}\u{1F1FA}${'б'.repeat(20)}`, 40)).toBe(`${'а'.repeat(37)}\u{1F1FA}…`);
+  });
+
+  // #562: the joiner is written in the source as an escape; the character itself is invisible in an editor and in a diff
+  it('has no invisible zero-width joiner in its source', () => {
+    const source = readFileSync(join(__dirname, '../src/shared/domain/text/cutText.ts'), 'utf8');
+    expect(source).not.toContain('\u200D');
+    expect(source).toContain('\\u200D');
   });
 
   it('trims the spaces before «…»', () => {
