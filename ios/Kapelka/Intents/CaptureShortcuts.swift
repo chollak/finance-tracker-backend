@@ -131,7 +131,7 @@ struct RecordPaymentIntent: AppIntent {
 
     @Parameter(
         title: "Код валюты",
-        description: "«Ввод команды» → «Тип»: «Сумма в валюте» → «Код валюты». Без него — валюта карты в настройках Kapelka."
+        description: "«Ввод команды» → «Тип»: «Сумма в валюте» → «Код валюты». Без него сумма как есть, без пересчёта: валюта карты в настройках Kapelka, иначе — «Валюта»."
     )
     var amountCurrency: String?
 
