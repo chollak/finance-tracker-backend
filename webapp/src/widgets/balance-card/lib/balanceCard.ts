@@ -131,7 +131,7 @@ function overspendMinor(totals: PeriodTotals, currency: Currency, rateMinor: num
  *   299% or 1000% says nothing. The month is not named (#412): it is on the tiles below, and with it the
  *   line took two at 390px and Home moved down after its skeleton. The sums are compared, not the rounded
  *   share, and the amount is in the currency of «Сум / USD», as the month tiles. A difference too small to
- *   show («0 сум», «0,00 USD») stays a share, 100%;
+ *   show («0 сум», «0,00 USD») stays a share, 100% and never more (#413);
  * - no income this month — there is no share to name, so the line says what will appear here, as on the
  *   board after the first launch.
  */
@@ -144,12 +144,14 @@ export function spendShare(totals: PeriodTotals, month: number, display: Display
   if (totals.expenseMinor > totals.incomeMinor && over !== formatMinor(0, currency)) {
     return { kind: 'over', lead: 'Расходы больше дохода на', amount: over, barPercent: 100 };
   }
-  const percent = Math.round((totals.expenseMinor * 100) / totals.incomeMinor);
+  // Expenses over the income that show as no difference (in dollars a few сум round to the same cent,
+  // #413) are «100%», as the sums on the tiles say, never 150%
+  const percent = Math.min(100, Math.round((totals.expenseMinor * 100) / totals.incomeMinor));
   return {
     kind: 'share',
     lead: `В ${monthNameIn(month)} потрачено`,
     percent: `${percent}%`,
     tail: 'дохода',
-    barPercent: Math.min(100, Math.max(0, percent)),
+    barPercent: Math.max(0, percent),
   };
 }

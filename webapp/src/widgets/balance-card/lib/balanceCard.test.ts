@@ -252,6 +252,25 @@ describe('the line under the balance', () => {
     expect(spendShare(totals(1_629_500_000, 768_440_000), 10, inUsd)).toMatchObject({ kind: 'share', percent: '47%' });
   });
 
+  it('in dollars the amount is the difference of the tiles, not the difference converted (#413)', () => {
+    // At 12 650 the tiles show 60 сум as 0,00 USD and 70 сум as 0,01 USD; the 10 сум between them alone is 0,00 USD
+    expect(spendShare(totals(6_000, 7_000), 5, { currency: 'USD', rateMinor: 1_265_000 })).toMatchObject({
+      kind: 'over',
+      amount: `0,01${NBSP}USD`,
+    });
+  });
+
+  it('never names a share past 100%, in dollars too, while the overspend rounds to zero (#413)', () => {
+    // 100 сум of income and 150 сум of expenses are 0,01 USD each on the tiles: no difference to name
+    expect(spendShare(totals(10_000, 15_000), 5, { currency: 'USD', rateMinor: 1_265_000 })).toEqual({
+      kind: 'share',
+      lead: 'В мае потрачено',
+      percent: '100%',
+      tail: 'дохода',
+      barPercent: 100,
+    });
+  });
+
   it('without a rate dollars are not shown, so the amount stays in сум', () => {
     expect(spendShare(totals(100_000_000, 130_000_000), 5, { currency: 'USD', rateMinor: null })).toMatchObject({
       amount: `300${NBSP}000${NBSP}сум`,
