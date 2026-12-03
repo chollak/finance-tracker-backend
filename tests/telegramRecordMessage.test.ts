@@ -4,6 +4,7 @@ import {
   RecordView,
 } from '../src/delivery/messaging/telegram/formatters/recordMessage';
 import { recordKeyboard } from '../src/delivery/messaging/telegram/keyboards/recordKeyboard';
+import { MAX_CAPTURE_TEXT_LENGTH } from '../src/modules/voiceProcessing/domain/captureTextLimit';
 
 /**
  * The bot's record message (FT-122): BotRecord text and BotKeyboard buttons, as on the boards «Бот ·
@@ -556,5 +557,49 @@ describe('BotRecord clarifications (FT-123)', () => {
       expect(formatRecordMessage(value)).not.toMatch(EMOJI);
       expect(labels(value).flat().join(' ')).not.toMatch(EMOJI);
     }
+  });
+});
+
+/**
+ * #310: Telegram refuses a message over 4096 characters — after the records are written, so the person sent it again
+ * and got a duplicate. What was heard is cut with «…»; the longest heard text the bot parses, with 20 records, fits.
+ */
+describe('a long heard text (#310)', () => {
+  const TELEGRAM_MAX_LENGTH = 4096;
+  const heard = 'кофе тридцать тысяч и такси восемнадцать тысяч '.repeat(60).slice(0, MAX_CAPTURE_TEXT_LENGTH);
+
+  function quote(text: string): string {
+    return /Расслышал: «([^»]*)»/.exec(text)?.[1] ?? '';
+  }
+
+  it('cuts the quote with «…» and keeps a short one whole', () => {
+    const cut = quote(formatRecordMessage(input({ heard })));
+    expect(cut.length).toBeLessThan(heard.length);
+    expect(cut.endsWith('…')).toBe(true);
+    expect(heard.startsWith(cut.slice(0, -1))).toBe(true);
+
+    expect(quote(formatRecordMessage(input({ heard: 'такси восемнадцать тысяч' })))).toBe('такси восемнадцать тысяч');
+  });
+
+  it('with 20 records and the longest heard text the bot parses, the message fits in 4096 characters', () => {
+    // As long as a record line gets: a 40-character note, a guessed category, its own account and date, to check
+    const records = Array.from({ length: 20 }, (_, index) => record({
+      id: `tx-${index}`,
+      amountMinor: 123_456_789_00 + index,
+      note: `Продукты в супермаркете у дома номер ${index} и ещё`,
+      categoryName: 'Здоровье',
+      accountName: index % 2 ? 'Наличные' : 'Карта',
+      date: `2025-12-${String(index + 1).padStart(2, '0')}`,
+      needsReview: true,
+    }));
+    const text = formatRecordMessage(input({
+      records,
+      heard,
+      state: { selected: 0, guessed: records.map(one => one.id) },
+    }));
+
+    expect(text).toContain('20 записей');
+    expect(text).toContain('Расслышал: «');
+    expect(text.length).toBeLessThanOrEqual(TELEGRAM_MAX_LENGTH);
   });
 });

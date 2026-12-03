@@ -11,7 +11,8 @@ import {
 } from '../src/modules/voiceProcessing/domain/processedTransaction';
 import { Transaction } from '../src/modules/transaction/domain/transactionEntity';
 import { downloadVoiceFile, cleanupFile } from '../src/delivery/messaging/telegram/utils';
-import { CaptureNotSavedError, NoSpeechDetectedError } from '../src/modules/voiceProcessing/domain/voiceErrors';
+import { CaptureNotSavedError, HeardTextTooLongError, NoSpeechDetectedError } from '../src/modules/voiceProcessing/domain/voiceErrors';
+import { MAX_CAPTURE_TEXT_LENGTH } from '../src/modules/voiceProcessing/domain/captureTextLimit';
 import { ExternalServiceError, ValidationError } from '../src/shared/domain/errors/AppError';
 
 // The voice path must not touch the filesystem or Telegram's CDN in tests; transcription itself
@@ -239,6 +240,32 @@ describe('Telegram message handlers', () => {
 
       expect(reply).toHaveBeenCalledTimes(1);
       expect(replyText(reply)).toBe('Произошла ошибка. Попробуйте снова.');
+    });
+
+    // #310: the API parses up to 2000 characters, Telegram sends up to 4096 — the bot now parses what the API does
+    it('does not parse a text longer than the API takes and says why, in a short line', async () => {
+      const long = 'кофе 25к '.repeat(300).slice(0, MAX_CAPTURE_TEXT_LENGTH + 1);
+      const { ctx, capture, reply } = createTextContext({ message: { text: long } });
+      const handler = createTextMessageHandler();
+
+      await handler(ctx as any);
+
+      expect(capture).not.toHaveBeenCalled();
+      expect(reply).toHaveBeenCalledTimes(1);
+      expect(replyText(reply)).toBe(
+        'Сообщение слишком длинное: разбираю до 2000 знаков, поэтому ничего не записал.\n'
+        + 'Разделите его на несколько сообщений покороче.'
+      );
+    });
+
+    it('parses a text of exactly the API\'s length', async () => {
+      const longest = 'кофе 25к '.repeat(300).slice(0, MAX_CAPTURE_TEXT_LENGTH);
+      const { ctx, capture } = createTextContext({ message: { text: longest } });
+      const handler = createTextMessageHandler();
+
+      await handler(ctx as any);
+
+      expect(capture).toHaveBeenCalledWith(expect.objectContaining({ text: longest }));
     });
 
     describe('a record that could not be written (#299)', () => {
@@ -646,6 +673,25 @@ describe('Telegram message handlers', () => {
       });
       await handler(ctx as any);
       expect(replyText(reply)).toBe(notHeard);
+    });
+
+    // #310: a voice heard longer than the API's 2000 characters writes nothing — not its first 2000, which could stop
+    // in the middle of a spending and lose the rest without a word
+    it('writes nothing of a voice heard longer than the API takes and says why', async () => {
+      const { ctx, reply, incrementUsageExecute, subscriptionModule } = createVoiceContext();
+      (ctx as any).modules.voiceModule.getProcessVoiceInputUseCase = () => ({
+        execute: jest.fn().mockRejectedValue(new HeardTextTooLongError(MAX_CAPTURE_TEXT_LENGTH + 500)),
+      });
+      const handler = createVoiceMessageHandler(undefined, subscriptionModule as any);
+
+      await handler(ctx as any);
+
+      expect(reply).toHaveBeenCalledTimes(1);
+      expect(replyText(reply)).toBe(
+        'Голосовое слишком длинное: разбираю до 2000 знаков, поэтому ничего не записал.\n'
+        + 'Скажите частями — несколькими голосовыми покороче.'
+      );
+      expect(incrementUsageExecute).not.toHaveBeenCalled();
     });
 
     it('says in plain words that the AI could not read the voice, never the technical error', async () => {
