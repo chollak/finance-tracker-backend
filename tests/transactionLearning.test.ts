@@ -302,3 +302,60 @@ describe('TransactionLearningService runtime data policy', () => {
     });
   });
 });
+
+describe('learned patterns are read once per phrase (#308)', () => {
+  let tempDir: string;
+  const patternsFile = () => path.join(tempDir, 'data', 'patterns.json');
+  const patternsWith = (keyword: string) => JSON.stringify({
+    categories: [{ keywords: [keyword], category: 'groceries', confidence: 0.9, usageCount: 2 }],
+    merchants: [{ aliases: ['korzinka'], normalizedName: 'Korzinka', category: 'groceries', usageCount: 2, fromPayments: true }],
+  });
+  const patternReads = (spy: jest.SpyInstance) =>
+    spy.mock.calls.filter(([file]) => String(file).startsWith(path.join(tempDir, 'data', 'patterns'))).length;
+  const lesson = { kind: 'words' as const, recordId: 'r1', userId: 'user-1', presetKey: 'groceries',
+    originalParsing: { amount: 25000, category: 'Покупки', type: 'expense' as const }, words: ['zzqx'] };
+
+  beforeEach(() => {
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'learning-reads-'));
+    fs.mkdirSync(path.join(tempDir, 'data'), { recursive: true });
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  });
+
+  it('reads the file once for the words, the guesses, the prompt and the merchants of a phrase', async () => {
+    fs.writeFileSync(patternsFile(), patternsWith('zzqx'));
+    const service = new TransactionLearningService(tempDir);
+    const readFile = jest.spyOn(fs.promises, 'readFile');
+
+    await service.learnedCategoryWords();
+    await service.tentativeCategoryWords();
+    expect(await service.getEnhancedPrompts('BASE')).toContain('"zzqx" → Продукты');
+    expect((await service.learnedMerchants()).size).toBe(1);
+
+    expect(patternReads(readFile)).toBe(1);
+  });
+
+  it('reads the file again once it changed', async () => {
+    fs.writeFileSync(patternsFile(), patternsWith('zzqx'));
+    const service = new TransactionLearningService(tempDir);
+    expect(await service.getEnhancedPrompts('BASE')).toContain('zzqx');
+
+    fs.writeFileSync(patternsFile(), patternsWith('wwptlong'));
+
+    const prompt = await service.getEnhancedPrompts('BASE');
+    expect(prompt).toContain('wwptlong');
+    expect(prompt).not.toContain('zzqx');
+  });
+
+  it('sees its own lesson right after it is written', async () => {
+    const service = new TransactionLearningService(tempDir);
+    expect((await service.tentativeCategoryWords()).size).toBe(0);
+
+    await service.learnCategory(lesson);
+
+    expect((await service.tentativeCategoryWords()).get('groceries')).toEqual(['zzqx']);
+  });
+});
