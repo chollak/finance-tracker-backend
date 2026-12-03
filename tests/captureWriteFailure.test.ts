@@ -146,13 +146,15 @@ describe('a record that could not be written (#299)', () => {
 
   describe('a phrase is written by one statement (#608)', () => {
     const text = 'такси 18к, кофе 25к и хлеб 7к';
+    // A Telegram id: the free limit counts the records of one
+    const OWNER = '131184740';
     const counter = async (): Promise<number> => Number((await db.dataSource.query('SELECT seq FROM sync_counter WHERE id = 1'))[0].seq);
     const tombstones = async (): Promise<number> => Number((await db.dataSource.query('SELECT COUNT(*) AS n FROM sync_tombstones'))[0].n);
 
     /** An earlier phrase: the starter categories and «Карта» are made with it, so their change numbers come before. */
     const earlierPhrase = async () => {
       reads(taxi);
-      await pipeline.execute('ехали на такси. Вышло 18к', 'user-1', { source: 'miniapp', clientId: 'earlier' });
+      await pipeline.execute('ехали на такси. Вышло 18к', OWNER, { source: 'miniapp', clientId: 'earlier' });
     };
 
     it('the database refusing its third record leaves none of the three: no change number, no tombstone, nothing counted', async () => {
@@ -164,7 +166,7 @@ describe('a record that could not be written (#299)', () => {
       reads(taxi, coffee, bread);
       const seqBefore = await counter();
 
-      await expect(pipeline.execute(text, 'user-1', { source: 'miniapp', clientId: CLIENT_ID })).rejects.toBeInstanceOf(CaptureNotSavedError);
+      await expect(pipeline.execute(text, OWNER, { source: 'miniapp', clientId: CLIENT_ID })).rejects.toBeInstanceOf(CaptureNotSavedError);
 
       expect(await clientIds()).toEqual(['earlier']);
       // Taking the records back one by one left a tombstone of each and moved the counter: the phones were told of
@@ -179,7 +181,7 @@ describe('a record that could not be written (#299)', () => {
       reads(taxi, coffee, bread);
       const seqBefore = await counter();
 
-      await pipeline.execute(text, 'user-1', { source: 'miniapp', clientId: CLIENT_ID });
+      await pipeline.execute(text, OWNER, { source: 'miniapp', clientId: CLIENT_ID });
 
       const rows: Array<{ client_id: string; sync_seq: number }> = await db.dataSource.query(
         'SELECT client_id, sync_seq FROM transactions WHERE client_id <> ? ORDER BY sync_seq', ['earlier']
@@ -189,12 +191,30 @@ describe('a record that could not be written (#299)', () => {
       expect(await counter()).toBe(seqBefore + 3);
     });
 
+    it('two copies of one phrase at once: one writes it, the other answers with those records, counted once', async () => {
+      await earlierPhrase();
+      const counted = countUsage();
+      reads(taxi, coffee, bread);
+      const createMany = jest.spyOn(records.repository, 'createMany');
+
+      const [first, second] = await Promise.all([
+        pipeline.execute(text, OWNER, { source: 'miniapp', clientId: CLIENT_ID }),
+        pipeline.execute(text, OWNER, { source: 'miniapp', clientId: CLIENT_ID }),
+      ]);
+
+      // Both found nothing before and tried to write: the unique index let one in
+      expect(createMany).toHaveBeenCalledTimes(2);
+      expect(second.transactions.map(record => record.id)).toEqual(first.transactions.map(record => record.id));
+      expect(await clientIds()).toEqual([CLIENT_ID, `${CLIENT_ID}:1`, `${CLIENT_ID}:2`, 'earlier']);
+      expect(counted).toEqual(['+', '+', '+']);
+    });
+
     it('a phrase of three goes to the database as one write', async () => {
       reads(taxi, coffee, bread);
       const createMany = jest.spyOn(records.repository, 'createMany');
       const create = jest.spyOn(records.repository, 'create');
 
-      const result = await pipeline.execute(text, 'user-1', { source: 'miniapp', clientId: CLIENT_ID });
+      const result = await pipeline.execute(text, OWNER, { source: 'miniapp', clientId: CLIENT_ID });
 
       expect(result.transactions.map(record => record.description)).toEqual(['такси', 'кофе', 'хлеб']);
       expect(createMany).toHaveBeenCalledTimes(1);
