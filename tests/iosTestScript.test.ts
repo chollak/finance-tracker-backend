@@ -8,7 +8,15 @@ import path from 'path';
  * script, copied into a scratch `ios/`, with `xcrun` and `xcodebuild` replaced by stand-ins on PATH: what it asks
  * `xcodebuild` for and how it ends when the machine has no simulator to run on, and that two runs never share one
  * simulator (#563).
+ *
+ * Every test starts bash, the stand-ins and the script itself, several times when two runs meet, and the waiting ones
+ * sleep on purpose: hence the suite's own timeout, not Jest's 5 s (#582). Two things keep them short. The script looks
+ * at a busy simulator every KAPELKA_POLL_SECONDS rather than every 2 s. And the stand-ins on PATH are made once for
+ * the whole file, each only handing over to the body the test wrote: macOS checks a new executable the first time it
+ * runs, about 0.2 s each, and fresh stand-ins in every test paid that three times a run.
  */
+
+jest.setTimeout(20_000);
 
 const SCRIPT = path.join(__dirname, '..', 'ios', 'scripts', 'test.sh');
 const PRO = '75096F81-2557-4BFD-98C4-C2F93CA06937';
@@ -36,17 +44,32 @@ const GREEN_OUTPUT = [
   '** TEST SUCCEEDED **',
 ].join('\n');
 
-let root: string;
+const STAND_INS = ['xcrun', 'xcodebuild', 'pgrep'];
+/** How often the script looks at a busy simulator again in these tests; 2 s on a real run */
+const POLL_SECONDS = '0.1';
+
 let bin: string;
+let root: string;
 let calls: string;
+
+beforeAll(() => {
+  // The stand-ins every test shares: each runs the body the current test wrote into its own root
+  bin = fs.mkdtempSync(path.join(os.tmpdir(), 'ios-test-sh-bin-'));
+  for (const name of STAND_INS) {
+    fs.writeFileSync(path.join(bin, name), `#!/bin/bash\nexec /bin/bash "$STAND_IN_DIR/${name}" "$@"\n`, { mode: 0o755 });
+  }
+});
+
+afterAll(() => {
+  fs.rmSync(bin, { recursive: true, force: true });
+});
 
 beforeEach(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'ios-test-sh-'));
-  bin = path.join(root, 'bin');
   calls = path.join(root, 'xcodebuild.args');
   fs.mkdirSync(path.join(root, 'ios', 'scripts'), { recursive: true });
   fs.mkdirSync(path.join(root, 'ios', 'Kapelka.xcodeproj'));
-  fs.mkdirSync(bin);
+  fs.mkdirSync(path.join(root, 'stand-ins'));
   fs.copyFileSync(SCRIPT, path.join(root, 'ios', 'scripts', 'test.sh'));
   fs.writeFileSync(path.join(root, 'ios', 'Kapelka.xcodeproj', 'project.pbxproj'), '// no team\n');
   standIn('xcodebuild', `printf '%s\\n' "$@" > "${calls}"\ncat "${path.join(root, 'xcodebuild.out')}"\nexit "\${XCODEBUILD_EXIT:-0}"`);
@@ -60,8 +83,9 @@ afterEach(() => {
   fs.rmSync(root, { recursive: true, force: true });
 });
 
+/** What the stand-in `name` on PATH does in this test */
 function standIn(name: string, body: string): void {
-  fs.writeFileSync(path.join(bin, name), `#!/bin/bash\n${body}\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(root, 'stand-ins', name), `${body}\n`);
 }
 
 /** What `xcrun simctl list devices available` prints */
@@ -76,7 +100,14 @@ function xcodebuildPrints(output: string): void {
 }
 
 function environment(env: Record<string, string>): Record<string, string> {
-  return { PATH: `${bin}:/usr/bin:/bin`, HOME: root, KAPELKA_LOCK_DIR: root, ...env };
+  return {
+    PATH: `${bin}:/usr/bin:/bin`,
+    HOME: root,
+    STAND_IN_DIR: path.join(root, 'stand-ins'),
+    KAPELKA_LOCK_DIR: root,
+    KAPELKA_POLL_SECONDS: POLL_SECONDS,
+    ...env,
+  };
 }
 
 function run(env: Record<string, string> = {}, args: string[] = []) {
@@ -284,7 +315,7 @@ describe('ios/scripts/test.sh', () => {
         `end ${PRO}`,
       ]);
       expect(two.stderr).toContain(`Simulator ${PRO} is busy with another run of ios/scripts/test.sh: waiting`);
-    }, 15_000);
+    });
 
     it('does not wait for a run on another simulator', async () => {
       const log = path.join(root, 'runs.log');
@@ -299,7 +330,7 @@ describe('ios/scripts/test.sh', () => {
         `start ${AIR}`,
       ]);
       expect(two.stderr).not.toContain('busy');
-    }, 15_000);
+    });
 
     it('waits for an xcodebuild started on the same simulator without the script', () => {
       // pgrep finds one the first time it is asked, none after
@@ -315,11 +346,12 @@ describe('ios/scripts/test.sh', () => {
       expect(stderr).toContain(`Simulator ${PRO} is busy with another xcodebuild (4242): waiting`);
       expect(fs.readFileSync(asked, 'utf8')).toContain(PRO);
       expect(xcodebuildArgs()?.[0]).toBe('test');
-    }, 15_000);
+    });
 
     it('says once that it waits and gives up with code 2 when another run holds the simulator too long', async () => {
       const log = path.join(root, 'runs.log');
-      slowXcodebuild(log, 4);
+      // Long enough that the second run gives up before the first ends, even on a busy machine
+      slowXcodebuild(log, 3);
 
       const first = start();
       await startOf(log);
@@ -332,7 +364,7 @@ describe('ios/scripts/test.sh', () => {
       expect(second.stderr).toContain('name another simulator in KAPELKA_SIMULATOR');
       expect(second.stderr).toContain('the tests did not run');
       expect(fs.readFileSync(log, 'utf8').trimEnd().split('\n')).toEqual([`start ${PRO}`, `end ${PRO}`]);
-    }, 15_000);
+    });
 
     it('says once that it waits and gives up with code 2 when an xcodebuild without the script never ends', () => {
       standIn('pgrep', 'echo 4242\nexit 0');
@@ -343,6 +375,6 @@ describe('ios/scripts/test.sh', () => {
       expect(stderr.match(/is busy/g)).toHaveLength(1);
       expect(stderr).toContain('name another simulator in KAPELKA_SIMULATOR');
       expect(xcodebuildArgs()).toBeNull();
-    }, 15_000);
+    });
   });
 });

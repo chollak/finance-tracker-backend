@@ -12,6 +12,8 @@ import sqlite3 from 'sqlite3';
 const SCRIPT = path.join(__dirname, '..', 'scripts', 'backup-db.sh');
 const NAME = /^kapelka-\d{8}-\d{6}\.sqlite$/;
 
+// Each test runs the script and sqlite3 as processes, and some wait on purpose: a second run in the same second waits
+// for the next one. Hence the suite's own timeout, not Jest's 5 s (#582)
 jest.setTimeout(30000);
 
 let root: string;
@@ -53,12 +55,13 @@ function envLocal(lines: string[]): void {
   fs.writeFileSync(path.join(app, '.env.local'), `${lines.join('\n')}\n`);
 }
 
-/** Runs the script with a clean environment: only PATH and HOME, plus what the test passes */
+/** Runs the script with a clean environment: only PATH and HOME, plus what the test passes. A JSON file cut short is
+ * read again after 0.1 s, not after 1 s (#582) */
 function backup(env: Record<string, string> = {}) {
   const result = spawnSync('bash', [path.join(app, 'scripts', 'backup-db.sh')], {
     cwd: root,
     encoding: 'utf8',
-    env: { PATH: process.env.PATH ?? '', HOME: root, BACKUP_ALLOW_SAME_DISK: '1', ...env },
+    env: { PATH: process.env.PATH ?? '', HOME: root, BACKUP_ALLOW_SAME_DISK: '1', BACKUP_JSON_PAUSE: '0.1', ...env },
   });
   return { code: result.status, stdout: result.stdout, stderr: result.stderr };
 }
