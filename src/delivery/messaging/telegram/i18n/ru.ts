@@ -68,9 +68,6 @@ export const RU = {
       amount_invalid: (name: string) => `${name} — сумма должна быть числом больше нуля, не записал.`,
       refused: (name: string) => `${name} — запись не прошла проверку, не записал.`,
     },
-    // #299: the write failed and the records written before it could not all be taken back. Under the confirmation
-    // of what did get written: what did not, and that only it is to be sent again — the whole phrase would double
-    savedInPart: (names: string) => `Записал не всё. Не получилось записать: ${names}.\nОтправьте заново только это — остальное уже записано.`,
     skipped: (name: string) => `${name} — пропустил.`,
     writtenSeparately: (name: string) => `${name} — записал отдельным сообщением.`,
     changed: (what: string) => `Изменил: ${what}`,
@@ -91,6 +88,12 @@ export const RU = {
     // #299: the phrase was read, but the database did not take its records — nothing of it is written, so the same
     // message can be sent again. Not «Не нашёл, что записать»: there was something to write
     notSaved: 'Не получилось записать — ничего не сохранил.\nОтправьте это сообщение ещё раз.',
+    // #609: the same, with «Отправить ещё раз» under it — the button sends the phrase again with its message's client
+    // id, so a write that did land after all is not doubled
+    notSavedRetry: 'Не получилось записать — ничего не сохранил.\nНажмите «Отправить ещё раз».',
+    retry: 'Отправить ещё раз',
+    // The phrase the button would send is gone: deleted, written by someone else, or too old for Telegram to show it
+    retryGone: 'Повторить не получится — отправьте сообщение заново.',
     notSavedVoice: 'Не получилось записать — ничего не сохранил.\nСкажите ещё раз или напишите текстом.',
     // #446: the voice could not be converted for the speech recognition — not «сервис не ответил», no service failed
     notConvertedVoice: 'Не получилось открыть голосовое — ничего не записал.\nОтправьте его ещё раз или напишите текстом.',
