@@ -101,12 +101,14 @@ export function BalanceCardView({
           aria-expanded={expanded}
           // The list is in the page only while open, so it is named only then
           aria-controls={expanded ? listId : undefined}
+          // At least 44px: a label 30% longer (Uzbek) beside a long total wraps in 20px lines — two still fit
+          // in 44px, a third makes the line taller instead of spilling out of it (#409)
           className={cn(
-            '-mx-2 -mb-1.5 flex h-touch items-center justify-between gap-3 rounded-pill px-2 text-left text-[14px] font-semibold',
+            '-mx-2 -mb-1.5 flex min-h-touch items-center justify-between gap-3 rounded-pill px-2 text-left text-[14px] font-semibold',
             FOCUS
           )}
         >
-          <span className="text-on-primary-muted">{model.total.label}</span>
+          <span className="min-w-0 leading-5 text-on-primary-muted">{model.total.label}</span>
           <span className="flex shrink-0 items-center gap-1">
             <span className="whitespace-nowrap font-bold tabular-nums">{model.total.value}</span>
             <Chevron className={cn('text-on-primary-muted transition-transform duration-150', expanded && 'rotate-180')} />

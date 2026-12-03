@@ -219,7 +219,7 @@ describe('the skeleton of Home (Skeleton.md: nothing moves when the data comes)'
     ['gap-1.5', 'p-5'], // the card
     ['h-5'], // the account's name
     ['h-12'], // its balance
-    ['h-touch', '-mb-1.5'], // the line of the total
+    ['min-h-touch', '-mb-1.5'], // the line of the total: 44px, taller only when its label wraps to a third line (#409)
     ['mt-2.5', 'gap-2'], // the bar and the line under it
     ['h-2'],
   ];

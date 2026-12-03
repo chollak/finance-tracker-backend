@@ -143,11 +143,47 @@ describe('balance card', () => {
     ).toMatchObject({ title: 'Доллары', amount: '420,00', unit: 'USD', total: null, missingRateNote: null });
   });
 
+  it('totals only dollar accounts in dollars without a rate: nothing is left out, so no «0 сум» and no note (#409)', () => {
+    const dollars: AccountsOverview = {
+      accounts: [OVERVIEW.accounts[2], account({ id: 'usd-card', name: 'Карта в долларах', currency: 'USD', balanceMinor: 125_050 })],
+      totalMinor: 0,
+      rate: null,
+      missingRate: true,
+    };
+
+    expect(balanceCardModel(dollars, null)).toMatchObject({
+      title: 'Доллары',
+      amount: '420,00',
+      unit: 'USD',
+      // The same currency as the large amount, so without the unit
+      total: { label: 'Всего на 2 счетах', value: `1${NBSP}670,50`, spoken: `Всего на 2 счетах: 1${NBSP}670,50${NBSP}USD` },
+      missingRateNote: null,
+    });
+    // A hidden сум account changes nothing: it is not in the total either
+    const withHidden = { ...dollars, accounts: [...dollars.accounts, OVERVIEW.accounts[3]] };
+    expect(balanceCardModel(withHidden, null).total?.value).toBe(`1${NBSP}670,50`);
+  });
+
   it('makes a long amount smaller instead of wrapping it', () => {
     expect(balanceAmountClass(`9${NBSP}743${NBSP}000`)).toBe('type-balance');
     expect(balanceAmountClass(`974${NBSP}300${NBSP}000`)).toBe('type-balance');
     expect(balanceAmountClass(`${MINUS}974${NBSP}300${NBSP}000`)).toBe('type-balance-sm');
     expect(balanceAmountClass(`${MINUS}974${NBSP}300${NBSP}000${NBSP}000`)).not.toMatch(/type-balance/);
+  });
+
+  // Measured at 390px (#409): the card's text is 318px wide; the amount, 8px and «сум» must fit in it
+  it('keeps the amount and its unit inside the card at every length (#409)', () => {
+    /** An amount of `count` nines grouped by three, as `formatMinor` writes it. */
+    const nines = (count: number) => '9'.repeat(count).replace(/\B(?=(\d{3})+(?!\d))/g, NBSP);
+
+    // 46px: 11 signs with «сум» take 298px; a 12th sign (322px) does not fit
+    expect(balanceAmountClass(nines(9))).toBe('type-balance');
+    // 38px: 14 signs take 303px; 15 took 326px and pushed «сум» 6px into the padding
+    expect(balanceAmountClass(nines(11))).toBe('type-balance-sm');
+    expect(balanceAmountClass(nines(12))).toMatch(/text-\[30px\]/);
+    // 30px: 18 signs take 307px; 19 take 323px
+    expect(balanceAmountClass(`${MINUS}${nines(13)}`)).toMatch(/text-\[30px\]/);
+    expect(balanceAmountClass(`${MINUS}${nines(14)}`)).toMatch(/text-\[26px\]/);
   });
 });
 
