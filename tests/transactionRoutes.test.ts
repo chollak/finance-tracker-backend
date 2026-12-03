@@ -250,6 +250,22 @@ describe('Transaction API route boundaries', () => {
       expect(restore.status).toBe(200);
       expect(mocks.restoreUseCase.execute).toHaveBeenCalledWith({ id: 'tx-1' });
     });
+
+    it('a failure while the user is looked up is not hidden as 404 (#585)', async () => {
+      server.close();
+      const failingUserModule = {
+        getGetUserUseCase: () => ({ execute: jest.fn().mockRejectedValue(new Error('SQLITE_BUSY: database is locked')) }),
+      } as unknown as UserModule;
+      mocks = buildTransactionTestApp({ userModule: failingUserModule });
+      ({ server, baseUrl } = await listenOnLoopback(mocks.app));
+      storedAs({ ...SOMEONE_ELSES_RECORD, deletedAt: new Date('2026-12-01T10:00:00Z') });
+
+      const restore = await call('POST', '/api/transactions/tx-1/restore', SIGNED_IN);
+
+      expect(restore.status).toBe(500);
+      expect(restore.body.error?.code).not.toBe('NOT_FOUND');
+      expect(mocks.restoreUseCase.execute).not.toHaveBeenCalled();
+    });
   });
 
   it('a record left with a guest_ owner by the old guest mode is nobody’s: 403 for a signed-in user', async () => {
