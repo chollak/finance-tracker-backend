@@ -72,18 +72,40 @@ trap 'rm -f "$output"' EXIT
 # One run per simulator (#563): a second xcodebuild on it installs the app again and kills the first run's test host —
 # «Test crashed with signal kill» on whichever test runs then. Runs of this script from any copy of the project queue
 # on a lock named after the simulator, in a folder all of them share (not $TMPDIR: a sandbox gives each its own); the
-# lock goes with the script's process, however it ends. An xcodebuild started on it without the script is waited out
+# lock goes with the last process that holds its descriptor: the script, or `tee` while xcodebuild still writes to it
+# after the script was killed. An xcodebuild started on it without the script is waited out too. The wait has an end:
+# KAPELKA_WAIT_SECONDS, 20 minutes unless set
+wait_seconds="${KAPELKA_WAIT_SECONDS:-1200}"
+deadline=$((SECONDS + wait_seconds))
+busy() {
+  did_not_run "Simulator $udid is still busy after $wait_seconds s: name another simulator in KAPELKA_SIMULATOR."
+}
+# lockf on macOS, flock on Linux, where CI runs the script's tests: the same lock on one descriptor, taken only if free.
+# Tried every 2 s rather than with lockf -t, which keeps a CPU core busy the whole wait
+lock() {
+  if command -v lockf > /dev/null; then
+    lockf -s -t 0 9
+  else
+    flock -n 9
+  fi
+}
 lock_dir="${KAPELKA_LOCK_DIR:-/private/tmp}"
 exec 9> "$lock_dir/kapelka-simulator-$udid.lock"
-if ! lockf -s -t 0 9; then
+if ! lock; then
   echo "Simulator $udid is busy with another run of ios/scripts/test.sh: waiting for it to end." >&2
-  lockf -s 9
+  until lock; do
+    [ "$SECONDS" -lt "$deadline" ] || busy
+    sleep 2
+  done
 fi
-while other="$(pgrep -if "xcodebuild.*id=$udid")"; do
+if other="$(pgrep -if "xcodebuild.*id=$udid")"; then
   echo "Simulator $udid is busy with another xcodebuild ($(printf '%s' "$other" | tr '\n' ' ' | sed 's/ $//')):" \
     "waiting for it to end." >&2
-  sleep 2
-done
+  while pgrep -if "xcodebuild.*id=$udid" > /dev/null; do
+    [ "$SECONDS" -lt "$deadline" ] || busy
+    sleep 2
+  done
+fi
 
 # After a red run xcodebuild would spend minutes on `simctl diagnose`, which looks like a hang (#339): never collect it.
 # xcodebuild does not get the lock's descriptor: a build service it leaves running would hold the lock after the run

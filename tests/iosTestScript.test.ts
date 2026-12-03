@@ -84,6 +84,7 @@ function run(env: Record<string, string> = {}, args: string[] = []) {
     cwd: root,
     encoding: 'utf8',
     env: environment(env),
+    timeout: 10_000,
   });
   return { code: result.status, stdout: result.stdout, stderr: result.stderr };
 }
@@ -101,11 +102,18 @@ function start(env: Record<string, string> = {}): Promise<{ code: number | null;
 }
 
 /** A stand-in `xcodebuild` that takes a while and writes down when it began and ended, with the simulator */
-function slowXcodebuild(log: string): void {
+function slowXcodebuild(log: string, seconds = 1): void {
   standIn(
     'xcodebuild',
-    `udid="$(printf '%s\\n' "$@" | sed -n 's/^platform=iOS Simulator,id=//p')"\necho "start $udid" >> "${log}"\nsleep 1\necho "end $udid" >> "${log}"\ncat "${path.join(root, 'xcodebuild.out')}"`,
+    `udid="$(printf '%s\\n' "$@" | sed -n 's/^platform=iOS Simulator,id=//p')"\necho "start $udid" >> "${log}"\nsleep ${seconds}\necho "end $udid" >> "${log}"\ncat "${path.join(root, 'xcodebuild.out')}"`,
   );
+}
+
+/** Until the first run's stand-in xcodebuild has begun: only then does that run hold the simulator */
+async function startOf(log: string): Promise<void> {
+  for (let tries = 0; tries < 100 && !(fs.existsSync(log) && fs.readFileSync(log, 'utf8').includes('start')); tries++) {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
 }
 
 function xcodebuildArgs(): string[] | null {
@@ -263,7 +271,7 @@ describe('ios/scripts/test.sh', () => {
       slowXcodebuild(log);
 
       const first = start();
-      await new Promise((resolve) => setTimeout(resolve, 300));
+      await startOf(log);
       const second = start();
       const [one, two] = await Promise.all([first, second]);
 
@@ -307,6 +315,34 @@ describe('ios/scripts/test.sh', () => {
       expect(stderr).toContain(`Simulator ${PRO} is busy with another xcodebuild (4242): waiting`);
       expect(fs.readFileSync(asked, 'utf8')).toContain(PRO);
       expect(xcodebuildArgs()?.[0]).toBe('test');
+    }, 15_000);
+
+    it('says once that it waits and gives up with code 2 when another run holds the simulator too long', async () => {
+      const log = path.join(root, 'runs.log');
+      slowXcodebuild(log, 4);
+
+      const first = start();
+      await startOf(log);
+      const second = await start({ KAPELKA_WAIT_SECONDS: '1' });
+      const one = await first;
+
+      expect(one.code).toBe(0);
+      expect(second.code).toBe(2);
+      expect(second.stderr.match(/is busy/g)).toHaveLength(1);
+      expect(second.stderr).toContain('name another simulator in KAPELKA_SIMULATOR');
+      expect(second.stderr).toContain('the tests did not run');
+      expect(fs.readFileSync(log, 'utf8').trimEnd().split('\n')).toEqual([`start ${PRO}`, `end ${PRO}`]);
+    }, 15_000);
+
+    it('says once that it waits and gives up with code 2 when an xcodebuild without the script never ends', () => {
+      standIn('pgrep', 'echo 4242\nexit 0');
+
+      const { code, stderr } = run({ KAPELKA_WAIT_SECONDS: '1' });
+
+      expect(code).toBe(2);
+      expect(stderr.match(/is busy/g)).toHaveLength(1);
+      expect(stderr).toContain('name another simulator in KAPELKA_SIMULATOR');
+      expect(xcodebuildArgs()).toBeNull();
     }, 15_000);
   });
 });
