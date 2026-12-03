@@ -57,7 +57,7 @@ final class ExpenseRuns {
         Task { [queue, isConfigured] in
             await queue.flush()
             guard !runs.isEmpty else { return }
-            let sent = JournalText.sent(capture.clientId, await queue.state(), configured: isConfigured())
+            let sent = JournalText.sent(capture.clientId, await queue.state(), configured: isConfigured(), now: queue.time())
             log { journal in
                 for run in runs {
                     await journal.step(run, sent)

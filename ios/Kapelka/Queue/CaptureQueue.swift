@@ -42,6 +42,9 @@ actor CaptureQueue {
     /// Sends again when a 429 pause is over, while the app runs.
     private var retryTimer: Task<Void, Never>?
 
+    /// The queue's clock: a 429 pause is over by it, not by the phone's (`QueueStatus.asksToWait`).
+    nonisolated func time() -> Date { now() }
+
     init(
         store: CaptureFileStore,
         sender: any CaptureSending,
@@ -192,7 +195,7 @@ actor CaptureQueue {
     }
 
     private static func wroteNothing(_ capture: Capture) -> Bool {
-        capture.state == .rejected || (capture.state == .sent && capture.reply?.status == "no_transaction")
+        capture.state == .rejected || (capture.state == .sent && capture.reply?.status == .noTransaction)
     }
 
     /// Sends the pending records. A call while a run is going joins it and returns when the run is over — its trigger

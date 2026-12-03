@@ -9,7 +9,7 @@ struct CaptureReplyTests {
     @Test("оплата из QUICK_CAPTURE_API.md: id, сумма, валюта, категория, счёт, заметка, «проверить», догадки")
     func paymentFromDocs() throws {
         #expect(try CaptureReplyBodies.reply(CaptureReplyBodies.paymentFromDocs) == CaptureReply(
-            status: "saved",
+            status: .saved,
             title: "Записал",
             summary: "KORZINKA 24 · 25 000 сум · Продукты?",
             records: [
@@ -201,10 +201,41 @@ struct CaptureReplyTests {
 
         #expect(capture.state == .sent)
         #expect(capture.reply == CaptureReply(
-            status: "needs_review", title: "Нужно проверить", summary: "Перевел · 500 000 сум"
+            status: .needsReview, title: "Нужно проверить", summary: "Перевел · 500 000 сум"
         ))
         #expect(capture.reply?.records == [])
         #expect(capture.reply?.withoutAmount == [])
         #expect(capture.reply?.repeated == false)
+    }
+
+    @Test("статус ответа в файле очереди — те же строки: старый файл читается, новый пишется как прежде; незнакомый — «записано»")
+    func statusInTheFile() throws {
+        let harness = try QueueHarness()
+        let older = """
+            {"captures":[\
+            {"attempts":1,"capturedAt":815000000,"clientId":"3903229C-4ACB-4547-8620-13DC3B9FAA9E",\
+            "reply":{"status":"saved","summary":"Кофе · 25 000 сум","title":"Записал"},\
+            "state":"sent","text":"кофе 25к","timeZoneIdentifier":"Asia/Tashkent"},\
+            {"attempts":1,"capturedAt":815000060,"clientId":"3903229C-4ACB-4547-8620-13DC3B9FAA9F",\
+            "reply":{"status":"needs_review","summary":"Перевел · 500 000 сум","title":"Нужно проверить"},\
+            "state":"sent","text":"перевел 500к","timeZoneIdentifier":"Asia/Tashkent"},\
+            {"attempts":1,"capturedAt":815000120,"clientId":"3903229C-4ACB-4547-8620-13DC3B9FAAA0",\
+            "reply":{"status":"no_transaction","summary":"…","title":"Не нашёл операцию"},\
+            "state":"sent","text":"привет","timeZoneIdentifier":"Asia/Tashkent"},\
+            {"attempts":1,"capturedAt":815000180,"clientId":"3903229C-4ACB-4547-8620-13DC3B9FAAA1",\
+            "reply":{"status":"queued_later","summary":"Такси · 18 000 сум","title":"Записал"},\
+            "state":"sent","text":"такси 18к","timeZoneIdentifier":"Asia/Tashkent"}\
+            ],"tokenRefused":false}
+            """
+        try Data(older.utf8).write(to: harness.store.fileURL)
+
+        let state = try harness.store.load()
+        #expect(state.captures.compactMap(\.reply?.status) == [.saved, .needsReview, .noTransaction, .saved])
+
+        try harness.store.save(state)
+        let written = try JSONSerialization.jsonObject(with: Data(contentsOf: harness.store.fileURL)) as? [String: Any]
+        let captures = try #require(written?["captures"] as? [[String: Any]])
+        let statuses = captures.compactMap { ($0["reply"] as? [String: Any])?["status"] as? String }
+        #expect(statuses == ["saved", "needs_review", "no_transaction", "saved"])
     }
 }

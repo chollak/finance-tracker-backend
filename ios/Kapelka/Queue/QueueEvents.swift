@@ -68,7 +68,7 @@ enum QueueEvents {
     static func needsReview(_ capture: Capture) -> Bool {
         guard let reply = capture.reply else { return false }
         let live = reply.liveRecords
-        return live.isEmpty ? reply.status == "needs_review" : live.contains(where: \.needsReview)
+        return live.isEmpty ? reply.status == .needsReview : live.contains(where: \.needsReview)
     }
 
     /// `true` — written, `false` — no operation, `nil` — every record was deleted on the server before this answer
@@ -77,7 +77,7 @@ enum QueueEvents {
         if !reply.liveRecords.isEmpty { return true }
         guard reply.records.isEmpty else { return nil }
         // A debt alone is `needs_review` without records; a server before FT-255 sends the status alone
-        return reply.status != "no_transaction"
+        return reply.status != .noTransaction
     }
 }
 

@@ -83,13 +83,36 @@ function currencyAgainstPhrase(record: ParsedTransaction, phrase: Phrase): boole
   return !phrase.single && markedOnly(amount, phrase.amounts, a => a.dollarMarked);
 }
 
+/** The bare-number rule the AI applies to a dollar phrase as if it were сум: «5 dollarga» answered 5000 (#541). */
+const THOUSANDS = 1000;
+
+/**
+ * A record in dollars — by the answer, or by the phrase's dollar when it is the only item (FT-103) — whose amount the
+ * phrase does not write (#541): «кофе 5 dollarga» answered 5000 UZS would be written 5000 USD. The amount that is one
+ * of the phrase's dollar numbers times a thousand is that number; any other is kept. Either way the record is to
+ * check — but a dollar amount of the answer that is no number of the phrase is kept unflagged, as before: «2 билета по
+ * 50$» is 100 USD. `none` when there is nothing to check.
+ */
+function dollarAmountOf(record: ParsedTransaction, phrase: Phrase): number | 'unwritten' | 'none' {
+  const amount = Math.abs(record.amount);
+  const answeredDollars = record.currency === 'USD';
+  if (!answeredDollars && !(phrase.single && phrase.dollar)) return 'none';
+  if (phrase.amounts.some(({ value, written }) => value === amount || written === amount)) return 'none';
+  const thousandfold = [...new Set(
+    phrase.amounts.filter(({ dollarMarked, value }) => dollarMarked && value * THOUSANDS === amount).map(({ value }) => value)
+  )];
+  if (thousandfold.length === 1) return thousandfold[0];
+  return answeredDollars ? 'none' : 'unwritten';
+}
+
 /** What was wrong with a record of the answer; only the kinds go to the log, never the values (#269). */
 type Problem = 'negative_amount' | 'amount' | 'date' | 'type' | 'currency';
 
 function checkedRecord(record: ParsedTransaction, today: string, phrase: Phrase, problems: Problem[]): ParsedTransaction {
   const day = aiAnswerDay(record.date, today);
   const negative = record.amount < 0;
-  const phraseAmount = phraseAmountOf(record, phrase.amounts);
+  const sumAmount = phraseAmountOf(record, phrase.amounts);
+  const phraseAmount = sumAmount === 'none' ? dollarAmountOf(record, phrase) : sumAmount;
   const foreignType = record.type !== 'income' && record.type !== 'expense';
   const currency = currencyAgainstPhrase(record, phrase);
   // An ISO time is its day (`aiAnswerDay`), nothing to check
@@ -131,7 +154,8 @@ function checkedItem(item: ItemWithoutAmount, today: string, problems: Problem[]
  * («Нужно проверить»), never dropped. The amount as a number is the parser's (`aiAnswerMoney`): only it sees the
  * string the model sent; an amount that is the phrase's «1,5 млн» without its «млн» is the phrase's, to check (#506).
  * A currency the phrase does not name for the record is to check (#514). A day of the month the phrase names («25го») is
- * read from the phrase first. Checking an answer twice changes nothing.
+ * read from the phrase first. An amount a dollar record has that the phrase does not write is to check (#541).
+ * Checking an answer twice changes nothing.
  */
 export function checkAiAnswer(answer: AnalysisResult, text: string, today: string): AnalysisResult {
   const parsed = datedByNamedDay(answer, text, today);

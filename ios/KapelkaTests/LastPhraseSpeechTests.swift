@@ -131,7 +131,7 @@ struct LastPhraseSpeechTests {
         var notFound = hello
         notFound.state = .sent
         notFound.attempts = 1
-        notFound.reply = CaptureReply(status: "no_transaction", title: "Не нашёл операцию", summary: "")
+        notFound.reply = CaptureReply(status: .noTransaction, title: "Не нашёл операцию", summary: "")
         #expect(speech.news(card(state([older, reviewed, notFound])), voice: .idle) == LastPhrase.notFoundText)
     }
 
@@ -217,7 +217,7 @@ struct LastPhraseSpeechTests {
         _ = speech.news(card(state([older, capture])), voice: .idle)
         capture.state = .sent
         capture.attempts = 2
-        capture.reply = CaptureReply(status: "saved", title: "Записал", summary: "кофе · 45 000 сум", records: [record])
+        capture.reply = CaptureReply(status: .saved, title: "Записал", summary: "кофе · 45 000 сум", records: [record])
 
         #expect(speech.news(card(state([older, capture])), voice: .idle)
             == "Записал: кофе · Кафе · −45\u{00A0}000\u{00A0}сум")

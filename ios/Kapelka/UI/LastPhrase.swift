@@ -209,8 +209,8 @@ struct LastPhrase: Equatable, Sendable {
             // The pause is over: the queue sends it now
             return sending
         case nil:
-            // Went before, and the queue kept no reason: a file of a build before FT-252, or the server answered the
-            // records before it in the same pass and the time ran out on a long queue (#219) — «Сервер не ответил»
+            // Went before, and the queue kept no reason: the server answered the records before it in the same pass and
+            // the time ran out on a long queue (#219), or new settings took the old reason off — «Сервер не ответил»
             // would be untrue. No reason, no reason said: the words of «Отправить очередь» (`QueueStatus.whyLater`,
             // #236, #249), and «Отправить сейчас» sends it now
             return card(.later, "Уйдёт позже", sendNow: true)
@@ -228,7 +228,7 @@ struct LastPhrase: Equatable, Sendable {
     // MARK: The server's answer
 
     private static func written(_ capture: Capture, _ context: Context) -> LastPhrase {
-        let reply = capture.reply ?? CaptureReply(status: "saved", title: "Записал", summary: "")
+        let reply = capture.reply ?? CaptureReply(status: .saved, title: "Записал", summary: "")
         let marked = context.marks?.clientId == capture.clientId ? context.marks?.deleted ?? [] : []
         var lines: [Line] = []
         var live: [RecordsNotice.Item] = []
@@ -276,10 +276,10 @@ struct LastPhrase: Equatable, Sendable {
             return [Line(id: "without-amount", kind: .withoutAmount, text: text, explanation: nil, record: nil)]
         }
         guard reply.records.isEmpty else { return [] }
-        if reply.status == "no_transaction" {
+        if reply.status == .noTransaction {
             return [Line(id: "not-found", kind: .notFound, text: notFoundText, explanation: nil, record: nil)]
         }
-        let review = reply.status == "needs_review"
+        let review = reply.status == .needsReview
         let text = reply.summary.isEmpty
             ? WrittenText.title(needsReview: review)
             : "\(WrittenText.title(needsReview: review)): \(reply.summary)"

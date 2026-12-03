@@ -36,7 +36,7 @@ struct CaptureSendingRulesTests {
 
         let capture = try #require(try harness.store.load().captures.first)
         #expect(capture.state == .sent)
-        #expect(capture.reply == CaptureReply(status: "needs_review", title: "Нужно проверить", summary: "Перевел · 500 000 сум"))
+        #expect(capture.reply == CaptureReply(status: .needsReview, title: "Нужно проверить", summary: "Перевел · 500 000 сум"))
         #expect(capture.attempts == 1)
     }
 

@@ -17,8 +17,8 @@ struct SendQueueCommand: Sendable {
         await send()
         let after = await queue.state()
         let configured = isConfigured()
-        await journal.step(run, JournalText.queueSent(before: before, after: after, configured: configured))
-        let report = QueueStatus.afterSending(after, configured: configured)
+        await journal.step(run, JournalText.queueSent(before: before, after: after, configured: configured, now: queue.time()))
+        let report = QueueStatus.afterSending(after, configured: configured, now: queue.time())
         await journal.step(run, JournalText.dialog(report))
         await journal.finish(run)
         return report

@@ -59,30 +59,30 @@ enum JournalText {
     }
 
     /// What became of one record once the send is over.
-    static func sent(_ clientId: UUID, _ state: QueueState, configured: Bool) -> String {
+    static func sent(_ clientId: UUID, _ state: QueueState, configured: Bool, now: Date = Date()) -> String {
         guard let capture = state.captures.first(where: { $0.clientId == clientId }) else {
             return "отправка: запись удалена"
         }
         switch capture.state {
         case .sent:
-            return capture.reply?.status == "no_transaction" ? "отправка: не нашёл операцию" : "отправка: записано"
+            return capture.reply?.status == .noTransaction ? "отправка: не нашёл операцию" : "отправка: записано"
         case .rejected:
             return "отправка: сервер отказал"
         case .pending:
-            return "отправка: \(waiting(state, configured: configured))"
+            return "отправка: \(waiting(state, configured: configured, now: now))"
         }
     }
 
     /// «Отправить очередь»: the whole queue.
-    static func queueSent(before: QueueState, after: QueueState, configured: Bool) -> String {
+    static func queueSent(before: QueueState, after: QueueState, configured: Bool, now: Date = Date()) -> String {
         guard QueueStatus.pendingCount(before) > 0 else { return "отправка: нечего отправлять" }
         let pending = QueueStatus.pendingCount(after)
         guard pending > 0 else { return "отправка: всё отправлено" }
-        return "отправка: ждут \(pending) — \(waiting(after, configured: configured))"
+        return "отправка: ждут \(pending) — \(waiting(after, configured: configured, now: now))"
     }
 
     /// Why a record still waits, as the queue keeps it (`QueueWait`, FT-252, FT-256).
-    private static func waiting(_ state: QueueState, configured: Bool) -> String {
+    private static func waiting(_ state: QueueState, configured: Bool, now: Date) -> String {
         if !configured { return "не настроено" }
         if state.tokenRefused { return "токен не принят" }
         switch state.wait {
@@ -90,11 +90,10 @@ enum JournalText {
             return "нет связи"
         case .noAnswer?:
             return "сервер не ответил"
-        case .busy?:
-            return "сервер просит подождать"
-        case nil:
-            // The server answered the records before it, and the time ran out on this one (#219)
-            return state.notBefore == nil ? "не успела, уйдёт позже" : "сервер просит подождать"
+        case .busy?, nil:
+            // No reason kept: the server answered the records before it, and the time ran out on this one (#219); or
+            // the 429 pause is over
+            return QueueStatus.asksToWait(state, now: now) ? "сервер просит подождать" : "не успела, уйдёт позже"
         }
     }
 

@@ -2,7 +2,8 @@ import Foundation
 import Testing
 @testable import Kapelka
 
-/// The list of recent records on the main screen (FT-161, «Как устроено») and the answer of «Отправить очередь».
+/// The list on «Записать» (FT-161, FT-220): what is not on the server yet or never will be; and the answer of
+/// «Отправить очередь».
 @Suite("Список записей")
 struct CaptureListTests {
     private static let tashkent = TimeZone(identifier: "Asia/Tashkent")!
@@ -39,7 +40,7 @@ struct CaptureListTests {
         sendingId: UUID? = nil,
         now: Date = inputTime.addingTimeInterval(3600)
     ) -> [CaptureRow] {
-        CaptureRow.rows(captures, sendingId: sendingId, now: now, calendar: calendar)
+        CaptureRow.needingAttention(captures, sendingId: sendingId, now: now, calendar: calendar)
     }
 
     @Test("ждёт — время ввода и фраза; удалить можно")
@@ -64,27 +65,29 @@ struct CaptureListTests {
     }
 
     @Test(
-        "ответ сервера: записано, нужно проверить, не нашёл операцию",
+        "записанное — не на «Записать»: оно во вкладке «Записи»",
         arguments: [
-            ("saved", "Записал", "Кофе · 25 000 сум", CaptureRow.Kind.saved, "Записал · 14:32", "Кофе · 25 000 сум"),
-            (
-                "needs_review", "Нужно проверить", "Перевел · 500 000 сум",
-                .needsReview, "Нужно проверить · 14:32", "Перевел · 500 000 сум"
-            ),
-            (
-                "no_transaction", "Не нашёл операцию", "Не удалось распознать сумму или операцию",
-                .notFound, "Не нашёл операцию · 14:32", "привет"
-            ),
+            (CaptureStatus.saved, "Записал", "Кофе · 25 000 сум"),
+            (.needsReview, "Нужно проверить", "Перевел · 500 000 сум"),
         ]
     )
-    func answered(status: String, title: String, summary: String, kind: CaptureRow.Kind, shown: String, text: String) throws {
+    func writtenLeaves(status: CaptureStatus, title: String, summary: String) {
         let reply = CaptureReply(status: status, title: title, summary: summary)
+        #expect(rows([capture("кофе 25к", .sent, reply: reply)]).isEmpty)
+    }
+
+    @Test("не нашёл операцию — заголовок сервера и сама фраза; удалить нельзя, убрать можно")
+    func notFound() throws {
+        let reply = CaptureReply(
+            status: .noTransaction, title: "Не нашёл операцию", summary: "Не удалось распознать сумму или операцию"
+        )
         let row = try #require(rows([capture("привет", .sent, reply: reply)]).first)
 
-        #expect(row.kind == kind)
-        #expect(row.status == shown)
-        #expect(row.text == text)
+        #expect(row.kind == .notFound)
+        #expect(row.status == "Не нашёл операцию · 14:32")
+        #expect(row.text == "привет")
         #expect(row.canDelete == false)
+        #expect(row.canDismiss)
     }
 
     @Test("ошибка — фраза и причина по-русски")
@@ -159,14 +162,10 @@ struct CaptureListTests {
         #expect(rows([empty]).first?.text == "Оплата Apple Pay")
     }
 
-    @Test("оплата записана — итог сервера, как у фразы")
-    func savedPayment() throws {
-        let reply = CaptureReply(status: "needs_review", title: "Нужно проверить", summary: "Ooo Mazzali Super Food · 28 000 сум · Кафе?")
-        let row = try #require(rows([payment(.sent, reply: reply, attempts: 1)]).first)
-
-        #expect(row.kind == .needsReview)
-        #expect(row.status == "Нужно проверить · 14:32 · Apple Pay")
-        #expect(row.text == "Ooo Mazzali Super Food · 28 000 сум · Кафе?")
+    @Test("оплата записана — как фраза, не на «Записать»")
+    func savedPayment() {
+        let reply = CaptureReply(status: .needsReview, title: "Нужно проверить", summary: "Ooo Mazzali Super Food · 28 000 сум · Кафе?")
+        #expect(rows([payment(.sent, reply: reply, attempts: 1)]).isEmpty)
     }
 
     @Test("оплата не ушла с телефона — «Не отправлено» и причина; ответ 400 — «Ошибка»")
@@ -187,15 +186,15 @@ struct CaptureListTests {
     func attentionOnly() {
         let sending = capture("такси 30к", minutesLater: 1)
         let captures = [
-            capture("кофе 25к", .sent, reply: CaptureReply(status: "saved", title: "Записал", summary: "Кофе · 25 000 сум")),
+            capture("кофе 25к", .sent, reply: CaptureReply(status: .saved, title: "Записал", summary: "Кофе · 25 000 сум")),
             capture(
                 "перевёл 500к", .sent,
-                reply: CaptureReply(status: "needs_review", title: "Нужно проверить", summary: "Перевел · 500 000 сум"),
+                reply: CaptureReply(status: .needsReview, title: "Нужно проверить", summary: "Перевел · 500 000 сум"),
                 minutesLater: 2
             ),
             capture(
                 "привет", .sent,
-                reply: CaptureReply(status: "no_transaction", title: "Не нашёл операцию", summary: "…"),
+                reply: CaptureReply(status: .noTransaction, title: "Не нашёл операцию", summary: "…"),
                 minutesLater: 3
             ),
             capture("обед", .rejected, rejection: "Text is too long (maximum 2000 characters)", minutesLater: 4),
@@ -207,9 +206,6 @@ struct CaptureListTests {
 
         #expect(shown.map(\.text) == ["хлеб 5к", "обед", "привет", "такси 30к"])
         #expect(shown.map(\.kind) == [.waiting, .error, .notFound, .sending])
-        let kinds: [CaptureRow.Kind] = [.waiting, .sending, .error, .notFound, .saved, .needsReview]
-        let attention = kinds.map(\.needsAttention)
-        #expect(attention == [true, true, true, true, false, false])
     }
 
     @Test("новые сверху")
@@ -229,7 +225,7 @@ struct CaptureListTests {
     private func waitingQueue(_ wait: QueueWait?, notBefore: Date? = nil) -> QueueState {
         var state = QueueState()
         state.captures = [
-            capture("кофе", .sent, reply: CaptureReply(status: "saved", title: "Записал", summary: "Кофе · 25 000 сум")),
+            capture("кофе", .sent, reply: CaptureReply(status: .saved, title: "Записал", summary: "Кофе · 25 000 сум")),
             capture("такси"),
             capture("обед"),
         ]
@@ -250,13 +246,26 @@ struct CaptureListTests {
         #expect(QueueStatus.afterSending(waitingQueue(wait), configured: true) == text)
     }
 
-    @Test("причины нет — «уйдёт позже» (сервер ответил, время прохода кончилось, #219); файл до FT-252 с паузой 429 — «просит подождать»")
+    @Test("причины нет — «уйдёт позже» (сервер ответил, время прохода кончилось, #219); пауза 429 ещё идёт — «просит подождать»")
     func afterSendingWithoutReason() {
-        #expect(QueueStatus.afterSending(waitingQueue(nil), configured: true) == "В очереди: 2 — уйдёт позже")
+        let now = Self.inputTime
+        #expect(QueueStatus.afterSending(waitingQueue(nil), configured: true, now: now) == "В очереди: 2 — уйдёт позже")
         #expect(
-            QueueStatus.afterSending(waitingQueue(nil, notBefore: Self.inputTime), configured: true)
+            QueueStatus.afterSending(waitingQueue(nil, notBefore: now.addingTimeInterval(60)), configured: true, now: now)
                 == "В очереди: 2 — сервер просит подождать, уйдёт позже"
         )
+    }
+
+    @Test(
+        "пауза 429 кончилась — сервер больше не просит подождать, с причиной и без",
+        arguments: [nil, QueueWait.busy]
+    )
+    func afterSendingPauseOver(wait: QueueWait?) {
+        let now = Self.inputTime
+        let state = waitingQueue(wait, notBefore: now.addingTimeInterval(-60))
+        #expect(QueueStatus.afterSending(state, configured: true, now: now) == "В очереди: 2 — уйдёт позже")
+        #expect(QueueStatus.afterSending(state, configured: true, now: now.addingTimeInterval(-120))
+            == "В очереди: 2 — сервер просит подождать, уйдёт позже")
     }
 
     @Test("ответ «Отправить очередь»: «всё отправлено»; токен и настройки — первыми, какой бы ни была причина")

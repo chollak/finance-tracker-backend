@@ -55,7 +55,7 @@ struct NoticeTextTests {
 
     private func nothingFound(_ text: String, withoutAmount: [CapturedWithoutAmount] = []) -> Capture {
         phrase(text, reply: CaptureReply(
-            status: "no_transaction",
+            status: .noTransaction,
             title: "Не нашёл операцию",
             summary: "Не удалось распознать сумму или операцию",
             withoutAmount: withoutAmount
@@ -88,7 +88,7 @@ struct NoticeTextTests {
     }
 
     private func written(_ records: [CapturedRecord]) -> Capture {
-        phrase("фраза", reply: CaptureReply(status: "saved", title: "Записал", summary: "", records: records))
+        phrase("фраза", reply: CaptureReply(status: .saved, title: "Записал", summary: "", records: records))
     }
 
     private func amount(_ minor: Int, _ currency: String = "UZS") -> String {
