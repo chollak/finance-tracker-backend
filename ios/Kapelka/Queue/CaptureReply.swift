@@ -11,10 +11,12 @@ struct CaptureReply: Codable, Equatable, Sendable {
     let records: [CapturedRecord]
     /// What the phrase named without an amount: nothing was written for it (FT-123).
     let withoutAmount: [CapturedWithoutAmount]
+    /// What the server refused to write, with why (#299, #558): «машина» over the limit. None in a file from before.
+    let notWritten: [CapturedNotWritten]
     /// The answer to a repeat of the `clientId` (FT-106). The queue sends a record again only when the first answer
     /// was lost (a timeout, the PC asleep), so there is no earlier answer on the phone. The server reads a repeat from
     /// the database, which keeps neither the account's name, nor the assumptions, nor what was named without an
-    /// amount: they come empty, and FT-252 and FT-254 take that for «нет данных», not for «не было».
+    /// amount, nor what was refused: they come empty, and FT-252 and FT-254 take that for «нет данных», not for «не было».
     let repeated: Bool
 
     init(
@@ -23,6 +25,7 @@ struct CaptureReply: Codable, Equatable, Sendable {
         summary: String,
         records: [CapturedRecord] = [],
         withoutAmount: [CapturedWithoutAmount] = [],
+        notWritten: [CapturedNotWritten] = [],
         repeated: Bool = false
     ) {
         self.status = status
@@ -30,6 +33,7 @@ struct CaptureReply: Codable, Equatable, Sendable {
         self.summary = summary
         self.records = records
         self.withoutAmount = withoutAmount
+        self.notWritten = notWritten
         self.repeated = repeated
     }
 
@@ -41,6 +45,7 @@ struct CaptureReply: Codable, Equatable, Sendable {
         summary = try container.decode(String.self, forKey: .summary)
         records = container.lenientList(CapturedRecord.self, forKey: .records)
         withoutAmount = container.lenientList(CapturedWithoutAmount.self, forKey: .withoutAmount)
+        notWritten = container.lenientList(CapturedNotWritten.self, forKey: .notWritten)
         repeated = (try? container.decodeIfPresent(Bool.self, forKey: .repeated)) ?? false
     }
 }
@@ -219,6 +224,17 @@ extension CapturedWithoutAmount {
         description = try container.decode(String.self, forKey: .description)
         category = try container.decodeIfPresent(String.self, forKey: .category) ?? ""
     }
+}
+
+/// A record the phrase names that the server refused to write (#299): «машина» in «кофе 25к, машина 1.2 млрд».
+struct CapturedNotWritten: Codable, Equatable, Sendable {
+    /// As the phrase names it: «машина».
+    let description: String
+    /// The server's own string — `amount_too_large`, `amount_invalid`, `no_account`, `refused`, `not_saved`; one this
+    /// build does not know is said as a refusal (`NotWrittenText`).
+    let reason: String
+    /// With `no_account`: the currency no visible account has.
+    var currency: String? = nil
 }
 
 extension KeyedDecodingContainer {

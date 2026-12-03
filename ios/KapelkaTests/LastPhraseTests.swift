@@ -275,7 +275,7 @@ struct LastPhraseTests {
 
         #expect(texts(shown) == [
             "Записал: кофе · Кафе · −25\u{00A0}000\u{00A0}сум · Карта",
-            "Без суммы, не записал: такси — скажите с суммой",
+            "Без суммы, не записал: такси — скажите с\u{00A0}суммой",
         ])
         #expect(shown.lines.map(\.kind) == [.written, .withoutAmount])
         #expect(shown.lines.last?.record == nil)
@@ -335,7 +335,7 @@ struct LastPhraseTests {
         let bare = try #require(card(state([capture])))
 
         #expect(texts(bare) == ["Записал: кофе · Кафе · −45\u{00A0}000\u{00A0}сум"])
-        #expect(bare.footnote == "Первый ответ потерялся — не знаю, было ли что-то без суммы")
+        #expect(bare.footnote == "Первый ответ потерялся — не знаю, всё ли из фразы записано")
         #expect(bare.lines.first?.record == CaptureReplyBodies.coffeeId)
 
         let named = try #require(card(state([capture]), accountNames: ["26da76bc-f575-46c8-74d7-8ffd3e562694": "Карта"]))
@@ -363,7 +363,7 @@ struct LastPhraseTests {
     func repeatWhileFirstIsWritten() throws {
         let taxi = phrase("кофе 25к, такси", .sent, attempts: 2, reply: try Self.repeatedWhole(CaptureReplyBodies.coffeeAndTaxiWithoutAmount))
         let withoutAmount = try #require(card(state([taxi])))
-        #expect(texts(withoutAmount).last == "Без суммы, не записал: такси — скажите с суммой")
+        #expect(texts(withoutAmount).last == "Без суммы, не записал: такси — скажите с\u{00A0}суммой")
         #expect(withoutAmount.footnote == nil)
 
         let headphones = phrase(
@@ -408,7 +408,7 @@ struct LastPhraseTests {
         let reply = CaptureReply(status: .noTransaction, title: "Не нашёл операцию", summary: "Не удалось распознать сумму или операцию")
         let shown = try #require(card(state([phrase("привет", .sent, attempts: 1, reply: reply)])))
 
-        #expect(texts(shown) == ["Не нашёл операцию — скажите с суммой, например: „кофе 25 тысяч“"])
+        #expect(texts(shown) == ["Не нашёл операцию — скажите с\u{00A0}суммой, например: „кофе 25 тысяч“"])
         #expect(shown.lines.map(\.kind) == [.notFound])
         #expect(shown.deletion == nil)
     }
@@ -420,7 +420,74 @@ struct LastPhraseTests {
             withoutAmount: [CapturedWithoutAmount(description: "такси", category: "Транспорт")]
         )
         let shown = try #require(card(state([phrase("такси", .sent, attempts: 1, reply: reply)])))
-        #expect(texts(shown) == ["Без суммы, не записал: такси — скажите с суммой"])
+        #expect(texts(shown) == ["Без суммы, не записал: такси — скажите с\u{00A0}суммой"])
+    }
+
+    @Test("«кофе 25к, машина 1.2 млрд» — «Записал: кофе…» и «Не записал: машина — сумма больше…» (#558)")
+    func notWrittenAfterWritten() throws {
+        let capture = try written("кофе 25к, машина 1.2 млрд", body: CaptureReplyBodies.coffeeAndCarNotWritten)
+        let shown = try #require(card(state([capture])))
+
+        #expect(texts(shown) == [
+            "Записал: кофе · Кафе · −25\u{00A0}000\u{00A0}сум · Карта",
+            "Не записал: машина — сумма больше 1\u{00A0}000\u{00A0}000\u{00A0}000",
+        ])
+        #expect(shown.lines.map(\.kind) == [.written, .notWritten])
+        #expect(shown.lines.last?.record == nil)
+        #expect(shown.footnote == nil)
+    }
+
+    @Test("только отказ сервера — «Не записал: машина — …», а не «не нашёл» (#558)")
+    func onlyNotWritten() throws {
+        let shown = try #require(card(state([try written("машина 1.2 млрд", body: CaptureReplyBodies.carOnlyNotWritten)])))
+
+        #expect(texts(shown) == ["Не записал: машина — сумма больше 1\u{00A0}000\u{00A0}000\u{00A0}000"])
+        #expect(shown.deletion == nil)
+    }
+
+    @Test("каждая причина отказа — своими словами; без суммы и отказ вместе (#558)")
+    func notWrittenReasons() throws {
+        let reply = CaptureReply(
+            status: .noTransaction, title: "Не записал", summary: "…",
+            withoutAmount: [CapturedWithoutAmount(description: "такси", category: "Транспорт")],
+            notWritten: [
+                CapturedNotWritten(description: "долг", reason: "amount_invalid"),
+                CapturedNotWritten(description: "наушники", reason: "no_account", currency: "USD"),
+                CapturedNotWritten(description: "чай", reason: "no_account"),
+                CapturedNotWritten(description: "дом", reason: "refused"),
+                CapturedNotWritten(description: "хлеб", reason: "not_saved"),
+                CapturedNotWritten(description: "лодка", reason: "something_new"),
+            ]
+        )
+        let shown = try #require(card(state([phrase("…", .sent, attempts: 1, reply: reply)])))
+
+        #expect(texts(shown) == [
+            "Не записал: долг — сумма должна быть числом больше нуля",
+            "Не записал: наушники — нет счёта в\u{00A0}долларах",
+            "Не записал: чай — нет счёта в\u{00A0}сумах",
+            "Не записал: дом — запись не прошла проверку",
+            "Не записал: хлеб — не получилось, скажите только это ещё раз",
+            "Не записал: лодка — запись не прошла проверку",
+            "Без суммы, не записал: такси — скажите с\u{00A0}суммой",
+        ])
+    }
+
+    @Test("повтор с целым ответом и отказом — сноски нет (#558)")
+    func repeatWithNotWritten() throws {
+        let whole = try CaptureReplyBodies.reply(CaptureReplyBodies.coffeeAndCarNotWritten)
+        let records = whole.records.map { record in
+            CapturedRecord(
+                id: record.id, type: record.type, amountMinor: record.amountMinor, currency: record.currency,
+                categoryId: record.categoryId, category: record.category, accountId: record.accountId, accountName: nil,
+                description: record.description, needsReview: false, assumptions: [], deletedAt: nil
+            )
+        }
+        let reply = CaptureReply(
+            status: whole.status, title: whole.title, summary: whole.summary, records: records,
+            notWritten: whole.notWritten, repeated: true
+        )
+        let shown = try #require(card(state([phrase("кофе 25к, машина 1.2 млрд", .sent, attempts: 2, reply: reply)])))
+        #expect(shown.footnote == nil)
     }
 
     @Test("сервер отказал (400) — «Не записал: причина»")

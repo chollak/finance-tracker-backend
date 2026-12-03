@@ -111,7 +111,7 @@ struct LastPhraseSpeechTests {
 
         let sent = try written(capture, body: CaptureReplyBodies.coffeeAndTaxiWithoutAmount)
         #expect(speech.news(card(state([older, sent])), voice: .idle)
-            == "Записал: кофе · Кафе · −25\u{00A0}000\u{00A0}сум · Карта. Без суммы, не записал: такси — скажите с суммой")
+            == "Записал: кофе · Кафе · −25\u{00A0}000\u{00A0}сум · Карта. Без суммы, не записал: такси — скажите с\u{00A0}суммой")
     }
 
     @Test("«Записал, проверьте: …» и «Не нашёл операцию» — их строки")

@@ -55,6 +55,13 @@ struct FeedbackChoiceTests {
         #expect(onScreen(.queue([.wrote([try capture(body: CaptureReplyBodies.coffee), partly])])) == .haptic(.warning))
     }
 
+    @Test("записал, но часть фразы сервер отказался записать («кофе 25к, машина 1.2 млрд») — warning (#558)")
+    func wroteNotWritten() throws {
+        let partly = try capture("кофе 25к, машина 1.2 млрд", body: CaptureReplyBodies.coffeeAndCarNotWritten)
+
+        #expect(onScreen(.queue([.wrote([partly])])) == .haptic(.warning))
+    }
+
     @Test("первая попытка кончилась «позже» — impact light")
     func queued() throws {
         #expect(onScreen(.queue([.queued([try capture()])])) == .haptic(.queued))

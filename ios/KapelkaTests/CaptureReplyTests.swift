@@ -108,6 +108,25 @@ struct CaptureReplyTests {
         #expect(reply.withoutAmount == [CapturedWithoutAmount(description: "такси", category: "Транспорт")])
     }
 
+    @Test("не записано сервером: «машина» в «кофе 25к, машина 1.2 млрд» — в notWritten с причиной (#558)")
+    func notWritten() throws {
+        let reply = try CaptureReplyBodies.reply(CaptureReplyBodies.coffeeAndCarNotWritten)
+
+        #expect(reply.records.map(\.id) == ["c5b63732-5ffd-455e-851d-f9eb80f3ea38"])
+        #expect(reply.notWritten == [CapturedNotWritten(description: "машина", reason: "amount_too_large")])
+        #expect(try CaptureReplyBodies.reply(CaptureReplyBodies.coffee).notWritten.isEmpty)
+    }
+
+    @Test("notWritten хранится в очереди и читается из файла; файл без него — пусто (#558)")
+    func notWrittenKept() throws {
+        let reply = try CaptureReplyBodies.reply(CaptureReplyBodies.coffeeAndCarNotWritten)
+        let kept = try JSONDecoder().decode(CaptureReply.self, from: JSONEncoder().encode(reply))
+        #expect(kept == reply)
+
+        let old = try JSONDecoder().decode(CaptureReply.self, from: Data(#"{"status":"saved","title":"Записал","summary":""}"#.utf8))
+        #expect(old.notWritten.isEmpty)
+    }
+
     @Test("повтор после потерянного ответа: без названия счёта и догадок, но с id счёта и категории")
     func repeatFromServer() throws {
         let reply = try CaptureReplyBodies.reply(CaptureReplyBodies.coffeeRepeated)

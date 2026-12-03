@@ -94,6 +94,10 @@ enum NoticeText {
         } else {
             body = "Записал \(WrittenText.records(count))" + (review > 0 ? " · \(review) к проверке" : "")
         }
+        // What the server refused (#558), then what was named without an amount
+        for line in NotWrittenText.lines(replies.flatMap(\.notWritten)) {
+            body += "\n\(line)"
+        }
         let withoutAmount = replies.flatMap(\.withoutAmount).map(\.description)
         if !withoutAmount.isEmpty {
             body += "\n\(withoutAmountLine(withoutAmount))"
@@ -122,8 +126,11 @@ enum NoticeText {
             body = "Не записал \(failed.count) \(RussianPlural.form(failed.count, one: "фразу", few: "фразы", many: "фраз")): \(quoted)"
         } else if first.state == .rejected {
             body = "Не записал: \(what(first))\n\(capitalized(RejectionText.shown(for: first.rejection)))"
-        } else if let names = first.reply?.withoutAmount.map(\.description), !names.isEmpty {
-            body = withoutAmountLine(names)
+        } else if let reply = first.reply, !reply.notWritten.isEmpty || !reply.withoutAmount.isEmpty {
+            // Understood, only not written: what the server refused (#558) and what had no amount
+            var lines = NotWrittenText.lines(reply.notWritten)
+            if !reply.withoutAmount.isEmpty { lines.append(withoutAmountLine(reply.withoutAmount.map(\.description))) }
+            body = lines.isEmpty ? "Не нашёл операцию: \(what(first))" : lines.joined(separator: "\n")
         } else {
             body = "Не нашёл операцию: \(what(first))"
         }

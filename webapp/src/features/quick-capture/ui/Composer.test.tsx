@@ -304,7 +304,36 @@ describe('sending a phrase (FT-146)', () => {
 
     expect(shownPath).toBe(ROUTES.HOME);
     expect(field()?.value).toBe('такси');
-    expect(shownToast()).toMatchObject({ kind: 'info', title: 'Без суммы, не записал: такси', detail: 'Напишите с суммой' });
+    expect(shownToast()).toMatchObject({ kind: 'info', title: 'Без суммы, не записал: такси', detail: 'Напишите с\u00a0суммой' });
+  });
+
+  const CAR = { description: 'машина', reason: 'amount_too_large' };
+
+  it('«кофе 25к, машина 1.2 млрд»: the review opens with the coffee and keeps what the server did not write (#558)', async () => {
+    await renderComposer();
+    await typeAndSend('кофе 25к, машина 1.2 млрд');
+
+    await serverAnswers({ ...SAVED, data: { ...SAVED.data, text: 'кофе 25к, машина 1.2 млрд', notWritten: [CAR] } });
+
+    expect(shownPath).toBe(ROUTES.CAPTURE_REVIEW);
+    expect(useCaptureStore.getState().review?.notWritten).toEqual([CAR]);
+  });
+
+  it('«машина 1.2 млрд» alone: not «Не понял», but what was not written and why; the phrase stays (#558)', async () => {
+    await renderComposer();
+    await typeAndSend('машина 1.2 млрд');
+
+    await serverAnswers({
+      success: true,
+      data: {
+        status: 'no_transaction', text: 'машина 1.2 млрд', transactions: [], debts: [], notWritten: [CAR],
+        ack: { title: 'Не записал', summary: 'Машина — сумма больше 1 000 000 000', actions: [] }, review: { reasons: [] },
+      },
+    });
+
+    expect(shownPath).toBe(ROUTES.HOME);
+    expect(field()?.value).toBe('машина 1.2 млрд');
+    expect(shownToast()).toMatchObject({ kind: 'info', title: 'Не записал: машина', detail: 'Сумма больше 1\u00a0000\u00a0000\u00a0000' });
   });
 
   it('stops when the send failed, and the phrase stays in the field', async () => {

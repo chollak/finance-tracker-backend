@@ -174,6 +174,7 @@ private struct LastPhraseLineView: View {
         case .review: "exclamationmark.circle"
         case .deleted: "trash"
         case .withoutAmount: "questionmark.circle"
+        case .notWritten: "xmark.circle"
         case .notFound: "questionmark.circle"
         case .refused: "xmark.circle"
         }

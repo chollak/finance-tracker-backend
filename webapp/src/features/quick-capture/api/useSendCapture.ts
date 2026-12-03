@@ -16,6 +16,7 @@ import {
   NO_DOLLAR_ACCOUNT,
   NOT_UNDERSTOOD,
   OFFLINE_NOT_UNDERSTOOD,
+  notWrittenNotice,
   sendFailedNotice,
   withoutAmountNotice,
   type CaptureNotice,
@@ -88,8 +89,10 @@ export function useSendCapture() {
 
     const session = reviewSessionFrom(result, categories.data ?? []);
     if (!session.items.some((item) => !item.removed)) {
-      // «такси» alone was understood, only not written (#304): say so, the text stays to add the amount
-      notify(withoutAmountNotice(session.withoutAmount ?? []) ?? NOT_UNDERSTOOD);
+      // Understood, only not written: «машина 1.2 млрд» refused (#558), «такси» without an amount (#304) — say what and
+      // why; the text stays in the field to correct
+      const withoutAmount = session.withoutAmount ?? [];
+      notify(notWrittenNotice(session.notWritten ?? [], withoutAmount) ?? withoutAmountNotice(withoutAmount) ?? NOT_UNDERSTOOD);
       return 'kept';
     }
 

@@ -169,6 +169,29 @@ enum CaptureReplyBodies {
         "timestamp":"2026-10-31T21:31:14.538Z"}
         """
 
+    /// По `QUICK_CAPTURE_API.md`, «A record refused for what it says» (#299): «кофе 25к, машина 1.2 млрд» — the coffee
+    /// written, the car over the limit of one record in `notWritten`.
+    static let coffeeAndCarNotWritten = """
+        {"success":true,"data":{"status":"saved","text":"кофе 25к, машина 1.2 млрд","source":"ios_shortcut",\
+        "transactions":[{"id":"c5b63732-5ffd-455e-851d-f9eb80f3ea38","amount":25000,"amountMinor":2500000,\
+        "currency":"UZS","accountId":"3cacdec0-0136-11a2-62a2-12e4e96411cf","accountName":"Карта",\
+        "assumptions":[{"kind":"account","name":"Карта","reason":"default"}],"type":"expense","semanticType":"expense",\
+        "category":"Кафе","categoryId":"92c6b80d-4b33-438b-a628-d40e21c5d1fc","description":"кофе","merchant":"кофе",\
+        "date":"2026-11-01","confidence":0.9,"needsReview":false,"countsAsRealExpense":true}],"debts":[],\
+        "ack":{"title":"Записал","summary":"Кофе · 25 000 сум · Кафе\\nМашина — не записал: сумма больше 1 000 000 000",\
+        "details":"Сегодня","actions":["edit","delete"]},"review":{"reasons":[]},\
+        "notWritten":[{"description":"машина","reason":"amount_too_large"}]},"message":"Quick capture processed",\
+        "timestamp":"2026-12-03T09:00:00.000Z"}
+        """
+
+    /// По `QUICK_CAPTURE_API.md`: «машина 1.2 млрд» alone — nothing written, `no_transaction` with «Не записал».
+    static let carOnlyNotWritten = """
+        {"success":true,"data":{"status":"no_transaction","text":"машина 1.2 млрд","source":"ios_shortcut",\
+        "transactions":[],"debts":[],"ack":{"title":"Не записал","summary":"Машина — сумма больше 1 000 000 000",\
+        "actions":[]},"review":{"reasons":[]},"notWritten":[{"description":"машина","reason":"amount_too_large"}]},\
+        "message":"Quick capture processed","timestamp":"2026-12-03T09:00:00.000Z"}
+        """
+
     /// С сервера с ИИ: «хлеб 5к и бензин 200к картой» — two records, each with its own note.
     static let breadAndPetrol = """
         {"success":true,"data":{"status":"saved","text":"хлеб 5к и бензин 200к картой","source":"ios_shortcut",\
