@@ -392,6 +392,23 @@ interface PhraseCapture {
   clientId?: string;
   inputDay?: string;
   messageId?: number;
+  /**
+   * «Отправить ещё раз» (#618): records found by the client id that a bot message of the chat already shows are not
+   * confirmed again — a press after the one that wrote them. Found and shown nowhere — the failed write did land —
+   * they are confirmed.
+   */
+  confirmOnce?: boolean;
+}
+
+/** A bot message of the chat already shows one of the records; false when the log cannot say. */
+async function alreadyShown(ctx: BotContext, recordIds: string[]): Promise<boolean> {
+  try {
+    const recent = await recentBotMessages(ctx);
+    return recent.some(message => message.recordIds.some(id => recordIds.includes(id)));
+  } catch (error) {
+    logger.warn('Could not read the chat\'s record messages; the records are confirmed', { error: (error as Error).message });
+    return false;
+  }
 }
 
 /**
@@ -411,6 +428,12 @@ async function capturePhrase(ctx: BotContext, phrase: PhraseCapture): Promise<vo
       ...(phrase.inputDay ? { inputDay: phrase.inputDay } : {}),
     });
 
+    const recordIds = result.transactions.map(tx => tx.id);
+    if (phrase.confirmOnce && result.repeated && recordIds.length > 0 && await alreadyShown(ctx, recordIds)) {
+      logger.info('A phrase sent again is already confirmed; not confirmed twice', { userId, records: recordIds.length });
+      return;
+    }
+
     const withoutAmount = result.withoutAmount ?? [];
     const notWritten = result.notWritten ?? [];
     if (result.transactions.length === 0 && result.debts.length === 0 && withoutAmount.length === 0) {
@@ -423,7 +446,7 @@ async function capturePhrase(ctx: BotContext, phrase: PhraseCapture): Promise<vo
     // One confirmation for all records of the phrase (FT-122); what had no amount is asked (FT-123)
     await sendRecordMessage(ctx, {
       userId,
-      recordIds: result.transactions.map(tx => tx.id),
+      recordIds,
       guessed: guessedIds(result.transactions),
       assumed: assumedThousands(result.transactions),
       missing: withoutAmount,
@@ -480,8 +503,15 @@ function phraseToRetry(ctx: BotContext): PhraseToRetry | 'gone' | 'others' {
  * written now. Dated by the day the phrase was sent (FT-182). The phrase is read from the message the answer replies
  * to, so the button works after a restart; when it is gone the press says so. The button goes once pressed. The free
  * limit is not asked again: it let this phrase in, and nothing was written.
+ *
+ * A phrase edited after the answer goes with its new text and the old client id (#618): when the first write did land,
+ * its records — of the old text — are found and confirmed, and the new text is not written; when it did not, the new
+ * text is.
  */
 export function createCaptureRetryHandler(userModule?: UserModule) {
+  // The phrases being sent again (#618): a double tap comes as two presses at once, the second is only answered
+  const running = new Set<string>();
+
   return async function retryCapture(ctx: BotContext): Promise<void> {
     const phrase = phraseToRetry(ctx);
     if (phrase === 'gone' || phrase === 'others') {
@@ -491,19 +521,28 @@ export function createCaptureRetryHandler(userModule?: UserModule) {
       return;
     }
     await ctx.answerCbQuery().catch(() => undefined);
-    await dropRetryButton(ctx);
-
-    let userId: string;
+    if (running.has(phrase.clientId)) return;
+    running.add(phrase.clientId);
     try {
-      userId = await resolveUserId(ctx, userModule);
-    } catch (error) {
-      logger.error('Capture retry error: the user was not looked up', error as Error, { telegramId: ctx.from?.id });
-      await replyWithError(ctx, error, phrase.messageId);
-      return;
+      await dropRetryButton(ctx);
+      await retryPhrase(ctx, phrase, userModule);
+    } finally {
+      running.delete(phrase.clientId);
     }
-    await sendProcessingFeedback(ctx);
-    await capturePhrase(ctx, { ...phrase, userId });
   };
+}
+
+async function retryPhrase(ctx: BotContext, phrase: PhraseToRetry, userModule: UserModule | undefined): Promise<void> {
+  let userId: string;
+  try {
+    userId = await resolveUserId(ctx, userModule);
+  } catch (error) {
+    logger.error('Capture retry error: the user was not looked up', error as Error, { telegramId: ctx.from?.id });
+    await replyWithError(ctx, error, phrase.messageId);
+    return;
+  }
+  await sendProcessingFeedback(ctx);
+  await capturePhrase(ctx, { ...phrase, userId, confirmOnce: true });
 }
 
 /** Takes «Отправить ещё раз» off its message; a message Telegram no longer edits keeps it — a press there is safe. */

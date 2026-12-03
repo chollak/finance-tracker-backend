@@ -526,11 +526,20 @@ async function closeUnwritten(
 async function sayNotWritten(ctx: BotContext, log: BotMessageLog, message: BotMessage, reply: string): Promise<void> {
   const closed = message.state.undoClosed;
   const said = closed ? await log.save(message, { state: { ...message.state, undoClosed: { ...closed, replied: true } } }) : message;
+  let replyError: unknown;
   try {
     await ctx.reply(escapeHtml(reply), { parse_mode: 'HTML' });
-  } finally {
-    await redrawRecordMessage(ctx, said);
+  } catch (error) {
+    replyError = error;
   }
+  try {
+    await redrawRecordMessage(ctx, said);
+  } catch (error) {
+    if (replyError === undefined) throw error;
+    // Both failed (#618): the redraw's cause here, the reply's goes up to the caller's log line
+    logger.error('/undo: the question closed was not redrawn after its reply failed', error as Error, { userId: ctx.from?.id });
+  }
+  if (replyError !== undefined) throw replyError;
 }
 
 /**

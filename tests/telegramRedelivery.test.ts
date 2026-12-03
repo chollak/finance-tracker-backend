@@ -1,3 +1,4 @@
+import { captureLogLines } from './helpers/logLines';
 import 'reflect-metadata';
 import fsPromises from 'fs/promises';
 import type { Update } from 'telegraf/types';
@@ -602,6 +603,24 @@ describe('a message Telegram sends again after a restart (FT-167)', () => {
         expect(stand.textOf(question)).toBe('«Такси» — пропустил.');
         expect(stand.labelsOf(question)).toEqual([]);
         expect(await live()).toEqual(['кофе']);
+      });
+
+      // #618: both the reply and the redraw failed — the log has both causes, not only the redraw's
+      it('its reply and the redraw refused: both causes are in the log', async () => {
+        await deliver({ message_id: 10, text: 'кофе 25 тысяч' });
+        await deliver({ message_id: 11, text: 'такси' });
+        stand.refuse('sendMessage', new Error('reply refused'), { times: 1 });
+        stand.refuse('editMessageText', new Error('redraw refused'), { times: 1 });
+        const log = captureLogLines();
+        try {
+          await deliver({ message_id: 12, text: '/undo' });
+
+          const lines = (await log.lines()).join('\n');
+          expect(lines).toContain('reply refused');
+          expect(lines).toContain('redraw refused');
+        } finally {
+          log.restore();
+        }
       });
 
       it('killed right after it was marked: the repeat closes that question, and cancels no record', async () => {
