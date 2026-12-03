@@ -74,14 +74,16 @@ trap 'rm -f "$output"' EXIT
 # on a lock named after the simulator, in a folder all of them share (not $TMPDIR: a sandbox gives each its own); the
 # lock goes with the last process that holds its descriptor: the script, or `tee` while xcodebuild still writes to it
 # after the script was killed. An xcodebuild started on it without the script is waited out too. The wait has an end:
-# KAPELKA_WAIT_SECONDS, 20 minutes unless set
+# KAPELKA_WAIT_SECONDS, 20 minutes unless set. KAPELKA_POLL_SECONDS — how often the lock and xcodebuild are looked at
+# again, 2 s unless set (its tests set less, #582)
 wait_seconds="${KAPELKA_WAIT_SECONDS:-1200}"
+poll_seconds="${KAPELKA_POLL_SECONDS:-2}"
 deadline=$((SECONDS + wait_seconds))
 busy() {
   did_not_run "Simulator $udid is still busy after $wait_seconds s: name another simulator in KAPELKA_SIMULATOR."
 }
 # lockf on macOS, flock on Linux, where CI runs the script's tests: the same lock on one descriptor, taken only if free.
-# Tried every 2 s rather than with lockf -t, which keeps a CPU core busy the whole wait
+# Tried every poll_seconds rather than with lockf -t, which keeps a CPU core busy the whole wait
 lock() {
   if command -v lockf > /dev/null; then
     lockf -s -t 0 9
@@ -95,7 +97,7 @@ if ! lock; then
   echo "Simulator $udid is busy with another run of ios/scripts/test.sh: waiting for it to end." >&2
   until lock; do
     [ "$SECONDS" -lt "$deadline" ] || busy
-    sleep 2
+    sleep "$poll_seconds"
   done
 fi
 if other="$(pgrep -if "xcodebuild.*id=$udid")"; then
@@ -103,7 +105,7 @@ if other="$(pgrep -if "xcodebuild.*id=$udid")"; then
     "waiting for it to end." >&2
   while pgrep -if "xcodebuild.*id=$udid" > /dev/null; do
     [ "$SECONDS" -lt "$deadline" ] || busy
-    sleep 2
+    sleep "$poll_seconds"
   done
 fi
 

@@ -16,6 +16,7 @@
 #
 # Override (for a test only):
 #   BACKUP_ALLOW_SAME_DISK=1  accept a BACKUP_DIR on the same disk as data/; a copy there dies with that disk
+#   BACKUP_JSON_PAUSE=0.1     seconds between two reads of a JSON file cut short, 1 unless set (#582)
 set -euo pipefail
 
 APP_DIR="$(cd "$(dirname "$0")/.." && pwd)"
@@ -29,6 +30,7 @@ DOC="docs/knowledge-base/08-development/live-instance.md"
 BUSY_TIMEOUT_MS=30000
 # A JSON file read in the middle of the app's write is cut short: it is read again after a pause
 JSON_ATTEMPTS=3
+JSON_PAUSE="${BACKUP_JSON_PAUSE:-1}"
 # Windows may hold a new file for a moment (antivirus, Google Drive): the rename is retried
 RENAME_ATTEMPTS=3
 
@@ -150,7 +152,7 @@ copy_json() {
       return 0
     fi
     if [ "$attempt" -lt "$JSON_ATTEMPTS" ]; then
-      sleep 1
+      sleep "$JSON_PAUSE"
     fi
   done
   rm -f "$copy"
