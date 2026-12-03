@@ -24,14 +24,15 @@ describe('a dollar is the forms of the currency word (#534)', () => {
     expect(isCurrencyWord(word)).toBe(false);
   });
 
-  it.each(['кофе 10 долларов', 'такси 10 долл.', 'обед 5 баксов', 'netflix 9.99 dollars', 'оплатил долларовой картой'])(
+  it.each(['кофе 10 долларов', 'такси 10 долл.', 'обед 5 баксов', 'netflix 9.99 dollars', 'оплатил долларовыми купюрами'])(
     '«%s» is in dollars',
     text => {
       expect(detectPaymentHints(text).currency).toBe('USD');
     }
   );
 
-  it.each(['кафе Долли 50000 сум', 'игрушка доллс 30000', 'dollarama 40000', 'кафе Долли 50000'])(
+  // «долларовой картой» names the card, not the currency of the amount (#546)
+  it.each(['кафе Долли 50000 сум', 'игрушка доллс 30000', 'dollarama 40000', 'кафе Долли 50000', 'оплатил долларовой картой'])(
     '«%s» is not in dollars',
     text => {
       expect(detectPaymentHints(text).currency).toBeUndefined();

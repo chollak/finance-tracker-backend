@@ -2,7 +2,7 @@ import { AnalysisResult, ParsedTransaction } from '../domain/transcriptionServic
 import { ItemWithoutAmount } from '../domain/processedTransaction';
 import { aiAnswerCalendarDay, aiAnswerDay } from '../domain/aiAnswer';
 import { dayOfMonthNamed, latestDayOfMonth } from '../domain/phraseDay';
-import { namesSum, readTextAmounts, TextAmount } from '../domain/textAmounts';
+import { namesDollarsByAdjectiveOnly, namesSum, readTextAmounts, TextAmount } from '../domain/textAmounts';
 import { detectPaymentHints } from '../domain/paymentHints';
 import { isValidDateOnly } from '../../../shared/domain/dates/dateOnly';
 import { getLogger, LogCategory } from '../../../shared/application/logging';
@@ -57,6 +57,8 @@ interface Phrase {
   dollar: boolean;
   /** One item in the answer: the writer then takes «$» of the phrase as this record's currency (FT-103). */
   single: boolean;
+  /** Dollars named only by the adjective: «долларовой картой», «долларовыми купюрами» (#546). */
+  adjectiveDollarsOnly: boolean;
 }
 
 /**
@@ -73,10 +75,14 @@ function markedOnly(amount: number, amounts: TextAmount[], marked: (written: Tex
  * one is right, the person says. Dollars are to check when the phrase says «сум» and names no dollar, or writes this
  * amount only in сум («кофе 25000 сум и подписка 9.99$» with the coffee in dollars). Сум are to check when the phrase
  * writes this amount only in dollars, among several items: with one item, the writer makes it dollars itself (FT-103).
- * Matched by the amount, not the whole phrase, so «кофе 25к и подписка 9.99$» answered right flags neither.
+ * Matched by the amount, not the whole phrase, so «кофе 25к и подписка 9.99$» answered right flags neither. A record
+ * written in dollars when the phrase names dollars only by the adjective — «долларовой картой» — is to check (#546).
  */
 function currencyAgainstPhrase(record: ParsedTransaction, phrase: Phrase): boolean {
   const amount = Math.abs(record.amount);
+  const writtenInDollars = record.currency === 'USD' || (phrase.single && phrase.dollar);
+  // «такси 30к долларовой картой» answered in dollars: the adjective names a card, not what the amount is in (#546)
+  if (writtenInDollars && phrase.adjectiveDollarsOnly) return true;
   if (record.currency === 'USD') {
     return (phrase.sum && !phrase.dollar) || markedOnly(amount, phrase.amounts, a => a.sumMarked);
   }
@@ -164,6 +170,7 @@ export function checkAiAnswer(answer: AnalysisResult, text: string, today: strin
     sum: namesSum(text),
     dollar: detectPaymentHints(text).currency === 'USD',
     single: parsed.transactions.length + (parsed.withoutAmount?.length ?? 0) === 1,
+    adjectiveDollarsOnly: namesDollarsByAdjectiveOnly(text),
   };
   const problems: Problem[] = [];
   const transactions = parsed.transactions.map(record => checkedRecord(record, today, phrase, problems));

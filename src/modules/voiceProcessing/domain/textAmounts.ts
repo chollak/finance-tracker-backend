@@ -41,11 +41,35 @@ const DOLLAR_ADJECTIVE = `долл[ао]р${RUSSIAN_DOLLAR_ADJECTIVE_ENDINGS}`;
 // is no unit of an amount: «60 долларовый» is no 60 dollars (#514)
 export const DOLLAR_WORDS = [...DOLLAR_UNIT_WORDS, DOLLAR_ADJECTIVE];
 
+// A card or an account: «картой», «карты», «kartadan», «счёта»
+const ACCOUNT_NOUN = '(?:карт\\p{L}*|kart\\p{L}*|сч[её]т\\p{L}*)';
+/**
+ * The dollar words that say what the money was in (#546): the units, and the adjective unless a card or an account
+ * follows it — «долларовой картой», «с долларового счёта» name where the money was paid from, not the currency of
+ * the amount: «такси 30к долларовой картой» is 30 000 сум. «долларовыми купюрами» still names dollars.
+ */
+export const DOLLAR_CURRENCY_WORDS = [
+  ...DOLLAR_UNIT_WORDS,
+  `${DOLLAR_ADJECTIVE}(?![\\p{L}\\p{N}_])(?!\\s+${ACCOUNT_NOUN}(?![\\p{L}\\p{N}_]))`,
+];
+
 const DOLLAR_ADJECTIVE_PATTERN = new RegExp(`(?<![\\p{L}\\p{N}_])${DOLLAR_ADJECTIVE}(?![\\p{L}\\p{N}_])`, 'iu');
+const DOLLAR_UNIT_ANYWHERE_PATTERN = new RegExp(
+  `\\$|(?<![\\p{L}\\p{N}_])(?:${DOLLAR_UNIT_WORDS.join('|')})(?![\\p{L}\\p{N}_])`,
+  'iu'
+);
 
 /** «долларовый», «долларовой картой»: the adjective, which names dollars but is no unit of an amount (#514, #541). */
 export function namesDollarAdjective(text: string): boolean {
   return DOLLAR_ADJECTIVE_PATTERN.test(text);
+}
+
+/**
+ * The phrase names dollars by the adjective alone — «такси 30к долларовой картой», «50 долларовыми купюрами» — with no
+ * «$», «долларов», «usd»: a record it makes dollars is to check, never written unflagged (#546).
+ */
+export function namesDollarsByAdjectiveOnly(text: string): boolean {
+  return namesDollarAdjective(text) && !DOLLAR_UNIT_ANYWHERE_PATTERN.test(text);
 }
 
 // «сума», «суму», «сумы»: never a unit in a phrase (#523), but a unit in an answer to «Сколько?» — «2 сума» (#525)
