@@ -126,13 +126,14 @@ describe('two records in different currencies: each is checked against its own a
 });
 
 describe('«60 долларовый» is no unit of dollars', () => {
-  it.each(['60 долларовый', '60 долларами', '60 dollarish'])('«%s» is 60 in the answer\'s currency, to check', amount => {
+  it.each(['60 долларовый', '60 dollarish', '60 Долли'])('«%s» is 60 in the answer\'s currency, to check', amount => {
     const result = answer({ amount });
 
     expect(result.transactions.map(t => [t.amount, t.currency, t.needsReview])).toEqual([[60, 'UZS', true]]);
   });
 
-  it.each(['60 доллар', '60 доллара', '60 долларов', '60 dollar', '60 dollars', '60 Долларов'])('«%s» is 60 USD', amount => {
+  // Any form of the currency word is its unit, an oblique case too: «60 долларами», «60 dollarga» (#539)
+  it.each(['60 доллар', '60 доллара', '60 долларов', '60 dollar', '60 dollars', '60 Долларов', '60 долларами', '60 dollarga'])('«%s» is 60 USD', amount => {
     const result = answer({ amount });
 
     expect(result.transactions.map(t => [t.amount, t.currency, t.needsReview])).toEqual([[60, 'USD', false]]);
