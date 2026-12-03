@@ -25,6 +25,20 @@ const RATE_IN_SUM_PATTERN = new RegExp(
   'iu'
 );
 
+// «курс 12800 за доллар», «курс 12 800 сум за 1$»: a rate said per dollar (#541)
+const RATE_PER_DOLLAR_PATTERN = new RegExp(
+  `${NOT_AFTER_WORD}курс\\s*[:=]?\\s*\\d[\\d\\s.,]*?\\s*${MAGNITUDE}?\\s*(?:${SUM_UNIT}\\s*)?за\\s+(?:1\\s*)?${DOLLARS}`,
+  'iu'
+);
+
+// A rate in сум is thousands: «12800», «12 800», «12.800», «12.8к» — not «по 2 штуки», «по 50$»
+const RATE_NUMBER = `(?:\\d{4,}|\\d{1,3}(?:[\\s.,]\\d{3})+|\\d+(?:[.,]\\d+)?\\s*${MAGNITUDE})(?![\\p{L}\\p{N}_])`;
+// «100 долларов по 12800», «100$ по 12 800», «$100 по 12800»: dollars at a rate (#541)
+const DOLLARS_AT_RATE_PATTERN = new RegExp(
+  `(?:\\$\\s?\\d[\\d.,]*|\\d[\\d\\s.,]*?\\s*${DOLLARS})\\s+по\\s+${RATE_NUMBER}`,
+  'iu'
+);
+
 // «купил 100$ за…», «продал $100…», «купила 100 долларов…»: dollars right after the verb are what was bought (#525)
 const DOLLARS_BOUGHT_PATTERN = new RegExp(
   `${NOT_AFTER_WORD}(?:купил|продал)\\p{L}*\\s+(?:${DOLLARS}|\\d[\\d\\s.,]*?\\s*${DOLLARS})`,
@@ -36,6 +50,9 @@ const ARROW_PATTERN = /→|->/u;
 
 /** Whether the phrase says money was changed from one currency into another. */
 export function namesExchange(text: string): boolean {
-  return [EXCHANGE_WORDS_PATTERN, RATE_IN_SUM_PATTERN, DOLLARS_BOUGHT_PATTERN, ARROW_PATTERN]
+  return [
+    EXCHANGE_WORDS_PATTERN, RATE_IN_SUM_PATTERN, RATE_PER_DOLLAR_PATTERN, DOLLARS_AT_RATE_PATTERN, DOLLARS_BOUGHT_PATTERN,
+    ARROW_PATTERN,
+  ]
     .some(pattern => pattern.test(text));
 }
