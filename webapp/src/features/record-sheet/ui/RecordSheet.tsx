@@ -6,7 +6,7 @@ import { useUsdRate } from '@/entities/rate';
 import { useRecord } from '@/entities/transaction';
 import { toLocalDate } from '@/shared/lib/dates';
 import { showUndoToast } from '@/shared/lib/undo';
-import { keyFromKeyboard, keypadFromMinor, keypadToMinor, pressKey, type KeypadState } from '@/shared/lib/money';
+import { keyFromKeyboard, keypadFromMinor, keypadToMinor, overRecordLimit, pressKey, type KeypadState } from '@/shared/lib/money';
 import { AccountPicker, CalendarSheet, CategoryPicker, Sheet } from '@/shared/ui/pastel';
 import { useRecordEdits } from '../api/useRecordEdits';
 import {
@@ -167,7 +167,7 @@ function RecordSheetSession({ target, period }: { target: RecordSheetTarget; per
   const commitAmount = () => {
     if (!state) return;
     const minor = keypad.pristine ? null : keypadToMinor(keypad, state.record.currency);
-    if (!keypad.pristine && minor === null) return;
+    if (!keypad.pristine && (minor === null || overRecordLimit(minor))) return;
     setMode('view');
     if (minor !== null) void edits.apply((current) => changeAmount(current, minor));
   };

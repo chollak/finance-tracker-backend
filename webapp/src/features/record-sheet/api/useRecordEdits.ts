@@ -25,9 +25,21 @@ import { closeRecordSheet, flashRecord } from '../model/recordSheetStore';
 export const SAVED_NOTICE_MS = 2000;
 
 /** The line under the fields: the hint, «Сохранено» for 2 seconds, or what went wrong. */
-export type SaveStatus = 'idle' | 'saved' | 'save-failed' | 'delete-failed';
+export type SaveStatus = 'idle' | 'saved' | 'save-failed' | 'save-refused' | 'delete-failed';
 
 const SAVE_FAILED_TOAST = { title: 'Не получилось сохранить', detail: 'Проверьте связь и измените ещё раз' } as const;
+const SAVE_REFUSED_TOAST = { title: 'Не сохранил', detail: 'Проверка не пройдена' } as const;
+
+/**
+ * The server answered and will not take the change (#577): a 4xx other than the session (401), a timeout (408) and too
+ * many requests (429) — the outbox's rule (#422). Not a lost connection, so the sheet does not say «Проверьте связь».
+ */
+function refused(error: unknown): boolean {
+  const status = (error as { statusCode?: unknown } | null)?.statusCode;
+  return typeof status === 'number' && status >= 400 && status < 500 && status !== 401 && status !== 408 && status !== 429;
+}
+
+const failedToast = (error: unknown) => (refused(error) ? SAVE_REFUSED_TOAST : SAVE_FAILED_TOAST);
 
 /** The toast group of «Дата изменена» of a record: a move the server refused after the sheet closed takes it away. */
 const movedGroup = (id: string) => `record-moved:${id}`;
@@ -97,17 +109,17 @@ export function useRecordEdits(id: string, loaded: SheetState | null, context: S
       saved.current = true;
       if (closed.current) flashRecord(id);
       if (mounted.current) showSaved();
-    } catch {
+    } catch (error) {
       const latest = read();
       if (latest) write(revertSheetChange(latest, before, made.state));
       if (mounted.current) {
         clearTimeout(savedTimer.current);
-        setStatus('save-failed');
+        setStatus(refused(error) ? 'save-refused' : 'save-failed');
       } else {
         // The move out of the screen's days was refused after the sheet closed: the record is back, so is its date
         const back = read();
         if (movedShown.current && period && back && isInPeriod(back.record.date, period)) dismissUndoGroup(movedGroup(id));
-        showUndoToast({ kind: 'info', ...SAVE_FAILED_TOAST });
+        showUndoToast({ kind: 'info', ...failedToast(error) });
       }
     }
   };
@@ -182,8 +194,8 @@ export function useRecordEdits(id: string, loaded: SheetState | null, context: S
     const previous = state.record.categoryId;
     try {
       await patchTransaction(queryClient, { id, userId, patch });
-    } catch {
-      showUndoToast({ kind: 'info', ...SAVE_FAILED_TOAST });
+    } catch (error) {
+      showUndoToast({ kind: 'info', ...failedToast(error) });
       return;
     }
     flashRecord(id);

@@ -69,13 +69,14 @@ export function RecordHeader({ type, onType, onClose }: { type: RecordType; onTy
 
 const STATUS_TEXT: Record<Exclude<SaveStatus, 'idle' | 'saved'>, string> = {
   'save-failed': 'Не получилось сохранить. Проверьте связь',
+  'save-refused': 'Не сохранил: проверка не пройдена',
   'delete-failed': 'Не получилось удалить. Проверьте связь',
 };
 
 /** The line under the fields: «Изменения сохраняются сразу», «✓ Сохранено» for 2 seconds, or what failed. */
 function SaveLine({ status }: { status: SaveStatus }) {
   const saved = status === 'saved';
-  const failed = status === 'save-failed' || status === 'delete-failed';
+  const failed = status === 'save-failed' || status === 'save-refused' || status === 'delete-failed';
   return (
     <div className={cn('flex min-h-5 items-center gap-1.5 px-1 text-[13px] font-semibold', saved || failed ? 'text-ink' : 'text-ink-muted')}>
       {saved && (
@@ -137,7 +138,11 @@ export function RecordBody({ model, status, deleting, onAmount, onField, onRecal
           <button
             type="button"
             onClick={onRecalculate}
-            className={cn('h-touch whitespace-nowrap rounded-pill bg-sheet-track px-4 text-[14px] font-extrabold tabular-nums text-ink', FOCUS)}
+            disabled={!model.recalculation.ready}
+            className={cn(
+              'h-touch whitespace-nowrap rounded-pill bg-sheet-track px-4 text-[14px] font-extrabold tabular-nums text-ink disabled:text-ink-muted',
+              FOCUS
+            )}
           >
             {model.recalculation.label}
           </button>
