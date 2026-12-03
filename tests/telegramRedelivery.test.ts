@@ -515,7 +515,9 @@ describe('a message Telegram sends again after a restart (FT-167)', () => {
         expect(notWritten()).toEqual(['Не записал «Кофе», «Такси».']);
       });
 
-      it('stopped before its reply went out: the repeat says what was not written, once', async () => {
+      // #421: whether the reply reached the chat is not known, and a second one reads as a second /undo — the
+      // question message says what was not written once it is redrawn
+      it('stopped while its reply was going out: the repeat sends none, and redraws the question', async () => {
         await deliver({ message_id: 10, text: 'кофе 25 тысяч' });
         await deliver({ message_id: 11, text: 'такси' });
         const question = lastBotMessage();
@@ -525,13 +527,38 @@ describe('a message Telegram sends again after a restart (FT-167)', () => {
         await restart();
         await deliver({ message_id: 12, text: '/undo' });
 
-        expect(notWritten()).toEqual(['Не записал «Такси».']);
+        expect(notWritten()).toHaveLength(0);
+        expect(stand.textOf(question)).toBe('«Такси» — пропустил.');
         expect(stand.labelsOf(question)).toEqual([]);
         expect(await live()).toEqual(['кофе']);
         const before = sent().length;
         await restart();
         await deliver({ message_id: 12, text: '/undo' });
         expect(sent()).toHaveLength(before);
+        expect(await live()).toEqual(['кофе']);
+      });
+
+      // #421: the first step after the reply went out — kept that it did, or the question redrawn
+      it('killed once its reply went out: the repeat sends no second one and redraws the question (#421)', async () => {
+        await deliver({ message_id: 10, text: 'кофе 25 тысяч' });
+        await deliver({ message_id: 11, text: 'такси' });
+        const question = lastBotMessage();
+        const killed = stopPoint();
+        const log = runningLog();
+        const save = log.save.bind(log);
+        jest.spyOn(log, 'save').mockImplementation(async (message, change) =>
+          notWritten().length > 0 ? killed.stop() : save(message, change));
+        const redraw = stand.hang('editMessageText');
+        await deliverUntilKilled({ reached: Promise.race([killed.reached, redraw]) }, { message_id: 12, text: '/undo' });
+        expect(notWritten()).toEqual(['Не записал «Такси».']);
+        expect(stand.labelsOf(question)).toEqual([['Не записывать']]);
+
+        await restart();
+        await deliver({ message_id: 12, text: '/undo' });
+
+        expect(notWritten()).toEqual(['Не записал «Такси».']);
+        expect(stand.textOf(question)).toBe('«Такси» — пропустил.');
+        expect(stand.labelsOf(question)).toEqual([]);
         expect(await live()).toEqual(['кофе']);
       });
 

@@ -329,16 +329,20 @@ function formatLargeQuestion(input: RecordMessageInput): string {
  * «Не записывать» of a large amount: the message keeps it struck through, nothing else (FT-123). Several — /undo
  * took back a phrase held for a large amount (#318): each record of it struck through, none written.
  */
-function formatDeclined(declined: RecordView[]): string {
+function formatDeclined(declined: RecordView[], notes: string[] = []): string {
+  // What had no amount stays named under it (#421)
+  const noted = notes.map(text => ({ text }));
   if (declined.length > 1) {
     return joined([
       ...declined.map(record => ({ text: `${signedAmount(record)} · ${quoted(recordName(record))}`, struck: true })),
       { text: 'Ничего из сообщения не записал.', gap: true },
+      ...noted,
     ]);
   }
   return joined([
     ...declined.map(record => ({ text: largeTitle(record), bold: true, struck: true })),
     { text: 'Не записал.', gap: true },
+    ...noted,
   ]);
 }
 
@@ -364,7 +368,7 @@ function missingQuestion(input: RecordMessageInput): Line[] {
 export function formatRecordMessage(input: RecordMessageInput): string {
   const { records, state, today } = input;
   if (input.mode === 'large' && records.length > 0) return formatLargeQuestion(input);
-  if (records.length === 0 && (input.declined?.length ?? 0) > 0 && !state.missing?.length) return formatDeclined(input.declined!);
+  if (records.length === 0 && (input.declined?.length ?? 0) > 0 && !state.missing?.length) return formatDeclined(input.declined!, state.notes);
 
   const allCancelled = records.length > 0 && records.every(record => record.cancelled);
   const lines: Line[] = [];
