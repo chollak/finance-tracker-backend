@@ -122,35 +122,67 @@ enum BalanceCheckOutcome: Equatable, Sendable {
     case copyChanged
 }
 
+/// The server's numbers the screens show instead of their own: the `cursor` of their checks and the account whose copy
+/// the check counted (#528). A check still running at «Выйти» may write them after the copy went; tied to the account,
+/// they never count for the copy of another.
+struct ServerNumbers: Codable, Equatable, Sendable {
+    let owner: String
+    let cursor: Int
+}
+
 /// What the check keeps between launches: when it last loaded the copy anew, and the checks whose numbers the screens
 /// show instead of their own.
 protocol BalanceCheckMemory: Sendable {
     func lastReload() -> Date?
     func setLastReload(_ moment: Date)
-    /// The `cursor` of the checks the screens show; `nil` — the phone's own numbers.
-    func serverCursor() -> Int?
-    func setServerCursor(_ cursor: Int?)
+    /// `nil` — the phone's own numbers.
+    func serverNumbers() -> ServerNumbers?
+    func setServerNumbers(_ numbers: ServerNumbers?)
 }
 
-/// `UserDefaults` of the app: two numbers, no money.
-struct DefaultsBalanceCheckMemory: BalanceCheckMemory {
+extension BalanceCheckMemory {
+    /// The `cursor` of the checks whose numbers the copy of `owner` shows; `nil` — its own numbers, and always for a copy
+    /// without an owner.
+    func serverCursor(of owner: String?) -> Int? {
+        guard let owner, let numbers = serverNumbers(), numbers.owner == owner else { return nil }
+        return numbers.cursor
+    }
+}
+
+/// `UserDefaults` of the app: a moment, a number and the account's id, no money.
+struct DefaultsBalanceCheckMemory: BalanceCheckMemory, @unchecked Sendable {
+    // UserDefaults is thread-safe; each value is one key, written whole
     private static let reloadKey = "balanceCheck.lastReload"
-    private static let cursorKey = "balanceCheck.serverCursor"
+    private static let numbersKey = "balanceCheck.serverNumbers"
+    /// The cursor alone, as kept before #528: of no known account, so never read.
+    private static let cursorWithoutAccountKey = "balanceCheck.serverCursor"
+
+    private let defaults: UserDefaults
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+    }
 
     func lastReload() -> Date? {
-        UserDefaults.standard.object(forKey: Self.reloadKey) as? Date
+        defaults.object(forKey: Self.reloadKey) as? Date
     }
 
     func setLastReload(_ moment: Date) {
-        UserDefaults.standard.set(moment, forKey: Self.reloadKey)
+        defaults.set(moment, forKey: Self.reloadKey)
     }
 
-    func serverCursor() -> Int? {
-        UserDefaults.standard.object(forKey: Self.cursorKey) as? Int
+    func serverNumbers() -> ServerNumbers? {
+        guard let data = defaults.data(forKey: Self.numbersKey) else { return nil }
+        return try? JSONDecoder().decode(ServerNumbers.self, from: data)
     }
 
-    func setServerCursor(_ cursor: Int?) {
-        UserDefaults.standard.set(cursor, forKey: Self.cursorKey)
+    func setServerNumbers(_ numbers: ServerNumbers?) {
+        defaults.removeObject(forKey: Self.cursorWithoutAccountKey)
+        guard let numbers, let data = try? JSONEncoder().encode(numbers) else {
+            defaults.removeObject(forKey: Self.numbersKey)
+            return
+        }
+        defaults.set(data, forKey: Self.numbersKey)
     }
 }
 
@@ -192,9 +224,9 @@ actor BalanceReconciler {
         guard !running else { return .matched }
         running = true
         defer { running = false }
-        let (checks, differences): (SyncChecks, [CheckDifference])
+        let (numbers, differences): (ServerNumbers?, [CheckDifference])
         switch await compare() {
-        case let .compared(found, different): (checks, differences) = (found, different)
+        case let .compared(found, different): (numbers, differences) = (found, different)
         case let .skipped(outcome): return outcome
         }
         guard !differences.isEmpty else {
@@ -202,7 +234,7 @@ actor BalanceReconciler {
             return .matched
         }
         if let last = memory.lastReload(), now().timeIntervalSince(last) < Self.reloadInterval {
-            await show(checks.cursor)
+            await show(numbers)
             return .serverNumbers
         }
         Self.logger.notice("Balance check: \(differences.count, privacy: .public) differences, loading the copy anew")
@@ -219,22 +251,24 @@ actor BalanceReconciler {
             await show(nil)
             return .reloaded
         case let .compared(reloaded, still):
-            await show(reloaded.cursor)
+            await show(reloaded)
             await write(still)
             return .serverNumbers
         }
     }
 
-    /// The screens show the numbers of these checks, or their own (`nil`). Home reads again at once: the copy did not
-    /// change, so nothing else would wake it (#500).
-    private func show(_ cursor: Int?) async {
-        guard memory.serverCursor() != cursor else { return }
-        memory.setServerCursor(cursor)
+    /// The screens show these server numbers, or their own (`nil`). Home reads again at once: the copy did not change,
+    /// so nothing else would wake it (#500).
+    private func show(_ numbers: ServerNumbers?) async {
+        guard memory.serverNumbers() != numbers else { return }
+        memory.setServerNumbers(numbers)
         await store.numbersChanged()
     }
 
     private enum Comparison {
-        case compared(SyncChecks, [CheckDifference])
+        /// The numbers to show should the copy differ — of the checks and the copy's account, read with them — and
+        /// what differs.
+        case compared(ServerNumbers?, [CheckDifference])
         /// Nothing to compare: no checks, a copy changed past its last page, or one not readable.
         case skipped(BalanceCheckOutcome)
     }
@@ -244,7 +278,8 @@ actor BalanceReconciler {
             // One read of the store: a phrase's records written between the checks and the rows would be a difference
             guard let copy = try await store.asSynced() else { return .skipped(.copyChanged) }
             guard let checks = SyncChecks(copy.checks) else { return .skipped(.noChecks) }
-            return .compared(checks, MoneyBook(clean: copy).differences(from: checks))
+            let numbers = copy.owner.map { ServerNumbers(owner: $0, cursor: checks.cursor) }
+            return .compared(numbers, MoneyBook(clean: copy).differences(from: checks))
         } catch {
             Self.logger.error("Balance check: the copy is not readable: \(String(describing: error), privacy: .public)")
             return .skipped(.noChecks)

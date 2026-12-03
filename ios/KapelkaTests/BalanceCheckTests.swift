@@ -85,7 +85,7 @@ struct BalanceCheckTests {
         #expect(outcome == .matched)
         #expect(harness.reloads.value == 0)
         #expect(await harness.runs().isEmpty)
-        #expect(harness.memory.serverCursor() == nil)
+        #expect(harness.memory.serverNumbers() == nil)
     }
 
     @Test("не совпало — одна полная загрузка; после неё сошлось — ничего больше")
@@ -98,7 +98,7 @@ struct BalanceCheckTests {
         #expect(outcome == .reloaded)
         #expect(harness.reloads.value == 1)
         #expect(await harness.runs().isEmpty)
-        #expect(harness.memory.serverCursor() == nil)
+        #expect(harness.memory.serverNumbers() == nil)
     }
 
     @Test("снова не совпало — числа сервера и «Остаток не сошёлся» с id счёта и разницей")
@@ -110,7 +110,7 @@ struct BalanceCheckTests {
 
         #expect(outcome == .serverNumbers)
         #expect(harness.reloads.value == 1)
-        #expect(harness.memory.serverCursor() == 11)
+        #expect(harness.memory.serverNumbers() == ServerNumbers(owner: CopyFixtures.owner, cursor: 11))
         let runs = await harness.runs()
         #expect(runs.count == 1)
         let run = try #require(runs.first)
@@ -158,7 +158,7 @@ struct BalanceCheckTests {
         let outcome = await harness.reconciler().check()
 
         #expect(outcome == .matched)
-        #expect(harness.memory.serverCursor() == nil)
+        #expect(harness.memory.serverNumbers() == nil)
     }
 
     @Test("месяц сверки — из checks, а не из часов телефона")
@@ -233,7 +233,7 @@ struct BalanceCheckTests {
         #expect(outcome == .copyChanged)
         #expect(harness.reloads.value == 0)
         #expect(await harness.runs().isEmpty)
-        #expect(harness.memory.serverCursor() == nil)
+        #expect(harness.memory.serverNumbers() == nil)
 
         // The next synchronisation brings the row with checks that count it: they match
         try await harness.store.apply(
@@ -260,7 +260,7 @@ struct BalanceCheckTests {
 
         #expect(await harness.reconciler().check() == .serverNumbers)
 
-        #expect(harness.memory.serverCursor() == 10)
+        #expect(harness.memory.serverNumbers() == ServerNumbers(owner: CopyFixtures.owner, cursor: 10))
         #expect(await eventually { woken.value > 0 })
     }
 
@@ -367,7 +367,7 @@ struct BalanceCheckTests {
 
         #expect(await harness.server.queries().map { $0["since"] } == ["0", "0"])
         #expect(outcomes.value == [.serverNumbers])
-        #expect(memory.serverCursor() == 3)
+        #expect(memory.serverNumbers() == ServerNumbers(owner: CopyFixtures.owner, cursor: 3))
         let runs = await journal.makeJournal().runs()
         #expect(runs.map(\.command) == [.balanceCheck])
     }
@@ -410,14 +410,60 @@ final class Outcomes: @unchecked Sendable {
 final class MemoryBalanceCheck: BalanceCheckMemory, @unchecked Sendable {
     private let lock = NSLock()
     private var reload: Date?
-    private var cursor: Int?
+    private var numbers: ServerNumbers?
 
-    init(serverCursor: Int? = nil) {
-        cursor = serverCursor
+    init(serverNumbers: ServerNumbers? = nil) {
+        numbers = serverNumbers
     }
 
     func lastReload() -> Date? { lock.withLock { reload } }
     func setLastReload(_ moment: Date) { lock.withLock { reload = moment } }
-    func serverCursor() -> Int? { lock.withLock { cursor } }
-    func setServerCursor(_ cursor: Int?) { lock.withLock { self.cursor = cursor } }
+    func serverNumbers() -> ServerNumbers? { lock.withLock { numbers } }
+    func setServerNumbers(_ numbers: ServerNumbers?) { lock.withLock { self.numbers = numbers } }
+}
+
+/// The check's memory in the app's defaults (#528): the server numbers go with the account they were counted for, and
+/// a cursor kept before that (`balanceCheck.serverCursor`, #521) belongs to no account.
+@Suite("Память сверки в UserDefaults", .serialized)
+final class DefaultsBalanceCheckMemoryTests {
+    private let suite = "kapelka.tests.balance-check"
+
+    init() {
+        UserDefaults.standard.removePersistentDomain(forName: suite)
+    }
+
+    deinit {
+        UserDefaults.standard.removePersistentDomain(forName: suite)
+    }
+
+    private func memory() throws -> (DefaultsBalanceCheckMemory, UserDefaults) {
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        return (DefaultsBalanceCheckMemory(defaults: defaults), defaults)
+    }
+
+    @Test("числа сервера — только для копии своего аккаунта; «нет» стирает их")
+    func ownAccountOnly() throws {
+        let (memory, _) = try memory()
+        memory.setServerNumbers(ServerNumbers(owner: CopyFixtures.owner, cursor: 7))
+
+        #expect(memory.serverNumbers() == ServerNumbers(owner: CopyFixtures.owner, cursor: 7))
+        #expect(memory.serverCursor(of: CopyFixtures.owner) == 7)
+        #expect(memory.serverCursor(of: CopyFixtures.otherOwner) == nil)
+        #expect(memory.serverCursor(of: nil) == nil)
+
+        memory.setServerNumbers(nil)
+        #expect(memory.serverNumbers() == nil)
+    }
+
+    @Test("курсор, сохранённый до #528 без аккаунта, не действует и уходит с первой записью")
+    func cursorWithoutAccount() throws {
+        let (memory, defaults) = try memory()
+        defaults.set(7, forKey: "balanceCheck.serverCursor")
+
+        #expect(memory.serverNumbers() == nil)
+        #expect(memory.serverCursor(of: CopyFixtures.owner) == nil)
+
+        memory.setServerNumbers(nil)
+        #expect(defaults.object(forKey: "balanceCheck.serverCursor") == nil)
+    }
 }

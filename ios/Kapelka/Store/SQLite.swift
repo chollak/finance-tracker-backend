@@ -58,6 +58,12 @@ final class SQLiteConnection {
         _ = try query(sql, values)
     }
 
+    /// Runs an `UPDATE` or a `DELETE` with `values` bound in order: how many rows it changed.
+    func update(_ sql: String, _ values: [SQLValue] = []) throws(StoreError) -> Int {
+        _ = try query(sql, values)
+        return Int(sqlite3_changes(handle))
+    }
+
     /// Every row of `sql`, each as its columns in order.
     func query(_ sql: String, _ values: [SQLValue] = []) throws(StoreError) -> [[SQLValue]] {
         var statement: OpaquePointer?

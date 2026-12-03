@@ -106,7 +106,7 @@ struct CopyAccountTests {
     func serverNumbersGo(_ way: CopyGoes) async throws {
         let harness = try OfflineHarness()
         try await harness.seeded()
-        harness.balanceCheck.setServerCursor(10)
+        harness.balanceCheck.setServerNumbers(ServerNumbers(owner: CopyFixtures.owner, cursor: 10))
 
         switch way {
         case .signOut:
@@ -119,19 +119,19 @@ struct CopyAccountTests {
             #expect(await harness.sync.sync(.pull) == .synced)
         }
 
-        #expect(harness.balanceCheck.serverCursor() == nil)
+        #expect(harness.balanceCheck.serverNumbers() == nil)
     }
 
     @Test("вход тем же пользователем — числа сервера на главной остаются (#521)")
     func serverNumbersStayForSameAccount() async throws {
         let harness = try OfflineHarness()
         try await harness.seeded()
-        harness.balanceCheck.setServerCursor(10)
+        harness.balanceCheck.setServerNumbers(ServerNumbers(owner: CopyFixtures.owner, cursor: 10))
 
         await harness.copy.signedIn(as: CopyFixtures.owner)
         #expect(await harness.sync.sync(.pull) == .synced)
 
-        #expect(harness.balanceCheck.serverCursor() == 10)
+        #expect(harness.balanceCheck.serverNumbers() == ServerNumbers(owner: CopyFixtures.owner, cursor: 10))
     }
 
     @Test("вход тем же пользователем — копия и операции на месте")

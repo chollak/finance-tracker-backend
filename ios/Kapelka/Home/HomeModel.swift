@@ -62,7 +62,8 @@ final class HomeModel {
     func reload() async {
         do {
             let store = copy.store
-            guard try await store.meta().hasCopy else {
+            let meta = try await store.meta()
+            guard meta.hasCopy else {
                 state = .noCopy
                 return
             }
@@ -74,7 +75,8 @@ final class HomeModel {
             input.settings = try await store.settings()
             input.usdRate = try await store.usdRate()
             input.checks = SyncChecks(try await store.checks())
-            input.serverCursor = memory.serverCursor()
+            // Only those the check found for this account's copy (#528)
+            input.serverCursor = memory.serverCursor(of: meta.owner)
             input.queued = queued
             state = .ready(HomeSummary.make(input, now: now()))
         } catch {
