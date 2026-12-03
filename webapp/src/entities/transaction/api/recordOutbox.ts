@@ -18,7 +18,7 @@ import {
 import { showUndoToast } from '@/shared/lib/undo';
 import type { Transaction } from '@/shared/types';
 import type { QueuedRecord, QueuedRecordInput } from '../model/outbox';
-import { pendingRecord, QUEUED_TITLE, queuedToastDetail, refusedToastDetail, type ListedRecord } from '../lib/pendingRecords';
+import { pendingRecord, QUEUED_TITLE, queuedToastDetail, refusedNotice, type ListedRecord } from '../lib/pendingRecords';
 import { transactionKeys } from './keys';
 import { deleteTransaction, refreshAfterRecordsChanged } from './mutations';
 
@@ -201,6 +201,7 @@ let running: Promise<OutboxFlush> | null = null;
 async function flush(queryClient: QueryClient, userId: string): Promise<OutboxFlush> {
   let sent = 0;
   let stopped: OutboxFlush['stopped'] = null;
+  const refused: QueuedRecord[] = [];
 
   for (const row of outboxOf(userId)) {
     // Taken back while an earlier one was being sent: it never goes
@@ -229,17 +230,19 @@ async function flush(queryClient: QueryClient, userId: string): Promise<OutboxFl
         stopped = isNoConnectionError(error) ? 'no-connection' : 'server';
         break;
       }
-      // The server will never take it (a record it finds invalid, the free limit): say so instead of trying forever —
-      // unless it was taken back
-      const quiet = takenBack(record.clientId);
+      // The server will never take it (a record it finds invalid, the free limit): say what and why instead of trying
+      // forever — unless it was taken back
+      if (!takenBack(record.clientId)) refused.push(record);
       await removeFromOutbox([record.clientId]);
-      if (!quiet) showUndoToast({ kind: 'info', title: 'Запись не отправилась', detail: refusedToastDetail(record) });
     } finally {
       sending.delete(record.clientId);
     }
   }
 
   if (sent > 0) refreshAfterRecordsChanged(queryClient, userId);
+  // One toast for all of them: a toast each would hide the earlier ones under the last (#422)
+  const notice = refusedNotice(refused);
+  if (notice) showUndoToast({ kind: 'info', ...notice });
   return { sent, stopped };
 }
 

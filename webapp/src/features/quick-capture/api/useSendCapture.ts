@@ -10,6 +10,7 @@ import { REQUEST_TIMEOUT_CODE } from '@/shared/api';
 import { ROUTES } from '@/shared/lib/constants/routes';
 import { toLocalDate } from '@/shared/lib/dates';
 import type { OpenedFromState } from '@/shared/lib/navigation';
+import { overRecordLimit } from '@/shared/lib/money';
 import { isOffline } from '@/shared/lib/offline';
 import { showUndoToast } from '@/shared/lib/undo';
 import {
@@ -18,6 +19,7 @@ import {
   OFFLINE_NOT_UNDERSTOOD,
   notWrittenNotice,
   sendFailedNotice,
+  tooLargeOnDeviceNotice,
   withoutAmountNotice,
   type CaptureNotice,
 } from '../model/captureNotices';
@@ -38,6 +40,9 @@ function notify(notice: CaptureNotice): void {
  * nothing was sent at all.
  */
 export type SendOutcome = 'review' | 'on-device' | 'kept' | 'timed-out' | 'skipped';
+
+/** «Машина» as the phrase named it, «машина»: the server's names in «Не записал: …» are lower case too. */
+const lowerFirst = (text: string) => text.charAt(0).toLocaleLowerCase('ru-RU') + text.slice(1);
 
 const timedOut = (error: unknown): boolean =>
   typeof error === 'object' && error !== null && (error as { code?: unknown }).code === REQUEST_TIMEOUT_CODE;
@@ -119,6 +124,13 @@ export function useSendCapture() {
     });
     if (!result.ok) {
       notify(NO_DOLLAR_ACCOUNT);
+      return 'kept';
+    }
+    // #422: the server would refuse it after the connection is back — said now, and the phrase waits to be corrected
+    const tooLarge = result.records.filter((record) => overRecordLimit(record.amountMinor));
+    if (tooLarge.length > 0) {
+      const names = tooLarge.map((record) => lowerFirst(record.note || record.categoryName));
+      notify(tooLargeOnDeviceNotice(names, tooLarge.length === result.records.length) ?? NOT_UNDERSTOOD);
       return 'kept';
     }
     writeOnDevice(queryClient, userId, result.records);

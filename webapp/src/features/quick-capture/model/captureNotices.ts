@@ -1,5 +1,5 @@
 import { REQUEST_TIMEOUT_CODE } from '@/shared/api';
-import { NBSP } from '@/shared/lib/money';
+import { AMOUNT_TOO_LARGE, NBSP } from '@/shared/lib/money';
 import { insideTelegram } from '@/shared/lib/telegram';
 import type { CapturedNotWritten } from './types';
 
@@ -98,7 +98,7 @@ export function withoutAmountNotice(names: readonly string[]): CaptureNotice | n
 function notWrittenReason(item: CapturedNotWritten, partOfPhrase = true): string {
   switch (item.reason) {
     case 'amount_too_large':
-      return `сумма больше 1${NBSP}000${NBSP}000${NBSP}000`;
+      return AMOUNT_TOO_LARGE;
     case 'amount_invalid':
       return 'сумма должна быть числом больше нуля';
     case 'no_account':
@@ -137,6 +137,19 @@ export function notWrittenNotice(items: readonly CapturedNotWritten[], withoutAm
   const shared = rest.every((entry) => entry.reason === first.reason);
   const detail = shared ? capitalized(first.reason) : `${capitalized(first.name)} — ${first.reason}; ещё${NBSP}${rest.length}`;
   return { title: namesTitle('Не записал: ', entries.map((entry) => entry.name)), detail };
+}
+
+/**
+ * A phrase read on the device with an amount over the server's limit (#422): not written, the text stays in the field.
+ * All of it over — the words of the server's refusal (`notWrittenNotice`); a part over — «Не записал фразу» and the
+ * part, so no one thinks the rest went.
+ */
+export function tooLargeOnDeviceNotice(names: readonly string[], wholePhrase: boolean): CaptureNotice | null {
+  const items = names.map((description) => ({ description, reason: 'amount_too_large' as const }));
+  if (wholePhrase) return notWrittenNotice(items, []);
+  const shown = withName(items);
+  if (shown.length === 0) return null;
+  return { title: 'Не записал фразу', detail: `${capitalized(shown.map((item) => item.description).join(', '))} — ${AMOUNT_TOO_LARGE}` };
 }
 
 /**
