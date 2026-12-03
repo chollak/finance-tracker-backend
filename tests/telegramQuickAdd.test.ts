@@ -1,4 +1,4 @@
-import { createTextMessageHandler } from '../src/delivery/messaging/telegram/handlers/messageHandlers';
+import { createTextMessageHandler, refuseTooLongText } from '../src/delivery/messaging/telegram/handlers/messageHandlers';
 import { Transaction } from '../src/modules/transaction/domain/transactionEntity';
 
 /**
@@ -128,6 +128,18 @@ describe('the amount after a quick-add category (FT-207)', () => {
 
     expect(create).not.toHaveBeenCalled();
     expect(lastReply(reply)).toBe('Напишите сумму, например: <b>25к</b> или <b>25 000</b>.');
+    expect(session.pendingAction).toEqual({ type: 'awaiting_amount', category: 'coffee' });
+  });
+
+  // #562: the long-text refusal stands aside for the amount of a quick-add category — that text has its own answer
+  it('a long text after a quick-add category goes past the long-text refusal to the amount handler', async () => {
+    const { ctx, reply, session } = quickAddContext('кофе 25к '.repeat(300));
+    const next = jest.fn().mockResolvedValue(undefined);
+
+    await refuseTooLongText(ctx as any, next);
+
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(reply).not.toHaveBeenCalled();
     expect(session.pendingAction).toEqual({ type: 'awaiting_amount', category: 'coffee' });
   });
 });

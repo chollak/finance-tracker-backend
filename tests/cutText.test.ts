@@ -1,3 +1,5 @@
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import { cutText } from '../src/shared/domain/text/cutText';
 
 /**
@@ -56,8 +58,17 @@ describe('cutText (#559)', () => {
     expect(cutText(`${'а'.repeat(35)}${FLAG}${'б'.repeat(20)}`, 40)).toBe(`${'а'.repeat(35)}${FLAG}…`);
     // Three flags: 12 units; at 10 units before «…» two whole flags are kept, not two and a half
     expect(cutText(`${FLAG}${FLAG}${FLAG}${'б'.repeat(20)}`, 11)).toBe(`${FLAG}${FLAG}…`);
+    // Three flags: 12 units; at 8 units before «…» exactly two whole flags fit — an even run, nothing to drop
+    expect(cutText(`${FLAG}${FLAG}${FLAG}${'б'.repeat(3)}`, 9)).toBe(`${FLAG}${FLAG}…`);
     // A lone indicator the text itself had is not the cut's doing: kept
     expect(cutText(`${'а'.repeat(37)}\u{1F1FA}${'б'.repeat(20)}`, 40)).toBe(`${'а'.repeat(37)}\u{1F1FA}…`);
+  });
+
+  // #562: the joiner is written in the source as an escape; the character itself is invisible in an editor and in a diff
+  it('has no invisible zero-width joiner in its source', () => {
+    const source = readFileSync(join(__dirname, '../src/shared/domain/text/cutText.ts'), 'utf8');
+    expect(source).not.toContain('\u200D');
+    expect(source).toContain('\\u200D');
   });
 
   it('trims the spaces before «…»', () => {

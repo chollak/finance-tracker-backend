@@ -27,6 +27,7 @@ import { ProcessTextInputUseCase } from '../src/modules/voiceProcessing/applicat
 import { QuickCaptureService } from '../src/modules/quickCapture/application/quickCaptureService';
 import { TransactionLearningService } from '../src/shared/application/learning/transactionLearning';
 import { winstonLogger } from '../src/shared/infrastructure/logging';
+import { MAX_CAPTURE_TEXT_LENGTH } from '../src/modules/voiceProcessing/domain/captureTextLimit';
 import { DatabaseFile, prepareDatabaseOnce } from './helpers/testDatabase';
 import { networkError, Refusal, REFUSAL, StandModules, TelegramStand } from './helpers/telegramStand';
 
@@ -131,7 +132,8 @@ describe('bot record messages (FT-122)', () => {
     return transactions;
   }
 
-  async function start(): Promise<Running> {
+  /** `subscription: false` — the bot without SubscriptionModule: its fallback chain, no free limit (#562). */
+  async function start({ subscription = true }: { subscription?: boolean } = {}): Promise<Running> {
     const ds = await db.open();
 
     const categoryModule = new CategoryModule(new SqliteCategoryRepository(ds));
@@ -177,7 +179,7 @@ describe('bot record messages (FT-122)', () => {
       categoryModule,
       userModule,
       botMessageModule,
-      subscriptionModule,
+      ...(subscription ? { subscriptionModule } : {}),
       quickCaptureModule: { getQuickCaptureService: () => ({ capture, captureWithAmount }) },
       voiceModule: { getProcessVoiceInputUseCase: () => ({ execute: voice }) },
     };
@@ -187,9 +189,9 @@ describe('bot record messages (FT-122)', () => {
   }
 
   /** The bot process stops: the connection closes; what is in memory is gone. */
-  async function restart(): Promise<void> {
+  async function restart(options: { subscription?: boolean } = {}): Promise<void> {
     await running.ds.destroy();
-    running = await start();
+    running = await start(options);
   }
 
   /**
@@ -652,6 +654,43 @@ describe('bot record messages (FT-122)', () => {
 
     const closed = await write('кофе 25к '.repeat(300));
     expect(text(closed)).toContain('Сообщение слишком длинное');
+    expect(running.capture).toHaveBeenCalledTimes(1);
+  });
+
+  // #562: the bot without SubscriptionModule has its own chain; the long text is refused there too, the question open
+  it('without the subscription module too, a text too long to parse is refused and the amount question stays open', async () => {
+    await restart({ subscription: false });
+    const message = await write('обед с командой 145к', [lunch]);
+    const [id] = await recordIdsOf(message);
+    await press(message, 'Изменить');
+    await press(message, 'Сумму');
+
+    const refusal = await write('кофе 25к '.repeat(300));
+
+    expect(text(refusal)).toContain('Сообщение слишком длинное');
+    expect((await awaiting())?.messageId).toBe(message);
+    expect(running.capture).toHaveBeenCalledTimes(1);
+
+    await write('150к');
+    expect((await record(id)).amountMinor).toBe(15_000_000);
+  });
+
+  // #562: the border is MAX_CAPTURE_TEXT_LENGTH: a text of exactly 2000 characters answers «Сумму», 2001 is refused
+  it('answers «Сумму» with a text of exactly the longest length and refuses one character more', async () => {
+    const message = await write('обед с командой 145к', [lunch]);
+    const [id] = await recordIdsOf(message);
+    await press(message, 'Изменить');
+    await press(message, 'Сумму');
+
+    const tooLong = `150к${' '.repeat(MAX_CAPTURE_TEXT_LENGTH - 3)}`;
+    expect(tooLong).toHaveLength(MAX_CAPTURE_TEXT_LENGTH + 1);
+    const refusal = await write(tooLong);
+    expect(text(refusal)).toContain('Сообщение слишком длинное');
+    expect((await record(id)).amountMinor).toBe(14_500_000);
+    expect((await awaiting())?.messageId).toBe(message);
+
+    await write(tooLong.slice(0, MAX_CAPTURE_TEXT_LENGTH));
+    expect((await record(id)).amountMinor).toBe(15_000_000);
     expect(running.capture).toHaveBeenCalledTimes(1);
   });
 

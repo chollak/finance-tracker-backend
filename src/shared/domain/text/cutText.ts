@@ -1,7 +1,7 @@
 // A regional indicator: a flag is two of them, one alone is drawn as a letter in a box
 const REGIONAL_INDICATOR = /^[\uD83C][\uDDE6-\uDDFF]$/;
 // Zero-width joiners at the end: written as an escape, the character itself is invisible in an editor (#562)
-const TRAILING_JOINERS = /‍+$/;
+const TRAILING_JOINERS = /\u200D+$/;
 
 function isRegionalIndicator(codePoint: string | undefined): boolean {
   return codePoint !== undefined && REGIONAL_INDICATOR.test(codePoint);
