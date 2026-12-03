@@ -131,6 +131,7 @@ describe('bot messages (FT-122)', () => {
       state: {
         ...message.state,
         notes: ['«Такси» — без суммы, не записал.'],
+        unasked: [{ description: 'хлеб', category: 'Продукты', type: 'expense', date: '2026-10-16' }],
         large: { index: 1, replyClosed: true },
         declined: ['tx-3'],
         back: 'confirm',
@@ -148,6 +149,7 @@ describe('bot messages (FT-122)', () => {
       assumed: { 'tx-2': { written: '45', amountMinor: 4_500_000 } },
       missing: [{ description: 'такси', category: 'Транспорт', type: 'expense', date: '2026-10-16' }],
       notes: ['«Такси» — без суммы, не записал.'],
+      unasked: [{ description: 'хлеб', category: 'Продукты', type: 'expense', date: '2026-10-16' }],
       large: { index: 1, replyClosed: true },
       declined: ['tx-3'],
       back: 'confirm',

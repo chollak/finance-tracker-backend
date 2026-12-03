@@ -37,7 +37,7 @@ import {
 } from '../utils/recordMessageView';
 import { AmountReply, amountReplyText, parseAmountCorrection, parseAmountReply, refusalText, writtenAmountMatches } from '../utils/amountReply';
 import { botUserId } from '../utils/userCategories';
-import { COMMAND } from '../utils/command';
+import { COMMAND, commandTrigger } from '../utils/command';
 import { messageClientId, withMessageClientId } from '../utils/messageClientId';
 import { checkTelegramLimit } from '../middleware/subscriptionMiddleware';
 import { notWrittenText } from '../utils/notWrittenText';
@@ -59,7 +59,7 @@ const logger = createLogger(LogCategory.TELEGRAM);
  * the records through the transaction use cases and draws the message again.
  */
 export function registerRecordHandlers(bot: Telegraf<BotContext>) {
-  bot.command('undo', handleUndo);
+  bot.command(commandTrigger('undo'), handleUndo);
   bot.action(RECORD_CALLBACK_PATTERN, handleRecordPress);
   // Buttons of confirmations sent before FT-122: the message is taken over by the new flow
   bot.action(/^(edit|delete|confirm):(.+)$/, handleEarlierButton);
@@ -308,7 +308,7 @@ async function closeOpenQuestion(ctx: BotContext): Promise<void> {
 }
 
 /** /undo, as Telegram sends it: alone, with the bot's name, or with words after it. */
-const UNDO_COMMAND = /^\/undo(@\S+)?(\s|$)/;
+const UNDO_COMMAND = /^\/undo(@\S+)?(\s|$)/i;
 
 /**
  * Ahead of the command handlers: a command closes the open question first. Not /undo: what it does depends on the
@@ -494,7 +494,11 @@ async function closeUnwritten(
   let closed: PressResult;
   let names: string[];
   if (question.kind === 'large') {
-    names = question.held.map(record => quoted(recordName(record)));
+    // What had no amount was never asked, but it is of the same phrase (#421)
+    names = [
+      ...question.held.map(record => quoted(recordName(record))),
+      ...(message.state.unasked ?? []).map(item => quoted(itemName(item))),
+    ];
     const state: RecordMessageState = {
       ...message.state,
       selected: 0,
@@ -513,11 +517,15 @@ async function closeUnwritten(
   await sayNotWritten(ctx, log, await log.save(message, { mode: closed.mode, state }), reply);
 }
 
-/** The reply of /undo that closed a question — «Не записал «Такси».» — and the message drawn with the question closed. */
+/**
+ * The reply of /undo that closed a question — «Не записал «Такси».» — and the message drawn with the question closed.
+ * The reply is kept as said before it is sent (#421): whether one cut off by a stop reached the chat is not known, and
+ * a second one reads as a second /undo. The message redrawn says what was not written either way.
+ */
 async function sayNotWritten(ctx: BotContext, log: BotMessageLog, message: BotMessage, reply: string): Promise<void> {
-  await ctx.reply(escapeHtml(reply), { parse_mode: 'HTML' });
   const closed = message.state.undoClosed;
   const said = closed ? await log.save(message, { state: { ...message.state, undoClosed: { ...closed, replied: true } } }) : message;
+  await ctx.reply(escapeHtml(reply), { parse_mode: 'HTML' });
   await redrawRecordMessage(ctx, said);
 }
 
@@ -614,7 +622,7 @@ async function sayUndone(ctx: BotContext, log: BotMessageLog, message: BotMessag
  * /undo sent again after a restart (FT-172): it takes no other message. If the bot stopped before the first one was
  * done, it is finished on its own message: before it kept what it cancels — nothing is cancelled yet, so it is done
  * now; after — the records it kept are cancelled if they are not yet, and the reply goes out. Once the reply went out,
- * nothing more happens.
+ * the message is only drawn again, in case the stop came while it was redrawn (#421).
  */
 async function finishRepeatedUndo(ctx: BotContext, log: BotMessageLog, handled: HandledMessage): Promise<void> {
   logger.info('Telegram sent /undo again; it cancels nothing more', { userId: ctx.from?.id });
@@ -623,10 +631,16 @@ async function finishRepeatedUndo(ctx: BotContext, log: BotMessageLog, handled: 
   // It closed a question with nothing written (#318): only its reply is left to send, if it did not go out
   const closed = message.state.undoClosed;
   if (closed?.by === handled.clientId) {
-    if (!closed.replied) await sayNotWritten(ctx, log, message, closed.reply);
+    // Said already: only the message may be left with its old buttons, if the stop came while it was redrawn (#421)
+    if (closed.replied) await redrawRecordMessage(ctx, message);
+    else await sayNotWritten(ctx, log, message, closed.reply);
     return;
   }
-  if (message.state.undoMessageId !== undefined) return;
+  if (message.state.undoMessageId !== undefined) {
+    // The reply went out; the stop may have come while the message was redrawn (#421)
+    await redrawRecordMessage(ctx, message);
+    return;
+  }
   const input = await recordMessageInput(ctx, message);
   // Stopped before the question closed: it is closed now
   const question = unwrittenQuestion(message, input);
@@ -738,10 +752,6 @@ async function answerWithAmount(
   return true;
 }
 
-function userNameOf(ctx: BotContext): string {
-  return `${ctx.from?.first_name || ''} ${ctx.from?.last_name || ''}`.trim() || 'User';
-}
-
 /**
  * The answer to «Сколько?» (FT-123): the first item named without an amount is written with it — through
  * the capture pipeline, so its guesses read as a phrase's — and confirmed in a message of its own, which asks
@@ -774,7 +784,6 @@ async function answerMissing(ctx: BotContext, log: BotMessageLog, message: BotMe
       kind: reply.account,
     },
     userId,
-    userName: userNameOf(ctx),
     source: 'telegram',
     // The answer sent again after a restart writes nothing (FT-167)
     ...withMessageClientId(ctx),

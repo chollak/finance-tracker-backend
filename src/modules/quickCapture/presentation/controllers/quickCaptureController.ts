@@ -36,7 +36,7 @@ export function createQuickCaptureRouter(
   // signs in and body.userId becomes the signed-in user (writeAsSignedInUser), so a capture is never for someone else.
   router.post('/', allowShortcutCapture, async (req: Request, res: Response) => {
     try {
-      const { text, source, userId, userName, clientId, capturedAt } = req.body ?? {};
+      const { text, source, userId, clientId, capturedAt } = req.body ?? {};
 
       if (!text || typeof text !== 'string' || text.trim().length === 0) {
         const error = ErrorFactory.validation('Text is required and cannot be empty', 'text');
@@ -79,7 +79,6 @@ export function createQuickCaptureRouter(
       const result = await quickCaptureService.capture({
         text,
         userId: resolvedUserId,
-        userName: typeof userName === 'string' ? userName : undefined,
         source,
         ...(isClientId(clientId) ? { clientId } : {}),
         ...(capturedAtMoment ? { capturedAt: capturedAtMoment } : {}),

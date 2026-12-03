@@ -47,6 +47,7 @@ export interface LargeAmountQuestion {
 export interface UndoClosedQuestion {
   by: string;
   reply: string;
+  /** Kept just before the reply is sent (#421): a repeat sends no second one, it only redraws the message. */
   replied?: boolean;
 }
 
@@ -75,6 +76,11 @@ export interface RecordMessageState {
   missing?: ItemWithoutAmount[];
   /** What was not written, in the order it happened: «"Такси" — без суммы, не записал.» (FT-123). */
   notes?: string[];
+  /**
+   * Named without an amount when a large amount took the question: noted as not written, never asked. /undo of the
+   * large amount names them in its reply too (#421).
+   */
+  unasked?: ItemWithoutAmount[];
   /** The large-amount question, while the message is on the `large` screen (FT-123). */
   large?: LargeAmountQuestion;
   /**
@@ -84,8 +90,8 @@ export interface RecordMessageState {
   declined?: string[];
   /**
    * /undo closed the message's question instead of cancelling records (#318): the chat message that did it, by
-   * its client id, what it answered, and whether the answer went out. Sent again after a restart, that /undo
-   * does nothing more than say so, if its answer did not go out.
+   * its client id, what it answered, and whether the answer was sent. Sent again after a restart, that /undo
+   * does nothing more than say so, if its answer was not sent, and draw the message again.
    */
   undoClosed?: UndoClosedQuestion;
   /** Where «‹ Назад» of the category picker leads: back to the confirmation after «Другая» (FT-123). */

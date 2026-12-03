@@ -241,7 +241,6 @@ so even rejected requests consume budget.
 ```json
 {
   "text": "такси 18к",
-  "userName": "Shukur",
   "source": "miniapp"
 }
 ```
@@ -250,7 +249,7 @@ so even rejected requests consume budget.
 |---|---|---|---|
 | `text` | `string` | yes | Must be a non-empty string with non-whitespace content. Max **2000 characters** (checked on the raw string, before trimming). Trimmed before parsing; the trimmed value is echoed back as `data.text`. |
 | `userId` | `string` | no | The signed-in user's Telegram id, if sent at all (the Mini App still sends it); someone else's is `403 ACCESS_DENIED`, a value that is not one non-blank string is `400 INVALID_USER_ID` (FT-162). The owner is always the signed-in user. |
-| `userName` | `string` | no | Passed to the parser/user pipeline. A non-string value is silently treated as absent. |
+| `userName` | `string` | no | Accepted and ignored: no record stores a name, so it left the capture path (#438). |
 | `source` | `"telegram" \| "miniapp" \| "ios_shortcut"` | no | Validated against the enum and echoed back. Since FT-103 it is **stored on every created record** (`transactions.source`); without it the records get `miniapp`. |
 | `clientId` | `string` | no | FT-106. The client's id for this capture: letters, digits and `-`, up to 64. A repeat returns the records of the first capture (`repeated: true`) without parsing again; see [docs/pastel/api.md](pastel/api.md#повтор-из-офлайн-очереди-ft-106). |
 | `capturedAt` | `string` | no | FT-175. When the phrase was typed on the phone: ISO 8601 with seconds and a time zone, `2026-10-27T09:15:00+05:00` or `2026-10-27T04:15:00.250Z`. The records are dated by that day, «вчера» is the day before it. `null` is the same as absent. See [Time of input](#time-of-input-capturedat). |
@@ -353,7 +352,7 @@ X-Shortcut-Capture-Token: <SHORTCUT_CAPTURE_TOKEN>
 | `accountName` | `string` | no | The Kapelka account the phone maps the card to (FT-179 settings), up to 100 characters. Blank or `null` is none. |
 | `clientId` | `string` | **yes** | One per payment, the same on every retry: letters, digits and `-`, up to 64 (a UUID). |
 | `capturedAt` | `string` | no — send it | When the payment was made (the automation ran), in the format of [Time of input](#time-of-input-capturedat). The record is dated by its Tashkent day, with the same limits: older than 30 days — `400`, more than 24 hours ahead — the server's day. Without it — the server's today. |
-| `userName` | `string` | no | As for a phrase. |
+| `userName` | `string` | no | Accepted, not stored: no record keeps a name (#438). |
 
 `userId`, `source` and `text` in the body are ignored: the owner comes from auth (a Shortcut token writes for
 `SHORTCUT_CAPTURE_OWNER`), the source is always `apple_pay`. Unknown fields are ignored.
@@ -796,7 +795,7 @@ curl -sS -X POST http://localhost:3000/api/quick-capture \
 curl -sS -X POST https://<tunnel-host>/api/quick-capture \
   -H 'Content-Type: application/json' \
   -H "Authorization: tma $TELEGRAM_INIT_DATA" \
-  -d '{"text":"кофе 35000","userId":"<TELEGRAM_ID>","userName":"Shukur","source":"miniapp"}'
+  -d '{"text":"кофе 35000","userId":"<TELEGRAM_ID>","source":"miniapp"}'
 ```
 
 ### Needs review
@@ -854,7 +853,7 @@ With nothing else in the text the status is `no_transaction` and the ack is
 ## Telegram uses the same boundary
 
 - **Text messages** (`createTextMessageHandler`, `src/delivery/messaging/telegram/handlers/messageHandlers.ts`) call
-  `quickCaptureModule.getQuickCaptureService().capture({ text, userId, userName, source: 'telegram', clientId,
+  `quickCaptureModule.getQuickCaptureService().capture({ text, userId, source: 'telegram', clientId,
   inputDay })` — the exact same service the HTTP route calls. Telegram is a client of the boundary, not a parallel
   implementation. `clientId` is the message's (FT-167); `inputDay` is the day it was sent (FT-182, below).
 - **Voice messages** still go through `ProcessVoiceInputUseCase` (download → transcription → parse); `capture()` takes

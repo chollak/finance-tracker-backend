@@ -26,7 +26,6 @@ export type QuickCaptureStatus = 'saved' | 'needs_review' | 'no_transaction';
 export interface QuickCaptureRequest {
   text: string;
   userId: string;
-  userName?: string;
   /** Echoed back for client-side routing and stored on every record (FT-103); `miniapp` when absent. */
   source?: CaptureSource;
   /**
@@ -129,7 +128,6 @@ export interface AmountAnswerRequest {
     kind?: 'cash' | 'card';
   };
   userId: string;
-  userName?: string;
   source?: CaptureSource;
   /** The client's id for the answer (FT-167): the bot's answer sent again after a restart writes nothing. */
   clientId?: string;

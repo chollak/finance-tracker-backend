@@ -42,9 +42,9 @@ describe('account and currency of every record (FT-103)', () => {
       await account('Наличные', 'cash');
       await account('Humo', 'card');
 
-      const cash = await capture.execute('кофе 25000 нал', 'user-1', undefined, { source: 'telegram' });
-      const card = await capture.execute('продукты 186400 картой', 'user-1');
-      const humo = await capture.execute('аптека 50000 humo', 'user-1');
+      const cash = await capture.execute('кофе 25000 нал', 'user-1', { source: 'telegram' });
+      const card = await capture.execute('продукты 186400 картой', 'user-1', { source: 'miniapp' });
+      const humo = await capture.execute('аптека 50000 humo', 'user-1', { source: 'miniapp' });
 
       expect(cash.transactions[0]).toMatchObject({ accountName: 'Наличные', currency: 'UZS', amount: 25000, category: 'Кафе' });
       expect(card.transactions[0]).toMatchObject({ accountName: 'Карта' });
@@ -56,7 +56,7 @@ describe('account and currency of every record (FT-103)', () => {
     });
 
     it('names the category by its id and the amount in minor units, as the review screen needs them (FT-114)', async () => {
-      const result = await capture.execute('кофе 25000', 'user-1');
+      const result = await capture.execute('кофе 25000', 'user-1', { source: 'miniapp' });
       const record = await stored(result.transactions[0].id);
 
       expect(result.transactions[0]).toMatchObject({ categoryId: record.categoryId, category: 'Кафе', amountMinor: 2500000 });
@@ -64,7 +64,7 @@ describe('account and currency of every record (FT-103)', () => {
     });
 
     it('without a word for the account, the default one — and says so; «кофе» names the category (FT-138)', async () => {
-      const result = await capture.execute('кофе 25000', 'user-1');
+      const result = await capture.execute('кофе 25000', 'user-1', { source: 'miniapp' });
 
       expect(result.transactions[0].assumptions).toEqual([
         { kind: 'account', name: 'Карта', reason: 'default' },
@@ -72,9 +72,9 @@ describe('account and currency of every record (FT-103)', () => {
     });
 
     it('«кофе 45» is 45 000 сум; «кофе 500 сум» and «45к» are as written', async () => {
-      const short = await capture.execute('кофе 45', 'user-1');
-      const marked = await capture.execute('кофе 500 сум', 'user-1');
-      const full = await capture.execute('кофе 45к', 'user-1');
+      const short = await capture.execute('кофе 45', 'user-1', { source: 'miniapp' });
+      const marked = await capture.execute('кофе 500 сум', 'user-1', { source: 'miniapp' });
+      const full = await capture.execute('кофе 45к', 'user-1', { source: 'miniapp' });
 
       expect(short.transactions[0]).toMatchObject({ amount: 45000, amountMinor: 4500000 });
       expect(short.transactions[0].assumptions).toContainEqual({ kind: 'thousands', written: '45', amount: 45000 });
@@ -86,7 +86,7 @@ describe('account and currency of every record (FT-103)', () => {
     it('«кэшбэк 870» is 870 сум of income on the default account, not cash and not thousands', async () => {
       await account('Наличные', 'cash');
 
-      const result = await capture.execute('кэшбэк 870', 'user-1');
+      const result = await capture.execute('кэшбэк 870', 'user-1', { source: 'miniapp' });
 
       expect(result.transactions[0]).toMatchObject({ type: 'income', amount: 870, category: 'Кэшбэк', accountName: 'Карта' });
     });
@@ -95,7 +95,7 @@ describe('account and currency of every record (FT-103)', () => {
       await records.book.listForUser('user-1');
       await account('Humo', 'card');
 
-      const result = await capture.execute('перевел 500000 на Humo', 'user-1');
+      const result = await capture.execute('перевел 500000 на Humo', 'user-1', { source: 'miniapp' });
 
       expect(result.transactions[0]).toMatchObject({ semanticType: 'own_transfer', accountName: 'Карта' });
     });
@@ -103,14 +103,14 @@ describe('account and currency of every record (FT-103)', () => {
     it('«наушники 55$» is 55.00 USD on the dollar account', async () => {
       await account('Доллары', 'cash', 'USD');
 
-      const result = await capture.execute('наушники 55$', 'user-1');
+      const result = await capture.execute('наушники 55$', 'user-1', { source: 'miniapp' });
 
       expect(result.transactions[0]).toMatchObject({ amount: 55, amountMinor: 5500, currency: 'USD', accountName: 'Доллары', needsReview: false });
       expect(await stored(result.transactions[0].id)).toMatchObject({ amountMinor: 5500, currency: 'USD' });
     });
 
     it('without a dollar account the dollars are kept and the record waits for review', async () => {
-      const result = await capture.execute('наушники 55$', 'user-1');
+      const result = await capture.execute('наушники 55$', 'user-1', { source: 'miniapp' });
       const record = await stored(result.transactions[0].id);
 
       expect(record).toMatchObject({ amountMinor: 5500, currency: 'USD', needsReview: true });
@@ -136,7 +136,7 @@ describe('account and currency of every record (FT-103)', () => {
       });
 
       // No word of the text names «Кафе», so it is the parser's own guess (FT-138)
-      const result = await capture.execute('посидели с коллегами. Вышло 45', 'user-1');
+      const result = await capture.execute('посидели с коллегами. Вышло 45', 'user-1', { source: 'miniapp' });
 
       expect(openAI.analyzeInput).toHaveBeenCalled();
       expect(result.transactions[0].amount).toBe(45000);
@@ -158,7 +158,7 @@ describe('account and currency of every record (FT-103)', () => {
         debts: [],
       });
 
-      const result = await capture.execute('кофе 25к налом и подписка 9.99 долларов', 'user-1');
+      const result = await capture.execute('кофе 25к налом и подписка 9.99 долларов', 'user-1', { source: 'miniapp' });
 
       expect(result.transactions.map(t => [t.accountName, t.currency, t.amountMinor])).toEqual([
         ['Наличные', 'UZS', 2500000],

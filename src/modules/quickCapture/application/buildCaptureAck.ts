@@ -1,4 +1,3 @@
-import { getCategoryById } from '../../../shared/domain/entities/Category';
 import { todayDateOnly } from '../../../shared/domain/dates/dateOnly';
 import { CaptureAck, CaptureAckAction, CapturedNotWritten, CapturedTransaction } from '../domain/quickCaptureTypes';
 
@@ -29,10 +28,6 @@ function formatAmountWithCurrency(transaction: CapturedTransaction): string {
   return `${sign}${formatAmount(transaction.amount, usd)} ${usd ? 'USD' : 'сум'}`;
 }
 
-function categoryName(category: string): string {
-  return getCategoryById(category)?.name ?? category;
-}
-
 function capitalize(value: string): string {
   return value.charAt(0).toLocaleUpperCase('ru-RU') + value.slice(1);
 }
@@ -54,7 +49,8 @@ function shownCategory(transaction: CapturedTransaction, name: string): string {
  * stands for the category, so a guessed one keeps its «?»: "Покупки? · 180 000 сум".
  */
 function summaryLine(transaction: CapturedTransaction, withCategory: boolean): string {
-  const name = categoryName(transaction.category);
+  // The record's category is already the name of the user's category (FT-099)
+  const name = transaction.category;
   const label = transaction.description?.trim() || transaction.merchant?.trim() || '';
   const labelIsCategory = !label || sameLabel(label, name);
 
@@ -70,8 +66,8 @@ function summaryLine(transaction: CapturedTransaction, withCategory: boolean): s
 }
 
 /**
- * The parser emits both plain `YYYY-MM-DD` and full ISO timestamps, so compare and render
- * the calendar day only. Anything else (a free-form date) is passed through untouched.
+ * A written record's date is its calendar day, `YYYY-MM-DD` (`CreateTransactionUseCase`); a timestamp is still cut to
+ * its day here, so the ack never shows a time. Anything else (a free-form date) is passed through untouched.
  */
 function calendarDay(date: string): string {
   return /^\d{4}-\d{2}-\d{2}T/.test(date) ? date.slice(0, 10) : date;

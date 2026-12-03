@@ -181,8 +181,7 @@ describe('the date of an item named without an amount is checked as well', () =>
       { ...taxi(TODAY), needsReview: true },
       { amount: 18000, currency: 'UZS', text: '18000' },
       'user-1',
-      undefined,
-      { today: TODAY }
+      { source: 'miniapp', today: TODAY }
     );
 
     expect(execute.mock.calls[0][0].needsReview).toBe(true);

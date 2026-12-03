@@ -35,12 +35,46 @@ function monthTotals(incomeMinor: number, expenseMinor: number): PeriodTotals {
   };
 }
 
-/** Every kind of the line under the balance: a share, an overspend short and long, the hint without income. */
-const SAMPLES: Array<{ key: string; totals: PeriodTotals }> = [
-  { key: 'share', totals: monthTotals(1_629_500_000, 768_440_000) },
-  { key: 'over', totals: monthTotals(500_000_000, 625_000_000) },
-  { key: 'over-long', totals: monthTotals(100_000_000, 98_865_432_100) },
-  { key: 'hint', totals: monthTotals(0, 0) },
+const SHARE = monthTotals(1_629_500_000, 768_440_000);
+
+/** The board's accounts with the balance of «Карта Visa» and the total replaced: the edges of the card (#409). */
+function withCard(balanceMinor: number, totalMinor: number): AccountsOverview {
+  return {
+    ...ACCOUNTS,
+    accounts: ACCOUNTS.accounts.map((account) => (account.id === 'card' ? { ...account, balanceMinor } : account)),
+    totalMinor,
+  };
+}
+
+/** Two dollar accounts and no rate yet: nothing in сум to total (#409). */
+const DOLLARS_ONLY: AccountsOverview = {
+  accounts: [
+    { ...ACCOUNTS.accounts[2], id: 'card', name: 'Доллары' },
+    { ...ACCOUNTS.accounts[2], id: 'usd-card', name: 'Карта в долларах', kind: 'card', sortOrder: 40, balanceMinor: 125_050 },
+  ],
+  totalMinor: 0,
+  rate: null,
+  missingRate: true,
+};
+
+/**
+ * Every kind of the line under the balance — a share, an overspend short and long, the hint without income —
+ * and the edges of the card (#409): the longest amount of each size and the first of the next one (11, 14, 15,
+ * 18 and 19 signs), a total of 19 signs, only dollar accounts without a rate.
+ */
+const SAMPLES: Array<{ key: string; accounts: AccountsOverview; totals: PeriodTotals; wide?: boolean }> = [
+  { key: 'share', accounts: ACCOUNTS, totals: SHARE },
+  { key: 'over', accounts: ACCOUNTS, totals: monthTotals(500_000_000, 625_000_000) },
+  { key: 'over-long', accounts: ACCOUNTS, totals: monthTotals(100_000_000, 98_865_432_100) },
+  { key: 'hint', accounts: ACCOUNTS, totals: monthTotals(0, 0) },
+  // An amount is as long in any language: these keep the card's 358px when «+30%» narrows the others
+  { key: 'amount-11', accounts: withCard(99_999_999_900, 974_300_000), totals: SHARE, wide: true },
+  { key: 'amount-14', accounts: withCard(9_999_999_999_900, 974_300_000), totals: SHARE, wide: true },
+  { key: 'amount-15', accounts: withCard(99_999_999_999_900, 974_300_000), totals: SHARE, wide: true },
+  { key: 'amount-18', accounts: withCard(-999_999_999_999_900, 974_300_000), totals: SHARE, wide: true },
+  { key: 'amount-19', accounts: withCard(-9_999_999_999_999_900, 974_300_000), totals: SHARE, wide: true },
+  { key: 'total-19', accounts: withCard(318_000_000, 999_999_999_999_999_00), totals: SHARE },
+  { key: 'dollars-only', accounts: DOLLARS_ONLY, totals: SHARE },
 ];
 
 /**
@@ -57,14 +91,14 @@ export function BalanceCardSamples({ long }: { long: boolean }) {
         {SAMPLES.map((sample) => (
           <BalanceCardView
             key={sample.key}
-            accounts={{ data: ACCOUNTS, isError: false }}
+            accounts={{ data: sample.accounts, isError: false }}
             totals={{ data: sample.totals, isError: false }}
             defaultAccountId="card"
             month={month}
             expanded={expanded}
             onToggle={() => setExpanded((value) => !value)}
             onRetry={() => {}}
-            className={long ? 'w-[285px] max-w-full' : 'w-[358px] max-w-full'}
+            className={long && !sample.wide ? 'w-[285px] max-w-full' : 'w-[358px] max-w-full'}
           />
         ))}
       </div>

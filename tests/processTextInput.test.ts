@@ -11,6 +11,19 @@ const AUTOMATIC = expect.objectContaining({ visibleCategoriesOnly: true, allowCu
 jest.mock('../src/modules/voiceProcessing/infrastructure/openAITranscriptionService');
 
 describe('ProcessTextInputUseCase', () => {
+  it('has no default source: every caller names where its text came from (#308)', () => {
+    // Checked by `npm run typecheck:tests`: a call without `source` does not compile, as with `VoiceInput.source` (#234)
+    const callsWithoutSource = (useCase: ProcessTextInputUseCase) => {
+      // @ts-expect-error — the options with the source are required
+      void useCase.execute('кофе 15000', 'user-1');
+      // @ts-expect-error — the source is required in the options
+      void useCase.execute('кофе 15000', 'user-1', { clientId: 'c-1' });
+      // @ts-expect-error — the options with the source are required
+      void useCase.executeWithAmount({ description: 'такси', category: 'Транспорт', type: 'expense', semanticType: 'expense', date: '2026-12-03' }, { text: '18', amount: 18000, currency: 'UZS' }, 'user-1');
+    };
+    expect(callsWithoutSource).toBeInstanceOf(Function);
+  });
+
   it('creates simple text transaction locally without calling OpenAI', async () => {
     jest.useFakeTimers().setSystemTime(new Date('2026-07-22T09:00:00.000Z'));
 
@@ -26,7 +39,7 @@ describe('ProcessTextInputUseCase', () => {
 
     const useCase = new ProcessTextInputUseCase(openAIService, createTransactionUseCase);
 
-    const result = await useCase.execute('кофе 15000 сум', 'user1', 'Shukur');
+    const result = await useCase.execute('кофе 15000 сум', 'user1', { source: 'miniapp' });
 
     expect(openAIService.analyzeInput).not.toHaveBeenCalled();
     // The label names one category (FT-143), so the record goes there by that category's name
@@ -39,7 +52,6 @@ describe('ProcessTextInputUseCase', () => {
       merchant: 'кофе',
       description: 'кофе',
       userId: 'user1',
-      userName: 'Shukur',
       originalText: 'кофе 15000 сум',
       originalParsing: expect.objectContaining({ semanticType: 'expense' }),
     }), AUTOMATIC);
@@ -70,7 +82,7 @@ describe('ProcessTextInputUseCase', () => {
 
     const useCase = new ProcessTextInputUseCase(openAIService, createTransactionUseCase);
 
-    const result = await useCase.execute('перевел 500000 на Alif', 'user1');
+    const result = await useCase.execute('перевел 500000 на Alif', 'user1', { source: 'miniapp' });
 
     expect(openAIService.analyzeInput).not.toHaveBeenCalled();
     expect(createTransactionUseCase.execute).toHaveBeenCalledWith(expect.objectContaining({
@@ -97,7 +109,7 @@ describe('ProcessTextInputUseCase', () => {
 
     const useCase = new ProcessTextInputUseCase(openAIService, createTransactionUseCase);
 
-    const result = await useCase.execute('положил 2000000 на вклад', 'user1');
+    const result = await useCase.execute('положил 2000000 на вклад', 'user1', { source: 'miniapp' });
 
     expect(openAIService.analyzeInput).not.toHaveBeenCalled();
     expect(createTransactionUseCase.execute).toHaveBeenCalledWith(expect.objectContaining({
@@ -124,7 +136,7 @@ describe('ProcessTextInputUseCase', () => {
 
     const useCase = new ProcessTextInputUseCase(openAIService, createTransactionUseCase);
 
-    const result = await useCase.execute('снял наличку 1000000', 'user1');
+    const result = await useCase.execute('снял наличку 1000000', 'user1', { source: 'miniapp' });
 
     expect(openAIService.analyzeInput).not.toHaveBeenCalled();
     expect(createTransactionUseCase.execute).toHaveBeenCalledWith(expect.objectContaining({
@@ -151,7 +163,7 @@ describe('ProcessTextInputUseCase', () => {
 
     const useCase = new ProcessTextInputUseCase(openAIService, createTransactionUseCase);
 
-    const result = await useCase.execute('зарплата 7000000', 'user1');
+    const result = await useCase.execute('зарплата 7000000', 'user1', { source: 'miniapp' });
 
     expect(openAIService.analyzeInput).not.toHaveBeenCalled();
     expect(createTransactionUseCase.execute).toHaveBeenCalledWith(expect.objectContaining({
@@ -191,7 +203,7 @@ describe('ProcessTextInputUseCase', () => {
 
     const useCase = new ProcessTextInputUseCase(openAIService, createTransactionUseCase);
 
-    const result = await useCase.execute('оплатил за всех ужин 400000', 'user1');
+    const result = await useCase.execute('оплатил за всех ужин 400000', 'user1', { source: 'miniapp' });
 
     expect(openAIService.analyzeInput).toHaveBeenCalledTimes(1);
     expect(result.transactions).toEqual([
@@ -240,7 +252,7 @@ describe('ProcessTextInputUseCase', () => {
 
     const useCase = new ProcessTextInputUseCase(openAIService, createTransactionUseCase, createDebtUseCase);
 
-    const result = await useCase.execute('занял у друга 50000', 'user1');
+    const result = await useCase.execute('занял у друга 50000', 'user1', { source: 'miniapp' });
 
     expect(openAIService.analyzeInput).toHaveBeenCalledTimes(1);
     expect(result.debts).toEqual([
@@ -272,7 +284,7 @@ describe('ProcessTextInputUseCase', () => {
     } as unknown as CreateTransactionUseCase;
 
     const useCase = new ProcessTextInputUseCase(openAIService, createTransactionUseCase);
-    const result = await useCase.execute('перевёл себе на карту 200000!', 'user1');
+    const result = await useCase.execute('перевёл себе на карту 200000!', 'user1', { source: 'miniapp' });
 
     expect(createTransactionUseCase.execute).toHaveBeenCalledWith(expect.objectContaining({
       semanticType: 'own_transfer',
@@ -305,7 +317,7 @@ describe('ProcessTextInputUseCase', () => {
     } as unknown as CreateTransactionUseCase;
 
     const useCase = new ProcessTextInputUseCase(openAIService, createTransactionUseCase);
-    const result = await useCase.execute('получил зарплату 50000!', 'user1');
+    const result = await useCase.execute('получил зарплату 50000!', 'user1', { source: 'miniapp' });
 
     expect(createTransactionUseCase.execute).toHaveBeenCalledWith(expect.objectContaining({
       semanticType: 'income',
@@ -337,7 +349,7 @@ describe('ProcessTextInputUseCase', () => {
     } as unknown as CreateTransactionUseCase;
 
     const useCase = new ProcessTextInputUseCase(openAIService, createTransactionUseCase);
-    const result = await useCase.execute('непонятная транзакция 40000!', 'user1');
+    const result = await useCase.execute('непонятная транзакция 40000!', 'user1', { source: 'miniapp' });
 
     expect(createTransactionUseCase.execute).toHaveBeenCalledWith(expect.objectContaining({
       needsReview: true,
@@ -368,7 +380,7 @@ describe('ProcessTextInputUseCase', () => {
     } as unknown as CreateTransactionUseCase;
 
     const useCase = new ProcessTextInputUseCase(openAIService, createTransactionUseCase);
-    const result = await useCase.execute('обычная транзакция 40000!', 'user1');
+    const result = await useCase.execute('обычная транзакция 40000!', 'user1', { source: 'miniapp' });
 
     expect(createTransactionUseCase.execute).toHaveBeenCalledWith(expect.objectContaining({
       needsReview: false,
@@ -400,7 +412,7 @@ describe('ProcessTextInputUseCase', () => {
 
     const useCase = new ProcessTextInputUseCase(openAIService, createTransactionUseCase);
 
-    const result = await useCase.execute('Купил мясо 4кг по 120000 за 1кг. И яблоки за 35000 сум', 'user1');
+    const result = await useCase.execute('Купил мясо 4кг по 120000 за 1кг. И яблоки за 35000 сум', 'user1', { source: 'miniapp' });
 
     expect(openAIService.analyzeInput).toHaveBeenCalledTimes(1);
     expect(createTransactionUseCase.execute).toHaveBeenCalledTimes(2);
@@ -433,7 +445,7 @@ describe('ProcessTextInputUseCase', () => {
     } as unknown as CreateTransactionUseCase;
 
     const useCase = new ProcessTextInputUseCase(openAIService, createTransactionUseCase);
-    const result = await useCase.execute('test', 'user1');
+    const result = await useCase.execute('test', 'user1', { source: 'miniapp' });
 
     expect(createTransactionUseCase.execute).toHaveBeenCalled();
     expect(result).toEqual({
@@ -479,7 +491,7 @@ describe('ProcessTextInputUseCase', () => {
     } as unknown as CreateTransactionUseCase;
 
     const useCase = new ProcessTextInputUseCase(openAIService, createTransactionUseCase);
-    const result = await useCase.execute('text', 'user1');
+    const result = await useCase.execute('text', 'user1', { source: 'miniapp' });
 
     expect(createTransactionUseCase.execute).toHaveBeenCalledTimes(2);
     expect(result).toEqual({
@@ -541,7 +553,7 @@ describe('ProcessTextInputUseCase', () => {
     } as unknown as CreateTransactionUseCase;
 
     const useCase = new ProcessTextInputUseCase(openAIService, createTransactionUseCase);
-    const failed = await useCase.execute('test', 'user1').catch(error => error);
+    const failed = await useCase.execute('test', 'user1', { source: 'miniapp' }).catch(error => error);
 
     expect(createTransactionUseCase.execute).toHaveBeenCalled();
     expect(failed).toBeInstanceOf(CaptureNotSavedError);
@@ -571,7 +583,7 @@ describe('ProcessTextInputUseCase', () => {
     it('parses "зарплата 12 млн" as 12 000 000 without leaving "млн" in the text fields', async () => {
       const { openAIService, createTransactionUseCase, useCase } = makeDeps('salary-mln');
 
-      const result = await useCase.execute('зарплата 12 млн', 'user1');
+      const result = await useCase.execute('зарплата 12 млн', 'user1', { source: 'miniapp' });
 
       expect(openAIService.analyzeInput).not.toHaveBeenCalled();
       expect(createTransactionUseCase.execute).toHaveBeenCalledWith(expect.objectContaining({
@@ -589,7 +601,7 @@ describe('ProcessTextInputUseCase', () => {
     it('parses "зарплата 12 миллионов" as 12 000 000', async () => {
       const { createTransactionUseCase, useCase } = makeDeps();
 
-      await useCase.execute('зарплата 12 миллионов', 'user1');
+      await useCase.execute('зарплата 12 миллионов', 'user1', { source: 'miniapp' });
 
       expect(createTransactionUseCase.execute).toHaveBeenCalledWith(expect.objectContaining({
         amount: 12000000,
@@ -602,7 +614,7 @@ describe('ProcessTextInputUseCase', () => {
     it('parses "такси 3.5 млн" as 3 500 000', async () => {
       const { createTransactionUseCase, useCase } = makeDeps();
 
-      await useCase.execute('такси 3.5 млн', 'user1');
+      await useCase.execute('такси 3.5 млн', 'user1', { source: 'miniapp' });
 
       expect(createTransactionUseCase.execute).toHaveBeenCalledWith(expect.objectContaining({
         amount: 3500000,
@@ -615,7 +627,7 @@ describe('ProcessTextInputUseCase', () => {
     it('parses "кофе 25 тыс" as 25 000', async () => {
       const { createTransactionUseCase, useCase } = makeDeps();
 
-      await useCase.execute('кофе 25 тыс', 'user1');
+      await useCase.execute('кофе 25 тыс', 'user1', { source: 'miniapp' });
 
       expect(createTransactionUseCase.execute).toHaveBeenCalledWith(expect.objectContaining({
         amount: 25000,
@@ -627,7 +639,7 @@ describe('ProcessTextInputUseCase', () => {
     it('parses "кофе 25 тысяч" as 25 000', async () => {
       const { createTransactionUseCase, useCase } = makeDeps();
 
-      await useCase.execute('кофе 25 тысяч', 'user1');
+      await useCase.execute('кофе 25 тысяч', 'user1', { source: 'miniapp' });
 
       expect(createTransactionUseCase.execute).toHaveBeenCalledWith(expect.objectContaining({
         amount: 25000,
@@ -639,7 +651,7 @@ describe('ProcessTextInputUseCase', () => {
     it('parses "кофе 15к" as 15 000', async () => {
       const { createTransactionUseCase, useCase } = makeDeps();
 
-      await useCase.execute('кофе 15к', 'user1');
+      await useCase.execute('кофе 15к', 'user1', { source: 'miniapp' });
 
       expect(createTransactionUseCase.execute).toHaveBeenCalledWith(expect.objectContaining({
         amount: 15000,
@@ -651,7 +663,7 @@ describe('ProcessTextInputUseCase', () => {
     it('parses "кофе 50 тыщ" as 50 000', async () => {
       const { createTransactionUseCase, useCase } = makeDeps();
 
-      await useCase.execute('кофе 50 тыщ', 'user1');
+      await useCase.execute('кофе 50 тыщ', 'user1', { source: 'miniapp' });
 
       expect(createTransactionUseCase.execute).toHaveBeenCalledWith(expect.objectContaining({
         amount: 50000,
@@ -663,7 +675,7 @@ describe('ProcessTextInputUseCase', () => {
     it('parses "такси 2 млн сум" as 2 000 000 and drops both the multiplier and the currency word', async () => {
       const { createTransactionUseCase, useCase } = makeDeps();
 
-      await useCase.execute('такси 2 млн сум', 'user1');
+      await useCase.execute('такси 2 млн сум', 'user1', { source: 'miniapp' });
 
       expect(createTransactionUseCase.execute).toHaveBeenCalledWith(expect.objectContaining({
         amount: 2000000,
@@ -675,7 +687,7 @@ describe('ProcessTextInputUseCase', () => {
     it('keeps parsing a plain "1000000" amount without a magnitude word', async () => {
       const { openAIService, createTransactionUseCase, useCase } = makeDeps();
 
-      await useCase.execute('кофе 1000000 сум', 'user1');
+      await useCase.execute('кофе 1000000 сум', 'user1', { source: 'miniapp' });
 
       expect(openAIService.analyzeInput).not.toHaveBeenCalled();
       expect(createTransactionUseCase.execute).toHaveBeenCalledWith(expect.objectContaining({
@@ -698,7 +710,7 @@ describe('ProcessTextInputUseCase', () => {
         debts: []
       });
 
-      await useCase.execute('12 млн', 'user1');
+      await useCase.execute('12 млн', 'user1', { source: 'miniapp' });
 
       expect(openAIService.analyzeInput).toHaveBeenCalledTimes(1);
       expect(createTransactionUseCase.execute).toHaveBeenCalledWith(expect.objectContaining({
@@ -719,7 +731,7 @@ describe('ProcessTextInputUseCase', () => {
         debts: []
       });
 
-      await useCase.execute('зарплата 1,5 млн', 'user1');
+      await useCase.execute('зарплата 1,5 млн', 'user1', { source: 'miniapp' });
 
       expect(openAIService.analyzeInput).toHaveBeenCalledTimes(1);
       expect(createTransactionUseCase.execute).toHaveBeenCalledWith(expect.objectContaining({
@@ -740,7 +752,7 @@ describe('ProcessTextInputUseCase', () => {
         debts: []
       });
 
-      await useCase.execute('мясо 4кг', 'user1');
+      await useCase.execute('мясо 4кг', 'user1', { source: 'miniapp' });
 
       expect(openAIService.analyzeInput).toHaveBeenCalledTimes(1);
       expect(createTransactionUseCase.execute).not.toHaveBeenCalledWith(expect.objectContaining({
@@ -761,7 +773,7 @@ describe('ProcessTextInputUseCase', () => {
         debts: []
       });
 
-      await useCase.execute('зарплата 12 лямов', 'user1');
+      await useCase.execute('зарплата 12 лямов', 'user1', { source: 'miniapp' });
 
       expect(openAIService.analyzeInput).toHaveBeenCalledTimes(1);
       expect(createTransactionUseCase.execute).toHaveBeenCalledWith(expect.objectContaining({
@@ -807,7 +819,7 @@ describe('ProcessTextInputUseCase', () => {
         debts: []
       });
 
-      await useCase.execute('тест hermes кофе 1234 сум 1788405366', 'user1');
+      await useCase.execute('тест hermes кофе 1234 сум 1788405366', 'user1', { source: 'miniapp' });
 
       expect(createTransactionUseCase.execute).not.toHaveBeenCalledWith(expect.objectContaining({
         amount: 1788405366,
@@ -832,7 +844,7 @@ describe('ProcessTextInputUseCase', () => {
         debts: []
       });
 
-      await useCase.execute('тест hermes кофе 1234 сум 1788405366', 'user1');
+      await useCase.execute('тест hermes кофе 1234 сум 1788405366', 'user1', { source: 'miniapp' });
 
       expect(createTransactionUseCase.execute).toHaveBeenCalledWith(expect.objectContaining({
         amount: 1234,
@@ -853,7 +865,7 @@ describe('ProcessTextInputUseCase', () => {
         debts: []
       });
 
-      await useCase.execute('2 билета по 50000 сум', 'user1');
+      await useCase.execute('2 билета по 50000 сум', 'user1', { source: 'miniapp' });
 
       expect(createTransactionUseCase.execute).toHaveBeenCalledWith(expect.objectContaining({
         amount: 100000,
@@ -883,7 +895,7 @@ describe('ProcessTextInputUseCase', () => {
         debts: []
       });
 
-      await useCase.execute('продукты 12000 сум и такси 30000', 'user1');
+      await useCase.execute('продукты 12000 сум и такси 30000', 'user1', { source: 'miniapp' });
 
       expect(createTransactionUseCase.execute).toHaveBeenCalledWith(expect.objectContaining({
         amount: 30000,
@@ -904,7 +916,7 @@ describe('ProcessTextInputUseCase', () => {
         debts: []
       });
 
-      await useCase.execute('кофе 1234 сум обед 5000 сум 777', 'user1');
+      await useCase.execute('кофе 1234 сум обед 5000 сум 777', 'user1', { source: 'miniapp' });
 
       expect(createTransactionUseCase.execute).toHaveBeenCalledWith(expect.objectContaining({
         needsReview: true,
@@ -948,7 +960,7 @@ describe('ProcessTextInputUseCase', () => {
     it.each(withdrawalPhrases)('classifies "%s" as cash_withdrawal without calling OpenAI', async (phrase, amount) => {
       const { openAIService, createTransactionUseCase, useCase } = makeDeps('cash-fast');
 
-      const result = await useCase.execute(phrase, 'user1');
+      const result = await useCase.execute(phrase, 'user1', { source: 'miniapp' });
 
       expect(openAIService.analyzeInput).not.toHaveBeenCalled();
       expect(createTransactionUseCase.execute).toHaveBeenCalledWith(expect.objectContaining({
@@ -982,7 +994,7 @@ describe('ProcessTextInputUseCase', () => {
         debts: []
       });
 
-      await useCase.execute(phrase, 'user1');
+      await useCase.execute(phrase, 'user1', { source: 'miniapp' });
 
       expect(openAIService.analyzeInput).toHaveBeenCalledTimes(1);
       expect(createTransactionUseCase.execute).not.toHaveBeenCalledWith(expect.objectContaining({
@@ -993,7 +1005,7 @@ describe('ProcessTextInputUseCase', () => {
     it('does not treat an own-transfer phrase as a cash withdrawal', async () => {
       const { createTransactionUseCase, useCase } = makeDeps();
 
-      await useCase.execute('перевел 500000 на карту', 'user1');
+      await useCase.execute('перевел 500000 на карту', 'user1', { source: 'miniapp' });
 
       expect(createTransactionUseCase.execute).toHaveBeenCalledWith(expect.objectContaining({
         semanticType: 'own_transfer',
@@ -1042,7 +1054,7 @@ describe('ProcessTextInputUseCase', () => {
 
     const useCase = new ProcessTextInputUseCase(openAIService, createTransactionUseCase, createDebtUseCase);
 
-    const result = await useCase.execute('lent Bob 100', 'user1');
+    const result = await useCase.execute('lent Bob 100', 'user1', { source: 'miniapp' });
 
     expect(result.debts).toEqual([
       expect.objectContaining({
@@ -1082,7 +1094,7 @@ describe('ProcessTextInputUseCase', () => {
     it.each(repaymentPhrases)('does not store "%s" as a plain expense through a fast path', async (phrase) => {
       const { openAIService, createTransactionUseCase, useCase } = makeDeps();
 
-      await useCase.execute(phrase, 'user1');
+      await useCase.execute(phrase, 'user1', { source: 'miniapp' });
 
       expect(openAIService.analyzeInput).toHaveBeenCalledTimes(1);
       expect(createTransactionUseCase.execute).not.toHaveBeenCalled();
@@ -1103,7 +1115,7 @@ describe('ProcessTextInputUseCase', () => {
         debts: []
       });
 
-      const result = await useCase.execute('я вернул 50000', 'user1');
+      const result = await useCase.execute('я вернул 50000', 'user1', { source: 'miniapp' });
 
       expect(createTransactionUseCase.execute).toHaveBeenCalledWith(expect.objectContaining({
         semanticType: 'expense',
@@ -1130,7 +1142,7 @@ describe('ProcessTextInputUseCase', () => {
         debts: []
       });
 
-      const result = await useCase.execute('мне вернули 100000', 'user1');
+      const result = await useCase.execute('мне вернули 100000', 'user1', { source: 'miniapp' });
 
       expect(createTransactionUseCase.execute).toHaveBeenCalledWith(expect.objectContaining({
         needsReview: true,
@@ -1155,7 +1167,7 @@ describe('ProcessTextInputUseCase', () => {
         debts: []
       });
 
-      await useCase.execute('мне вернули 100000', 'user1');
+      await useCase.execute('мне вернули 100000', 'user1', { source: 'miniapp' });
 
       expect(createTransactionUseCase.execute).toHaveBeenCalledWith(expect.objectContaining({
         semanticType: 'reimbursement',
@@ -1174,7 +1186,7 @@ describe('ProcessTextInputUseCase', () => {
     it.each(unrelatedPhrases)('still parses "%s" locally as an ordinary expense', async (phrase, category, amount) => {
       const { openAIService, createTransactionUseCase, useCase } = makeDeps('plain-1');
 
-      await useCase.execute(phrase, 'user1');
+      await useCase.execute(phrase, 'user1', { source: 'miniapp' });
 
       expect(openAIService.analyzeInput).not.toHaveBeenCalled();
       expect(createTransactionUseCase.execute).toHaveBeenCalledWith(expect.objectContaining({
@@ -1242,7 +1254,7 @@ describe('ProcessTextInputUseCase', () => {
     it.each(lendingPhrases)('records "%s" as owed_to_me even when the parse says i_owe', async (phrase) => {
       const { createDebtUseCase, useCase } = makeDeps('i_owe', 'Азиз');
 
-      const result = await useCase.execute(phrase, 'user1');
+      const result = await useCase.execute(phrase, 'user1', { source: 'miniapp' });
 
       expect(createDebtUseCase.execute).toHaveBeenCalledWith(expect.objectContaining({
         type: DebtType.OWED_TO_ME,
@@ -1264,7 +1276,7 @@ describe('ProcessTextInputUseCase', () => {
     it.each(borrowingPhrases)('keeps "%s" as the parsed i_owe direction', async (phrase) => {
       const { createDebtUseCase, useCase } = makeDeps('i_owe', 'Азиз');
 
-      const result = await useCase.execute(phrase, 'user1');
+      const result = await useCase.execute(phrase, 'user1', { source: 'miniapp' });
 
       expect(createDebtUseCase.execute).toHaveBeenCalledWith(expect.objectContaining({
         type: DebtType.I_OWE,
@@ -1277,7 +1289,7 @@ describe('ProcessTextInputUseCase', () => {
     it('leaves a debt phrase without a lending verb to the parser', async () => {
       const { createDebtUseCase, useCase } = makeDeps('i_owe', 'Азиз');
 
-      await useCase.execute('долг Азизу 300000', 'user1');
+      await useCase.execute('долг Азизу 300000', 'user1', { source: 'miniapp' });
 
       expect(createDebtUseCase.execute).toHaveBeenCalledWith(expect.objectContaining({
         type: DebtType.I_OWE,

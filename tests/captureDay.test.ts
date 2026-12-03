@@ -47,7 +47,7 @@ describe('the day of a record is the user\'s day, not the UTC day', () => {
     jest.useFakeTimers().setSystemTime(TASHKENT_NIGHT);
     const create = creator();
 
-    await new ProcessTextInputUseCase(parser() as unknown as TranscriptionService, create.useCase).execute('перевел 500000 на Alif', 'user-1');
+    await new ProcessTextInputUseCase(parser() as unknown as TranscriptionService, create.useCase).execute('перевел 500000 на Alif', 'user-1', { source: 'miniapp' });
 
     expect(writtenDate(create.execute)).toBe('2026-10-29');
   });
@@ -68,7 +68,7 @@ describe('the day of a record is the user\'s day, not the UTC day', () => {
     jest.useFakeTimers().setSystemTime(TASHKENT_NIGHT);
     const create = creator();
 
-    await new ProcessTextInputUseCase(parser() as unknown as TranscriptionService, create.useCase).execute('вчера такси 18000', 'user-1');
+    await new ProcessTextInputUseCase(parser() as unknown as TranscriptionService, create.useCase).execute('вчера такси 18000', 'user-1', { source: 'miniapp' });
 
     expect(writtenDate(create.execute)).toBe('2026-10-28');
   });
@@ -103,7 +103,7 @@ describe('the fast paths count the day from the day the phrase was said (FT-175)
     const ai = parser();
     const create = creator();
     await new ProcessTextInputUseCase(ai as unknown as TranscriptionService, create.useCase)
-      .execute(text, 'user-1', undefined, today ? { today } : {});
+      .execute(text, 'user-1', { source: 'miniapp', ...(today ? { today } : {}) });
     return { ai, create };
   }
 
@@ -162,7 +162,7 @@ describe('the fast paths count the day from the day the phrase was said (FT-175)
     });
 
     await new ProcessTextInputUseCase(ai as unknown as TranscriptionService, create.useCase)
-      .execute('кофе 25000 и такси 18000', 'user-1', undefined, { today: SAID_ON });
+      .execute('кофе 25000 и такси 18000', 'user-1', { source: 'miniapp', today: SAID_ON });
 
     expect(ai.analyzeInput).toHaveBeenCalledWith('кофе 25000 и такси 18000', expect.objectContaining({ today: SAID_ON }));
     expect(writtenDate(create.execute)).toBe(SAID_ON);

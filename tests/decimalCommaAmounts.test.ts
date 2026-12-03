@@ -90,7 +90,7 @@ describe('a decimal comma in a phrase (FT-185)', () => {
     ])('«%s» is %d %s without asking the AI', async (phrase, amount, currency) => {
       const { analyzeInput, create, useCase } = makeText();
 
-      await useCase.execute(phrase, 'user1');
+      await useCase.execute(phrase, 'user1', { source: 'miniapp' });
 
       expect(analyzeInput).not.toHaveBeenCalled();
       expect(written(create)).toEqual(expect.objectContaining({ amount, currency }));
@@ -103,7 +103,7 @@ describe('a decimal comma in a phrase (FT-185)', () => {
     ])('«%s» is still %d', async (phrase, amount) => {
       const { analyzeInput, create, useCase } = makeText();
 
-      await useCase.execute(phrase, 'user1');
+      await useCase.execute(phrase, 'user1', { source: 'miniapp' });
 
       expect(analyzeInput).not.toHaveBeenCalled();
       expect(written(create)).toEqual(expect.objectContaining({ amount }));
@@ -112,7 +112,7 @@ describe('a decimal comma in a phrase (FT-185)', () => {
     it('says nothing about thousands for an amount written in full', async () => {
       const { useCase } = makeText();
 
-      const result = await useCase.execute('кофе 150,000', 'user1');
+      const result = await useCase.execute('кофе 150,000', 'user1', { source: 'miniapp' });
 
       expect(result.transactions[0].assumptions).not.toContainEqual(expect.objectContaining({ kind: 'thousands' }));
     });
@@ -128,7 +128,7 @@ describe('a decimal comma in a phrase (FT-185)', () => {
     ])('a bare «%s» on an expense is %d сум, and the answer says so', async (phrase, amount, writtenAs) => {
       const { create, useCase } = makeText();
 
-      const result = await useCase.execute(phrase, 'user1');
+      const result = await useCase.execute(phrase, 'user1', { source: 'miniapp' });
 
       expect(written(create)).toEqual(expect.objectContaining({ amount, currency: 'UZS' }));
       expect(result.transactions[0].assumptions).toContainEqual({ kind: 'thousands', written: writtenAs, amount });
@@ -141,7 +141,7 @@ describe('a decimal comma in a phrase (FT-185)', () => {
     ])('«%s» is %d %s, with nothing said about thousands', async (phrase, amount, currency) => {
       const { create, useCase } = makeText();
 
-      const result = await useCase.execute(phrase, 'user1');
+      const result = await useCase.execute(phrase, 'user1', { source: 'miniapp' });
 
       expect(written(create)).toEqual(expect.objectContaining({ amount, currency }));
       expect(result.transactions[0].assumptions).not.toContainEqual(expect.objectContaining({ kind: 'thousands' }));
@@ -150,7 +150,7 @@ describe('a decimal comma in a phrase (FT-185)', () => {
     it('rounds the AI\'s tiyin to whole сум', async () => {
       const { create, useCase } = makeText(aiReading(1_234.5));
 
-      await useCase.execute('Mazzali 1 234,50 сум', 'user1');
+      await useCase.execute('Mazzali 1 234,50 сум', 'user1', { source: 'miniapp' });
 
       expect(written(create)).toEqual(expect.objectContaining({ amount: 1_235, currency: 'UZS' }));
     });
@@ -158,7 +158,7 @@ describe('a decimal comma in a phrase (FT-185)', () => {
     it('reads an income as written, in whole сум: cashback is not thousands', async () => {
       const { create, useCase } = makeText(aiReading(870.4, { type: 'income', semanticType: 'income' }));
 
-      const result = await useCase.execute('Mazzali кэшбэк 870,40', 'user1');
+      const result = await useCase.execute('Mazzali кэшбэк 870,40', 'user1', { source: 'miniapp' });
 
       expect(written(create)).toEqual(expect.objectContaining({ amount: 870, currency: 'UZS', type: 'income' }));
       expect(result.transactions[0].assumptions).not.toContainEqual(expect.objectContaining({ kind: 'thousands' }));
@@ -169,7 +169,7 @@ describe('a decimal comma in a phrase (FT-185)', () => {
     it('keeps a simple phrase\'s own reading right when the AI fails', async () => {
       const { analyzeInput, create, useCase } = makeText(new Error('OpenAI is down'));
 
-      await useCase.execute('Mazzali 28 000,00 UZS', 'user1');
+      await useCase.execute('Mazzali 28 000,00 UZS', 'user1', { source: 'miniapp' });
 
       expect(analyzeInput).toHaveBeenCalledTimes(1);
       expect(written(create)).toEqual(expect.objectContaining({ amount: 28_000 }));
@@ -178,7 +178,7 @@ describe('a decimal comma in a phrase (FT-185)', () => {
     it('pulls a misread trailing number back onto the marked decimal amount', async () => {
       const { create, useCase } = makeText(aiReading(1_788_405_366));
 
-      await useCase.execute('Mazzali 28 000,00 UZS 1788405366', 'user1');
+      await useCase.execute('Mazzali 28 000,00 UZS 1788405366', 'user1', { source: 'miniapp' });
 
       expect(written(create)).toEqual(expect.objectContaining({ amount: 28_000, needsReview: true }));
     });
@@ -186,7 +186,7 @@ describe('a decimal comma in a phrase (FT-185)', () => {
     it('leaves «4.50 USD» to the AI, which reads 4.5 dollars', async () => {
       const { analyzeInput, create, useCase } = makeText(aiReading(4.5, { currency: 'USD' }));
 
-      await useCase.execute('кофе 4.50 USD', 'user1');
+      await useCase.execute('кофе 4.50 USD', 'user1', { source: 'miniapp' });
 
       expect(analyzeInput).toHaveBeenCalledTimes(1);
       expect(written(create)).toEqual(expect.objectContaining({ amount: 4.5, currency: 'USD' }));
@@ -195,7 +195,7 @@ describe('a decimal comma in a phrase (FT-185)', () => {
     it('leaves «3,2 млн» to the AI, which reads 3 200 000', async () => {
       const { analyzeInput, create, useCase } = makeText(aiReading(3_200_000));
 
-      await useCase.execute('такси 3,2 млн', 'user1');
+      await useCase.execute('такси 3,2 млн', 'user1', { source: 'miniapp' });
 
       expect(analyzeInput).toHaveBeenCalledTimes(1);
       expect(written(create)).toEqual(expect.objectContaining({ amount: 3_200_000 }));

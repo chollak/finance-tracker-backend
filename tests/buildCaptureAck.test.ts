@@ -9,7 +9,7 @@ function captured(overrides: Partial<CapturedTransaction> = {}): CapturedTransac
     amount: 18000,
     type: 'expense',
     semanticType: 'expense',
-    category: 'transport',
+    category: 'Транспорт',
     description: 'такси',
     merchant: 'такси',
     date: TODAY,
@@ -41,7 +41,7 @@ describe('buildCaptureAck', () => {
       expect(ack.summary).toBe('Наушники · 55,00 USD · Покупки');
     });
 
-    it('summarises label, grouped amount and localized category', () => {
+    it('summarises label, grouped amount and category', () => {
       const ack = buildCaptureAck([captured()], { today: TODAY });
 
       expect(ack.title).toBe('Записал');
@@ -52,7 +52,7 @@ describe('buildCaptureAck', () => {
 
     it('marks income with a plus sign', () => {
       const ack = buildCaptureAck(
-        [captured({ type: 'income', semanticType: 'income', category: 'salary', description: 'зарплата', amount: 12_000_000, countsAsRealExpense: false })],
+        [captured({ type: 'income', semanticType: 'income', category: 'Зарплата', description: 'зарплата', amount: 12_000_000, countsAsRealExpense: false })],
         { today: TODAY }
       );
 
@@ -63,7 +63,7 @@ describe('buildCaptureAck', () => {
 
     it('warns that an own transfer does not count as an expense', () => {
       const ack = buildCaptureAck(
-        [captured({ semanticType: 'own_transfer', category: 'transfer', description: 'перевел на Alif', amount: 500000, countsAsRealExpense: false })],
+        [captured({ semanticType: 'own_transfer', category: 'Перевод', description: 'перевел на Alif', amount: 500000, countsAsRealExpense: false })],
         { today: TODAY }
       );
 
@@ -105,18 +105,18 @@ describe('buildCaptureAck', () => {
     });
 
     it('does not repeat the category when the label already is the category name', () => {
-      expect(buildCaptureAck([captured({ category: 'coffee', description: 'кофе', amount: 35000 })], { today: TODAY }).summary)
+      expect(buildCaptureAck([captured({ category: 'Кофе', description: 'кофе', amount: 35000 })], { today: TODAY }).summary)
         .toBe('Кофе · 35 000 сум');
 
-      expect(buildCaptureAck([captured({ category: 'coffee', description: '  КОФЕ  ', amount: 35000 })], { today: TODAY }).summary)
+      expect(buildCaptureAck([captured({ category: 'Кофе', description: '  КОФЕ  ', amount: 35000 })], { today: TODAY }).summary)
         .toBe('КОФЕ · 35 000 сум');
 
-      expect(buildCaptureAck([captured({ category: 'coffee', description: undefined, merchant: 'Кофе', amount: 35000 })], { today: TODAY }).summary)
+      expect(buildCaptureAck([captured({ category: 'Кофе', description: undefined, merchant: 'Кофе', amount: 35000 })], { today: TODAY }).summary)
         .toBe('Кофе · 35 000 сум');
     });
 
     it('still shows the category when the label only differs from it', () => {
-      expect(buildCaptureAck([captured({ category: 'coffee', description: 'кофе с собой', amount: 35000 })], { today: TODAY }).summary)
+      expect(buildCaptureAck([captured({ category: 'Кофе', description: 'кофе с собой', amount: 35000 })], { today: TODAY }).summary)
         .toBe('Кофе с собой · 35 000 сум · Кофе');
     });
 
@@ -149,10 +149,12 @@ describe('buildCaptureAck', () => {
         .toBe('Такси · 18 000 сум · Транспорт');
     });
 
-    it('keeps an unknown category id readable instead of dropping it', () => {
-      const ack = buildCaptureAck([captured({ category: 'not-a-real-category' })], { today: TODAY });
-
-      expect(ack.summary).toBe('Такси · 18 000 сум · not-a-real-category');
+    it('shows the category name as the record has it, without the old static ids (#308)', () => {
+      expect(buildCaptureAck([captured({ category: 'Моя категория' })], { today: TODAY }).summary)
+        .toBe('Такси · 18 000 сум · Моя категория');
+      // «transport» is an id of the old dictionary: a record's category is a name now and is not looked up there
+      expect(buildCaptureAck([captured({ category: 'transport' })], { today: TODAY }).summary)
+        .toBe('Такси · 18 000 сум · transport');
     });
   });
 
@@ -160,8 +162,8 @@ describe('buildCaptureAck', () => {
     it('counts the saved transactions and lists them one per line', () => {
       const ack = buildCaptureAck(
         [
-          captured({ id: 'tx-1', description: 'кофе', amount: 35000, category: 'coffee' }),
-          captured({ id: 'tx-2', description: 'продукты', amount: 132000, category: 'groceries' }),
+          captured({ id: 'tx-1', description: 'кофе', amount: 35000, category: 'Кофе' }),
+          captured({ id: 'tx-2', description: 'продукты', amount: 132000, category: 'Продукты' }),
         ],
         { today: TODAY }
       );

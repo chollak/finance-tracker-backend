@@ -274,7 +274,7 @@ describe('ProcessVoiceInputUseCase - semanticType flow-through', () => {
   // #301: after the AI a voice is checked and written by the code the text path uses (`ParsedRecordWriter`)
   describe('what was read is checked against what was heard, as a typed phrase is (#301)', () => {
     /** A voice heard as `heard` and read by the AI as `transactions`; what was sent to be written and what came back. */
-    async function said(heard: string, transactions: object[], input: { userName?: string } = {}) {
+    async function said(heard: string, transactions: object[]) {
       // A voice file is gone once it is read: a new one for each voice of a test
       await fs.writeFile(filePath, 'fake audio content');
       const openAIService = {
@@ -285,7 +285,7 @@ describe('ProcessVoiceInputUseCase - semanticType flow-through', () => {
       const execute = jest.fn().mockResolvedValue({ success: true, data: 'voice-1' });
       const useCase = new ProcessVoiceInputUseCase(openAIService, { execute } as unknown as CreateTransactionUseCase);
 
-      const result = await useCase.execute({ filePath, userId: 'user1', source: 'telegram', ...input });
+      const result = await useCase.execute({ filePath, userId: 'user1', source: 'telegram' });
 
       return { result, sent: execute.mock.calls.map(([transaction]) => transaction) };
     }
@@ -344,11 +344,10 @@ describe('ProcessVoiceInputUseCase - semanticType flow-through', () => {
       expect(sent[0].originalText).toBe(heard);
     });
 
-    it('the name of who said it: as given, else the user id', async () => {
+    it('no name of who said it: nothing stores one (#438)', async () => {
       const record = [{ intent: 'transaction', amount: 25000, category: 'Кафе', type: 'expense', date: '2026-07-22' }];
 
-      expect((await said('кофе 25000', record, { userName: ' Shukur ' })).sent[0].userName).toBe('Shukur');
-      expect((await said('кофе 25000', record)).sent[0].userName).toBe('user1');
+      expect((await said('кофе 25000', record)).sent[0]).not.toHaveProperty('userName');
     });
   });
 });
