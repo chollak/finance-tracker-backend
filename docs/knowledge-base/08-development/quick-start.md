@@ -341,7 +341,8 @@ then takes one chat's updates in order, #317), from the person or `from` someone
 fake Telegram their own way, for what the stand does not do: `telegramBot.test.ts` (`jest.doMock('telegraf')` — the
 launch, 409 polling conflicts, the stop), `telegramBotGracefulStop.test.ts` (the Bot API under Telegraf's own polling
 loop), `premiumWithoutDebts.test.ts` (an object that keeps what `registerPaymentHandlers` registers),
-`exportRecords.test.ts` (a client `{ sendDocument: jest.fn() }`), and `telegramMessageHandlers.test.ts`,
+`exportRecords.test.ts` (a client `{ sendDocument: jest.fn() }`), `voiceDownloadLog.test.ts` (Telegram's file
+server on 127.0.0.1, with a fake bot token in the link), and `telegramMessageHandlers.test.ts`,
 `telegramQuickAdd.test.ts`, `telegramCaptureRetry.test.ts`, `captureLogContent.test.ts`, `usageCounting.test.ts`
 (`createTextMessageHandler()` called with a `ctx` built by hand).
 

@@ -22,14 +22,25 @@ Content-Type: application/json
 Authorization: tma <initData>
 
 {
-  "amount": 500,
   "type": "expense",
-  "category": "groceries",
-  "description": "Хлеб",
-  "date": "2026-01-09",
-  "userId": "<telegram_id>"
+  "amount": 25000,
+  "amountMinor": 2500000,
+  "currency": "UZS",
+  "accountId": "<account_uuid>",
+  "categoryId": "<category_uuid>",
+  "category": "Кафе",
+  "description": "Кофе",
+  "date": "2026-10-16",
+  "userId": "<telegram_id>",
+  "clientId": "<uuid>"
 }
 ```
+
+Так тело собирает очередь Mini App (`sendBody` в `webapp/src/entities/transaction/api/recordOutbox.ts`). Сумма —
+`amountMinor` (целые минорные единицы); `amount` в сумах — прежнее поле, очередь шлёт его рядом, и пришедшие вместе
+они должны совпадать (`resolveAmountMinor`, раздел 5). Категория — `categoryId`; `category` (название) — запасной путь, если id нет. `userId` — Telegram id:
+сервер его только сверяет со входом (`verifyOwnership`, раздел 4), владельца записи берёт из входа. `clientId` — для
+повтора без дублей (FT-106).
 
 #### Без связи: очередь записей (FT-129)
 
@@ -226,7 +237,7 @@ router.post('/', requireAuth, verifyOwnership, createResolveCurrentUserMiddlewar
 
 | Шаг | Что делает | Отказ |
 |---|---|---|
-| `requireAuth` | вход: вне production и только с этой машины — `X-Dev-User-Id`; без заголовка `Authorization` — сессия браузера (`req.webSession`, 3.D2); иначе `Authorization: tma <initData>` с проверкой подписи и срока (24 часа). Кладёт `req.telegramUser` | `401` плоский: `MISSING_AUTH_HEADER`, `INVALID_AUTH_FORMAT`, `INVALID_AUTH`, `INIT_DATA_EXPIRED`, `INVALID_DEV_USER_ID`; без токена бота — `500 AUTH_NOT_CONFIGURED` |
+| `requireAuth` | вход: вне production и только с этой машины — `X-Dev-User-Id`; без заголовка `Authorization` — сессия браузера (`req.webSession`, 3.D2); иначе `Authorization: tma <initData>` с проверкой подписи и срока (24 часа). Кладёт `req.telegramUser` | `401` плоский: `MISSING_AUTH_HEADER`, `INVALID_AUTH_FORMAT`, `INVALID_AUTH`, `INIT_DATA_EXPIRED`, `MISSING_USER_DATA` (в initData нет `user`), `INVALID_DEV_USER_ID`; без токена бота — `500 AUTH_NOT_CONFIGURED` |
 | `verifyOwnership` | `userId` в пути, query и теле (очередь Mini App ещё шлёт его в теле) — только свой Telegram id; владельцем он не становится (FT-162) | `400 INVALID_USER_ID`, `403 ACCESS_DENIED` — плоские, до того как пользователь создан |
 | `createResolveCurrentUserMiddleware` | Telegram id → UUID пользователя (`GetOrCreateUserUseCase`, создаёт при первом входе) в `req.currentUserId` | вложенный ответ `handleControllerError` |
 
@@ -344,8 +355,11 @@ async createMany(transactions: Transaction[]): Promise<string[]> {
 
 - SQLite, файл `data/database.sqlite` (`DATABASE_FILE` в
   [`database.config.ts`](../../../src/shared/infrastructure/database/database.config.ts)), пакет `sqlite3`.
-- Одно соединение TypeORM (`AppDataSource`) на процесс, пула нет; `busyTimeout` — 3 с (`DATABASE_BUSY_TIMEOUT_MS`,
-  #299): столько оператор ждёт базу, занятую другим процессом (бэкап, отчёт).
+- Два соединения TypeORM на процесс, пула нет. Соединение приложения (`AppDataSource`) — одно на все запросы, кроме
+  чтения `GET /api/sync`: его `SqliteSyncStore` читает вторым соединением только для чтения (`SyncReadDataSource`,
+  `OPEN_READONLY`, #480), чтобы видеть запись другого запроса целиком после её `COMMIT` или не видеть совсем. Оба
+  открывает `initializeDatabases`: сначала приложения с миграциями, потом только для чтения. У обоих `busyTimeout` —
+  3 с (`DATABASE_BUSY_TIMEOUT_MS`, #299): столько оператор ждёт базу, занятую другим процессом (бэкап, отчёт).
 - Схема — только миграциями TypeORM, их применяет старт приложения после бэкапа в `data/backups/`; `synchronize`
   выключен. Строки TypeORM идут через логгер приложения, категория `DATABASE`, литералы SQL заменены на `?` (#295).
 - Сумма хранится целым числом минорных единиц (`amount_minor`), категория и счёт — id (`category_id`, `account_id`).
@@ -484,7 +498,7 @@ export function errorHandler(error: Error, req: Request, res: Response, _next: N
   дольше 5 с (`tests/httpRequestLog.test.ts`).
 - **Кэша ответов API нет:** каждый ответ `/api` — `no-store` (3.B). Долго кэшируются только файлы webapp с хэшем в
   имени (раздел 2).
-- **База:** одно соединение SQLite на процесс, ожидание занятой базы — 3 с (раздел 8).
+- **База:** соединение приложения одно, пула нет; `GET /api/sync` читает своим соединением только для чтения (#480); ожидание занятой базы — 3 с (раздел 8).
 
 ---
 

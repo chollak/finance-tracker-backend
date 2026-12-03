@@ -14,7 +14,10 @@
  * BASE_URL's `/api`; the webapp's `GET /api/auth/session` then answers that user and the screens open signed in. The
  * server takes the header only outside production and only from this machine (`requireAuth`); with
  * ALLOWED_TELEGRAM_IDS set the id must be in it. TELEGRAM_USER_ID has no default: take a test id, not a real user's —
- * the server creates the user on the first request, and the screens show that user's records.
+ * the server creates the user on the first request, and the screens show that user's records. Take an id that has
+ * passed the first start: a new user gets the first-start screen on every route instead of the screen itself.
+ * AUTH_MODE=dev refuses a BASE_URL that is not on this machine (localhost, 127.0.0.1, [::1]): the server would not take
+ * the header there, and every screen would be a 401.
  */
 
 const fs = require('fs');
@@ -40,6 +43,7 @@ async function launchBrowser() {
 
 const baseUrl = process.env.BASE_URL || 'http://127.0.0.1:3000';
 const baseOrigin = new URL(baseUrl).origin;
+const LOCAL_HOSTNAMES = ['localhost', '127.0.0.1', '[::1]'];
 const width = Number(process.env.VIEWPORT_WIDTH || 390);
 const height = Number(process.env.VIEWPORT_HEIGHT || 844);
 const authMode = process.env.AUTH_MODE || 'dev';
@@ -52,6 +56,12 @@ if (!AUTH_MODES.includes(authMode)) {
 }
 if (authMode === 'dev' && !/^\d+$/.test(telegramUserId)) {
   throw new Error('AUTH_MODE=dev needs TELEGRAM_USER_ID, a test Telegram id (digits); AUTH_MODE=none audits signed out');
+}
+if (authMode === 'dev' && !LOCAL_HOSTNAMES.includes(new URL(baseUrl).hostname)) {
+  throw new Error(
+    `AUTH_MODE=dev works only with a server on this machine (${LOCAL_HOSTNAMES.join(', ')}), not ${baseOrigin}: ` +
+      'the server takes X-Dev-User-Id only from this machine. Use AUTH_MODE=none to audit signed out'
+  );
 }
 
 const defaultRoutes = [
