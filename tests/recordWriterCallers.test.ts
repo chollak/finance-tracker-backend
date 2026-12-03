@@ -4,8 +4,8 @@ import { ProcessVoiceInputUseCase } from '../src/modules/voiceProcessing/applica
 import { AnalysisResult, ParsedTransaction, TranscriptionService } from '../src/modules/voiceProcessing/domain/transcriptionService';
 import { LearnedCategoryWords } from '../src/modules/voiceProcessing/domain/categoryGuess';
 import { ItemWithoutAmount } from '../src/modules/voiceProcessing/domain/processedTransaction';
-import { CreateTransactionUseCase } from '../src/modules/transaction/application/createTransaction';
 import { MAX_NOTE_LENGTH } from '../src/shared/application/validation/validators';
+import { writesThrough } from './helpers/writesThrough';
 
 // ffmpeg is faked: a real one on fake audio is one more process per voice test (#295)
 jest.mock('child_process', () => jest.requireActual('./helpers/fakeFfmpeg').childProcessWithFakeFfmpeg());
@@ -30,7 +30,7 @@ function creator() {
     });
     return { success: true, data: `tx-${written}` };
   });
-  return { useCase: { execute } as unknown as CreateTransactionUseCase, execute };
+  return { useCase: writesThrough({ execute }), execute };
 }
 
 const record = (changes: Partial<ParsedTransaction> = {}): ParsedTransaction => ({

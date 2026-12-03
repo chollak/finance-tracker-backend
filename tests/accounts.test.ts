@@ -280,6 +280,21 @@ describe('accounts and balances (FT-101)', () => {
         expect(names).not.toContain('Копилка');
       });
 
+      // #612: an array body is not an object of fields — not «0 cannot be set»
+      it('refuses an array body on POST and PATCH with what to send', async () => {
+        const created = await as('POST', '/api/accounts', [{ name: 'Копилка', kind: 'cash', currency: 'UZS' }]);
+        expect(created.status).toBe(400);
+        expect(created.body.error).toMatchObject({ code: 'VALIDATION_ERROR', message: 'Send an object { name, kind, currency }' });
+
+        const account = (await as('GET', '/api/accounts')).body.data.accounts[0];
+        const patched = await as('PATCH', `/api/accounts/${account.id}`, [{ name: 'Копилка' }]);
+        expect(patched.status).toBe(400);
+        expect(patched.body.error).toMatchObject({
+          code: 'VALIDATION_ERROR',
+          message: 'Send name, kind, currency, isHidden or openingBalanceMinor',
+        });
+      });
+
       it('takes a new account with every field it knows, the opening date too', async () => {
         const created = await as('POST', '/api/accounts', {
           name: 'Копилка', kind: 'card', currency: 'UZS', openingBalanceMinor: 0, openingDate: todayDateOnly(),

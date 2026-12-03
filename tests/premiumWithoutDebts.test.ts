@@ -15,17 +15,20 @@ type Handler = (ctx: any) => Promise<void>;
 /** A bot that only keeps the handlers registerPaymentHandlers gives it. */
 function botWithHandlers() {
   const handlers: Record<string, Handler> = {};
+  const triggers: Record<string, string | RegExp> = {};
   const bot = {
     // A command's trigger is its name in any case (#421): `/^premium$/i` is kept as `/premium`
     command: (trigger: string | RegExp, handler: Handler) => {
-      handlers[`/${typeof trigger === 'string' ? trigger : trigger.source.replace(/^\^|\$$/g, '')}`] = handler;
+      const name = `/${typeof trigger === 'string' ? trigger : trigger.source.replace(/^\^|\$$/g, '')}`;
+      handlers[name] = handler;
+      triggers[name] = trigger;
     },
     action: (name: string, handler: Handler) => { handlers[name] = handler; },
     on: (filter: unknown, handler: Handler) => {
       handlers[typeof filter === 'string' ? filter : 'successful_payment'] = handler;
     },
   };
-  return { bot, handlers };
+  return { bot, handlers, triggers };
 }
 
 function contextFor(extra: Record<string, unknown> = {}) {
@@ -66,6 +69,16 @@ describe('Premium promises no debts (#265)', () => {
     expect(invoice.description).toContain('Безлимит транзакций');
     expect(invoice.description).not.toMatch(DEBT_WORDING);
     expect(invoice.title).not.toMatch(DEBT_WORDING);
+  });
+
+  // #421, #612: Telegraf matches the trigger against the command's name; «/PREMIUM» is /premium
+  it.each(['premium', 'PREMIUM', 'Premium'])('the trigger of /premium takes «%s»', (name) => {
+    const { bot, triggers } = botWithHandlers();
+    registerPaymentHandlers(bot as never, subscriptionModule, {} as TelegramPaymentService);
+
+    const trigger = triggers['/premium'];
+    expect(trigger).toBeInstanceOf(RegExp);
+    expect((trigger as RegExp).test(name)).toBe(true);
   });
 
   it('/premium on the free plan names no debts', async () => {

@@ -1,11 +1,11 @@
 import { OpenAITranscriptionService } from '../src/modules/voiceProcessing/infrastructure/openAITranscriptionService';
 import { ParsedRecordWriter } from '../src/modules/voiceProcessing/application/writeParsedRecords';
 import { AnalysisResult } from '../src/modules/voiceProcessing/domain/transcriptionService';
-import { CreateTransactionUseCase } from '../src/modules/transaction/application/createTransaction';
 import { detectPaymentHints, stripPaymentWords } from '../src/modules/voiceProcessing/domain/paymentHints';
 import { namesDollarAdjective } from '../src/modules/voiceProcessing/domain/textAmounts';
 import { registerLoggerFactory } from '../src/shared/application/logging';
 import type { ILogger } from '../src/shared/domain/ports/Logger';
+import { writesThrough } from './helpers/writesThrough';
 
 const silent: ILogger = { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} };
 jest.mock('../src/shared/infrastructure/logging', () => ({
@@ -37,7 +37,7 @@ async function write(parsed: AnalysisResult, text: string): Promise<Written[]> {
     options?.onResolved?.({ category: { id: 'cat-1', name: 'Транспорт', presetKey: 'transport', type: 'expense', isOther: false } });
     return { success: true, data: 'tx-1' };
   });
-  await new ParsedRecordWriter({ execute } as unknown as CreateTransactionUseCase).writeParsed(
+  await new ParsedRecordWriter(writesThrough({ execute })).writeParsed(
     parsed,
     { text, input: 'text', source: 'miniapp', userId: 'user-1', fastPath: false, learned: new Map(), today: TODAY }
   );

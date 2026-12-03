@@ -262,7 +262,7 @@ describe('GET /api/sync (#480)', () => {
       const deleted = await recordOf(OWNER);
       await transactionModule.getDeleteTransactionUseCase().execute({ id: deleted });
       const removed = await recordOf(OWNER);
-      await transactionModule.getRepository().remove(removed);
+      await app.query('DELETE FROM transactions WHERE id = ?', [removed]);
 
       const answer = await sync();
 

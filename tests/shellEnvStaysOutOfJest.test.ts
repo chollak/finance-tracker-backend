@@ -18,19 +18,52 @@ describe('a variable of the shell or CI does not decide a test (#406)', () => {
       return entry.name.endsWith('.ts') ? [full] : [];
     });
 
-  const keysReadBySrc = (): string[] => {
-    const keys = new Set<string>();
-    for (const file of sourceFiles(path.join(__dirname, '..', 'src'))) {
-      const text = fs.readFileSync(file, 'utf8');
-      for (const match of text.matchAll(/process\.env(?:\.([A-Z][A-Z0-9_]*)|\[\s*['"]([A-Z][A-Z0-9_]*)['"]\s*\])/g)) {
-        keys.add(match[1] ?? match[2]);
+  /**
+   * The variables a file reads (#612): `process.env.X`, `process.env['X']`, `const { X, Y: y = '1' } = process.env`,
+   * and `X` or `['X']` of a name the file gives `process.env` (`const env = process.env`). Only names in capitals:
+   * the application's settings are written so; a lowercase one is npm's own (`npm_package_version`), set by npm for
+   * a script and never by a shell for a test.
+   */
+  const keysReadIn = (text: string): string[] => {
+    const keys: string[] = [];
+    const reads = (owner: string) =>
+      new RegExp(`(?<![\\w$.])${owner}(?:\\.([A-Z][A-Z0-9_]*)|\\[\\s*['"]([A-Z][A-Z0-9_]*)['"]\\s*\\])`, 'g');
+    for (const match of text.matchAll(reads('process\\.env'))) keys.push(match[1] ?? match[2]);
+    for (const match of text.matchAll(/\{([^{}]*)\}\s*=\s*process\.env\b/g)) {
+      for (const entry of match[1].split(',')) {
+        const name = entry.trim().match(/^([A-Z][A-Z0-9_]*)\b/)?.[1];
+        if (name) keys.push(name);
       }
     }
-    return [...keys].sort();
+    for (const alias of text.matchAll(/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*process\.env\s*(?:;|\n)/g)) {
+      for (const match of text.matchAll(reads(alias[1]))) keys.push(match[1] ?? match[2]);
+    }
+    return keys;
   };
 
+  /**
+   * `src/` and the TypeScript scripts of `scripts/`, which tests import as modules (`capture-eval`, `capture-quality`).
+   * The JavaScript scripts are tools a test runs with the variables it passes (`findCloudflared(env)`) or never runs
+   * (`mobile-ui-audit.js`), so a shell's variable does not reach a test through them.
+   */
+  const keysReadByApplication = (): string[] => {
+    const root = path.join(__dirname, '..');
+    const files = [...sourceFiles(path.join(root, 'src')), ...sourceFiles(path.join(root, 'scripts'))];
+    return [...new Set(files.flatMap((file) => keysReadIn(fs.readFileSync(file, 'utf8'))))].sort();
+  };
+
+  it.each([
+    ['process.env.ALPHA', ['ALPHA']],
+    ["process.env['ALPHA']", ['ALPHA']],
+    ["const { ALPHA, BETA: beta = '1' } = process.env;", ['ALPHA', 'BETA']],
+    ["const env = process.env;\nconst a = env.ALPHA ?? env['BETA'];", ['ALPHA', 'BETA']],
+    ['const version = process.env.npm_package_version;', []],
+  ])('finds what %j reads (#612)', (text, keys) => {
+    expect(keysReadIn(text)).toEqual(keys);
+  });
+
   it('every variable the application reads is cleared before each test file, or named as kept', () => {
-    const keys = keysReadBySrc();
+    const keys = keysReadByApplication();
     const missing = keys.filter((key) => !KEPT.has(key) && !CLEARED_ENV_KEYS.includes(key));
 
     expect(keys).toContain('ENABLE_TELEGRAM_POLLING');

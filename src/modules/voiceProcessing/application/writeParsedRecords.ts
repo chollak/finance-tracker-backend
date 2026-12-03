@@ -2,12 +2,11 @@ import {
   ProcessedTransaction,
   DetectedTransaction,
   DetectedDebt,
-  ItemWithoutAmount,
   NotWrittenItem,
   NotWrittenReason,
 } from '../domain/processedTransaction';
 import { AnalysisResult, ParsedDebt, ParsedTransaction } from '../domain/transcriptionService';
-import { CreateTransactionUseCase } from '../../transaction/application/createTransaction';
+import { CreateTransactionUseCase, PreparedRecord } from '../../transaction/application/createTransaction';
 import { CreateDebtUseCase } from '../../debt/application/createDebt';
 import { Transaction } from '../../transaction/domain/transactionEntity';
 import { DebtType } from '../../debt/domain/debtEntity';
@@ -179,12 +178,6 @@ function refusalReason(error: AppError, amount: number): NotWrittenReason {
   return amount * MINOR_PER_MAJOR > MAX_RECORD_AMOUNT_MINOR ? 'amount_too_large' : 'amount_invalid';
 }
 
-/** How often the records of a phrase that was not saved whole are tried to be taken back, and the pause between. */
-const TAKE_BACK_PASSES = 3;
-const TAKE_BACK_PAUSE_MS = 300;
-
-const pause = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
-
 /** How the phrase names a record that was not written: its note, else its merchant, else its category. */
 function nameOf(p: ParsedTransaction): string {
   return p.description?.trim() || p.merchant?.trim() || p.category || 'Другое';
@@ -195,6 +188,14 @@ export type RecordOutcome =
   /** `repeated`: the `clientId` was written before (FT-106) — nothing new was created by this write. */
   | { written: DetectedTransaction; repeated: boolean }
   | { refused: NotWrittenItem };
+
+/** A record checked and resolved, to be written with its phrase, and its answer once it has an id. */
+interface ReadyWrite {
+  record: PreparedRecord;
+  detected: (id: string) => DetectedTransaction;
+}
+
+type PreparedWrite = ReadyWrite | { refused: NotWrittenItem };
 
 /** Who writes and where from: the same for every record of a phrase. */
 interface WriteContext {
@@ -268,44 +269,28 @@ export class ParsedRecordWriter {
       ? [{ ...parsed.debts[0], debtType: 'owed_to_me' as const }]
       : parsed.debts;
 
-    const transactionResults: DetectedTransaction[] = [];
     // Named without an amount: nothing is written, the bot asks «Сколько?» (FT-123). They are items of the
     // phrase all the same: «нал» in «кофе 25к, такси нал» is the taxi's, so the coffee keeps only its own words
     const withoutAmount = parsed.withoutAmount ?? [];
     const itemCount = transactions.length + withoutAmount.length;
 
-    // Refused for what they say: named with the reason, the rest of the phrase is written (#299)
+    // One write for the whole phrase (#608): its records are in all together or none is. Refused for what they say:
+    // named with the reason, the rest of the phrase is written (#299). A refused record keeps its number, so the same
+    // phrase sent again names the same records
+    const outcomes = await this.writeRecords(transactions.map((p, index) => ({
+      p,
+      write: {
+        ...phrase,
+        hints,
+        itemCount,
+        clientId: phrase.clientId ? itemClientId(phrase.clientId, index) : undefined,
+      },
+    })));
+    const transactionResults: DetectedTransaction[] = [];
     const notWritten: NotWrittenItem[] = [];
-    // Created by this call — not found by their `clientId` — so they are this call's to take back
-    const created: string[] = [];
-    // What became of each record so far, by its place in the phrase
-    const outcomes: RecordOutcome[] = [];
-
-    try {
-      for (const [index, p] of transactions.entries()) {
-        const outcome = await this.writeRecord(p, {
-          ...phrase,
-          hints,
-          itemCount,
-          // A refused record keeps its number, so the same phrase sent again names the same records
-          clientId: phrase.clientId ? itemClientId(phrase.clientId, index) : undefined,
-        });
-        outcomes.push(outcome);
-        if ('refused' in outcome) {
-          notWritten.push(outcome.refused);
-          continue;
-        }
-        transactionResults.push(outcome.written);
-        if (!outcome.repeated) created.push(outcome.written.id);
-      }
-    } catch (error) {
-      // A phrase is written whole or not at all (#299): with a part of it written, the same `clientId` sent again
-      // would be answered as a repeat with that part, and the rest would be lost for good
-      const left = await this.takeBack(created, phrase);
-      if (left.length === 0) throw error;
-      // Not all of it could be taken back — the database stayed busy. The answer says what is in the database, never
-      // «nothing was saved»: a person told so sends the whole phrase again and gets the records that stayed twice
-      return this.savedInPart(transactions, outcomes, new Set(created.filter(id => !left.includes(id))), phrase, withoutAmount);
+    for (const outcome of outcomes) {
+      if ('refused' in outcome) notWritten.push(outcome.refused);
+      else transactionResults.push(outcome.written);
     }
 
     const debtResults = await this.writeDebts(debts, phrase);
@@ -320,71 +305,55 @@ export class ParsedRecordWriter {
   }
 
   /**
-   * Removes the records of a phrase written before one of them failed, the last first, and returns the ids of those
-   * still there. A database busy for the write is likely busy for this too, so it is tried in `TAKE_BACK_PASSES`
-   * passes with a pause between; a pass stops at its first failure — the rest would wait for the same lock — so the
-   * whole of it takes at most the passes times the connection's busy timeout.
-   */
-  private async takeBack(created: string[], phrase: WriteContext): Promise<string[]> {
-    let left = [...created].reverse();
-    let lastError: unknown;
-    for (let pass = 1; left.length > 0 && pass <= TAKE_BACK_PASSES; pass += 1) {
-      if (pass > 1) await pause(TAKE_BACK_PAUSE_MS);
-      for (const id of [...left]) {
-        try {
-          await this.createTransactionUseCase.takeBack(id, phrase.userId);
-          left = left.filter(other => other !== id);
-        } catch (error) {
-          lastError = error;
-          break;
-        }
-      }
-    }
-    for (const id of left) {
-      logger.error(`A record of a ${phrase.input} input that was not saved whole could not be taken back`, lastError as Error, {
-        transactionId: id,
-        userId: phrase.userId,
-      });
-    }
-    return left;
-  }
-
-  /**
-   * The answer for a phrase whose write failed and whose written records could not all be taken back (#299): the
-   * records still in the database as written — those that stayed, and those found by their `clientId` — and every
-   * other record of the phrase `not_saved`: the one that failed, the ones taken back, the ones never reached. The
-   * same `clientId` sent again finds the same records, so both answers say one thing.
-   */
-  private savedInPart(
-    transactions: ParsedTransaction[],
-    outcomes: RecordOutcome[],
-    takenBack: ReadonlySet<string>,
-    phrase: WriteContext,
-    withoutAmount: ItemWithoutAmount[]
-  ): ProcessedTransaction {
-    const written: DetectedTransaction[] = [];
-    const notWritten: NotWrittenItem[] = [];
-    for (const [index, p] of transactions.entries()) {
-      const outcome = outcomes[index];
-      if (outcome && 'refused' in outcome) notWritten.push(outcome.refused);
-      else if (outcome && !takenBack.has(outcome.written.id)) written.push(outcome.written);
-      else notWritten.push({ description: nameOf(p), reason: 'not_saved' });
-    }
-    // Counts only: the names are the user's words (#269)
-    logger.error(`A ${phrase.input} input was saved in part: its other records are answered as not saved`, null, {
-      written: written.length,
-      notSaved: notWritten.filter(item => item.reason === 'not_saved').length,
-      userId: phrase.userId,
-    });
-    return { text: phrase.text, transactions: written, debts: [], ...(withoutAmount.length ? { withoutAmount } : {}), notWritten };
-  }
-
-  /**
    * One parsed record written: the money, account and category resolved, and what was assumed. A record refused for
    * what it says comes back named with the reason; a write that failed is a `CaptureNotSavedError` (#299) — it used to
    * be dropped with a line in the log, and the answer was «не нашёл операцию».
    */
   async writeRecord(p: ParsedTransaction, write: RecordWrite): Promise<RecordOutcome> {
+    const [outcome] = await this.writeRecords([{ p, write }]);
+    return outcome;
+  }
+
+  /**
+   * Records of one phrase written together (#608): each is checked and resolved first, then the ones to write go in
+   * one statement — all of them are in, or none is. So nothing is ever taken back: a failure before the write leaves
+   * nothing written, and so does a failure of the write. Any such failure is a `CaptureNotSavedError` (#299); a refusal
+   * of a record for what it says is its outcome.
+   */
+  private async writeRecords(items: Array<{ p: ParsedTransaction; write: RecordWrite }>): Promise<RecordOutcome[]> {
+    const prepared: PreparedWrite[] = [];
+    for (const { p, write } of items) {
+      prepared.push(await this.prepareRecord(p, write));
+    }
+
+    const toWrite = prepared.filter((item): item is ReadyWrite => 'record' in item && !item.record.repeat);
+    const created = toWrite.length > 0 ? await this.createTransactionUseCase.createPrepared(toWrite.map(item => item.record.transaction)) : null;
+    if (created && !created.success) {
+      const [first] = items;
+      // Counts only, never what the records say (#269)
+      logger.error(`Failed to create transaction from ${first.write.input} input`, created.error, {
+        records: toWrite.length,
+        userId: first.write.userId,
+      });
+      throw new CaptureNotSavedError();
+    }
+
+    const createdOf = new Map(toWrite.map((item, index) => [item, created!.data[index]]));
+    return prepared.map(item => {
+      if ('refused' in item) return item;
+      const repeat = item.record.repeat;
+      if (repeat) return { written: item.detected(repeat.id!), repeated: true };
+      const record = createdOf.get(item)!;
+      return { written: item.detected(record.id), repeated: record.repeat !== undefined };
+    });
+  }
+
+  /**
+   * One parsed record checked and resolved, not written: its outcome when refused for what it says, else what to write
+   * and how to answer once it has an id. A failure of a lookup is a `CaptureNotSavedError`, logged with the record's
+   * shape.
+   */
+  private async prepareRecord(p: ParsedTransaction, write: RecordWrite): Promise<PreparedWrite> {
     const { text, hints, userId } = write;
     try {
       const type = p.type || 'expense';
@@ -424,8 +393,7 @@ export class ParsedRecordWriter {
       // from the wording (FT-103). Moving money is not paid «налом»: no kind hint for it.
       let account: ResolvedAccount | undefined;
       let category: ResolvedCategory | undefined;
-      let repeated = false;
-      const createResult = await this.createTransactionUseCase.execute(transaction, {
+      const prepared = await this.createTransactionUseCase.prepare(transaction, {
         visibleCategoriesOnly: true,
         accountHint: { text: money.accountText, kind: money.kind },
         allowCurrencyMismatch: true,
@@ -448,23 +416,22 @@ export class ParsedRecordWriter {
             transaction.originalParsing = { ...transaction.originalParsing!, largeAmount: true };
           }
         },
-        onRepeat: () => { repeated = true; },
       });
-      if (!createResult.success) {
-        if (!isRefusalOfTheRecord(createResult.error)) throw createResult.error;
-        const reason = refusalReason(createResult.error, money.amount);
+      if (!prepared.success) {
+        if (!isRefusalOfTheRecord(prepared.error)) throw prepared.error;
+        const reason = refusalReason(prepared.error, money.amount);
         // The reason and the field, not the refusal's words: a message may name a category or an account (#269)
         logger.warn(`A record of a ${write.input} input was refused`, {
           reason,
-          code: createResult.error.code,
-          ...(createResult.error instanceof ValidationError && createResult.error.field ? { field: createResult.error.field } : {}),
+          code: prepared.error.code,
+          ...(prepared.error instanceof ValidationError && prepared.error.field ? { field: prepared.error.field } : {}),
           transaction: transactionLogFields(p),
           userId,
         });
         return { refused: { description: nameOf(p), reason, ...(reason === 'no_account' ? { currency } : {}) } };
       }
-      const written: DetectedTransaction = {
-        id: createResult.data,
+      const detected = (id: string): DetectedTransaction => ({
+        id,
         amount: transaction.amountMinor !== undefined ? fromMinor(transaction.amountMinor) : transaction.amount,
         amountMinor: transaction.amountMinor,
         currency: transaction.currency,
@@ -493,8 +460,8 @@ export class ParsedRecordWriter {
         merchant: transaction.merchant,
         confidence: transaction.confidence,
         description: transaction.description,
-      };
-      return { written, repeated };
+      });
+      return { record: prepared.data, detected };
     } catch (error) {
       logger.error(`Failed to create transaction from ${write.input} input`, error as Error, {
         transaction: transactionLogFields(p),

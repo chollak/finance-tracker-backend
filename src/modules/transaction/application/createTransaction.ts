@@ -48,6 +48,18 @@ export interface CreateTransactionOptions {
   onRepeat?: (existing: Transaction) => void;
 }
 
+/** A record ready to be written (`prepare`), or the one its `clientId` was written as before (FT-106). */
+export interface PreparedRecord {
+  transaction: Transaction;
+  repeat?: Transaction;
+}
+
+/** A record of `createPrepared`: written now, or found as the `repeat` another copy of the request wrote. */
+export interface CreatedRecord {
+  id: string;
+  repeat?: Transaction;
+}
+
 const logger = getLogger(LogCategory.TRANSACTION);
 
 export class CreateTransactionUseCase {
@@ -85,7 +97,31 @@ export class CreateTransactionUseCase {
     this.userModule = userModule;
   }
 
+  /**
+   * One record written: `prepare`, then `createPrepared` of it alone. The id of the record, or of the one its `clientId`
+   * was written as before (`onRepeat`).
+   */
   async execute(transaction: Transaction, options: CreateTransactionOptions = {}): Promise<Result<string>> {
+    const prepared = await this.prepare(transaction, options);
+    if (!prepared.success) return prepared;
+    if (prepared.data.repeat) {
+      options.onRepeat?.(prepared.data.repeat);
+      return ResultHelper.success(prepared.data.repeat.id!);
+    }
+    const created = await this.createPrepared([prepared.data.transaction]);
+    if (!created.success) return created;
+    const [record] = created.data;
+    if (record.repeat) options.onRepeat?.(record.repeat);
+    return ResultHelper.success(record.id);
+  }
+
+  /**
+   * A record checked and resolved — its amount in minor units, its category, account and currency — and not written:
+   * `createPrepared` writes it, alone or with the other records of its phrase (#608). A record whose `clientId` was
+   * written before (FT-106) comes back as that `repeat`, with nothing to write. A failure is a refusal of the record
+   * (`4xx`) or of a lookup; a lookup may throw, too.
+   */
+  async prepare(transaction: Transaction, options: CreateTransactionOptions = {}): Promise<Result<PreparedRecord>> {
     // Basic validation
     if (!transaction.userId?.trim()) {
       return ResultHelper.failure(new ValidationError('User ID is required'));
@@ -97,10 +133,7 @@ export class CreateTransactionUseCase {
         return ResultHelper.failure(new ValidationError('clientId must be up to 64 letters, digits or «-»', 'clientId'));
       }
       const repeat = await this.findRepeat(transaction.userId, transaction.clientId);
-      if (repeat) {
-        options.onRepeat?.(repeat);
-        return ResultHelper.success(repeat.id!);
-      }
+      if (repeat) return ResultHelper.success({ transaction, repeat });
     }
 
     // Writers send amountMinor (integer minor units) or the legacy amount in сум (FT-097):
@@ -179,52 +212,53 @@ export class CreateTransactionUseCase {
       transaction.originalParsing = { ...transaction.originalParsing, categoryId: resolvedCategory.id };
     }
 
+    return ResultHelper.success({ transaction });
+  }
+
+  /**
+   * Writes prepared records — one, or the records of a phrase — in one statement (#608): all of them are in, or none
+   * is. They are counted in the free limit once they are in, so a phrase that failed takes nothing from it and there is
+   * nothing to give back. A process stopped between the write and the count leaves them uncounted: in the user's
+   * favour, never a count of a record that is not there.
+   */
+  async createPrepared(transactions: Transaction[]): Promise<Result<CreatedRecord[]>> {
     try {
-      const created = await this.primaryRepository.create(transaction);
-      logger.info('Transaction created', { transactionId: created.id, userId: transaction.userId });
-
-      // Increment usage counter after successful create
-      if (this.subscriptionModule && this.userModule && transaction.userId) {
-        await this.incrementTransactionCount(transaction.userId);
+      const ids = await this.primaryRepository.createMany(transactions);
+      for (const [index, id] of ids.entries()) {
+        logger.info('Transaction created', { transactionId: id, userId: transactions[index].userId });
       }
-
-      return ResultHelper.success(created.id!);
+      await this.countCreated(transactions);
+      return ResultHelper.success(ids.map(id => ({ id })));
     } catch (error) {
-      // Two copies of one request at once: the unique (user, clientId) index lets one in; the other
-      // answers with that record — once the first one's write is done, so it is looked for a few times
-      if (transaction.clientId && /UNIQUE/i.test((error as Error)?.message ?? '')) {
-        for (let attempt = 1; attempt <= 5; attempt += 1) {
-          const repeat = await this.findRepeat(transaction.userId, transaction.clientId).catch(() => null);
-          if (repeat) {
-            options.onRepeat?.(repeat);
-            return ResultHelper.success(repeat.id!);
-          }
-          await new Promise(resolve => setTimeout(resolve, 20 * attempt));
-        }
-      }
+      const repeats = await this.repeatsAfterConflict(transactions, error);
+      if (repeats) return ResultHelper.success(repeats);
       logger.error('Error creating transaction', error as Error);
-      return ResultHelper.failure(
-        new StorageError('Failed to create transaction')
-      );
+      return ResultHelper.failure(new StorageError('Failed to create transaction'));
     }
   }
 
   /**
-   * Takes back a record this use case has just created (#299): another record of its phrase could not be written, and
-   * a phrase is written whole or not at all. The row is removed, not deleted softly — the phrase is sent again with the
-   * same `clientId` and must be written then — and the free limit gets the record back.
+   * Two copies of one request at once: the unique (user, clientId) index lets one in, and the other's statement writes
+   * nothing. It answers with the records the first one wrote — once that write is done, so they are looked for a few
+   * times. Null for any other failure, or when not every record turned up.
    */
-  async takeBack(id: string, userId: string): Promise<void> {
-    await this.primaryRepository.remove(id);
-    if (this.subscriptionModule && this.userModule) await this.decrementTransactionCount(userId);
+  private async repeatsAfterConflict(transactions: Transaction[], error: unknown): Promise<CreatedRecord[] | null> {
+    if (!/UNIQUE/i.test((error as Error)?.message ?? '')) return null;
+    if (!transactions.every(transaction => transaction.clientId)) return null;
+    for (let attempt = 1; attempt <= 5; attempt += 1) {
+      const repeats = await Promise.all(transactions.map(transaction => this.findRepeat(transaction.userId, transaction.clientId!)))
+        .catch(() => null);
+      const found = repeats?.filter((repeat): repeat is Transaction => repeat !== null) ?? [];
+      if (found.length === transactions.length) return found.map(repeat => ({ id: repeat.id!, repeat }));
+      await new Promise(resolve => setTimeout(resolve, 20 * attempt));
+    }
+    return null;
   }
 
-  private async decrementTransactionCount(userId: string): Promise<void> {
-    try {
-      const ownerId = await resolveUserIdToUUID(userId, this.userModule!);
-      await this.subscriptionModule!.getDecrementUsageUseCase().execute({ userId: ownerId, limitType: 'transactions' });
-    } catch (error) {
-      logger.error('Failed to decrement transaction count', error as Error);
+  private async countCreated(transactions: Transaction[]): Promise<void> {
+    if (!this.subscriptionModule || !this.userModule) return;
+    for (const transaction of transactions) {
+      await this.incrementTransactionCount(transaction.userId);
     }
   }
 

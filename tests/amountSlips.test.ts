@@ -1,9 +1,9 @@
 import { ProcessTextInputUseCase } from '../src/modules/voiceProcessing/application/processTextInput';
 import { AnalysisResult, ParsedTransaction, TranscriptionService } from '../src/modules/voiceProcessing/domain/transcriptionService';
-import { CreateTransactionUseCase } from '../src/modules/transaction/application/createTransaction';
 import { readWrittenNumber } from '../src/modules/voiceProcessing/domain/writtenNumber';
 import { parseAmountReply } from '../src/delivery/messaging/telegram/utils/amountReply';
 import { OPENAI_PROMPTS } from '../src/shared/domain/constants/messages';
+import { writesThrough } from './helpers/writesThrough';
 
 jest.mock('../src/modules/voiceProcessing/infrastructure/openAITranscriptionService');
 
@@ -36,9 +36,9 @@ function makeText(ai: AnalysisResult = { transactions: [], debts: [] }) {
   const analyzeInput = jest.fn().mockResolvedValue(ai);
   const openAIService = { analyzeInput, analyzeTransactions: jest.fn(), transcribe: jest.fn() } as unknown as TranscriptionService;
   let created = 0;
-  const createTransactionUseCase = {
+  const createTransactionUseCase = writesThrough({
     execute: jest.fn().mockImplementation(async () => ({ success: true, data: `record-${++created}` })),
-  } as unknown as CreateTransactionUseCase;
+  });
   return {
     analyzeInput,
     create: createTransactionUseCase.execute as jest.Mock,
@@ -131,8 +131,8 @@ describe('a comma after a zero head (FT-224)', () => {
     expect(writtenRecords(create)).toEqual([{ amount: 0.5, currency: 'USD' }, { amount: 25_000, currency: 'UZS' }]);
   });
 
-  it.each(['RU'] as const)('the %s prompt says a zero head is no thousands group', language => {
-    const prompt = OPENAI_PROMPTS[language].USER_ANALYZE_TRANSACTIONS('');
+  it('the prompt says a zero head is no thousands group', () => {
+    const prompt = OPENAI_PROMPTS.RU.USER_ANALYZE_TRANSACTIONS('');
 
     expect(prompt).toContain('«0.250» = 0.25');
     expect(prompt).toContain('«0,500» = 0.5');

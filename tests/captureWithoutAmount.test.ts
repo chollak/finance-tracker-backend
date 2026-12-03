@@ -5,9 +5,9 @@ import { ProcessVoiceInputUseCase } from '../src/modules/voiceProcessing/applica
 import { NoSpeechDetectedError } from '../src/modules/voiceProcessing/domain/voiceErrors';
 import { TranscriptionService } from '../src/modules/voiceProcessing/domain/transcriptionService';
 import { DetectedTransaction, ItemWithoutAmount } from '../src/modules/voiceProcessing/domain/processedTransaction';
-import { CreateTransactionUseCase } from '../src/modules/transaction/application/createTransaction';
 import { QuickCaptureService } from '../src/modules/quickCapture/application/quickCaptureService';
 import { isSuspiciouslyLarge, LARGE_AMOUNT_MIN_MINOR } from '../src/modules/voiceProcessing/domain/largeAmount';
+import { writesThrough } from './helpers/writesThrough';
 
 // ffmpeg is faked: a real one on fake audio is one more process per voice test (#295)
 jest.mock('child_process', () => jest.requireActual('./helpers/fakeFfmpeg').childProcessWithFakeFfmpeg());
@@ -34,7 +34,7 @@ function creator(id = 'new-1', resolved: { presetKey?: string } = {}) {
     });
     return { success: true, data: id };
   });
-  return { useCase: { execute } as unknown as CreateTransactionUseCase, execute };
+  return { useCase: writesThrough({ execute }), execute };
 }
 
 describe('the parser reports what was named without an amount (FT-123)', () => {
