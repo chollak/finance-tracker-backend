@@ -8,7 +8,10 @@ enum QueueStatus {
     static func afterSending(_ state: QueueState, configured: Bool, now: Date) -> String {
         if let problem = problem(state, configured: configured) { return problem }
         let pending = pendingCount(state)
-        return pending > 0 ? "В очереди: \(pending) — \(whyLater(state, now: now))" : "Всё отправлено"
+        if pending > 0 { return "В очереди: \(pending) — \(whyLater(state, now: now))" }
+        // Not sent by itself: «Всё отправлено» would hide it (#610)
+        let stuck = state.captures.count { $0.state == .stuck }
+        return stuck > 0 ? "Не уходит: \(stuck) — отправьте ещё раз или уберите на «Записать»" : "Всё отправлено"
     }
 
     /// Why a record goes later, by the reason the queue kept (`QueueWait`), as the card on «Записать» says it (FT-252,

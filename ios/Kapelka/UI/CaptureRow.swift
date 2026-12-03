@@ -11,6 +11,8 @@ struct CaptureRow: Identifiable, Equatable {
         case notFound
         /// The server refused the record (400).
         case error
+        /// «Не уходит» (#610): Kapelka failed on it `CaptureQueue.internalErrorLimit` times.
+        case stuck
 
         var systemImage: String {
             switch self {
@@ -18,6 +20,7 @@ struct CaptureRow: Identifiable, Equatable {
             case .sending: "arrow.up.circle"
             case .notFound: "questionmark.circle"
             case .error: "xmark.circle"
+            case .stuck: "exclamationmark.triangle"
             }
         }
     }
@@ -36,6 +39,14 @@ struct CaptureRow: Identifiable, Equatable {
 
     /// «Убрать»: the server wrote nothing for it, so it only leaves the phone (FT-220).
     var canDismiss: Bool { kind == .notFound || kind == .error }
+
+    /// «Отправить ещё раз» and «Убрать» under a record that does not go (#610). Its «Убрать» deletes it as a waiting
+    /// one is deleted: the server may have written it, and the note says so (`deleteNote`).
+    var canRetry: Bool { kind == .stuck }
+    var canRemove: Bool { kind == .stuck }
+
+    /// Why a record does not go (#610): under it on «Записать» and on the card.
+    static let stuckText = "Сервер \(CaptureQueue.internalErrorLimit) раз ответил ошибкой"
 
     /// What the swipe «Удалить» says (FT-220): `removed` — the record as the queue took it off the phone, `nil` when its
     /// request went out between the swipe and the tap. `nil` — nothing to say.
@@ -85,6 +96,8 @@ struct CaptureRow: Identifiable, Equatable {
         case .error:
             // Refused by the phone itself: another currency, no amount
             label = capture.payment != nil && capture.attempts == 0 ? "Не отправлено" : "Ошибка"
+        case .stuck:
+            label = "Не уходит"
         }
         let status = [label, time.shown(capture.capturedAt), capture.payment == nil ? nil : "Apple Pay"]
         return CaptureRow(
@@ -92,8 +105,16 @@ struct CaptureRow: Identifiable, Equatable {
             kind: kind,
             status: status.compactMap { $0 }.joined(separator: " · "),
             text: said,
-            reason: kind == .error ? RejectionText.shown(for: capture.rejection) : nil
+            reason: reason(of: capture, kind: kind)
         )
+    }
+
+    private static func reason(of capture: Capture, kind: Kind) -> String? {
+        switch kind {
+        case .error: RejectionText.shown(for: capture.rejection)
+        case .stuck: stuckText
+        case .waiting, .sending, .notFound: nil
+        }
     }
 
     /// `nil` — written: its place is «Записи», not «Записать».
@@ -101,6 +122,7 @@ struct CaptureRow: Identifiable, Equatable {
         switch capture.state {
         case .pending: .waiting
         case .rejected: .error
+        case .stuck: .stuck
         case .sent: capture.reply?.status == .noTransaction ? .notFound : nil
         }
     }
