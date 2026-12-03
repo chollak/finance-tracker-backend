@@ -95,11 +95,11 @@ enum RecordsReply {
         """
     }
 
-    /// `handleControllerError` for a `NotFoundError('Transaction', id)`.
+    /// `handleControllerError` for a `NotFoundError('Transaction', id)`: what is not found in `context.resource` (#359).
     static func recordNotFound(_ id: String) -> String {
         """
         {"success":false,"error":{"code":"NOT_FOUND","message":"Transaction not found: \(id)",\
-        "timestamp":"2026-10-29T10:00:00.000Z"}}
+        "timestamp":"2026-10-29T10:00:00.000Z","context":{"resource":"transaction"}}}
         """
     }
 
@@ -107,7 +107,23 @@ enum RecordsReply {
     static func categoryNotFound(_ id: String) -> String {
         """
         {"success":false,"error":{"code":"NOT_FOUND","message":"Category not found: \(id)",\
+        "timestamp":"2026-10-29T10:00:00.000Z","context":{"resource":"category"}}}
+        """
+    }
+
+    /// A server before #359: the same 404 with no `context` — only the start of the message says what is not found.
+    static func legacyNotFound(_ message: String) -> String {
+        """
+        {"success":false,"error":{"code":"NOT_FOUND","message":"\(message)",\
         "timestamp":"2026-10-29T10:00:00.000Z"}}
+        """
+    }
+
+    /// A server after #359 whose message is worded otherwise: only `context.resource` decides.
+    static func notFound(resource: String, message: String) -> String {
+        """
+        {"success":false,"error":{"code":"NOT_FOUND","message":"\(message)",\
+        "timestamp":"2026-10-29T10:00:00.000Z","context":{"resource":"\(resource)"}}}
         """
     }
 

@@ -114,6 +114,8 @@ describe('API routes and middleware (characterization)', () => {
         code: 'NOT_FOUND',
       });
       expect(body.error).toBe('Route GET /api/does-not-exist not found');
+      // #359: no `context.resource` — a route the server lacks is no record, category or account
+      expect(body).not.toHaveProperty('context');
     });
 
     // The path only, as the logs write it (#269, #275): the query may carry what the user searches for

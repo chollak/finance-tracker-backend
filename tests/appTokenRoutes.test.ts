@@ -409,15 +409,16 @@ describe('the app token opens only the capture and its own check (#464)', () => 
   });
 
   /**
-   * #282: the iOS app tells «запись уже удалена» from «категории уже нет» by the start of the message of a 404
+   * #282, #359: the iOS app tells «запись уже удалена» from «категории уже нет» by `context.resource` of a 404
    * `NOT_FOUND` (`RecordsClient.swift`, `ServerError.notFound`) — the code alone is the same for both, and for a route
-   * the server lacks. If either text changes, the app shows «Сервер не ответил» instead; these answers are its contract.
+   * the server lacks. Builds before #359 read the start of the message instead, and stay on phones until the weekly
+   * re-signing: the code and the message are kept as they were, these answers are the contract of both.
    * The app reads them with its session since #454.
    */
-  describe('the 404 the iOS app reads (#282)', () => {
+  describe('the 404 the iOS app reads (#282, #359)', () => {
     const recordGone = {
       success: false,
-      error: { code: 'NOT_FOUND', message: expect.stringMatching(/^Transaction not found/) },
+      error: { code: 'NOT_FOUND', message: expect.stringMatching(/^Transaction not found: /), context: { resource: 'transaction' } },
     };
 
     it.each([
@@ -451,7 +452,7 @@ describe('the app token opens only the capture and its own check (#464)', () => 
       expect(res.status).toBe(404);
       expect(res.body).toMatchObject({
         success: false,
-        error: { code: 'NOT_FOUND', message: expect.stringMatching(/^Category not found/) },
+        error: { code: 'NOT_FOUND', message: expect.stringMatching(/^Category not found: /), context: { resource: 'category' } },
       });
       expect(await transactionModule.getRepository().findById(id)).toMatchObject({ id, category: 'Кафе' });
     });

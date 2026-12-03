@@ -141,6 +141,32 @@ struct RecordsFailureTests {
     }
 
     @Test(
+        "сервер до #359 — без context.resource: по-старому, по началу текста",
+        arguments: [
+            ("Transaction not found: r1", RecordsFailure.recordGone),
+            ("Category not found: cat-x", .categoryGone),
+        ]
+    )
+    func legacyNotFound(message: String, expected: RecordsFailure) {
+        let body = Data(RecordsReply.legacyNotFound(message).utf8)
+        #expect(RecordsClient.failure(status: 404, body: body, editsRecord: true) == expected)
+    }
+
+    @Test(
+        "context.resource решает, а не текст (#359): другой текст — то же, чужой ресурс — «Сервер не ответил»",
+        arguments: [
+            ("transaction", "Запись не найдена", RecordsFailure.recordGone),
+            ("category", "Категория не найдена", .categoryGone),
+            ("account", "Transaction not found: r1", .later(.noAnswer)),
+            ("route", "Category not found: cat-x", .later(.noAnswer)),
+        ]
+    )
+    func resourceDecides(resource: String, message: String, expected: RecordsFailure) {
+        let body = Data(RecordsReply.notFound(resource: resource, message: message).utf8)
+        #expect(RecordsClient.failure(status: 404, body: body, editsRecord: true) == expected)
+    }
+
+    @Test(
         "404 не от записи — нет такого маршрута, прокси, чужая страница — «Сервер не ответил», запись не считается удалённой",
         arguments: [
             FakeTransport.Reply.http(404, body: RecordsReply.routeNotFound),

@@ -8,9 +8,11 @@ enum RecordsFailure: Error, Equatable, Sendable {
     /// No session on the phone, or the server ended it (401) or does not let the account in (403 `ACCESS_NOT_ALLOWED`):
     /// the user signs in through the bot again (#454). Another 403 — a record of another account — is `refused` (#467). The records routes go with the session, not the Shortcut token.
     case signedOut
-    /// 404 «Transaction not found» on delete, restore or edit: deleted elsewhere — in the Mini App or the bot.
+    /// 404 `context.resource` `transaction` (before #359 «Transaction not found») on delete, restore or edit: deleted
+    /// elsewhere — in the Mini App or the bot.
     case recordGone
-    /// 404 «Category not found» on edit: the record lives, the list of categories is old.
+    /// 404 `context.resource` `category` (before #359 «Category not found») on edit: the record lives, the list of
+    /// categories is old.
     case categoryGone
     /// No answer to go by, for the reason the queue names (#282, `QueueWait`): no network or Tailscale off —
     /// `offline`; a timeout (the PC asleep), 5xx, 408, a 404 not about the record, an answer that is not Kapelka's (a
@@ -186,9 +188,17 @@ private struct Envelope<Payload: Decodable>: Decodable {
 
 private extension ServerError {
     /// `NotFoundError('Transaction', id)` or `NotFoundError('Category', id)` from `handleControllerError`; the
-    /// `notFoundHandler`'s «Route … not found» is neither.
+    /// `notFoundHandler`'s «Route … not found» is neither. Its `context.resource` decides (#359); a server before #359
+    /// sends none, and then the start of the message does, as it did.
     var notFound: RecordsFailure? {
         guard code == "NOT_FOUND" else { return nil }
+        if let resource {
+            switch resource {
+            case "transaction": return .recordGone
+            case "category": return .categoryGone
+            default: return nil
+            }
+        }
         if message.hasPrefix("Transaction not found") { return .recordGone }
         if message.hasPrefix("Category not found") { return .categoryGone }
         return nil
