@@ -25,8 +25,20 @@ const RUSSIAN_DOLLAR_ADJECTIVE_ENDINGS = 'ов(?:ый|ая|ое|ые|ого|ой
 // «долларимни», «dollarlardan», «dollaringiz» (#534)
 const UZBEK_CYRILLIC_DOLLAR_ENDINGS = '(?:лар)?(?:и|им|инг|имиз|ингиз)?(?:га|да|дан|ни|нинг)?';
 const UZBEK_LATIN_DOLLAR_ENDINGS = '(?:lar)?(?:i|im|ing|imiz|ingiz)?(?:ga|da|dan|ni|ning)?';
+// The Uzbek endings of «карта», each part optional and in this order: plural, possessive, case — «картадан»,
+// «картасидан», «kartasi», «картамдан» (#551)
+const UZBEK_CYRILLIC_CARD_ENDINGS = '(?:лар)?(?:си|м|миз|нг|нгиз)?(?:га|да|дан|ни|нинг)?';
+const UZBEK_LATIN_CARD_ENDINGS = '(?:lar)?(?:si|m|miz|ng|ngiz)?(?:ga|da|dan|ni|ning)?';
+/**
+ * A card, in the forms only — «картой», «карточкой», «картадан», «kartasi», «uzcard» — so «картошка», «картина»,
+ * «картон» are no card. The payment hints and the dollar card below read the same list (#551).
+ */
+export const CARD_WORDS = [
+  'карт(?:ы|е|у|ой|ою|ам|ами|ах)', `карта${UZBEK_CYRILLIC_CARD_ENDINGS}`, 'карточк\\p{L}*',
+  `karta${UZBEK_LATIN_CARD_ENDINGS}`, 'kartochk\\p{L}*', 'uzcard', 'узкард\\p{L}*', 'humo', 'хумо', 'card',
+];
 // A card or an account: «картой», «карты», «kartadan», «счёта»
-const ACCOUNT_NOUN = '(?:карт\\p{L}*|kart\\p{L}*|сч[её]т\\p{L}*)';
+const ACCOUNT_NOUN = `(?:${[...CARD_WORDS, 'сч[её]т\\p{L}*'].join('|')})`;
 // A card or an account right after a word: «… картой», «… kartasi bilan»
 const ACCOUNT_FOLLOWS = `(?![\\p{L}\\p{N}_])(?=\\s+${ACCOUNT_NOUN}(?![\\p{L}\\p{N}_]))`;
 // «dollar kartadan», «доллар карта билан»: the Uzbek way of saying a dollar card, the bare word before the card (#546)
