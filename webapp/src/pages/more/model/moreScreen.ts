@@ -6,6 +6,7 @@ import { AUDIT_TIMES, DAILY_SUMMARY_TIMES, type SettingsPatch, type UserSettings
 import { dayMonth, monthNameLower } from '@/shared/lib/dates';
 import { formatMinor, NBSP } from '@/shared/lib/money';
 import { pluralWithCount } from '@/shared/lib/plural';
+import { capitalized } from '@/shared/lib/text';
 
 /**
  * «Ещё» (FT-125, boards «„Ещё“ — разделы и настройки», «Сводка дня в боте», «„Ещё“ в браузере»; SettingsList.md,
@@ -121,7 +122,7 @@ export function auditState(audit: Audit | undefined): string | undefined {
   if (!audit) return undefined;
   if (audit.state === 'too_early') return audit.firstAuditOn ? `Первая — ${dayMonth(audit.firstAuditOn)}` : 'Нужен месяц записей';
   const name = monthNameLower(Number(audit.month.slice(5, 7)));
-  const month = `${name.charAt(0).toLocaleUpperCase('ru-RU')}${name.slice(1)}`;
+  const month = capitalized(name);
   if (audit.state === 'done') {
     const goals = audit.goals.length;
     return `${month} · готово${goals > 0 ? `, ${pluralWithCount(goals, 'цель', 'цели', 'целей')}` : ''}`;

@@ -1,6 +1,7 @@
 import { REQUEST_TIMEOUT_CODE } from '@/shared/api';
 import { AMOUNT_TOO_LARGE, NBSP } from '@/shared/lib/money';
 import { insideTelegram } from '@/shared/lib/telegram';
+import { capitalized, namesTitle } from '@/shared/lib/text';
 import type { CapturedNotWritten } from './types';
 
 /**
@@ -44,31 +45,6 @@ export const CAPTURE_TIMED_OUT: CaptureNotice = { title: 'Не дождался 
 function named(names: readonly string[]): string | null {
   const shown = names.map((name) => name.trim()).filter(Boolean);
   return shown.length > 0 ? shown.join(', ') : null;
-}
-
-/**
- * How many characters a toast's title holds in its two lines (Toast.md, #571): about 35 a line at 14px/800 in the
- * 390px column, less what a word that does not fit the end of a line leaves empty.
- */
-export const TOAST_TITLE_BUDGET = 50;
-
-/**
- * «Не записал: машина, наушники и ещё 3» — the names that fit the title's two lines, then how many more, so none is
- * lost to the ellipsis without a word. One name at least, however long: the toast cuts that one (#571).
- */
-function namesTitle(prefix: string, names: readonly string[]): string {
-  const all = `${prefix}${names.join(', ')}`;
-  if (all.length <= TOAST_TITLE_BUDGET) return all;
-  const more = (count: number) => ` и${NBSP}ещё${NBSP}${count}`;
-  let shown = 1;
-  while (shown < names.length - 1 && `${prefix}${names.slice(0, shown + 1).join(', ')}${more(names.length - shown - 1)}`.length <= TOAST_TITLE_BUDGET) {
-    shown += 1;
-  }
-  return `${prefix}${names.slice(0, shown).join(', ')}${more(names.length - shown)}`;
-}
-
-function capitalized(text: string): string {
-  return text.charAt(0).toLocaleUpperCase('ru-RU') + text.slice(1);
 }
 
 /** «с суммой» on one line: the preposition never hangs at the end of one (#558). */

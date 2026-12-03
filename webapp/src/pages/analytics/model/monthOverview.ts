@@ -2,6 +2,7 @@ import type { AnalyticsCategoryRow, AnalyticsChange, AnalyticsInsight, MonthAnal
 import { formatMinor, NBSP } from '@/shared/lib/money';
 import type { PastelColor } from '@/shared/lib/pastel/categoryColors';
 import { shiftMonth } from '@/shared/lib/dates';
+import { lowerFirst } from '@/shared/lib/text';
 import {
   arrow,
   capitalize,
@@ -81,7 +82,7 @@ export function monthStepper(month: string, frame: { firstMonth: string; current
 function inSentence(name: string): string {
   const second = name.charAt(1);
   if (second && second === second.toLocaleUpperCase('ru-RU') && second !== second.toLocaleLowerCase('ru-RU')) return name;
-  return name.charAt(0).toLocaleLowerCase('ru-RU') + name.slice(1);
+  return lowerFirst(name);
 }
 
 const approx = (hasUsd: boolean, text: string) => (hasUsd ? `≈${NBSP}${text}` : text);

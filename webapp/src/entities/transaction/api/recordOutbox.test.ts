@@ -227,6 +227,17 @@ describe('when the connection is back', () => {
     expect(shownToast()).toMatchObject({ title: 'Не записал: такси, кофе', detail: 'Проверка не пройдена, запишите снова' });
   });
 
+  // #574: the title holds two lines — the names that fit, then how many more, as the composer's toast says them
+  it('many refused in one send name the ones that fit the title and count the rest', async () => {
+    const notes = ['Машина', 'Наушники', 'Холодильник', 'Стиральная машина', 'Велосипед'];
+    queueRecords(USER, notes.map((note) => ({ ...TAXI, note })));
+    vi.mocked(apiClient.post).mockRejectedValue({ message: 'Validation failed', statusCode: 400 });
+
+    await flushRecordOutbox(queryClient, USER);
+
+    expect(shownToast()?.title).toBe(`Не записал: машина, наушники, холодильник и${NBSP}ещё${NBSP}2`);
+  });
+
   it('a server that is down keeps the records for the next try', async () => {
     queueRecords(USER, [TAXI]);
     vi.mocked(apiClient.post).mockRejectedValueOnce({ message: 'Internal', statusCode: 503 });

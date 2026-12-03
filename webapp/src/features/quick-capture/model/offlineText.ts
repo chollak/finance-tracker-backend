@@ -3,6 +3,7 @@ import { pickableCategories, type Category } from '@/entities/category';
 import type { QueuedRecordInput } from '@/entities/transaction';
 import type { LocalDate } from '@/shared/lib/dates';
 import type { Currency } from '@/shared/lib/money';
+import { capitalized } from '@/shared/lib/text';
 
 /**
  * Reading a phrase on the device without a connection (FT-129, OfflineBar.md, board «Главная без связи»). Only a
@@ -113,7 +114,7 @@ function noteFrom(original: string, restLower: string): string {
   const lowerOriginal = original.toLocaleLowerCase('ru-RU');
   const at = lowerOriginal.indexOf(restLower);
   const kept = at >= 0 ? original.slice(at, at + restLower.length) : restLower;
-  return kept.charAt(0).toLocaleUpperCase('ru-RU') + kept.slice(1);
+  return capitalized(kept);
 }
 
 /** The records of a phrase, or null when any part of it is not a simple «what and how much». */
