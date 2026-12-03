@@ -148,7 +148,7 @@ describe('a record that could not be written (#299)', () => {
         return takeBack(id, userId);
       });
 
-      const result = await pipeline.execute(text, 'user-1', { clientId: CLIENT_ID });
+      const result = await pipeline.execute(text, 'user-1', { source: 'miniapp', clientId: CLIENT_ID });
 
       expect(result.transactions.map(record => record.description)).toEqual(['такси']);
       expect(result.notWritten).toEqual([
@@ -169,7 +169,7 @@ describe('a record that could not be written (#299)', () => {
         return takeBack(id, userId);
       });
 
-      await expect(pipeline.execute('такси 18к и кофе 25к', 'user-1', { clientId: CLIENT_ID })).rejects.toBeInstanceOf(CaptureNotSavedError);
+      await expect(pipeline.execute('такси 18к и кофе 25к', 'user-1', { source: 'miniapp', clientId: CLIENT_ID })).rejects.toBeInstanceOf(CaptureNotSavedError);
 
       expect(tried).toHaveLength(2);
       expect(tried[1] - tried[0]).toBeGreaterThanOrEqual(250);
@@ -223,7 +223,7 @@ describe('a record that could not be written (#299)', () => {
       .mockRejectedValueOnce(new Error('SQLITE_IOERR: disk I/O error'));
     const log = captureLogLines();
     try {
-      const result = await pipeline.execute('обедали с командой. Вышло 25к', 'user-1');
+      const result = await pipeline.execute('обедали с командой. Вышло 25к', 'user-1', { source: 'miniapp' });
 
       const lines = (await log.lines()).filter(line => line.includes('could not be read back'));
       expect(lines).toHaveLength(1);
