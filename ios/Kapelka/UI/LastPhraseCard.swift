@@ -64,7 +64,7 @@ final class LastPhraseCard {
     /// «Удалить» as the card offered it.
     func delete(_ deletion: LastPhrase.Deletion) async {
         switch deletion {
-        case let .fromPhone(clientId):
+        case let .fromPhone(clientId), let .stuck(clientId):
             await removeFromPhone(clientId)
         case let .onServer(items):
             deleting = true

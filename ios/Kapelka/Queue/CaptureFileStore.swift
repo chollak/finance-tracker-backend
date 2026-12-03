@@ -35,7 +35,9 @@ struct QueueState: Codable, Equatable, Sendable {
     // `load`, and the queue on the screen goes empty with every record in it
     init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        captures = try container.decodeIfPresent([Capture].self, forKey: .captures) ?? []
+        // One at a time (#610): a record that does not decode takes only itself off, with a line in the log. A list
+        // that is not a list still fails the file, so `load` moves it aside rather than the next save writing over it
+        captures = try container.decodeIfPresent(LossyList<Capture>.self, forKey: .captures)?.elements ?? []
         tokenRefused = try container.decodeIfPresent(Bool.self, forKey: .tokenRefused) ?? false
         notBefore = try container.decodeIfPresent(Date.self, forKey: .notBefore)
         // A reason this build does not know is no reason, not a broken file

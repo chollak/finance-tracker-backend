@@ -26,6 +26,9 @@ enum SendOutcome: Equatable, Sendable {
     /// `wait` — why, for the card on «Записать» (FT-252); `mayBeOnServer` — the server may have written it all the
     /// same (FT-256, `Capture.mayBeOnServer`).
     case retryLater(after: TimeInterval?, wait: QueueWait, mayBeOnServer: Bool)
+    /// Kapelka's own `500 INTERNAL_ERROR` (#610): waits as `retryLater` does — it may be on the server — and is
+    /// counted: after `CaptureQueue.internalErrorLimit` of them running the record is «Не уходит».
+    case internalError
     /// 401, 403: the token or the owner is wrong; nothing goes out until the settings change.
     case tokenRefused
     /// 400: the server refused this record; it is not sent again.
@@ -142,6 +145,10 @@ struct CaptureClient: CaptureSending {
             // The limiter answers before the router reads the record (`aiRateLimiter`): nothing written
             let after = min(max(seconds ?? defaultRetryAfter, 0), maxRetryAfter)
             return .retryLater(after: after, wait: .busy, mayBeOnServer: false)
+        case 500 where ServerError(body: body)?.code == "INTERNAL_ERROR":
+            // Kapelka itself failed on this record, both shapes of the error (#610). A 500 of a proxy or without the
+            // code is not Kapelka's word and is not counted
+            return .internalError
         default:
             // Every other status: a 5xx (the server may fail after the write), a 3xx (redirects are refused,
             // `RefuseRedirects`), 404 and any other 4xx — another server or a proxy at the address, a server without

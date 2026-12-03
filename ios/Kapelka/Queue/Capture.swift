@@ -10,6 +10,16 @@ struct Capture: Codable, Equatable, Identifiable, Sendable {
         case sent
         /// The server refused the record itself (400); never sent again.
         case rejected
+        /// «Не уходит» (#610): Kapelka answered `500 INTERNAL_ERROR` `CaptureQueue.internalErrorLimit` times. Not
+        /// sent by itself, so it does not hold the records after it; «Отправить ещё раз» makes it pending again.
+        case stuck
+
+        // A state a newer build wrote reads as «Не уходит» (#610): not sent by itself, still on the screen with
+        // «Отправить ещё раз» and «Убрать» — not a file moved aside with every waiting record in it
+        init(from decoder: any Decoder) throws {
+            let raw = try decoder.singleValueContainer().decode(String.self)
+            self = Self(rawValue: raw) ?? .stuck
+        }
     }
 
     /// `clientId` of `POST /api/quick-capture`: a repeat with it writes nothing new (FT-106).
@@ -29,6 +39,9 @@ struct Capture: Codable, Equatable, Identifiable, Sendable {
     /// phone, a connection never made, 429, 401 and 403 wrote nothing. Deleting a waiting record on the phone tells
     /// «уже уходила на сервер» by it.
     var mayBeOnServer = false
+    /// Kapelka's own `500 INTERNAL_ERROR` answers to it since it was added or sent again (#610). No network, a proxy's
+    /// 502 and 429 are passing and do not count; «Отправить ещё раз» starts it from zero.
+    var internalErrors = 0
     var reply: CaptureReply?
     var rejection: String?
 
@@ -42,8 +55,8 @@ struct Capture: Codable, Equatable, Identifiable, Sendable {
         self.payment = payment
     }
 
-    // A missing key takes its default: one record that does not decode fails the whole file, which
-    // `CaptureFileStore.load` moves aside — the queue on the screen would go empty
+    // A missing key takes its default: a record that does not decode is left out of the queue (`QueueState`), and
+    // the record is lost with it
     init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         clientId = try container.decode(UUID.self, forKey: .clientId)
@@ -54,6 +67,8 @@ struct Capture: Codable, Equatable, Identifiable, Sendable {
         attempts = try container.decodeIfPresent(Int.self, forKey: .attempts) ?? 0
         // No flag kept: any attempt counts — «уже уходила на сервер» is the safe side when nothing says otherwise
         mayBeOnServer = try container.decodeIfPresent(Bool.self, forKey: .mayBeOnServer) ?? (attempts > 0)
+        // A file of a build before #610: no count kept, so none
+        internalErrors = try container.decodeIfPresent(Int.self, forKey: .internalErrors) ?? 0
         reply = try container.decodeIfPresent(CaptureReply.self, forKey: .reply)
         rejection = try container.decodeIfPresent(String.self, forKey: .rejection)
         payment = try container.decodeIfPresent(Payment.self, forKey: .payment)
