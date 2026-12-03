@@ -39,12 +39,34 @@ export class ValidationError extends AppError {
   }
 }
 
+/**
+ * What a 404 did not find, as the message names it and as `context.resource` gives it to a program (#359): a client
+ * tells a record deleted elsewhere from a category that is gone by the key, not by the start of the English message.
+ * A new kind of «not found» is added here, so its key is chosen once.
+ */
+const NOT_FOUND_RESOURCES = {
+  Transaction: 'transaction',
+  Category: 'category',
+  Account: 'account',
+  Move: 'move',
+  Audit: 'audit',
+  'Audit candidate': 'audit_candidate',
+  Goal: 'goal',
+  User: 'user',
+} as const;
+
+export type NotFoundResource = keyof typeof NOT_FOUND_RESOURCES;
+
+/**
+ * The message stays «<Resource> not found: <id>»: iOS builds before #359 read its start, and stay on phones until the
+ * weekly re-signing. The id is in the message only, not in the context.
+ */
 export class NotFoundError extends AppError {
   readonly code = 'NOT_FOUND';
   readonly statusCode = 404;
 
-  constructor(resource: string, identifier?: string) {
-    super(`${resource} not found${identifier ? `: ${identifier}` : ''}`);
+  constructor(resource: NotFoundResource, identifier?: string) {
+    super(`${resource} not found${identifier ? `: ${identifier}` : ''}`, { resource: NOT_FOUND_RESOURCES[resource] });
   }
 }
 
@@ -115,7 +137,7 @@ export class ErrorFactory {
     return new ValidationError(message, field);
   }
 
-  static notFound(resource: string, identifier?: string): NotFoundError {
+  static notFound(resource: NotFoundResource, identifier?: string): NotFoundError {
     return new NotFoundError(resource, identifier);
   }
 
