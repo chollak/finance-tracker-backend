@@ -2,6 +2,7 @@ import { lazy, Suspense, useState } from 'react';
 import type { AccountsOverview } from '@/entities/account';
 import type { PeriodTotals } from '@/entities/transaction';
 import { toLocalDate } from '@/shared/lib/dates';
+import { cn } from '@/shared/lib/utils';
 
 const TODAY = toLocalDate(new Date());
 
@@ -78,6 +79,20 @@ const SAMPLES: Array<{ key: string; accounts: AccountsOverview; totals: PeriodTo
 ];
 
 /**
+ * While Home's code loads, one shape per card as tall as the card with several accounts (210px, the balance
+ * block of HomeSkeleton): with `fallback={null}` the blocks below the cards jumped down when they came (#612).
+ */
+function CardPlaceholders({ widths }: { widths: string[] }) {
+  return (
+    <div data-testid="balance-card-placeholders" aria-hidden="true" className="flex flex-col gap-3">
+      {widths.map((width, index) => (
+        <span key={index} className={cn('block h-[210px] rounded-hero bg-primary', width)} />
+      ))}
+    </div>
+  );
+}
+
+/**
  * The balance card of Home in its states (BalanceCard.md, #413). Its phrases come from the sums, not from
  * labels, so «+30%» narrows the card instead: a phrase 30% longer in the line's 318px of a 390px screen
  * wraps where the same phrase does in 318 / 1.3 ≈ 245px. The card is 358px wide, as on a 390px screen.
@@ -85,8 +100,9 @@ const SAMPLES: Array<{ key: string; accounts: AccountsOverview; totals: PeriodTo
 export function BalanceCardSamples({ long }: { long: boolean }) {
   const [expanded, setExpanded] = useState(false);
   const month = Number(TODAY.slice(5, 7));
+  const width = (sample: (typeof SAMPLES)[number]) => (long && !sample.wide ? 'w-[285px] max-w-full' : 'w-[358px] max-w-full');
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<CardPlaceholders widths={SAMPLES.map(width)} />}>
       <div className="flex flex-col gap-3">
         {SAMPLES.map((sample) => (
           <BalanceCardView
@@ -98,7 +114,7 @@ export function BalanceCardSamples({ long }: { long: boolean }) {
             expanded={expanded}
             onToggle={() => setExpanded((value) => !value)}
             onRetry={() => {}}
-            className={long && !sample.wide ? 'w-[285px] max-w-full' : 'w-[358px] max-w-full'}
+            className={width(sample)}
           />
         ))}
       </div>
