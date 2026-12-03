@@ -62,23 +62,33 @@ describe('a record that could not be written (#299)', () => {
   const reads = (...transactions: ParsedTransaction[]) => openAI.analyzeInput.mockResolvedValue({ transactions, debts: [] });
   const clientIds = async (): Promise<string[]> =>
     (await db.dataSource.query('SELECT client_id FROM transactions ORDER BY client_id')).map((row: { client_id: string }) => row.client_id);
-  /** The database refuses the write of the record number `failing` (from 1), once. */
-  function failWrite(failing: number): void {
-    const create = records.repository.create.bind(records.repository);
+  /** The database refuses the write of a phrase, once: its records are written by one statement (#608). */
+  function failWrite(): void {
+    const createMany = records.repository.createMany.bind(records.repository);
     let call = 0;
-    jest.spyOn(records.repository, 'create').mockImplementation(async transaction => {
+    jest.spyOn(records.repository, 'createMany').mockImplementation(async transactions => {
       call += 1;
-      if (call === failing) throw new Error('SQLITE_BUSY: database is locked');
-      return create(transaction);
+      if (call === 1) throw new Error('SQLITE_BUSY: database is locked');
+      return createMany(transactions);
     });
   }
+  /** What the free limit was told: «+» a record taken, «-» one given back. */
+  function countUsage(): string[] {
+    const counted: string[] = [];
+    const counter = (direction: string) => ({ execute: async () => { counted.push(direction); } });
+    records.create.setSubscriptionDependencies(
+      { getIncrementUsageUseCase: () => counter('+'), getDecrementUsageUseCase: () => counter('-') } as never,
+      { getGetOrCreateUserUseCase: () => ({ execute: jest.fn().mockResolvedValue({ id: 'uuid-1' }) }) } as never
+    );
+    return counted;
+  }
 
-  describe('a phrase of two records whose second write fails', () => {
+  describe('a phrase of two records whose write fails', () => {
     const request = { text: 'такси 18к и кофе 25к', userId: 'user-1', clientId: CLIENT_ID };
 
     it('writes nothing and is an error, not «no_transaction»', async () => {
       reads(taxi, coffee);
-      failWrite(2);
+      failWrite();
 
       const failed = await service.capture(request).catch(error => error);
 
@@ -90,7 +100,7 @@ describe('a record that could not be written (#299)', () => {
 
     it('sent again with the same clientId writes both, once; a third time is a repeat', async () => {
       reads(taxi, coffee);
-      failWrite(2);
+      failWrite();
       await expect(service.capture(request)).rejects.toBeInstanceOf(CaptureNotSavedError);
 
       const again = await service.capture(request);
@@ -106,19 +116,20 @@ describe('a record that could not be written (#299)', () => {
       expect(await clientIds()).toEqual([CLIENT_ID, `${CLIENT_ID}:1`]);
     });
 
-    it('gives the free limit back the record it took back', async () => {
-      const counted: string[] = [];
-      const counter = (direction: string) => ({ execute: async () => { counted.push(direction); } });
-      records.create.setSubscriptionDependencies(
-        { getIncrementUsageUseCase: () => counter('+'), getDecrementUsageUseCase: () => counter('-') } as never,
-        { getGetOrCreateUserUseCase: () => ({ execute: jest.fn().mockResolvedValue({ id: 'uuid-1' }) }) } as never
-      );
+    it('the free limit counts the records once they are in, and nothing of a phrase that is not (#608)', async () => {
+      const counted = countUsage();
       reads(taxi, coffee);
-      failWrite(2);
+      failWrite();
 
       await expect(service.capture({ ...request, userId: '131184740' })).rejects.toBeInstanceOf(CaptureNotSavedError);
+      expect(counted).toEqual([]);
 
-      expect(counted).toEqual(['+', '-']);
+      await service.capture({ ...request, userId: '131184740' });
+      expect(counted).toEqual(['+', '+']);
+
+      // A repeat writes nothing, so it counts nothing
+      await service.capture({ ...request, userId: '131184740' });
+      expect(counted).toEqual(['+', '+']);
     });
 
     it('a failure of the category or account lookup is the same error', async () => {
@@ -133,47 +144,57 @@ describe('a record that could not be written (#299)', () => {
     });
   });
 
-  describe('taking back a phrase that was not saved whole (#441)', () => {
+  describe('a phrase is written by one statement (#608)', () => {
     const text = 'такси 18к, кофе 25к и хлеб 7к';
+    const counter = async (): Promise<number> => Number((await db.dataSource.query('SELECT seq FROM sync_counter WHERE id = 1'))[0].seq);
+    const tombstones = async (): Promise<number> => Number((await db.dataSource.query('SELECT COUNT(*) AS n FROM sync_tombstones'))[0].n);
 
-    it('a record taken back is answered as not saved, the one that stayed as written', async () => {
+    it('the database refusing its third record leaves none of the three: no change number, no tombstone, nothing counted', async () => {
+      // A failure inside the database, on the row itself — as a full disk would fail it
+      await db.dataSource.query(`CREATE TRIGGER "fail_bread" BEFORE INSERT ON "transactions" WHEN NEW."description" = 'хлеб'
+        BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END`);
+      const counted = countUsage();
       reads(taxi, coffee, bread);
-      failWrite(3);
-      // The coffee (taken back first, the last written) goes; the taxi never does
-      const takeBack = records.create.takeBack.bind(records.create);
-      let taxiId: string | undefined;
-      jest.spyOn(records.create, 'takeBack').mockImplementation(async (id, userId) => {
-        taxiId ??= (await db.dataSource.query('SELECT id FROM transactions WHERE client_id = ?', [CLIENT_ID]))[0].id;
-        if (id === taxiId) throw new Error('SQLITE_BUSY: database is locked');
-        return takeBack(id, userId);
-      });
+      const seqBefore = await counter();
+
+      await expect(pipeline.execute(text, 'user-1', { clientId: CLIENT_ID })).rejects.toBeInstanceOf(CaptureNotSavedError);
+
+      expect(await clientIds()).toEqual([]);
+      // Taking the records back one by one left a tombstone of each and moved the counter: the phones were told of
+      // records they had never seen
+      expect(await counter()).toBe(seqBefore);
+      expect(await tombstones()).toBe(0);
+      expect(counted).toEqual([]);
+    });
+
+    it('its records get change numbers one after another, and the counter moves by their count', async () => {
+      // The starter categories and «Карта» are made before the phrase by an earlier one: their numbers come first
+      reads(taxi);
+      await pipeline.execute('ехали на такси. Вышло 18к', 'user-1', { clientId: 'earlier' });
+      reads(taxi, coffee, bread);
+      const seqBefore = await counter();
+
+      await pipeline.execute(text, 'user-1', { clientId: CLIENT_ID });
+
+      const rows: Array<{ client_id: string; sync_seq: number }> = await db.dataSource.query(
+        'SELECT client_id, sync_seq FROM transactions WHERE client_id <> ? ORDER BY sync_seq', ['earlier']
+      );
+      expect(rows.map(row => row.client_id)).toEqual([CLIENT_ID, `${CLIENT_ID}:1`, `${CLIENT_ID}:2`]);
+      expect(rows.map(row => Number(row.sync_seq))).toEqual([seqBefore + 1, seqBefore + 2, seqBefore + 3]);
+      expect(await counter()).toBe(seqBefore + 3);
+    });
+
+    it('a phrase of three goes to the database as one write', async () => {
+      reads(taxi, coffee, bread);
+      const createMany = jest.spyOn(records.repository, 'createMany');
+      const create = jest.spyOn(records.repository, 'create');
 
       const result = await pipeline.execute(text, 'user-1', { clientId: CLIENT_ID });
 
-      expect(result.transactions.map(record => record.description)).toEqual(['такси']);
-      expect(result.notWritten).toEqual([
-        { description: 'кофе', reason: 'not_saved' },
-        { description: 'хлеб', reason: 'not_saved' },
-      ]);
-      expect(await clientIds()).toEqual([CLIENT_ID]);
-    });
-
-    it('waits between the passes: a database busy a moment ago is given time to let go', async () => {
-      reads(taxi, coffee);
-      failWrite(2);
-      const takeBack = records.create.takeBack.bind(records.create);
-      const tried: number[] = [];
-      jest.spyOn(records.create, 'takeBack').mockImplementation(async (id, userId) => {
-        tried.push(Date.now());
-        if (tried.length === 1) throw new Error('SQLITE_BUSY: database is locked');
-        return takeBack(id, userId);
-      });
-
-      await expect(pipeline.execute('такси 18к и кофе 25к', 'user-1', { clientId: CLIENT_ID })).rejects.toBeInstanceOf(CaptureNotSavedError);
-
-      expect(tried).toHaveLength(2);
-      expect(tried[1] - tried[0]).toBeGreaterThanOrEqual(250);
-      expect(await clientIds()).toEqual([]);
+      expect(result.transactions.map(record => record.description)).toEqual(['такси', 'кофе', 'хлеб']);
+      expect(createMany).toHaveBeenCalledTimes(1);
+      expect(createMany.mock.calls[0][0]).toHaveLength(3);
+      expect(create).not.toHaveBeenCalled();
     });
   });
 
@@ -190,44 +211,30 @@ describe('a record that could not be written (#299)', () => {
       const before = await rows();
       expect(before).toHaveLength(1);
 
-      // «<id>» is found by its clientId (no write), «<id>:1» is written, «<id>:2» fails
+      // «<id>» is found by its clientId (no write), «<id>:1» and «<id>:2» go in one write that fails
       reads(taxi, coffee, bread);
-      failWrite(2);
+      failWrite();
       await expect(pipeline.execute(text, 'user-1', { source: 'miniapp', clientId: CLIENT_ID })).rejects.toBeInstanceOf(CaptureNotSavedError);
 
       expect(await rows()).toEqual(before);
     });
   });
 
-  it('a record that is in but could not be read back is created all the same: counted, and taken back with its phrase', async () => {
-    const counted: string[] = [];
-    const counter = (direction: string) => ({ execute: async () => { counted.push(direction); } });
-    records.create.setSubscriptionDependencies(
-      { getIncrementUsageUseCase: () => counter('+'), getDecrementUsageUseCase: () => counter('-') } as never,
-      { getGetOrCreateUserUseCase: () => ({ execute: jest.fn().mockResolvedValue({ id: 'uuid-1' }) }) } as never
-    );
-    reads(taxi, coffee);
-    jest.spyOn(records.repository as unknown as { findByIdIncludingArchived(id: string): Promise<unknown> }, 'findByIdIncludingArchived')
-      .mockRejectedValueOnce(new Error('SQLITE_IOERR: disk I/O error'));
-    failWrite(2);
-
-    await expect(service.capture({ text: 'такси 18к и кофе 25к', userId: '131184740', clientId: CLIENT_ID })).rejects.toBeInstanceOf(CaptureNotSavedError);
-
-    expect(counted).toEqual(['+', '-']);
-    expect(await clientIds()).toEqual([]);
-  });
-
-  it('a record that could not be read back leaves a line in the log, without what the record says (#441)', async () => {
+  it('a record created alone that could not be read back leaves a line in the log, without what the record says (#441)', async () => {
     reads(coffee);
+    await pipeline.execute('обедали с командой. Вышло 25к', 'user-1');
+    const [{ categoryId, accountId }] = await db.dataSource.query('SELECT category_id AS categoryId, accountId FROM transactions');
     jest.spyOn(records.repository as unknown as { findByIdIncludingArchived(id: string): Promise<unknown> }, 'findByIdIncludingArchived')
       .mockRejectedValueOnce(new Error('SQLITE_IOERR: disk I/O error'));
     const log = captureLogLines();
     try {
-      const result = await pipeline.execute('обедали с командой. Вышло 25к', 'user-1');
+      const created = await records.repository.create({
+        userId: 'user-1', amount: 25000, type: 'expense', category: 'Кафе', categoryId, accountId, date: '2026-11-18', description: 'кофе',
+      });
 
       const lines = (await log.lines()).filter(line => line.includes('could not be read back'));
       expect(lines).toHaveLength(1);
-      expect(lines[0]).toContain(result.transactions[0].id);
+      expect(lines[0]).toContain(created.id);
       expect(lines[0]).toContain('SQLITE_IOERR');
       expect(lines[0]).not.toMatch(/кофе|обедали|25000|25 000/);
     } finally {
@@ -237,13 +244,13 @@ describe('a record that could not be written (#299)', () => {
 
   it('a single record that fails is the error too — the old answer was an empty list', async () => {
     reads(coffee);
-    failWrite(1);
+    failWrite();
 
     await expect(pipeline.execute('обедали с командой. Вышло 25к', 'user-1', { source: 'miniapp' })).rejects.toBeInstanceOf(CaptureNotSavedError);
   });
 
   it('the answer to «Сколько?» that could not be written is the error, not «nothing written»', async () => {
-    failWrite(1);
+    failWrite();
 
     await expect(service.captureWithAmount({
       item: { description: 'такси', category: 'Транспорт', type: 'expense', date: '2026-11-18' },
@@ -259,7 +266,7 @@ describe('a record that could not be written (#299)', () => {
     jest.spyOn(fs, 'unlink').mockResolvedValue(undefined);
     openAI.transcribe.mockResolvedValue('такси восемнадцать тысяч и кофе двадцать пять');
     reads(taxi, coffee);
-    failWrite(2);
+    failWrite();
     const voice = new ProcessVoiceInputUseCase(openAI as unknown as TranscriptionService, records.create, undefined, records.catalog);
 
     await expect(voice.execute({ filePath: '/nowhere/voice.ogg', userId: 'user-1', source: 'telegram', clientId: CLIENT_ID }))
@@ -326,7 +333,7 @@ describe('a record that could not be written (#299)', () => {
       expect(result.notWritten).toEqual([{ description: 'такси', reason: 'no_account', currency: 'UZS' }]);
     });
 
-    it('does not take back what was written before it', async () => {
+    it('does not keep the rest of the phrase out, before it or after it', async () => {
       reads(taxi, car, coffee);
 
       const result = await pipeline.execute('такси 18к, машина 1.2 млрд и кофе 25к', 'user-1', { source: 'miniapp', clientId: CLIENT_ID });
@@ -389,7 +396,7 @@ describe('a record that could not be written (#299)', () => {
 
     it('answers 500 INTERNAL_ERROR without the cause; the same clientId sent again answers 200 with both records', async () => {
       reads(taxi, coffee);
-      failWrite(2);
+      failWrite();
 
       const failed = await post(body);
 
@@ -424,9 +431,9 @@ describe('a record that could not be written (#299)', () => {
 });
 
 /**
- * The same with a real lock (#299): another connection holds the database's write lock, as a backup or a shell would.
- * A database busy for the write is busy for the taking back too — so the connection waits (`busy_timeout`), the taking
- * back is tried again, and when it still cannot be done the answer says what is in the database.
+ * The same with a real lock (#299, #608): another connection holds the database's write lock, as a backup or a shell
+ * would. The connection waits for it (`busy_timeout`); a lock it cannot wait out fails the phrase's one write, so
+ * nothing of the phrase is in and the error says so.
  */
 describe('a database another connection holds (#299)', () => {
   const text = 'такси 18к, кофе 25к и хлеб 7к';
@@ -441,18 +448,20 @@ describe('a database another connection holds (#299)', () => {
     (await dataSource.query('SELECT client_id FROM transactions ORDER BY client_id')).map((row: { client_id: string }) => row.client_id);
   const request = { text, userId: 'user-1', clientId: CLIENT_ID };
 
-  /** The other connection takes the write lock once the record number `after` is in, and lets it go `heldMs` later. */
-  function lockAfterRecord(after: number, heldMs?: number): void {
-    const create = records.repository.create.bind(records.repository);
+  /**
+   * The other connection takes the write lock once the phrase is read and its records are ready to go in, and lets it
+   * go `heldMs` later.
+   */
+  function lockBeforeTheWrite(heldMs?: number): void {
+    const createMany = records.repository.createMany.bind(records.repository);
     let call = 0;
-    jest.spyOn(records.repository, 'create').mockImplementation(async transaction => {
+    jest.spyOn(records.repository, 'createMany').mockImplementation(async transactions => {
       call += 1;
-      const made = await create(transaction);
-      if (call === after) {
+      if (call === 1) {
         await run('BEGIN IMMEDIATE');
         if (heldMs !== undefined) setTimeout(() => { void run('ROLLBACK'); }, heldMs);
       }
-      return made;
+      return createMany(transactions);
     });
   }
 
@@ -479,9 +488,9 @@ describe('a database another connection holds (#299)', () => {
     expect(DATABASE_BUSY_TIMEOUT_MS).toBeGreaterThanOrEqual(1000);
   });
 
-  it('a lock of a second and a half between two records is waited out: the phrase is written whole', async () => {
+  it('a lock of a second and a half is waited out: the phrase is written whole', async () => {
     // Longer than the second the sqlite3 package waits by itself, shorter than DATABASE_BUSY_TIMEOUT_MS
-    lockAfterRecord(1, 1500);
+    lockBeforeTheWrite(1500);
 
     const result = await service.capture(request);
 
@@ -497,41 +506,21 @@ describe('a database another connection holds (#299)', () => {
       await dataSource.query('PRAGMA busy_timeout = 50');
     });
 
-    it('gone by the second pass of the taking back: nothing stays, the error says so, the phrase sent again is written once', async () => {
-      // The third write and the first pass fail within ~100 ms; the second pass comes 300 ms later
-      lockAfterRecord(2, 250);
+    it('nothing of the phrase is in, the error says so; sent again once the lock is gone, it is written once', async () => {
+      lockBeforeTheWrite();
 
       await expect(service.capture(request)).rejects.toBeInstanceOf(CaptureNotSavedError);
       expect(await clientIds()).toEqual([]);
 
+      await run('ROLLBACK');
       jest.restoreAllMocks();
       const again = await service.capture(request);
       expect(again.repeated).toBeUndefined();
+      expect(again.notWritten).toBeUndefined();
       expect(await clientIds()).toEqual([CLIENT_ID, `${CLIENT_ID}:1`, `${CLIENT_ID}:2`]);
     });
 
-    it('still held after every pass: the answer says what is in the database, and the repeat says the same', async () => {
-      lockAfterRecord(2);
-
-      const result = await service.capture(request);
-
-      // Not an error that claims nothing was saved: two records are in
-      expect(result.status).toBe('saved');
-      expect(result.transactions.map(record => record.description)).toEqual(['такси', 'кофе']);
-      expect(result.notWritten).toEqual([{ description: 'хлеб', reason: 'not_saved' }]);
-      expect(result.ack.summary).toBe('Такси · 18 000 сум\nКофе · 25 000 сум\nХлеб — не записал: не получилось, отправьте ещё раз');
-      expect(await clientIds()).toEqual([CLIENT_ID, `${CLIENT_ID}:1`]);
-
-      await run('ROLLBACK');
-      jest.restoreAllMocks();
-      const repeat = await service.capture(request);
-
-      expect(repeat.repeated).toBe(true);
-      expect(repeat.transactions.map(record => record.id)).toEqual(result.transactions.map(record => record.id));
-      expect(await clientIds()).toEqual([CLIENT_ID, `${CLIENT_ID}:1`]);
-    });
-
-    it('held from the first record on: nothing was written, so it is the plain error', async () => {
+    it('held from before the phrase: nothing was written, so it is the plain error', async () => {
       await run('BEGIN IMMEDIATE');
 
       await expect(service.capture(request)).rejects.toBeInstanceOf(CaptureNotSavedError);
