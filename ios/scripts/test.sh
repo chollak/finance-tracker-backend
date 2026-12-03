@@ -48,12 +48,18 @@ if [ -z "$device" ]; then
   [ -n "$udid" ] || did_not_run "No iPhone simulator. Xcode → Settings → Components: install the iOS simulator."
   destination="platform=iOS Simulator,id=$udid"
 else
-  # A UDID in any case, passed on as Xcode lists it; a name exactly, brackets and all
-  udid="$(printf '%s\n' "$simulators" | awk -F '\t' -v want="$device" 'toupper($1) == toupper(want) { print $1; exit }')"
+  # A UDID in any case, passed on as Xcode lists it; a name exactly, brackets and all. A name becomes a UDID too:
+  # xcodebuild reads `name=` as the latest iOS only and finds no simulator of an older one. Of several with one name
+  # the newest iOS wins
+  udid="$(printf '%s\n' "$simulators" | awk -F '\t' -v want="$device" '
+    toupper($1) == toupper(want) { print $1; found = 1; exit }
+    $2 == want {
+      split($3, v, "."); rank = v[1] * 1000 + v[2]
+      if (best == "" || rank > top) { best = $1; top = rank }
+    }
+    END { if (!found && best != "") print best }')"
   if [ -n "$udid" ]; then
     destination="platform=iOS Simulator,id=$udid"
-  elif printf '%s\n' "$simulators" | cut -f 2 | grep -Fxq -- "$device"; then
-    destination="platform=iOS Simulator,name=$device"
   else
     did_not_run "No simulator \"$device\" (KAPELKA_SIMULATOR). Available:
 $(printf '%s\n' "$simulators" | awk -F '\t' 'NF == 3 { print "  " $2 " (iOS " $3 ", " $1 ")" }')"

@@ -109,7 +109,7 @@ describe('ios/scripts/test.sh', () => {
 
   it('takes a simulator named in KAPELKA_SIMULATOR, by name or by UDID', () => {
     run({ KAPELKA_SIMULATOR: 'iPhone Air' });
-    expect(valueOf('-destination')).toBe('platform=iOS Simulator,name=iPhone Air');
+    expect(valueOf('-destination')).toBe(`platform=iOS Simulator,id=${AIR}`);
 
     run({ KAPELKA_SIMULATOR: AIR });
     expect(valueOf('-destination')).toBe(`platform=iOS Simulator,id=${AIR}`);
@@ -117,15 +117,24 @@ describe('ios/scripts/test.sh', () => {
 
   it('takes a name with brackets and a UDID in any case', () => {
     run({ KAPELKA_SIMULATOR: 'iPhone SE (3rd generation)' });
-    expect(valueOf('-destination')).toBe('platform=iOS Simulator,name=iPhone SE (3rd generation)');
+    expect(valueOf('-destination')).toBe(`platform=iOS Simulator,id=${SE}`);
 
     run({ KAPELKA_SIMULATOR: AIR.toLowerCase() });
     expect(valueOf('-destination')).toBe(`platform=iOS Simulator,id=${AIR}`);
   });
 
+  it('turns a name into the UDID of the newest iOS: xcodebuild reads name= as the latest iOS only', () => {
+    simulators(
+      `== Devices ==\n-- iOS 26.0 --\n    iPhone 17 Pro (${OLD_PRO}) (Shutdown) \n-- iOS 26.10 --\n    iPhone 17 Pro (${PRO}) (Shutdown) \n-- iOS 26.4 --\n    iPhone 17 Pro (${AIR}) (Shutdown) `,
+    );
+
+    run({ KAPELKA_SIMULATOR: 'iPhone 17 Pro' });
+    expect(valueOf('-destination')).toBe(`platform=iOS Simulator,id=${PRO}`);
+  });
+
   it('takes any iOS simulator named, not only an iPhone', () => {
     expect(run({ KAPELKA_SIMULATOR: 'iPad Pro 13-inch (M5)' }).code).toBe(0);
-    expect(valueOf('-destination')).toBe('platform=iOS Simulator,name=iPad Pro 13-inch (M5)');
+    expect(valueOf('-destination')).toBe(`platform=iOS Simulator,id=${IPAD}`);
   });
 
   it('picks an iPhone with brackets in its name when it comes first', () => {
