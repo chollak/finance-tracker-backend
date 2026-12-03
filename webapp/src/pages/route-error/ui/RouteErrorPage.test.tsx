@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { reloadHere, reloadHome } from '../model/reload';
+import { reloadHere, reloadHome } from '@/shared/lib/navigation/reload';
 import { RouteErrorPage } from './RouteErrorPage';
 
 /**
@@ -13,7 +13,7 @@ import { RouteErrorPage } from './RouteErrorPage';
  * boundary shows it outside the router.
  */
 
-vi.mock('../model/reload', () => ({ reloadHere: vi.fn(), reloadHome: vi.fn() }));
+vi.mock('@/shared/lib/navigation/reload', () => ({ reloadHere: vi.fn(), reloadHome: vi.fn() }));
 
 const TITLE = 'Экран не открылся';
 const TEXT = 'Записи на месте. Нажмите «Обновить» — обычно это помогает.';

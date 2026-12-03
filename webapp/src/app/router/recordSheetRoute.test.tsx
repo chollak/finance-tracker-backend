@@ -21,6 +21,7 @@ import { MINUS, NBSP } from '@/shared/lib/money';
 import type { Transaction } from '@/shared/types';
 import { RECENT_LIMIT } from '@/widgets/recent-transactions';
 import { appRoutes } from './appRoutes';
+import { until } from './screenTesting';
 
 /**
  * FT-115: the record sheet replaces the edit page. /transactions/:id/edit is gone; a link to a record —
@@ -131,7 +132,8 @@ describe('ways to the record sheet', () => {
     const router = await renderAt(homeData(), ROUTES.RECORD('t4'), <HomePage />);
 
     expect(useRecordSheetStore.getState().target).toMatchObject({ id: 't4', view: 'sheet' });
-    expect(document.body.textContent).toContain('Изменения сохраняются сразу');
+    // The sheet's code comes in its own piece (#378): it shows once that is in
+    await until(() => document.body.textContent?.includes('Изменения сохраняются сразу') ?? false);
     expect(router.state.location.search).not.toContain('record');
   });
 
@@ -144,7 +146,7 @@ describe('ways to the record sheet', () => {
     act(() => useRecordSheetStore.setState({ target: null }));
     await press(`Сменить категорию: Кафе, ${MINUS}145${NBSP}000${NBSP}сум`);
     expect(useRecordSheetStore.getState().target).toMatchObject({ id: 't4', view: 'category' });
-    expect(document.body.textContent).toContain('Вся операция');
+    await until(() => document.body.textContent?.includes('Вся операция') ?? false);
   });
 
   it('the row just changed is ringed on Home', async () => {
@@ -173,7 +175,8 @@ describe('ways to the record sheet', () => {
       );
     });
     await press(`Кафе, ${MINUS}145${NBSP}000${NBSP}сум, Обед с командой. Открыть`);
-    expect(document.body.textContent).toContain('Изменения сохраняются сразу');
+    // The sheet's code comes in its own piece (#378): it shows once that is in
+    await until(() => document.body.textContent?.includes('Изменения сохраняются сразу') ?? false);
 
     await act(async () => router.navigate(-1));
 
@@ -188,7 +191,8 @@ describe('ways to the record sheet', () => {
     await press(`Кафе, ${MINUS}145${NBSP}000${NBSP}сум, Обед с командой. Открыть`);
 
     expect(useRecordSheetStore.getState().target).toMatchObject({ id: 't4', view: 'sheet' });
-    expect(document.body.textContent).toContain('Изменения сохраняются сразу');
+    // The sheet's code comes in its own piece (#378): it shows once that is in
+    await until(() => document.body.textContent?.includes('Изменения сохраняются сразу') ?? false);
 
     act(() => useRecordSheetStore.setState({ target: null }));
     await press(`Сменить категорию: Кафе, ${MINUS}145${NBSP}000${NBSP}сум`);

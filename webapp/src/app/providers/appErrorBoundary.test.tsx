@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { reloadHere, reloadHome } from '@/pages/route-error/model/reload';
+import { reloadHere, reloadHome } from '@/shared/lib/navigation/reload';
 import { AppProviders } from './index';
 
 /**
@@ -24,7 +24,7 @@ vi.mock('./ThemeController', () => ({
   },
 }));
 
-vi.mock('@/pages/route-error/model/reload', () => ({ reloadHere: vi.fn(), reloadHome: vi.fn() }));
+vi.mock('@/shared/lib/navigation/reload', () => ({ reloadHere: vi.fn(), reloadHome: vi.fn() }));
 
 let root: Root;
 let container: HTMLDivElement;

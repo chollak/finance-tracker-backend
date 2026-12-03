@@ -2,8 +2,8 @@
 // «Отменить». A screen that lists records mounts `RecordSheet` once and opens it from its rows.
 
 export { RecordSheet } from './ui/RecordSheet';
+export { loadRecordSheet } from './ui/loadRecordSheet';
 export { useRecordLink, recordLinkState } from './api/useRecordLink';
-export { SAVED_NOTICE_MS } from './api/useRecordEdits';
 export type { RecordPeriod } from './model/recordSheet';
 export {
   openRecordSheet,

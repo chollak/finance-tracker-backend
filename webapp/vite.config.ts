@@ -81,8 +81,9 @@ export default defineConfig({
           return page ? `assets/page-${page}-[hash].js` : 'assets/[name]-[hash].js'
         },
         manualChunks: {
-          // React and router
-          'react-vendor': ['react', 'react-dom', 'react-router-dom'],
+          // React and router. `react-dom/client` by name (#378): `react-dom` alone is its small index, and the renderer
+          // itself — the largest module of the app — went into the entry chunk, loaded again with every release
+          'react-vendor': ['react', 'react-dom', 'react-dom/client', 'react-router-dom'],
           // TanStack Query
           'query-vendor': ['@tanstack/react-query'],
         },
