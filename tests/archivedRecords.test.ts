@@ -145,4 +145,39 @@ describe('a record archived before #273 stays hidden everywhere (Д7)', () => {
     );
     expect(row).toEqual({ isArchived: 1, deletedAt: null, description: 'кофе в зёрнах', amountMinor: 2_500_000 });
   });
+
+  const archivedRow = () => db.dataSource.query(
+    'SELECT isArchived, deleted_at AS deletedAt, updatedAt, sync_seq AS seq FROM transactions WHERE id = ?',
+    [archivedId]
+  ).then(([row]) => row);
+
+  it('by its id: not found to restore (#353), and the row stays as it was', async () => {
+    const before = await archivedRow();
+
+    const restored = await call('POST', `/transactions/${archivedId}/restore`);
+
+    expect(restored.status).toBe(404);
+    expect(await archivedRow()).toEqual(before);
+  });
+
+  it('archived and deleted before #273: restore is 404 too and the record stays deleted (#353)', async () => {
+    await db.dataSource.query("UPDATE transactions SET deleted_at = '2026-01-01 00:00:00.000' WHERE id = ?", [archivedId]);
+    const before = await archivedRow();
+
+    const restored = await call('POST', `/transactions/${archivedId}/restore`);
+
+    expect(restored.status).toBe(404);
+    expect(await archivedRow()).toEqual(before);
+    expect(before.deletedAt).not.toBeNull();
+  });
+
+  it('«Отменить» after deleting a record that is not archived still brings it back', async () => {
+    expect((await call('DELETE', `/transactions/${keptId}`)).status).toBe(200);
+
+    const restored = await call('POST', `/transactions/${keptId}/restore`);
+
+    expect(restored.status).toBe(200);
+    expect(restored.body.data).toMatchObject({ id: keptId });
+    expect(ids((await call('GET', '/transactions')).body.data.items)).toEqual([keptId]);
+  });
 });

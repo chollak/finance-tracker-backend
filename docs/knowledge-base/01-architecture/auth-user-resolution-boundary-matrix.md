@@ -114,7 +114,7 @@ and the analytics screen reads `/api/analytics` since FT-120. Removed: `POST /ap
 `GET /api/transactions/user/:userId` is left (`tests/legacyUserIdRoutes.test.ts`).
 
 The `isArchived` column and the reads' filter stay: a record archived before stays hidden everywhere — Home, History
-and its search, totals, balances, analytics, the export, the bot's summaries, by its id `404` (decision Д7,
+and its search, totals, balances, analytics, the export, the bot's summaries, by its id `404` — `GET`, `PUT`, `DELETE` and `POST …/restore` (#353), deleted or not (decision Д7,
 `tests/archivedRecords.test.ts`). Nothing sets `isArchived` any more; bringing such records back is a change of real
 data.
 
