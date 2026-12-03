@@ -35,9 +35,10 @@ describe('cutText (#559)', () => {
     expect(cut.length).toBe(40);
   });
 
-  it('does not split an emoji of several characters joined into one', () => {
+  it('a joined emoji cut in its middle keeps its first emoji whole, without the dangling joiner', () => {
     const cut = cutText(`${'а'.repeat(35)}${FAMILY}${'б'.repeat(20)}`, 40);
-    expect(cut).toBe(`${'а'.repeat(35)}…`);
+    expect(cut).not.toMatch(LONE_SURROGATE);
+    expect(cut).toBe(`${'а'.repeat(35)}👨…`);
   });
 
   it('trims the spaces before «…»', () => {
