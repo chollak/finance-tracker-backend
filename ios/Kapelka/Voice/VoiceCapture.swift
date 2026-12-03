@@ -52,6 +52,8 @@ final class VoiceCapture {
     private let listener: any SpeechListening
     private let pause: Duration
     private let silenceAtStart: Duration
+    /// The wait behind the pause and the silence at the start: the tests pass a clock of their own (#340).
+    private let wait: @Sendable (Duration) async throws -> Void
     private let submit: @MainActor (String) async throws -> Void
     /// The start of listening and a problem, for the haptics (FT-251).
     private let feedback: @MainActor (FeedbackEvent) -> Void
@@ -70,12 +72,14 @@ final class VoiceCapture {
         silenceAtStart: Duration = VoiceCapture.silenceAtStart,
         feedback: @escaping @MainActor (FeedbackEvent) -> Void = { _ in },
         ended: @escaping @MainActor (VoiceProblem?) -> Void = { _ in },
+        wait: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
         submit: @escaping @MainActor (String) async throws -> Void
     ) {
         self.system = system
         self.listener = listener
         self.pause = pause
         self.silenceAtStart = silenceAtStart
+        self.wait = wait
         self.feedback = feedback
         self.ended = ended
         self.submit = submit
@@ -215,9 +219,9 @@ final class VoiceCapture {
     /// The silence that ends the phrase — or, before any word, the listening.
     private func restartTimer(after delay: Duration) {
         timer?.cancel()
-        timer = Task { [weak self] in
+        timer = Task { [weak self, wait] in
             do {
-                try await Task.sleep(for: delay)
+                try await wait(delay)
             } catch {
                 return
             }

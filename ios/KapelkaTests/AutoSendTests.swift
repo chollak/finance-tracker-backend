@@ -49,8 +49,8 @@ struct AutoSendTests {
         let watcher = FakePathWatcher()
         AutoSender(watcher: watcher, queue: queue).start()
 
+        // The handler is synchronous: on no network it starts nothing at all, so there is nothing to wait for (#340)
         watcher.emit(satisfied: false)
-        try await Task.sleep(for: .milliseconds(50))
         #expect(await harness.transport.requests.isEmpty)
 
         watcher.emit(satisfied: true)

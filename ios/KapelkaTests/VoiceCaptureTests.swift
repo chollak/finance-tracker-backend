@@ -78,17 +78,33 @@ struct VoiceCaptureTests {
     func pauseCountsFromLastWords() async throws {
         let speech = FakeSpeech()
         let phrases = Phrases()
-        let voice = makeVoice(speech, pause: .milliseconds(800), submit: phrases.add)
+        let timer = ManualTimer()
+        let voice = VoiceCapture(system: speech, listener: speech, wait: timer.onMain, submit: phrases.add)
 
         voice.start()
         #expect(await eventually { await speech.isListening })
-        for words in ["обед", "обед 60", "обед 60 тысяч"] {
-            speech.hear(words)
-            try await Task.sleep(for: .milliseconds(200))
-        }
-        #expect(phrases.all.isEmpty)
+        speech.hear("обед")
+        #expect(await eventually { await voice.transcript == "обед" })
+        speech.hear("обед 60")
+        #expect(await eventually { await voice.transcript == "обед 60" })
+        // The waits started by now, the silence at the start included: the pause after «обед 60» ends with the last
+        // of them (#340)
+        let beforeLastWords = timer.durations.count
+        speech.hear("обед 60 тысяч")
+        #expect(await eventually { await voice.transcript == "обед 60 тысяч" })
 
+        // The pause since the earlier words is over, not the one since the last words
+        for _ in 0..<beforeLastWords {
+            timer.fireOldest()
+        }
+        #expect(await eventually { timer.returned == beforeLastWords })
+        #expect(speech.finishes == 0)
+        #expect(voice.phase == .listening)
+        #expect(timer.durations.last == VoiceCapture.pause)
+
+        timer.fire()
         #expect(await eventually { await phrases.all == ["обед 60 тысяч"] })
+        #expect(speech.finishes == 1)
     }
 
     @Test("нажатие заканчивает фразу сразу, не дожидаясь паузы")
