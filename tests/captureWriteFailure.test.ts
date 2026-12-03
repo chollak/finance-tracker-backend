@@ -20,6 +20,7 @@ import { DATABASE_BUSY_TIMEOUT_MS } from '../src/shared/infrastructure/database/
 import { DatabaseFile, prepareDatabaseOnce, TestDatabase } from './helpers/testDatabase';
 import { recordsOn } from './helpers/records';
 import { listenOnLoopback } from './helpers/testServer';
+import { captureLogLines } from './helpers/logLines';
 
 // ffmpeg is faked: a real one on fake audio is one more process per voice test (#295)
 jest.mock('child_process', () => jest.requireActual('./helpers/fakeFfmpeg').childProcessWithFakeFfmpeg());
@@ -214,6 +215,24 @@ describe('a record that could not be written (#299)', () => {
 
     expect(counted).toEqual(['+', '-']);
     expect(await clientIds()).toEqual([]);
+  });
+
+  it('a record that could not be read back leaves a line in the log, without what the record says (#441)', async () => {
+    reads(coffee);
+    jest.spyOn(records.repository as unknown as { findByIdIncludingArchived(id: string): Promise<unknown> }, 'findByIdIncludingArchived')
+      .mockRejectedValueOnce(new Error('SQLITE_IOERR: disk I/O error'));
+    const log = captureLogLines();
+    try {
+      const result = await pipeline.execute('обедали с командой. Вышло 25к', 'user-1');
+
+      const lines = (await log.lines()).filter(line => line.includes('could not be read back'));
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toContain(result.transactions[0].id);
+      expect(lines[0]).toContain('SQLITE_IOERR');
+      expect(lines[0]).not.toMatch(/кофе|обедали|25000|25 000/);
+    } finally {
+      log.restore();
+    }
   });
 
   it('a single record that fails is the error too — the old answer was an empty list', async () => {
