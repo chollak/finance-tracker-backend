@@ -70,8 +70,9 @@ enum FeedbackChoice {
     }
 
     /// «Записал, проверь», or written in part: «кофе 25к, такси» is `saved`, and «такси» went to `withoutAmount`
-    /// unwritten (decision of the coordinator on PR #168).
+    /// unwritten (decision of the coordinator on PR #168); the same for a record the server refused (#558).
     private static func asksForLook(_ capture: Capture) -> Bool {
-        QueueEvents.needsReview(capture) || !(capture.reply?.withoutAmount.isEmpty ?? true)
+        guard let reply = capture.reply else { return QueueEvents.needsReview(capture) }
+        return QueueEvents.needsReview(capture) || !reply.withoutAmount.isEmpty || !reply.notWritten.isEmpty
     }
 }

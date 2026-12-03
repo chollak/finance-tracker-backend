@@ -129,6 +129,15 @@ struct NoticeTextTests {
         #expect(posted.map(\.record) == [nil])
     }
 
+    @Test("записал не всё — под «Записал» строка «Не записал: машина — сумма больше…» (#558)")
+    func writtenWithNotWritten() throws {
+        let car = try phrase("кофе 25к, машина 1.2 млрд", CaptureReplyBodies.coffeeAndCarNotWritten)
+
+        #expect(notices([.wrote([car])]).map(\.body) == [
+            "Записал: кофе · Кафе · \(amount(-2_500_000))\nНе записал: машина — сумма больше 1\u{00A0}000\u{00A0}000\u{00A0}000",
+        ])
+    }
+
     @Test("считаются записи, а не фразы: «хлеб и бензин» — две записи, одна к проверке")
     func countsRecords() throws {
         let bread = try phrase("хлеб 5к и бензин 200к картой", CaptureReplyBodies.breadAndPetrol)
@@ -256,6 +265,15 @@ struct NoticeTextTests {
         let taxi = nothingFound("такси", withoutAmount: [CapturedWithoutAmount(description: "такси", category: "Транспорт")])
 
         #expect(notices([.noOperation([taxi])]).map(\.body) == ["Без суммы, не записал: такси"])
+    }
+
+    @Test("фраза только из отказа — «Не записал: машина — …», а не «Не нашёл операцию» (#558)")
+    func onlyNotWritten() throws {
+        let car = try phrase("машина 1.2 млрд", CaptureReplyBodies.carOnlyNotWritten)
+
+        #expect(notices([.noOperation([car])]).map(\.body) == [
+            "Не записал: машина — сумма больше 1\u{00A0}000\u{00A0}000\u{00A0}000",
+        ])
     }
 
     @Test("отказ 400 — «Не записал: «фраза»» и причина по-русски")

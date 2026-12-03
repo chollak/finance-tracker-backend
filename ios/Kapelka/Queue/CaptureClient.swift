@@ -211,6 +211,7 @@ private struct SuccessBody: Decodable {
         let ack: Ack
         let transactions: [CapturedRecord]
         let withoutAmount: [CapturedWithoutAmount]
+        let notWritten: [CapturedNotWritten]
         let repeated: Bool
 
         private enum CodingKeys: String, CodingKey {
@@ -218,6 +219,7 @@ private struct SuccessBody: Decodable {
             case ack
             case transactions
             case withoutAmount
+            case notWritten
             case repeated
         }
 
@@ -228,6 +230,7 @@ private struct SuccessBody: Decodable {
             ack = try container.decode(Ack.self, forKey: .ack)
             transactions = container.lenientList(CapturedRecord.self, forKey: .transactions)
             withoutAmount = container.lenientList(CapturedWithoutAmount.self, forKey: .withoutAmount)
+            notWritten = container.lenientList(CapturedNotWritten.self, forKey: .notWritten)
             repeated = (try? container.decodeIfPresent(Bool.self, forKey: .repeated)) ?? false
         }
 
@@ -238,6 +241,7 @@ private struct SuccessBody: Decodable {
                 summary: ack.summary,
                 records: transactions,
                 withoutAmount: withoutAmount,
+                notWritten: notWritten,
                 repeated: repeated
             )
         }

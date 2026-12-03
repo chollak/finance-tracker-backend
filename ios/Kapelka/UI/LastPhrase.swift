@@ -25,6 +25,8 @@ struct LastPhrase: Equatable, Sendable {
             /// Deleted on the server, or taken off the phone.
             case deleted
             case withoutAmount
+            /// Refused by the server for what it says (#299, #558): «Не записал: машина — сумма больше …».
+            case notWritten
             case notFound
             /// 400.
             case refused
@@ -112,8 +114,9 @@ struct LastPhrase: Equatable, Sendable {
     static let removedLineId = "removed"
     /// The card's words for a phrase taken off the phone; the swipe «Удалить» on «Записать» says them too (#346).
     static let removedText = "Удалено с телефона"
-    static let notFoundText = "Не нашёл операцию — скажите с суммой, например: „кофе 25 тысяч“"
-    static let repeatedFootnote = "Первый ответ потерялся — не знаю, было ли что-то без суммы"
+    static let notFoundText = "Не нашёл операцию — скажите \(NotWrittenText.withAmount), например: „кофе 25 тысяч“"
+    /// After a lost answer: neither «без суммы» nor what the server refused comes again (#558).
+    static let repeatedFootnote = "Первый ответ потерялся — не знаю, всё ли из фразы записано"
 
     /// The last phrase in the queue, payments left out: added last, so the newest.
     static func capture(in state: QueueState) -> Capture? {
@@ -265,20 +268,23 @@ struct LastPhrase: Equatable, Sendable {
         )
     }
 
-    /// A repeat read from the database: no account names, guesses or «без суммы» (FT-255). A repeat that came while the
-    /// first request was still written carries the first's whole answer (`quickCaptureService.ts`, `once`) — the
-    /// account names or «без суммы» in it tell it apart (review of PR #171).
+    /// A repeat read from the database: no account names, guesses, «без суммы» or refusals (FT-255, #558). A repeat that
+    /// came while the first request was still written carries the first's whole answer (`quickCaptureService.ts`,
+    /// `once`) — the account names, «без суммы» or the refusals in it tell it apart (review of PR #171).
     private static func lostDetails(_ reply: CaptureReply) -> Bool {
-        reply.repeated && reply.withoutAmount.isEmpty && reply.records.allSatisfy { $0.accountName == nil }
+        reply.repeated && reply.withoutAmount.isEmpty && reply.notWritten.isEmpty
+            && reply.records.allSatisfy { $0.accountName == nil }
     }
 
-    /// «без суммы» and «не нашёл»; an answer of a server before FT-255 — its ack alone.
+    /// What the server refused (#558), «без суммы» and «не нашёл»; an answer of a server before FT-255 — its ack alone.
     private static func unwritten(_ reply: CaptureReply) -> [Line] {
-        let names = reply.withoutAmount.map(\.description).filter { !$0.isEmpty }
-        if !names.isEmpty {
-            let text = "Без суммы, не записал: \(names.joined(separator: ", ")) — скажите с суммой"
-            return [Line(id: "without-amount", kind: .withoutAmount, text: text, explanation: nil, record: nil)]
+        var lines = NotWrittenText.lines(reply.notWritten).enumerated().map { index, text in
+            Line(id: "not-written-\(index)", kind: .notWritten, text: text, explanation: nil, record: nil)
         }
+        if let text = NotWrittenText.withoutAmountLine(reply.withoutAmount) {
+            lines.append(Line(id: "without-amount", kind: .withoutAmount, text: text, explanation: nil, record: nil))
+        }
+        guard lines.isEmpty else { return lines }
         guard reply.records.isEmpty else { return [] }
         if reply.status == .noTransaction {
             return [Line(id: "not-found", kind: .notFound, text: notFoundText, explanation: nil, record: nil)]

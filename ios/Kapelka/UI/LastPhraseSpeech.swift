@@ -74,7 +74,7 @@ struct LastPhraseSpeech {
         case .deleted:
             line.id == LastPhrase.removedLineId
         case .offline, .noAnswer, .later, .busy, .notConfigured, .tokenRefused, .written, .review, .withoutAmount,
-             .notFound, .refused:
+             .notWritten, .notFound, .refused:
             true
         }
     }
