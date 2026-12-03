@@ -1,5 +1,19 @@
 import { OpenAITranscriptionService } from '../src/modules/voiceProcessing/infrastructure/openAITranscriptionService';
 import { AnalysisResult } from '../src/modules/voiceProcessing/domain/transcriptionService';
+import { registerLoggerFactory } from '../src/shared/application/logging';
+import type { ILogger } from '../src/shared/domain/ports/Logger';
+
+const mockWarnings: unknown[][] = [];
+// A declaration, not a const: the parser takes its logger at import, before this file's lines run
+function mockRecordingLogger(): ILogger {
+  const none = () => undefined;
+  return { debug: none, info: none, error: none, warn: (...args: unknown[]) => { mockWarnings.push(args); } };
+}
+jest.mock('../src/shared/infrastructure/logging', () => ({
+  ...jest.requireActual('../src/shared/infrastructure/logging'),
+  createLogger: () => mockRecordingLogger(),
+}));
+registerLoggerFactory(mockRecordingLogger);
 
 /**
  * #308: the prompt and `response_format: json_object` give only `{ "items": [...] }`. Any other shape — a bare array,
@@ -29,6 +43,24 @@ describe('the AI answer is read as { items } only (#308)', () => {
     ['items that are not a list', { items: coffee }],
   ])('reads %s as no record, without an error', (_name, answer) => {
     expect(parse(JSON.stringify(answer))).toEqual({ transactions: [], debts: [] });
+  });
+
+  it('warns with the shape of an answer without items — its type and top-level keys, never its content', () => {
+    mockWarnings.length = 0;
+    parse(JSON.stringify({ transactions: [coffee], note: 'кофе у Али' }));
+    parse(JSON.stringify([coffee]));
+
+    expect(mockWarnings).toEqual([
+      ['The AI answer has no items', { answerType: 'object', keys: ['transactions', 'note'] }],
+      ['The AI answer has no items', { answerType: 'array', keys: [] }],
+    ]);
+    expect(JSON.stringify(mockWarnings)).not.toMatch(/кофе|25000|Bon/);
+  });
+
+  it('does not warn about an answer with items, even empty ones', () => {
+    mockWarnings.length = 0;
+    parse(JSON.stringify({ items: [] }));
+    expect(mockWarnings).toEqual([]);
   });
 
   it('caps the confidence of a record without a merchant at 0.6', () => {
