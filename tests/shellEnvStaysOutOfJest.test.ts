@@ -39,8 +39,11 @@ describe('a variable of the shell or CI does not decide a test (#406)', () => {
         if (name) keys.push(name);
       }
     }
-    // `process.env` itself given a name, not one of its values: no `.`, `?.` or `[` after it
-    const aliases = /([A-Za-z_$][\w$]*)\s*(?::[^=;\n]+)?(?<![=!<>])=\s*process\.env\b(?!\s*(?:\??\.|\[))/g;
+    // `process.env` itself given a name, not one of its values: no `.`, `?.` or `[` after it. Linear (PR #620): the
+    // name starts only at the start of a word, its type is at most 200 characters, and the spaces after `=` are
+    // taken once (`(?=(\s*))\2`), never given back one by one
+    const aliases =
+      /(?<![\w$])([A-Za-z_$][\w$]*)\s*(?::[^=;\n]{1,200})?(?<![=!<>])=(?=(\s*))\2process\.env\b(?!\s*(?:\??\.|\[))/g;
     for (const alias of text.matchAll(aliases)) {
       for (const match of text.matchAll(reads(alias[1]))) keys.push(match[1] ?? match[2]);
     }
@@ -73,6 +76,27 @@ describe('a variable of the shell or CI does not decide a test (#406)', () => {
     ['const a = process.env.ALPHA;\nconst b = a.length;', ['ALPHA']],
   ])('finds what %j reads (#612)', (text, keys) => {
     expect(keysReadIn(text)).toEqual(keys);
+  });
+
+  /**
+   * Review of PR #620: a name not held to the start of a word, and a type running to the end of the line, made the
+   * search start again at every letter — 40 s for a line of 160 000 letters. The test reads only our own files, but
+   * it stays linear like the log's masks (`logRedaction.test.ts`).
+   */
+  it.each([
+    ['a run of letters', 'a'.repeat(160_000)],
+    ['an object on one line', `{ ${'a: b, '.repeat(30_000)}}`],
+    ['names and spaces', 'a '.repeat(80_000)],
+    ['a name, a type and no `=`', `a: ${'b'.repeat(160_000)}`],
+    ['`=` and a run of spaces', `a = ${' '.repeat(160_000)}`],
+    ['names with types, `=` and a run of spaces', `${'a: '.repeat(60)}= ${' '.repeat(160_000)}`],
+  ])('reads a long line in linear time: %s', (_name, text) => {
+    // The line is built in the table above, before the clock starts: only the search is timed
+    const started = performance.now();
+
+    keysReadIn(text);
+
+    expect(performance.now() - started).toBeLessThan(50);
   });
 
   it('every variable the application reads is cleared before each test file, or named as kept', () => {
