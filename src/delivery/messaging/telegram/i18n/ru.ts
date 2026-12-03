@@ -1,4 +1,6 @@
 
+import { MAX_CAPTURE_TEXT_LENGTH } from '../../../../modules/voiceProcessing/domain/captureTextLimit';
+
 /**
  * Russian language strings for Telegram bot
  */
@@ -92,6 +94,11 @@ export const RU = {
     notSavedVoice: 'Не получилось записать — ничего не сохранил.\nСкажите ещё раз или напишите текстом.',
     // A photo, an audio file, a video note, a video, a document or a sticker: the bot reads none of them (#279)
     unsupported: 'Пока понимаю текст и голосовые. Напишите: такси 18к.',
+    // #310: longer than the capture path parses — nothing of it written, so it is safe to send in parts
+    tooLong: `Сообщение слишком длинное: разбираю до ${MAX_CAPTURE_TEXT_LENGTH} знаков, поэтому ничего не записал.\n`
+      + 'Разделите его на несколько сообщений покороче.',
+    tooLongVoice: `Голосовое слишком длинное: разбираю до ${MAX_CAPTURE_TEXT_LENGTH} знаков, поэтому ничего не записал.\n`
+      + 'Скажите частями — несколькими голосовыми покороче.',
   },
 
   // Errors

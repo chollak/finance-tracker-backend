@@ -26,7 +26,8 @@ import { resolveUserIdToUUID } from '../../../../shared/application/helpers/user
 import { LimitType } from '../../../../modules/subscription/domain/usageLimit';
 import { createLogger, LogCategory } from '../../../../shared/infrastructure/logging';
 import { toCapturedTransaction } from '../../../../modules/quickCapture/application/toCapturedTransaction';
-import { NoSpeechDetectedError } from '../../../../modules/voiceProcessing/domain/voiceErrors';
+import { HeardTextTooLongError, NoSpeechDetectedError } from '../../../../modules/voiceProcessing/domain/voiceErrors';
+import { MAX_CAPTURE_TEXT_LENGTH } from '../../../../modules/voiceProcessing/domain/captureTextLimit';
 import { Transaction } from '../../../../modules/transaction/domain/transactionEntity';
 import { BotMessage } from '../../../../modules/botMessage/domain/botMessage';
 import { HandledMessage } from '../../../../modules/botMessage/domain/handledMessage';
@@ -315,6 +316,14 @@ export function createTextMessageHandler(userModule?: UserModule, _subscriptionM
         return;
       }
 
+      // Longer than the API parses (#310): Telegram sends up to 4096 characters. Refused whole, before the AI — so
+      // nothing is written and the confirmation, never sent, cannot leave the records for the person to send again
+      if (text.length > MAX_CAPTURE_TEXT_LENGTH) {
+        logger.info('Text is longer than the capture path parses; nothing written', { userId, textLength: text.length });
+        await ctx.reply(RU.capture.tooLong);
+        return;
+      }
+
       const { quickCaptureModule } = ctx.modules;
 
       await sendProcessingFeedback(ctx);
@@ -469,6 +478,9 @@ export function createVoiceMessageHandler(userModule?: UserModule, subscriptionM
         // The chat refuses the bot's messages (#309): an answer would be one more 403
       } else if (error instanceof NoSpeechDetectedError) {
         await ctx.reply(RU.capture.notHeard);
+      } else if (error instanceof HeardTextTooLongError) {
+        // Heard longer than the capture path parses (#310): nothing of it written
+        await ctx.reply(RU.capture.tooLongVoice);
       } else if (error instanceof ExternalServiceError) {
         await ctx.reply(RU.errors.aiUnavailable, { parse_mode: 'HTML' });
       } else if (error instanceof StorageError) {
