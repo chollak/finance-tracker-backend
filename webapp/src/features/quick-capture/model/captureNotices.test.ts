@@ -154,7 +154,7 @@ describe('what the server did not write', () => {
   it('names one at least, cut in the text when long, and counts the rest (#574)', () => {
     const long = 'очень длинное название покупки в магазине у дома на углу';
     const refused = [long, 'дом'].map((description) => ({ description, reason: 'amount_too_large' }));
-    expect(notWrittenNotice(refused, [])?.title).toBe('Не записал: очень длинное название покупки в… и\u00a0ещё\u00a01');
+    expect(notWrittenNotice(refused, [])?.title).toBe('Не записал: очень длинное название покупки… и\u00a0ещё\u00a01');
   });
 
   it('is no toast when the server refused nothing', () => {

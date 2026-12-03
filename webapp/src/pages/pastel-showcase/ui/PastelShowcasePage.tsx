@@ -52,6 +52,9 @@ const LONG: Record<string, string> = {
 /** Five names the server refused (#571): the toast's title names the ones that fit two lines, then «и ещё N». */
 const REFUSED_NAMES = ['машина', 'наушники', 'холодильник', 'стиральная машина', 'велосипед'];
 
+/** A name longer than the title's two lines (#574): cut in the text with «…», so «и ещё 1» stays in sight. */
+const LONG_REFUSED_NAMES = ['подарок маме на день рождения и цветы из магазина у дома на углу', 'шуба'];
+
 const CATEGORIES: { name: string; color: PastelColor }[] = [
   { name: 'Продукты', color: 'peach' },
   { name: 'Кафе', color: 'rose' },
@@ -172,6 +175,16 @@ function Panel({ theme, long }: { theme: 'light' | 'dark'; long: boolean }) {
           }}
         >
           Не записал пять
+        </Button>
+        <Button
+          variant="text"
+          onClick={() => {
+            const refused = LONG_REFUSED_NAMES.map((name) => ({ description: t(name), reason: 'amount_too_large' }));
+            const notice = notWrittenNotice(refused, []);
+            if (notice) showUndoToast({ kind: 'info', ...notice });
+          }}
+        >
+          Не записал длинное
         </Button>
       </Block>
 

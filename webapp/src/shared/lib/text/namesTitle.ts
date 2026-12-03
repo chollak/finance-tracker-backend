@@ -22,13 +22,13 @@ function titleOf(prefix: string, names: readonly string[], shown: number): strin
 }
 
 /**
- * The first `room` characters of a name and «…»: up to the last whole word when it is not too short, without a space
- * or a comma before the «…».
+ * The first `room` characters of a name and «…»: up to the last whole word when it is not too short, without a short
+ * word («и», «в», «на») hanging before the «…» — «рождения и… и ещё 1» reads as a typo — nor a space or a comma.
  */
 function cut(name: string, room: number): string {
   const head = name.slice(0, Math.max(room, 1));
   const wordEnd = name.charAt(head.length) === ' ' ? head.length : head.lastIndexOf(' ');
-  const words = wordEnd > head.length / 2 ? head.slice(0, wordEnd) : head;
+  const words = wordEnd > head.length / 2 ? head.slice(0, wordEnd).replace(/\s+\S{1,2}$/, '') : head;
   return `${words.replace(/[\s,.;:—-]+$/, '')}${ELLIPSIS}`;
 }
 

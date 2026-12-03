@@ -26,15 +26,15 @@ describe('the names of a toast title (#571, #574)', () => {
   it('cuts a long first name in the text, so «и ещё N» is seen', () => {
     const long = 'очень длинное название покупки в магазине у дома на углу возле остановки автобуса';
     const title = namesTitle('Не записал: ', [long, 'дом']);
-    expect(title).toBe(`Не записал: очень длинное название покупки в…${MORE(1)}`);
+    expect(title).toBe(`Не записал: очень длинное название покупки…${MORE(1)}`);
     expect(title.length).toBeLessThanOrEqual(TOAST_TITLE_BUDGET);
   });
 
-  it('cuts a single long name too, at a word, without a space before the ellipsis', () => {
+  it('cuts a single long name too, at a word, without a short word or a space before the ellipsis', () => {
     const long = 'очень длинное название покупки в магазине у дома на углу возле остановки автобуса';
     const title = namesTitle('Без суммы, не записал: ', [long]);
     expect(title.length).toBeLessThanOrEqual(TOAST_TITLE_BUDGET);
-    expect(title).toBe('Без суммы, не записал: очень длинное название покупки в…');
+    expect(title).toBe('Без суммы, не записал: очень длинное название покупки…');
     expect(namesTitle('Не записал: ', ['а'.repeat(70)])).toBe(`Не записал: ${'а'.repeat(43)}…`);
   });
 
