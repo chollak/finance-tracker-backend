@@ -1,4 +1,4 @@
-import { spawnSync } from 'child_process';
+import { spawn, spawnSync } from 'child_process';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -6,7 +6,8 @@ import path from 'path';
 /**
  * `ios/scripts/test.sh` (#323): the run a PR that changes `ios/` must pass before the merge. Each test runs the real
  * script, copied into a scratch `ios/`, with `xcrun` and `xcodebuild` replaced by stand-ins on PATH: what it asks
- * `xcodebuild` for and how it ends when the machine has no simulator to run on.
+ * `xcodebuild` for and how it ends when the machine has no simulator to run on, and that two runs never share one
+ * simulator (#563).
  */
 
 const SCRIPT = path.join(__dirname, '..', 'ios', 'scripts', 'test.sh');
@@ -72,13 +73,37 @@ function xcodebuildPrints(output: string): void {
   fs.writeFileSync(path.join(root, 'xcodebuild.out'), `${output}\n`);
 }
 
+function environment(env: Record<string, string>): Record<string, string> {
+  return { PATH: `${bin}:/usr/bin:/bin`, HOME: root, KAPELKA_LOCK_DIR: root, ...env };
+}
+
 function run(env: Record<string, string> = {}, args: string[] = []) {
   const result = spawnSync('bash', [path.join(root, 'ios', 'scripts', 'test.sh'), ...args], {
     cwd: root,
     encoding: 'utf8',
-    env: { PATH: `${bin}:/usr/bin:/bin`, HOME: root, ...env },
+    env: environment(env),
   });
   return { code: result.status, stdout: result.stdout, stderr: result.stderr };
+}
+
+/** The script started in the background, as a second sub-chat starts it while the first one's run goes on */
+function start(env: Record<string, string> = {}): Promise<{ code: number | null; stderr: string }> {
+  return new Promise((resolve) => {
+    const child = spawn('bash', [path.join(root, 'ios', 'scripts', 'test.sh')], { cwd: root, env: environment(env) });
+    let stderr = '';
+    child.stderr.on('data', (chunk: Buffer) => {
+      stderr += chunk.toString();
+    });
+    child.on('close', (code) => resolve({ code, stderr }));
+  });
+}
+
+/** A stand-in `xcodebuild` that takes a while and writes down when it began and ended, with the simulator */
+function slowXcodebuild(log: string): void {
+  standIn(
+    'xcodebuild',
+    `udid="$(printf '%s\\n' "$@" | sed -n 's/^platform=iOS Simulator,id=//p')"\necho "start $udid" >> "${log}"\nsleep 1\necho "end $udid" >> "${log}"\ncat "${path.join(root, 'xcodebuild.out')}"`,
+  );
 }
 
 function xcodebuildArgs(): string[] | null {
@@ -226,5 +251,60 @@ describe('ios/scripts/test.sh', () => {
 
     expect(run().code).toBe(1);
     expect(xcodebuildArgs()).toBeNull();
+  });
+
+  describe('one simulator, one run at a time (#563)', () => {
+    // A second xcodebuild on the same simulator installs the app again and kills the first run's test host:
+    // «Test crashed with signal kill» on whichever test was running then
+    it('waits while another run of the script holds the same simulator', async () => {
+      const log = path.join(root, 'runs.log');
+      slowXcodebuild(log);
+
+      const first = start();
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      const second = start();
+      const [one, two] = await Promise.all([first, second]);
+
+      expect(one.code).toBe(0);
+      expect(two.code).toBe(0);
+      expect(fs.readFileSync(log, 'utf8').trimEnd().split('\n')).toEqual([
+        `start ${PRO}`,
+        `end ${PRO}`,
+        `start ${PRO}`,
+        `end ${PRO}`,
+      ]);
+      expect(two.stderr).toContain(`Simulator ${PRO} is busy with another run of ios/scripts/test.sh: waiting`);
+    });
+
+    it('does not wait for a run on another simulator', async () => {
+      const log = path.join(root, 'runs.log');
+      slowXcodebuild(log);
+
+      const [one, two] = await Promise.all([start(), start({ KAPELKA_SIMULATOR: AIR })]);
+
+      expect(one.code).toBe(0);
+      expect(two.code).toBe(0);
+      expect(fs.readFileSync(log, 'utf8').trimEnd().split('\n').slice(0, 2).sort()).toEqual([
+        `start ${PRO}`,
+        `start ${AIR}`,
+      ]);
+      expect(two.stderr).not.toContain('busy');
+    });
+
+    it('waits for an xcodebuild started on the same simulator without the script', () => {
+      // pgrep finds one the first time it is asked, none after
+      const asked = path.join(root, 'pgrep.asked');
+      standIn(
+        'pgrep',
+        `printf '%s\\n' "$*" >> "${asked}"\n[ "$(wc -l < "${asked}")" -gt 1 ] && exit 1\necho 4242\nexit 0`,
+      );
+
+      const { code, stderr } = run();
+
+      expect(code).toBe(0);
+      expect(stderr).toContain(`Simulator ${PRO} is busy with another xcodebuild (4242): waiting`);
+      expect(fs.readFileSync(asked, 'utf8')).toContain(PRO);
+      expect(xcodebuildArgs()?.[0]).toBe('test');
+    });
   });
 });

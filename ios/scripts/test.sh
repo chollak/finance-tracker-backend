@@ -69,7 +69,24 @@ fi
 output="$(mktemp "${TMPDIR:-/tmp}/kapelka-test.XXXXXX")"
 trap 'rm -f "$output"' EXIT
 
-# After a red run xcodebuild would spend minutes on `simctl diagnose`, which looks like a hang (#339): never collect it
+# One run per simulator (#563): a second xcodebuild on it installs the app again and kills the first run's test host —
+# «Test crashed with signal kill» on whichever test runs then. Runs of this script from any copy of the project queue
+# on a lock named after the simulator, in a folder all of them share (not $TMPDIR: a sandbox gives each its own); the
+# lock goes with the script's process, however it ends. An xcodebuild started on it without the script is waited out
+lock_dir="${KAPELKA_LOCK_DIR:-/private/tmp}"
+exec 9> "$lock_dir/kapelka-simulator-$udid.lock"
+if ! lockf -s -t 0 9; then
+  echo "Simulator $udid is busy with another run of ios/scripts/test.sh: waiting for it to end." >&2
+  lockf -s 9
+fi
+while other="$(pgrep -if "xcodebuild.*id=$udid")"; do
+  echo "Simulator $udid is busy with another xcodebuild ($(printf '%s' "$other" | tr '\n' ' ' | sed 's/ $//')):" \
+    "waiting for it to end." >&2
+  sleep 2
+done
+
+# After a red run xcodebuild would spend minutes on `simctl diagnose`, which looks like a hang (#339): never collect it.
+# xcodebuild does not get the lock's descriptor: a build service it leaves running would hold the lock after the run
 set +e
 xcodebuild test \
   -project Kapelka.xcodeproj \
@@ -77,7 +94,7 @@ xcodebuild test \
   -destination "$destination" \
   -derivedDataPath DerivedData \
   -collect-test-diagnostics never \
-  "$@" 2>&1 | tee "$output"
+  "$@" 9>&- 2>&1 | tee "$output"
 code="${PIPESTATUS[0]}"
 set -e
 [ "$code" -eq 0 ] || exit "$code"
