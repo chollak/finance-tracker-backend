@@ -90,7 +90,6 @@ describe('what the server did not write', () => {
         { description: 'наушники', reason: 'no_account', currency: 'USD' },
         { description: 'чай', reason: 'no_account', currency: 'UZS' },
         { description: 'дом', reason: 'refused' },
-        { description: 'хлеб', reason: 'not_saved' },
       ])
     ).toEqual([
       `Не записал: машина — сумма больше ${BILLION}`,
@@ -98,7 +97,6 @@ describe('what the server did not write', () => {
       'Не записал: наушники — нет счёта в\u00a0долларах',
       'Не записал: чай — нет счёта в\u00a0сумах',
       'Не записал: дом — запись не прошла проверку',
-      'Не записал: хлеб — не получилось, напишите только это ещё раз',
     ]);
   });
 
@@ -132,13 +130,6 @@ describe('what the server did not write', () => {
         ['такси']
       )
     ).toEqual({ title: 'Не записал: машина, наушники, такси', detail: `Машина — сумма больше ${BILLION}; ещё\u00a02` });
-  });
-
-  it('asks for the whole phrase again when nothing of it was saved: it stays in the field', () => {
-    expect(notWrittenNotice([{ description: 'хлеб', reason: 'not_saved' }], [])).toEqual({
-      title: 'Не записал: хлеб',
-      detail: 'Не получилось, напишите ещё раз',
-    });
   });
 
   it('keeps the title to two lines: the names that fit, then how many more — none is lost silently (#571)', () => {

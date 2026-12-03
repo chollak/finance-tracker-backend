@@ -20,7 +20,7 @@ import { DATABASE_BUSY_TIMEOUT_MS } from '../src/shared/infrastructure/database/
 import { DatabaseFile, prepareDatabaseOnce, TestDatabase } from './helpers/testDatabase';
 import { recordsOn } from './helpers/records';
 import { listenOnLoopback } from './helpers/testServer';
-import { captureLogLines } from './helpers/logLines';
+import { captureLogLines, levelOf } from './helpers/logLines';
 
 // ffmpeg is faked: a real one on fake audio is one more process per voice test (#295)
 jest.mock('child_process', () => jest.requireActual('./helpers/fakeFfmpeg').childProcessWithFakeFfmpeg());
@@ -137,7 +137,8 @@ describe('a record that could not be written (#299)', () => {
       const resolve = records.book.resolveForRecord.bind(records.book);
       jest.spyOn(records.book, 'resolveForRecord')
         .mockImplementationOnce(resolve)
-        .mockRejectedValueOnce(new Error('SQLITE_IOERR: disk I/O error'));
+        // The message of a SQLite error may quote the statement, so only its name and code go to the log (#618)
+      .mockRejectedValueOnce(Object.assign(new Error('SQLITE_IOERR: disk I/O error near "x"'), { code: 'SQLITE_IOERR' }));
 
       await expect(service.capture(request)).rejects.toBeInstanceOf(CaptureNotSavedError);
       expect(await clientIds()).toEqual([]);
@@ -250,7 +251,8 @@ describe('a record that could not be written (#299)', () => {
     await pipeline.execute('обедали с командой. Вышло 25к', 'user-1', { source: 'miniapp' });
     const [{ categoryId, accountId }] = await db.dataSource.query('SELECT category_id AS categoryId, account_id AS accountId FROM transactions');
     jest.spyOn(records.repository as unknown as { findByIdIncludingArchived(id: string): Promise<unknown> }, 'findByIdIncludingArchived')
-      .mockRejectedValueOnce(new Error('SQLITE_IOERR: disk I/O error'));
+      // The message of a SQLite error may quote the statement, so only its name and code go to the log (#618)
+      .mockRejectedValueOnce(Object.assign(new Error('SQLITE_IOERR: disk I/O error near "x"'), { code: 'SQLITE_IOERR' }));
     const log = captureLogLines();
     try {
       const created = await records.repository.create({
@@ -260,7 +262,10 @@ describe('a record that could not be written (#299)', () => {
       const lines = (await log.lines()).filter(line => line.includes('could not be read back'));
       expect(lines).toHaveLength(1);
       expect(lines[0]).toContain(created.id);
+      expect(levelOf(lines[0])).toBe('warn');
       expect(lines[0]).toContain('SQLITE_IOERR');
+      expect(lines[0]).toMatch(/errorName[^,]*Error/);
+      expect(lines[0]).not.toContain('disk I/O error');
       expect(lines[0]).not.toMatch(/кофе|обедали|25000|25 000/);
     } finally {
       log.restore();

@@ -80,10 +80,11 @@ export class SqliteTransactionRepository implements TransactionRepository {
     // The row is in: a read back that fails must not make it a failed create (#299) — the record would stay written
     // with no one knowing its id
     const stored = await this.findByIdIncludingArchived(id).catch((error: unknown) => {
-      // The id and the cause, never the record's fields: they are the user's words and amounts (#269, #441)
+      // The id and the kind of the cause, never the record's fields: they are the user's words and amounts (#269,
+      // #441). Not the error's message either: SQLite's may quote the statement, the record's values with it (#618)
       logger.warn('A record is in but could not be read back: answered with what was written', {
         transactionId: id,
-        reason: error instanceof Error ? error.message : String(error),
+        ...readBackCause(error),
       });
       return null;
     });
@@ -96,6 +97,10 @@ export class SqliteTransactionRepository implements TransactionRepository {
    * `BEGIN…COMMIT` on the connection: SQLite gives TypeORM one connection, shared by every request, so another
    * request's queries would run inside such a transaction, and its rollback would take their writes back too (FT-106).
    * Nothing is read after it (`updateEntity(false)`): a read that failed would make a write that is in look failed.
+   *
+   * The limit: SQLite takes at most 32 766 parameters in a statement, a record takes one per column (about 28), so a
+   * phrase can write about 1 170 records in one go (#618). A phrase names a handful; one that named more would fail
+   * whole, writing nothing.
    */
   async createMany(transactions: Transaction[]): Promise<string[]> {
     if (transactions.length === 0) return [];
@@ -370,4 +375,11 @@ export function transactionFromEntity(entity: TransactionEntity): Transaction {
     ...(entity.deletedAt ? { deletedAt: new Date(entity.deletedAt).toISOString() } : {}),
     ...(entity.clientId ? { clientId: entity.clientId } : {}),
   };
+}
+
+/** The name of an error and SQLite's code (`SQLITE_IOERR`), when it has one: what a log line may say of it (#618). */
+function readBackCause(error: unknown): { errorName: string; code?: string } {
+  const errorName = error instanceof Error ? error.name : typeof error;
+  const code = (error as { code?: unknown } | null | undefined)?.code;
+  return typeof code === 'string' ? { errorName, code } : { errorName };
 }

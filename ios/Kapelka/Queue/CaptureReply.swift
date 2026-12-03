@@ -230,8 +230,8 @@ extension CapturedWithoutAmount {
 struct CapturedNotWritten: Codable, Equatable, Sendable {
     /// As the phrase names it: «машина».
     let description: String
-    /// The server's own string — `amount_too_large`, `amount_invalid`, `no_account`, `refused`, `not_saved`; one this
-    /// build does not know is said as a refusal (`NotWrittenText`).
+    /// The server's own string — `amount_too_large`, `amount_invalid`, `no_account`, `refused`; one this build does not
+    /// know is said as a refusal (`NotWrittenText`).
     let reason: String
     /// With `no_account`: the currency no visible account has.
     var currency: String? = nil

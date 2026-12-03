@@ -21,14 +21,13 @@ enum NotWrittenText {
         return names.isEmpty ? nil : "Без суммы, не записал: \(names.joined(separator: ", ")) — скажите \(withAmount)"
     }
 
-    /// Why, by the server's reason; one this build does not know is said as a refusal. `not_saved` alone is worth
-    /// saying again — only it: the rest of the phrase is written, and the queue never sends a written phrase again.
+    /// Why, by the server's reason; one this build does not know is said as a refusal — `not_saved` too, which a reply
+    /// kept in the queue file from before #608 may still carry (#618).
     static func reason(_ item: CapturedNotWritten) -> String {
         switch item.reason {
         case "amount_too_large": "сумма больше 1\u{00A0}000\u{00A0}000\u{00A0}000"
         case "amount_invalid": "сумма должна быть числом больше нуля"
         case "no_account": item.currency == "USD" ? "нет счёта в\u{00A0}долларах" : "нет счёта в\u{00A0}сумах"
-        case "not_saved": "не получилось, скажите только это ещё раз"
         default: "запись не прошла проверку"
         }
     }

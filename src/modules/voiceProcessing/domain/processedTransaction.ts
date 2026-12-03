@@ -72,13 +72,10 @@ export interface ItemWithoutAmount {
 /**
  * Why a record the phrase names was not written (#299). Refused for what it says — sending it again would not help:
  * `amount_too_large` — over 1 000 000 000, `amount_invalid` — not a number above zero, `no_account` — the user has no
- * visible account in the record's `currency`, `refused` — any other refusal of the record itself.
- *
- * `not_saved` is another matter: a phrase saved in part — its records written before a failure that could not all be
- * taken back. Since #608 a phrase is written by one statement, so nothing on the server says it any more; the reason
- * stays in the contract because the clients read it from an older server.
+ * visible account in the record's `currency`, `refused` — any other refusal of the record itself. A write that fails
+ * is no reason here: a phrase is written by one statement (#608), whole or not at all, and the failure is an error.
  */
-export type NotWrittenReason = 'amount_too_large' | 'amount_invalid' | 'no_account' | 'refused' | 'not_saved';
+export type NotWrittenReason = 'amount_too_large' | 'amount_invalid' | 'no_account' | 'refused';
 
 /**
  * A record of the phrase that was not written (#299), named with the reason; the other records of the phrase are

@@ -455,6 +455,7 @@ struct LastPhraseTests {
                 CapturedNotWritten(description: "наушники", reason: "no_account", currency: "USD"),
                 CapturedNotWritten(description: "чай", reason: "no_account"),
                 CapturedNotWritten(description: "дом", reason: "refused"),
+                // A reply kept in the queue file from a server before #608 (#618): read as a refusal
                 CapturedNotWritten(description: "хлеб", reason: "not_saved"),
                 CapturedNotWritten(description: "лодка", reason: "something_new"),
             ]
@@ -466,7 +467,7 @@ struct LastPhraseTests {
             "Не записал: наушники — нет счёта в\u{00A0}долларах",
             "Не записал: чай — нет счёта в\u{00A0}сумах",
             "Не записал: дом — запись не прошла проверку",
-            "Не записал: хлеб — не получилось, скажите только это ещё раз",
+            "Не записал: хлеб — запись не прошла проверку",
             "Не записал: лодка — запись не прошла проверку",
             "Без суммы, не записал: такси — скажите с\u{00A0}суммой",
         ])

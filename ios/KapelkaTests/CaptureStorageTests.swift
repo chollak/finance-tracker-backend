@@ -140,4 +140,24 @@ struct CaptureStorageTests {
         let names = try FileManager.default.contentsOfDirectory(atPath: folder.path())
         #expect(names.contains { $0.hasPrefix("captures.unreadable-") })
     }
+
+    @Test("«captures» не списком — файл откладывается рядом, а не затирается следующей записью (#618)", arguments: [
+        #"{"captures":{"text":"кофе 25к"},"tokenRefused":false}"#,
+        #"{"captures":"кофе 25к"}"#,
+    ])
+    func setsAsideCapturesNotAList(file: String) throws {
+        let harness = try QueueHarness()
+        try Data(file.utf8).write(to: harness.store.fileURL)
+
+        let state = try harness.store.load()
+
+        #expect(state.captures.isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: harness.store.fileURL.path()))
+        let folder = harness.store.fileURL.deletingLastPathComponent()
+        let aside = try FileManager.default.contentsOfDirectory(atPath: folder.path())
+            .filter { $0.hasPrefix("captures.unreadable-") }
+        #expect(aside.count == 1)
+        let kept = try Data(contentsOf: folder.appending(path: try #require(aside.first)))
+        #expect(String(decoding: kept, as: UTF8.self) == file)
+    }
 }
