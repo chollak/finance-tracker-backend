@@ -7,6 +7,8 @@ struct LastPhraseSection: View {
     let open: (OpenTarget) -> Void
     let openSettings: () -> Void
     let sendNow: () -> Void
+    /// «Отправить ещё раз» of a phrase that does not go (#610).
+    let retry: (UUID) -> Void
     let delete: (LastPhrase.Deletion) -> Void
 
     var body: some View {
@@ -47,11 +49,15 @@ struct LastPhraseSection: View {
                 Button("Отправить сейчас", action: sendNow)
                     .id(Part.sendNow)
             }
+            if phrase.offersRetry, let id = phrase.id {
+                Button("Отправить ещё раз") { retry(id) }
+                    .id(Part.retry)
+            }
             if let deletion = phrase.deletion {
                 Button(role: .destructive) {
                     delete(deletion)
                 } label: {
-                    Label("Удалить", systemImage: "trash")
+                    Label(Self.deleteTitle(deletion), systemImage: Self.deleteSymbol(deletion))
                 }
                 // Red, as the swipes: the screen's black-or-white tint would make it white on white in the dark theme
                 .foregroundStyle(.red)
@@ -67,12 +73,14 @@ struct LastPhraseSection: View {
         static let note = "last-phrase-note"
         static let settings = "last-phrase-settings"
         static let sendNow = "last-phrase-send-now"
+        static let retry = "last-phrase-retry"
         static let delete = "last-phrase-delete"
     }
 
     /// The card's last row, for `ScrollViewReader`: «Удалить», else the last button, note or line.
     nonisolated static func end(of phrase: LastPhrase) -> String {
         if phrase.deletion != nil { return Part.delete }
+        if phrase.offersRetry { return Part.retry }
         if phrase.offersSendNow { return Part.sendNow }
         if phrase.opensSettings { return Part.settings }
         if phrase.note != nil { return Part.note }
@@ -80,9 +88,22 @@ struct LastPhraseSection: View {
         return phrase.lines.last?.id ?? Part.footnote
     }
 
+    /// «Убрать» for a phrase that does not go, as the decision of #610 names it; «Удалить» for the rest.
+    private static func deleteTitle(_ deletion: LastPhrase.Deletion) -> String {
+        if case .stuck = deletion { return "Убрать" }
+        return "Удалить"
+    }
+
+    /// The cross of the swipe «Убрать» on «Записать» (FT-220) for a phrase that does not go.
+    private static func deleteSymbol(_ deletion: LastPhrase.Deletion) -> String {
+        if case .stuck = deletion { return "xmark" }
+        return "trash"
+    }
+
     private static func deleteLabel(_ deletion: LastPhrase.Deletion) -> String {
         switch deletion {
         case .fromPhone: "Удалить с телефона"
+        case .stuck: "Убрать с телефона"
         case let .onServer(items) where items.count > 1: "Удалить \(WrittenText.records(items.count))"
         case .onServer: "Удалить запись"
         }
@@ -177,6 +198,7 @@ private struct LastPhraseLineView: View {
         case .notWritten: "xmark.circle"
         case .notFound: "questionmark.circle"
         case .refused: "xmark.circle"
+        case .stuck: "exclamationmark.triangle"
         }
     }
 }

@@ -16,6 +16,9 @@ enum PaymentNotice {
         case .rejected:
             // Refused by the server: its answer, a notice of the pass
             return capture.attempts == 0 ? refused(capture) : nil
+        case .stuck:
+            // No pass reports it: the command says why it stays (#610)
+            return Notice(id: id, body: "\(waiting(capture)) — не уходит: ошибка сервера", opens: .capture)
         case .pending:
             let line = waiting(capture)
             if !configured {
