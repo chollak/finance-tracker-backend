@@ -104,3 +104,62 @@ describe('#551 «доллар картадан» is a dollar card, not dollars',
     expect(await write(answer(fields), text)).toEqual([expected]);
   });
 });
+
+describe('#551 review: the forms «карт…» had before stay card words', () => {
+  it.each([
+    // The possessive after «-лар»
+    'такси 30000 карталари билан',
+    'такси 30000 карталаримдан',
+    'такси 30000 карталарингиздан',
+    'taksi 30000 kartalarimdan',
+    // «-даги»: the money on the card
+    'такси 30000 картадаги пулдан',
+    'такси 30000 картасидаги пулдан',
+    'taksi 30000 kartadagi puldan',
+    // «карточный»
+    'такси 30000 с карточного счёта',
+    // Russian forms in Latin
+    'taksi 30000 kartoy',
+    'taksi 30000 s karty',
+    'taksi 30000 po karte',
+    'taksi 30000 na kartu',
+  ])('«%s» names a card', text => {
+    expect(detectPaymentHints(text)).toEqual({ kind: 'card' });
+  });
+
+  it.each(['karting 100000', 'kartoshka 20000'])('«%s» names no card', text => {
+    expect(detectPaymentHints(text)).toEqual({});
+  });
+
+  it.each<[string, Item, Written]>([
+    ['такси 30000 доллар картадаги пулдан', { amount: 30000 }, [30000, 'UZS', false]],
+    ['такси 30000 dollar kartalarimdan', { amount: 30000 }, [30000, 'UZS', false]],
+    ['такси 30000 доллар карталаридан', { amount: 30000 }, [30000, 'UZS', false]],
+    ['такси 30000 с долларового карточного счёта', { amount: 30000 }, [30000, 'UZS', false]],
+    ['taksi 30000 dollar kartoy', { amount: 30000 }, [30000, 'UZS', false]],
+  ])('«%s» answered %j is %j', async (text, fields, expected) => {
+    expect(await write(answer(fields), text)).toEqual([expected]);
+  });
+});
+
+describe('#551 review: a card name after «доллар» is no dollar card', () => {
+  it.each([
+    'netflix 10 доллар humo',
+    'netflix 10 доллар хумо',
+    'netflix 10 dollar humo bilan',
+    'spotify 10 dollar uzcard bilan',
+    'steam 20 dollar card',
+  ])('«%s» says dollars', text => {
+    expect(namesDollarAdjective(text)).toBe(false);
+    expect(detectPaymentHints(text)).toMatchObject({ currency: 'USD' });
+  });
+
+  it.each<[string, Item, Written]>([
+    ['netflix 10 доллар humo', { amount: 10 }, [10, 'USD', false]],
+    ['netflix 10 доллар humo', { amount: 10, currency: 'USD' }, [10, 'USD', false]],
+    ['spotify 10 dollar uzcard bilan', { amount: 10 }, [10, 'USD', false]],
+    ['steam 20 dollar card', { amount: 20 }, [20, 'USD', false]],
+  ])('«%s» answered %j is %j', async (text, fields, expected) => {
+    expect(await write(answer({ ...fields, description: text }), text)).toEqual([expected]);
+  });
+});
