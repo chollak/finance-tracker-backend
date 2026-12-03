@@ -10,8 +10,8 @@ interface UndoToastProps {
 
 /**
  * The action toast of «Пастель» (docs/pastel/components/Toast.md): primary card, two lines, «Отменить»
- * on the right when the action can really be undone. Each action lives 4 seconds; undo goes from the
- * latest. Hidden while a sheet is open. Mount once per screen.
+ * on the right when the action can really be undone. The second line may wrap onto two before the ellipsis (#567).
+ * Each action lives 4 seconds; undo goes from the latest. Hidden while a sheet is open. Mount once per screen.
  */
 export function UndoToast({ bottom = 16 }: UndoToastProps) {
   const stack = useUndoToastStore((state) => state.stack);
@@ -53,7 +53,7 @@ export function UndoToast({ bottom = 16 }: UndoToastProps) {
           </span>
           <span className="flex min-w-0 flex-1 flex-col">
             <span className="text-[14px] font-extrabold leading-snug">{entry.title}</span>
-            {entry.detail && <span className="truncate text-[13px] font-semibold leading-snug text-on-primary-muted">{entry.detail}</span>}
+            {entry.detail && <span className="line-clamp-2 text-[13px] font-semibold leading-snug text-on-primary-muted [overflow-wrap:anywhere]">{entry.detail}</span>}
           </span>
           {entry.undo && (
             <button

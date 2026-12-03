@@ -42,6 +42,7 @@ const LONG: Record<string, string> = {
   'Присылать сводку': 'Присылать сводку дня каждый вечер',
   'Кафе': 'Кафе и рестораны',
   'Продукты': 'Продукты и рынок',
+  'Сумма должна быть числом больше нуля': 'Сумма должна быть числом больше нуля, напишите её цифрами',
 };
 
 const CATEGORIES: { name: string; color: PastelColor }[] = [
@@ -147,6 +148,13 @@ function Panel({ theme, long }: { theme: 'light' | 'dark'; long: boolean }) {
           onClick={() => showUndoToast({ kind: 'deleted', title: 'Удалено', detail: `Кафе · ${formatMinor(-14_500_000, 'UZS')}`, undo: () => {} })}
         >
           Удалить операцию
+        </Button>
+        {/* The longest second line of the composer's notices (#558): two lines at most, then an ellipsis (#567) */}
+        <Button
+          variant="text"
+          onClick={() => showUndoToast({ kind: 'info', title: 'Не записал: машина', detail: t('Сумма должна быть числом больше нуля') })}
+        >
+          Не записал
         </Button>
       </Block>
 
