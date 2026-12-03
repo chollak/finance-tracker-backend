@@ -199,32 +199,15 @@ export class OpenAITranscriptionService implements TranscriptionService {
     return result.transactions;
   }
 
-  /**
-   * Parse the new response format with items array; an item without a date gets `today`
-   */
+  /** Reads the items of `{ items: [...] }`; an item without a date gets `today`. */
   private parseAnalysisResponse(content: string, today: string = todayDateOnly()): AnalysisResult {
     const cleanContent = withoutCodeFence(content);
 
     try {
       const parsed = JSON.parse(cleanContent);
 
-      // Handle different response formats
-      let items: any[];
-      if (Array.isArray(parsed)) {
-        // Old format: direct array
-        items = parsed;
-      } else if (parsed && typeof parsed === 'object' && 'items' in parsed) {
-        // New format: { items: [...] }
-        items = Array.isArray(parsed.items) ? parsed.items : [];
-      } else if (parsed && typeof parsed === 'object' && 'transactions' in parsed) {
-        // Legacy format: { transactions: [...] }
-        items = Array.isArray(parsed.transactions) ? parsed.transactions : [];
-      } else if (parsed && typeof parsed === 'object') {
-        // Single item
-        items = [parsed];
-      } else {
-        items = [];
-      }
+      // The prompt and `json_object` give `{ items: [...] }` only (#308): any other shape is no record
+      const items: any[] = parsed && typeof parsed === 'object' && Array.isArray(parsed.items) ? parsed.items : [];
 
       const transactions: ParsedTransaction[] = [];
       const debts: ParsedDebt[] = [];
@@ -319,9 +302,8 @@ export class OpenAITranscriptionService implements TranscriptionService {
     const merchant = item.merchant ? String(item.merchant) : undefined;
 
     let confidence = typeof item.confidence === 'number' ? item.confidence : 0.8;
-    if (amount === 0) confidence = Math.min(confidence, 0.4);
     if (category.toLocaleLowerCase('ru-RU') === 'другое') confidence = Math.min(confidence, 0.5);
-    if (!merchant && !item.merchant) confidence = Math.min(confidence, 0.6);
+    if (!merchant) confidence = Math.min(confidence, 0.6);
     confidence = Math.max(0.1, Math.min(1.0, confidence));
 
     const type = typeOf(item);
