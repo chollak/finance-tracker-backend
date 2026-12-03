@@ -64,7 +64,7 @@ describe('what was named without an amount', () => {
 
   it('names the ones that fit the two lines of the title, then how many more (#571)', () => {
     const notice = withoutAmountNotice(['такси', 'обед', 'кофе', 'продукты', 'аптека', 'бензин']);
-    expect(notice?.title).toBe('Без суммы, не записал: такси, обед, кофе и ещё 3');
+    expect(notice?.title).toBe('Без суммы, не записал: такси, обед, кофе и\u00a0ещё\u00a03');
     expect(notice?.title.length).toBeLessThanOrEqual(TOAST_TITLE_BUDGET);
   });
 
@@ -147,14 +147,14 @@ describe('what the server did not write', () => {
       reason: 'amount_too_large',
     }));
     const notice = notWrittenNotice(refused, []);
-    expect(notice?.title).toBe('Не записал: машина, наушники, холодильник и ещё 2');
+    expect(notice?.title).toBe('Не записал: машина, наушники, холодильник и\u00a0ещё\u00a02');
     expect(notice?.title.length).toBeLessThanOrEqual(TOAST_TITLE_BUDGET);
   });
 
   it('names one at least, however long, and counts the rest', () => {
     const long = 'очень длинное название покупки в магазине у дома на углу';
     const refused = [long, 'дом'].map((description) => ({ description, reason: 'amount_too_large' }));
-    expect(notWrittenNotice(refused, [])?.title).toBe(`Не записал: ${long} и ещё 1`);
+    expect(notWrittenNotice(refused, [])?.title).toBe(`Не записал: ${long} и\u00a0ещё\u00a01`);
   });
 
   it('is no toast when the server refused nothing', () => {
