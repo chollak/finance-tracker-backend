@@ -22,6 +22,19 @@ const DOLLAR_UNIT_WORDS = ['usd', 'доллар(?:а|ов)?', 'долл', 'ба�
 // A dollar named anywhere in the phrase, «в долларах» and «баксами» too (FT-103)
 export const DOLLAR_WORDS = ['долл\\p{L}*', 'usd', 'бакс\\p{L}*', 'dollar\\p{L}*'];
 
+// «сума», «суму», «сумы»: never a unit in a phrase (#523), but a unit in an answer to «Сколько?» — «2 сума» (#525)
+export const MISSPELT_SUM_WORDS = ['сум[ауы]'];
+
+const CURRENCY_WORD_PATTERN = new RegExp(`^(?:${[...SUM_WORDS, ...MISSPELT_SUM_WORDS, ...DOLLAR_WORDS].join('|')})$`, 'iu');
+
+/**
+ * One word that is a form of сум or of dollars, «сума» too: it says what the money was in, not what it went on, so
+ * a category correction never teaches it (#530).
+ */
+export function isCurrencyWord(word: string): boolean {
+  return CURRENCY_WORD_PATTERN.test(word);
+}
+
 const WORD_END = '(?![\\p{L}\\p{N}_])';
 /** A unit of сум as a regex source, for a pattern of a whole amount: «25000 сумов». */
 export const SUM_UNIT = `(?:${SUM_WORDS.join('|')})`;

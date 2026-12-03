@@ -1,6 +1,7 @@
 import { presetByKey, presetSynonyms } from '../../category/domain/categoryPresets';
 import { categoryNameKey } from '../../category/domain/category';
 import { isLegalForm } from './legalForms';
+import { isCurrencyWord } from './textAmounts';
 
 /**
  * When a category is a guess (FT-138, decision of 2026-10-20). The review shows «?» and the bot «Покупки?»
@@ -41,7 +42,8 @@ const MAX_ENDING = 3;
 const WHOLE_WORD_ONLY = new Set(['оплата', 'дорога', 'другое', 'курсы']);
 
 /**
- * Words of a phrase that say what happened to the money, how much or when — not what it went on. A correction
+ * Words of a phrase that say what happened to the money, how much or when — not what it went on; currency words
+ * are `isCurrencyWord` of `textAmounts.ts` (#530). A correction
  * teaches every word of its phrase, so a learned pattern holds them too («потратил», «деньги», «купил» in
  * the shipped seed); they name no category.
  */
@@ -50,7 +52,7 @@ const GENERIC_WORDS = [
   'купил', 'купить', 'покупал', 'потратил', 'потратить', 'тратил', 'заплатил', 'оплатил', 'платил', 'отдал',
   'взял', 'брал', 'заказал',
   // money and amounts
-  'деньги', 'денег', 'сум', 'сумма', 'тысяча', 'тыс', 'млн', 'миллион', 'доллар', 'бакс',
+  'деньги', 'денег', 'сумма', 'тысяча', 'тыс', 'млн', 'миллион',
   // when
   'вчера', 'сегодня', 'завтра', 'позавчера', 'утром', 'днем', 'вечером', 'ночью', 'сейчас',
   // small words
@@ -162,14 +164,15 @@ export function mentionsBareBrand(text: string): boolean {
 }
 
 /**
- * A word of a learned pattern that names nothing: generic, a bare brand, too short, with digits («25к»), or a legal form
- * («ооо», «ytt», FT-208).
+ * A word of a learned pattern that names nothing: generic, a currency word («сумов», «баксов», «сума», #530), a bare
+ * brand, too short, with digits («25к»), or a legal form («ооо», «ytt», FT-208).
  */
 export function namesNothing(word: string): boolean {
   return word.length < 3
     || /\p{N}/u.test(word)
     || isLegalForm(word)
     || GENERIC_WORDS.some(generic => sameWord(word, generic))
+    || isCurrencyWord(word)
     || isBareBrand(word);
 }
 

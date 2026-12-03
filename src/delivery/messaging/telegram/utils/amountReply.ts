@@ -1,7 +1,7 @@
 import { MAX_ABS_AMOUNT_MINOR, MINOR_PER_MAJOR } from '../../../../shared/domain/money/money';
 import { detectPaymentHints, stripPaymentWords } from '../../../../modules/voiceProcessing/domain/paymentHints';
 import { readWrittenNumber, writtenNumbersIn } from '../../../../modules/voiceProcessing/domain/writtenNumber';
-import { SUM_UNIT } from '../../../../modules/voiceProcessing/domain/textAmounts';
+import { MISSPELT_SUM_WORDS, SUM_UNIT } from '../../../../modules/voiceProcessing/domain/textAmounts';
 import { RU } from '../i18n/ru';
 
 /**
@@ -48,11 +48,11 @@ const MAGNITUDE = '(?:млрд|миллиард\\p{L}*|mlrd|млн|миллио�
 // Сум as the capture path writes them, «145 000 сумов» too (#520); and «сума», «суму», «сумы» (#525), which a phrase
 // does not take (#523: there they are «сумма» misspelt, «на суму 60»). An answer to a question about the amount is a
 // number and its unit alone, where «2 сума» can only be сум
-const REPLY_SUM_UNIT = `(?:${SUM_UNIT}|сум[ауы])`;
+const REPLY_SUM_UNIT = `(?:${SUM_UNIT}|${MISSPELT_SUM_WORDS.join('|')})`;
 const AMOUNT_ONLY = new RegExp(`^([-−]?\\d[\\d\\s.,]*?)\\s*(${MAGNITUDE})?\\s*(${REPLY_SUM_UNIT})?$`, 'iu');
 
 // After a space or a digit («2сума»), not inside a word
-const REPLY_ONLY_SUM = /(?<![\p{L}_])сум[ауы](?![\p{L}\p{N}_])/giu;
+const REPLY_ONLY_SUM = new RegExp(`(?<![\\p{L}_])(?:${MISSPELT_SUM_WORDS.join('|')})(?![\\p{L}\\p{N}_])`, 'giu');
 
 /**
  * The answer as the capture path is to read it (#525): «2 сума» there is «2 сум», or the phrase's rules, which do not
