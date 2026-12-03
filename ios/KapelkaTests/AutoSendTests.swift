@@ -37,6 +37,18 @@ final class FakeRefreshScheduler: RefreshScheduling, @unchecked Sendable {
     }
 }
 
+/// How `AutoSender` took each path, in order: `false` — no connection, nothing tried; `true` — the queue was sent.
+final class PathsHandled: @unchecked Sendable {
+    private let lock = NSLock()
+    private var recorded: [Bool] = []
+
+    var paths: [Bool] { lock.withLock { recorded } }
+
+    func record(_ sent: Bool) {
+        lock.withLock { recorded.append(sent) }
+    }
+}
+
 @Suite("Очередь уходит сама")
 struct AutoSendTests {
     @Test("появилась сеть при открытом приложении — очередь уходит")
@@ -47,16 +59,18 @@ struct AutoSendTests {
             try await queue.add(text)
         }
         let watcher = FakePathWatcher()
-        AutoSender(watcher: watcher, queue: queue).start()
+        let handled = PathsHandled()
+        AutoSender(watcher: watcher, queue: queue, handled: { handled.record($0) }).start()
 
+        // The sender says how it took the path, so the test waits for that instead of a sleep (#564): a start
+        // without the network would report `true` after sending, never `false`
         watcher.emit(satisfied: false)
-        // A check that nothing happens: there is no event to wait for, so a short sleep gives a wrong start the time to
-        // show. Under load it can only miss a breakage, never turn red by itself (#340)
-        try await Task.sleep(for: .milliseconds(50))
+        #expect(await eventually { handled.paths == [false] })
         #expect(await harness.transport.requests.isEmpty)
 
         watcher.emit(satisfied: true)
-        #expect(try await eventually { try harness.store.load().captures.map(\.state) == [.sent, .sent, .sent] })
+        #expect(await eventually { handled.paths == [false, true] })
+        #expect(try harness.store.load().captures.map(\.state) == [.sent, .sent, .sent])
         #expect(await harness.transport.requests.count == 3)
     }
 
