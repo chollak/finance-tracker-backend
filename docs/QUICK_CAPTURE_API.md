@@ -173,7 +173,9 @@ session of the sign-in through the bot, as the browser does (`docs/pastel/api.md
   Their «Проверить связь» asked `GET /api/categories` and now says the token was not taken, though the capture takes it.
 - The answers the app reads on these routes — `403` for someone else's record, the two `404 NOT_FOUND` texts
   «Transaction not found…» and «Category not found…» (#282) — are unchanged; `tests/appTokenRoutes.test.ts` pins them
-  with the session.
+  with the session. Since #359 the two 404s also carry `error.context.resource` (`transaction`, `category`), which the
+  app reads first; builds before it read the start of the message, so the message stays as it was
+  ([`pastel/api.md`](pastel/api.md#ошибки), «Ошибки»).
 
 ### The app's signature date (#450)
 

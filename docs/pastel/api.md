@@ -48,8 +48,27 @@
 `500 INTERNAL_ERROR` (строки таблицы ниже). Общий обработчик (`errorHandler`) отвечает плоско и ошибке с кодом
 (`AppError`) — её `code` и статусом, но обработчики маршрутов ловят свои ошибки сами (`handleControllerError`), поэтому
 ошибку с кодом клиент видит вложенной.
-Что именно не найдено, говорит только начало `message`: «Transaction not found: <id>», «Category not found: <id>», у
-маршрута — «Route GET /api/… not found».
+
+**Что не найдено — `context.resource` (#359).** Вложенная `404 NOT_FOUND` несёт `error.context.resource` — ключ для
+программы, не для показа:
+
+| `context.resource` | `message` | Кто |
+|---|---|---|
+| `transaction` | `Transaction not found: <id>` | запись: `GET`/`PUT`/`DELETE /api/transactions/:id`, `…/restore` |
+| `category` | `Category not found: <id>` | категория: `PATCH /api/categories/:id`, `PUT /api/transactions/:id { categoryId }`, аналитика категории |
+| `account` | `Account not found: <id>` | счёт |
+| `move` | `Move not found: <id>` | перемещение между счетами |
+| `audit`, `audit_candidate` | `Audit not found: <id>`, `Audit candidate not found: <id>` | ревизия и её кандидат |
+| `goal` | `Goal not found: <id>` | цель |
+| `user` | `User not found: <id>` | пользователь (выдача подписки) |
+
+Ключи заданы в одном месте — `NOT_FOUND_RESOURCES` в `src/shared/domain/errors/AppError.ts`; новый вид «не найдено»
+добавляют туда. Id есть только в `message`, в `context` — нет. Клиент различает по `context.resource`, а не по тексту:
+iOS — `ServerError.notFound` (`RecordsClient.swift`). `code` и `message` остались прежними: сборки iOS до #359 живут на
+телефоне до переподписи и различают «запись уже удалена» и «категории уже нет» по началу `message` — поэтому iOS, не
+найдя `context.resource`, читает начало текста, как раньше. Менять эти тексты можно, только когда старых сборок не
+останется. Неизвестный маршрут отвечает плоско, «Route GET /api/… not found», **без** `context` — ни запись, ни
+категория (`tests/apiRoutes.test.ts`).
 
 **Почему две формы** (решение штаба по #276). Оба клиента уже читают обе — webapp `readServerError`, iOS `ServerError`.
 Слить их — значит одновременно менять сервер, webapp и iOS-сборку, которую переподписывают руками раз в 7 дней, а
@@ -73,8 +92,8 @@
 | 403 | `AUTHORIZATION_ERROR` | вложенная | чужая запись (`/api/transactions/:id`) |
 | 403 | `ACCESS_DENIED` | плоская | `userId` в пути, query или теле называет не вошедшего (FT-162); у токена приложения — `X-Shortcut-User-Id` не владельца |
 | 403 | `SHORTCUT_CAPTURE_DISABLED`, `SHORTCUT_CAPTURE_TOKEN_REQUIRED`, `SHORTCUT_OWNER_REQUIRED` | плоская | токен приложения, а сервер для него не настроен — [`QUICK_CAPTURE_API.md`](../QUICK_CAPTURE_API.md#errors) |
-| 404 | `NOT_FOUND` | вложенная | нет записи, категории, счёта, перемещения, ревизии, цели; чужое, кроме записи, — тоже `404` |
-| 404 | `NOT_FOUND` | плоская | нет такого маршрута |
+| 404 | `NOT_FOUND` | вложенная | нет записи, категории, счёта, перемещения, ревизии, цели; чужое, кроме записи, — тоже `404`; что именно — `context.resource` (выше, #359) |
+| 404 | `NOT_FOUND` | плоская | нет такого маршрута; без `context` |
 | 409 | `CONFLICT` | вложенная | спор с тем, что уже есть: имя занято, у счёта или категории есть операции, первый запуск пройден; причина в `context.reason` — у ревизии (`AUDIT_CLOSED`, `AUDIT_BUSY`) и выгрузки (`EXPORT_IN_PROGRESS`) |
 | 409 | `LOGIN_NOT_CONFIRMED` | вложенная | `POST /api/auth/session`: вход не подтверждён |
 | 413 | `PAYLOAD_TOO_LARGE` | плоская | тело больше 100 КБ (#272) |
