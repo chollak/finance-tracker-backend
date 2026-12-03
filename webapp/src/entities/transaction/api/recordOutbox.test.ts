@@ -431,7 +431,7 @@ describe('«Отменить» while the record is being sent', () => {
     await flushed;
 
     expect(outboxOf(USER)).toEqual([]);
-    expect(shownToast()?.title).not.toMatch(/^Не записал/);
+    expect(shownToast()?.title ?? '').not.toMatch(/^Не записал/);
   });
 
   it('a delete that got no answer keeps it taken back, and the next send deletes it', async () => {
