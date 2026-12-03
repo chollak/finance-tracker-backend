@@ -76,7 +76,7 @@ struct CaptureRetryTests {
         #expect(await eventually { await harness.transport.requests.count == 1 })
         // The trigger joins the pass while its request is still out, then the request fails (#340)
         async let trigger: Void = queue.flush()
-        #expect(await eventually { joins.count == 1 })
+        #expect(await eventually { joins.count >= 1 })
         failure.open()
         await trigger
         await sending

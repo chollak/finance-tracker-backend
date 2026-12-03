@@ -48,7 +48,7 @@ struct CaptureTimingTests {
         async let first: Void = queue.flush()
         #expect(await eventually { await harness.transport.requests.count == 1 })
         async let joined: Void = queue.flush()
-        #expect(await eventually { joins.count == 1 })
+        #expect(await eventually { joins.count >= 1 })
         failure.open()
         await joined
 
@@ -66,7 +66,7 @@ struct CaptureTimingTests {
         async let background: Void = queue.flush()
         #expect(await eventually { await harness.transport.requests.count == 1 })
         async let opened: Void = queue.flush()
-        #expect(await eventually { joins.count == 1 })
+        #expect(await eventually { joins.count >= 1 })
         await queue.cancelSending()
         await background
         await opened
@@ -85,7 +85,7 @@ struct CaptureTimingTests {
         async let opened: Void = queue.flush()
         #expect(await eventually { await harness.transport.requests.count == 1 })
         let shortcut = Task { await queue.flush() }
-        #expect(await eventually { joins.count == 1 })
+        #expect(await eventually { joins.count >= 1 })
         shortcut.cancel()
         await queue.cancelSending()
         await shortcut.value
@@ -106,7 +106,7 @@ struct CaptureTimingTests {
         async let first: Void = queue.flush()
         #expect(await eventually { await harness.transport.requests.count == 1 })
         async let joined: Void = queue.flush()
-        #expect(await eventually { joins.count == 1 })
+        #expect(await eventually { joins.count >= 1 })
         failure.open()
         #expect(await eventually { await harness.transport.requests.count == 2 })
         await queue.cancelSending()
@@ -127,7 +127,7 @@ struct CaptureTimingTests {
         let background = Task { await queue.flush() }
         #expect(await eventually { await harness.transport.requests.count == 1 })
         let joined = Task { await queue.flush() }
-        #expect(await eventually { joins.count == 1 })
+        #expect(await eventually { joins.count >= 1 })
         background.cancel()
         joined.cancel()
         await queue.cancelSending()

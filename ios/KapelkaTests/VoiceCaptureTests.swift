@@ -87,11 +87,13 @@ struct VoiceCaptureTests {
         #expect(await eventually { await voice.transcript == "обед" })
         speech.hear("обед 60")
         #expect(await eventually { await voice.transcript == "обед 60" })
-        // The waits started by now, the silence at the start included: the pause after «обед 60» ends with the last
-        // of them (#340)
-        let beforeLastWords = timer.durations.count
+        // The silence at the start and a pause after each of the two phrases: the waits start in a task of their own,
+        // so the count is awaited, not read (#340)
+        let beforeLastWords = 3
+        #expect(await eventually { timer.durations.count == beforeLastWords })
         speech.hear("обед 60 тысяч")
         #expect(await eventually { await voice.transcript == "обед 60 тысяч" })
+        #expect(await eventually { timer.durations.count == beforeLastWords + 1 })
 
         // The pause since the earlier words is over, not the one since the last words
         for _ in 0..<beforeLastWords {

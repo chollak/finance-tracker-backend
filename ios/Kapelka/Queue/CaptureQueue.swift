@@ -23,8 +23,8 @@ actor CaptureQueue {
     private let waitForRetry: @Sendable (TimeInterval) async throws -> Void
     /// What each pass did (`QueueEvents.between`), when it did anything: the one entry of `AppServices` (FT-251).
     private let onPass: @Sendable ([QueueEvent]) async -> Void
-    /// A call of `flush()` joined the run that was going: a seam for the tests (#340), which wait for it instead of a
-    /// sleep. The app passes nothing.
+    /// A call of `flush()` joined the run that was going — each time it does: a call whose run was stopped joins the
+    /// one started again too. A seam for the tests (#340), which wait for it instead of a sleep; the app passes nothing.
     private let joined: @Sendable () -> Void
     private let continuation: AsyncStream<QueueState>.Continuation
     private var current: QueueState
