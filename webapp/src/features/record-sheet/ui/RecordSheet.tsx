@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, type ComponentType, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
 import { X } from 'lucide-react';
 import { reloadHere } from '@/shared/lib/navigation/reload';
@@ -7,7 +7,7 @@ import { useUndoToastStore } from '@/shared/lib/undo';
 import { Button } from '@/shared/ui/pastel';
 import type { RecordPeriod } from '../model/recordSheet';
 import { closeRecordSheet, useRecordSheetStore, type RecordSheetTarget } from '../model/recordSheetStore';
-import { loadRecordSheet, recordSheetLoaded } from './loadRecordSheet';
+import { loadedRecordSheet, loadRecordSheet } from './loadRecordSheet';
 import { RecordLoading } from './RecordLoading';
 
 type SessionProps = { target: RecordSheetTarget; period?: RecordPeriod; quiet?: boolean };
@@ -116,6 +116,23 @@ function lazySession(): ComponentType<SessionProps> {
 let RecordSheetSession = lazySession();
 
 /**
+ * One opened record. How it is drawn is chosen once, when it opens, so a later render never swaps the component (and
+ * the typed amount with it): when the piece is in, the session itself — no skeleton, the sheet slides in once; until
+ * then the lazy one with the skeleton first, and the sheet takes the skeleton's place without sliding in again.
+ */
+function RecordSheetSlot({ target, period }: Omit<SessionProps, 'quiet'>) {
+  const [Loaded] = useState(() => loadedRecordSheet()?.RecordSheetSession ?? null);
+  const [Lazy] = useState(() => RecordSheetSession);
+
+  if (Loaded) return <Loaded target={target} period={period} />;
+  return (
+    <Suspense fallback={<RecordSheetPending />}>
+      <Lazy target={target} period={period} quiet />
+    </Suspense>
+  );
+}
+
+/**
  * The record sheet (FT-115, TxnSheet.md): mount once on a screen that lists records. It shows the record
  * `openRecordSheet` or `openRecordCategory` named, and nothing otherwise. The sheet belongs to the screen it
  * was opened on: this one takes it, and one opened elsewhere is closed rather than shown here.
@@ -135,11 +152,5 @@ export function RecordSheet({ period }: { period?: RecordPeriod } = {}) {
   }, [target, pathname]);
 
   if (!here) return null;
-  const Session = RecordSheetSession;
-  // Until the piece is in, the skeleton slides in first and the sheet then takes its place without sliding in again
-  return (
-    <Suspense fallback={<RecordSheetPending />}>
-      <Session key={target.id} target={target} period={period} quiet={!recordSheetLoaded()} />
-    </Suspense>
-  );
+  return <RecordSheetSlot key={target.id} target={target} period={period} />;
 }

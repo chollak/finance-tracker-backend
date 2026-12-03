@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act } from 'react';
+import { act, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
@@ -17,22 +17,30 @@ import { RecordSheet } from './RecordSheet';
  * the module, so the tests run in order.
  */
 
-const piece = vi.hoisted(() => ({ fails: true, loads: 0, loaded: false, gate: null as Promise<void> | null, quiet: [] as boolean[] }));
+type Session = (props: { target: { id: string }; quiet?: boolean }) => ReactElement;
+
+const piece = vi.hoisted(() => ({
+  fails: true,
+  loads: 0,
+  module: null as { RecordSheetSession: Session } | null,
+  gate: null as Promise<void> | null,
+  quiet: [] as boolean[],
+}));
 
 vi.mock('./loadRecordSheet', () => ({
   loadRecordSheet: async () => {
     piece.loads += 1;
     if (piece.gate) await piece.gate;
     if (piece.fails) throw new TypeError('Failed to fetch dynamically imported module');
-    piece.loaded = true;
-    return {
-      RecordSheetSession: ({ target, quiet }: { target: { id: string }; quiet?: boolean }) => {
+    piece.module = {
+      RecordSheetSession: ({ target, quiet }) => {
         piece.quiet.push(quiet === true);
         return <p>Операция {target.id}</p>;
       },
     };
+    return piece.module;
   },
-  recordSheetLoaded: () => piece.loaded,
+  loadedRecordSheet: () => piece.module,
 }));
 
 vi.mock('@/shared/lib/navigation/reload', () => ({ reloadHere: vi.fn(), reloadHome: vi.fn() }));
@@ -115,12 +123,15 @@ it('loads the piece again for the next record, its skeleton meanwhile, which Esc
   expect(piece.loads).toBe(loadsBefore + 1);
   expect(dialog()?.querySelector('[aria-busy="true"]')?.textContent).toBe('Загружаем операцию…');
   expect(button('Закрыть')).toBeDefined();
+  // The skeleton moves the toasts out of its way, and gives the place back when it closes
+  expect(useUndoToastStore.getState().openSheets).toBe(1);
 
   await act(async () => {
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   });
   expect(useRecordSheetStore.getState().target).toBeNull();
   expect(dialog()).toBeNull();
+  expect(useUndoToastStore.getState().openSheets).toBe(0);
 
   await open('t4');
   await act(async () => {
