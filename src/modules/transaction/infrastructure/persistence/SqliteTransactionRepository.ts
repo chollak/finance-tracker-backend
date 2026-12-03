@@ -11,6 +11,9 @@ import { fromMinor, minorOf, toMinor } from '../../../../shared/domain/money/mon
 import { isRecordCurrency, isRecordSource } from '../../domain/recordSource';
 import { searchKey } from '../../../../shared/domain/text/searchKey';
 import { HistoryAmount, HistoryCursor, HistoryFilters, HistoryPage, recordSearchText } from '../../domain/transactionHistory';
+import { createLogger, LogCategory } from '../../../../shared/infrastructure/logging';
+
+const logger = createLogger(LogCategory.DATABASE);
 
 /** «50%» is searched as text: LIKE wildcards in the query are escaped. */
 function likeContains(key: string): string {
@@ -73,7 +76,14 @@ export class SqliteTransactionRepository implements TransactionRepository {
     const saved = await this.repository.save(entity, { transaction: false });
     // The row is in: a read back that fails must not make it a failed create (#299) — the record would stay written
     // with no one knowing its id, neither counted in the free limit nor taken back with the rest of its phrase
-    const stored = await this.findByIdIncludingArchived(saved.id).catch(() => null);
+    const stored = await this.findByIdIncludingArchived(saved.id).catch((error: unknown) => {
+      // The id and the cause, never the record's fields: they are the user's words and amounts (#269, #441)
+      logger.warn('A record is in but could not be read back: answered with what was written', {
+        transactionId: saved.id,
+        reason: error instanceof Error ? error.message : String(error),
+      });
+      return null;
+    });
     return stored ?? { ...transaction, id: saved.id };
   }
 
