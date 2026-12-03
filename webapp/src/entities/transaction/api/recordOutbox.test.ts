@@ -174,7 +174,7 @@ describe('when the connection is back', () => {
     expect(apiClient.post).toHaveBeenCalledTimes(2);
   });
 
-  it('a record the server refuses is dropped and the toast says so', async () => {
+  it('a record the server refuses is dropped and the toast says what and that it was not written', async () => {
     queueRecords(USER, [TAXI]);
     vi.mocked(apiClient.post).mockRejectedValueOnce({ message: 'Validation failed', statusCode: 400 });
 
@@ -183,9 +183,48 @@ describe('when the connection is back', () => {
     expect(pendingRecordsOf(USER)).toEqual([]);
     expect(shownToast()).toMatchObject({
       kind: 'info',
-      title: 'Запись не отправилась',
-      detail: `Такси · ${MINUS}18${NBSP}000${NBSP}сум — запишите её снова`,
+      title: 'Не записал: такси',
+      detail: `${MINUS}18${NBSP}000${NBSP}сум — проверка не пройдена, запишите снова`,
     });
+  });
+
+  // #422: one kept before the device refused such amounts — the server's 400 is named, not dropped silently
+  it('an amount over the limit refused after the connection is back says why', async () => {
+    queueRecords(USER, [{ ...TAXI, note: 'Машина', amountMinor: 120_000_000_000 }]);
+    vi.mocked(apiClient.post).mockRejectedValueOnce({ message: 'Amount must be no more than 1,000,000,000', statusCode: 400 });
+
+    await flushRecordOutbox(queryClient, USER);
+
+    expect(pendingRecordsOf(USER)).toEqual([]);
+    expect(shownToast()).toMatchObject({
+      kind: 'info',
+      title: 'Не записал: машина',
+      detail: `${MINUS}1${NBSP}200${NBSP}000${NBSP}000${NBSP}сум — сумма больше 1${NBSP}000${NBSP}000${NBSP}000`,
+    });
+  });
+
+  it('several refused in one send are said in one toast, the later ones not hidden by it', async () => {
+    queueRecords(USER, [{ ...TAXI, note: 'Машина', amountMinor: 120_000_000_000 }, COFFEE]);
+    vi.mocked(apiClient.post)
+      .mockRejectedValueOnce({ message: 'Amount', statusCode: 400 })
+      .mockRejectedValueOnce({ message: 'Validation failed', statusCode: 400 });
+
+    await flushRecordOutbox(queryClient, USER);
+
+    expect(useUndoToastStore.getState().stack).toHaveLength(1);
+    expect(shownToast()).toMatchObject({
+      title: 'Не записал: машина, кофе',
+      detail: `Машина — сумма больше 1${NBSP}000${NBSP}000${NBSP}000; ещё${NBSP}1`,
+    });
+  });
+
+  it('several refused for the same reason share it', async () => {
+    queueRecords(USER, [TAXI, COFFEE]);
+    vi.mocked(apiClient.post).mockRejectedValue({ message: 'Validation failed', statusCode: 400 });
+
+    await flushRecordOutbox(queryClient, USER);
+
+    expect(shownToast()).toMatchObject({ title: 'Не записал: такси, кофе', detail: 'Проверка не пройдена, запишите снова' });
   });
 
   it('a server that is down keeps the records for the next try', async () => {
@@ -392,7 +431,7 @@ describe('«Отменить» while the record is being sent', () => {
     await flushed;
 
     expect(outboxOf(USER)).toEqual([]);
-    expect(shownToast()?.title).not.toBe('Запись не отправилась');
+    expect(shownToast()?.title).not.toMatch(/^Не записал/);
   });
 
   it('a delete that got no answer keeps it taken back, and the next send deletes it', async () => {
@@ -414,7 +453,7 @@ describe('«Отменить» while the record is being sent', () => {
     expect(outboxOf(USER)).toEqual([]);
   });
 
-  it('one the server refuses is dropped without «Запись не отправилась»', async () => {
+  it('one the server refuses is dropped without «Не записал»', async () => {
     const send = heldSend();
     writeOnDevice(queryClient, USER, [TAXI]);
     const flushed = flushRecordOutbox(queryClient, USER);

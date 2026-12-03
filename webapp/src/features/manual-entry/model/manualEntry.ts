@@ -2,6 +2,7 @@ import { visibleAccounts, type Account } from '@/entities/account';
 import { pickableCategories, type Category } from '@/entities/category';
 import { dayMonth, relativeDayLabel, type LocalDate } from '@/shared/lib/dates';
 import {
+  AMOUNT_TOO_LARGE,
   amountFontSize,
   CURRENCY_UNIT,
   emptyKeypad,
@@ -10,6 +11,7 @@ import {
   keypadToMinor,
   MINUS,
   NBSP,
+  overRecordLimit,
   pressKey,
   usdToUzsMinor,
   uzsToUsdMinor,
@@ -166,6 +168,8 @@ function dateLabels(date: LocalDate, today: LocalDate): ManualEntryModel['date']
   return { label, ariaLabel: label === absolute ? `Дата: ${absolute}` : `Дата: ${label.toLocaleLowerCase('ru-RU')}, ${absolute}` };
 }
 
+const capitalized = (text: string) => text.charAt(0).toLocaleUpperCase('ru-RU') + text.slice(1);
+
 export function manualEntryModel(state: ManualEntryState, context: EntryContext): ManualEntryModel {
   const currency = entryCurrency(state, context.accounts);
   const minor = keypadToMinor(state.amount, currency);
@@ -174,8 +178,11 @@ export function manualEntryModel(state: ManualEntryState, context: EntryContext)
   const categories = pickableCategories(context.categories, state.type);
   const category = categories.find((item) => item.id === state.categoryId);
 
+  // #422: the server refuses more — said at once, the same words as its refusal, with a connection or without
+  const tooLarge = minor !== null && overRecordLimit(minor);
   let saveLabel: string;
   if (minor === null) saveLabel = 'Введите сумму';
+  else if (tooLarge) saveLabel = capitalized(AMOUNT_TOO_LARGE);
   else if (!category) saveLabel = 'Выберите категорию';
   else saveLabel = state.type === 'expense' ? 'Сохранить расход' : 'Сохранить доход';
 
@@ -197,7 +204,7 @@ export function manualEntryModel(state: ManualEntryState, context: EntryContext)
     categories: categories.map((item) => ({ id: item.id, name: item.name, color: item.color, selected: item.id === state.categoryId })),
     categoriesTitle: state.type === 'expense' ? 'Категория расхода' : 'Категория дохода',
     date: dateLabels(state.date, context.today),
-    save: { label: saveLabel, ready: minor !== null && !!category },
+    save: { label: saveLabel, ready: minor !== null && !tooLarge && !!category },
   };
 }
 
@@ -206,7 +213,7 @@ export function manualEntryRecord(state: ManualEntryState, context: EntryContext
   const currency = entryCurrency(state, context.accounts);
   const amountMinor = keypadToMinor(state.amount, currency);
   const category = pickableCategories(context.categories, state.type).find((item) => item.id === state.categoryId);
-  if (amountMinor === null || !category) return null;
+  if (amountMinor === null || overRecordLimit(amountMinor) || !category) return null;
 
   const account = accountOf(state, context.accounts);
   return {

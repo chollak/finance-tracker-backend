@@ -304,4 +304,45 @@ describe('a phrase without a connection', () => {
     expect(useCaptureStore.getState().draft).toBe('55$');
     expect(shownToast()).toMatchObject({ kind: 'info', title: 'Нет долларового счёта' });
   });
+
+  // #422: the server refuses more than 1 000 000 000 — the device does not write what it would drop later
+  it('an amount over the limit is not written, the text stays, and the toast says why in the words of the server', async () => {
+    useCaptureStore.setState({ draft: 'машина 1200 млн' });
+
+    await mountSend().send('машина 1200 млн');
+
+    expect(pendingRecordsOf('900000001')).toEqual([]);
+    expect(useCaptureStore.getState().draft).toBe('машина 1200 млн');
+    expect(shownToast()).toMatchObject({
+      kind: 'info',
+      title: 'Не записал: машина',
+      detail: `Сумма больше 1${NBSP}000${NBSP}000${NBSP}000`,
+    });
+  });
+
+  it('exactly the limit is written', async () => {
+    await mountSend().send('машина 1000 млн');
+
+    expect(pendingRecordsOf('900000001')).toEqual([expect.objectContaining({ amountMinor: 100_000_000_000 })]);
+  });
+
+  it('one part over the limit keeps the whole phrase and names the part', async () => {
+    useCaptureStore.setState({ draft: 'кофе 25к, машина 1200 млн' });
+
+    await mountSend().send('кофе 25к, машина 1200 млн');
+
+    expect(pendingRecordsOf('900000001')).toEqual([]);
+    expect(useCaptureStore.getState().draft).toBe('кофе 25к, машина 1200 млн');
+    expect(shownToast()).toMatchObject({
+      kind: 'info',
+      title: 'Не записал фразу',
+      detail: `Машина — сумма больше 1${NBSP}000${NBSP}000${NBSP}000`,
+    });
+  });
+
+  it('an amount without words is named by its category', async () => {
+    await mountSend().send('1200 млн');
+
+    expect(shownToast()).toMatchObject({ title: 'Не записал: другое' });
+  });
 });

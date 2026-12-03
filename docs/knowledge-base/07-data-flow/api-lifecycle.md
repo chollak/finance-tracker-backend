@@ -44,7 +44,7 @@ flowchart LR
   Q -->|online, старт, каждые 15 с| P[POST /api/transactions + clientId]
   P -->|201 или 200 repeated| D[Убрать из очереди, перечитать главную]
   P -->|нет ответа / 5xx / 429| Q
-  P -->|4xx| X[Убрать, Toast «Запись не отправилась»]
+  P -->|4xx| X[Убрать, Toast «Не записал: … — почему»]
   Q -->|«Отменить» во время отправки| C[(cancelled: скрыта, на устройстве)]
   C -->|POST с тем же clientId| R[DELETE /api/transactions/:id, убрать]
 ```

@@ -219,6 +219,16 @@ describe('the main button', () => {
       ready: true,
     });
   });
+
+  // #422: the server refuses more than 1 000 000 000; without a connection the entry would wait and be dropped later
+  it('an amount over the limit is not saved, and the button says why in the words of the server', () => {
+    const over = chooseCategory(type(['1', '000', '000', '000', '1'], initialManualEntry(TODAY, 'card')), 'pr');
+    const limit = chooseCategory(type(['1', '000', '000', '000'], initialManualEntry(TODAY, 'card')), 'pr');
+
+    expect(manualEntryModel(over, CONTEXT).save).toEqual({ label: `Сумма больше 1${NBSP}000${NBSP}000${NBSP}000`, ready: false });
+    expect(manualEntryRecord(over, CONTEXT)).toBeNull();
+    expect(manualEntryModel(limit, CONTEXT).save.ready).toBe(true);
+  });
 });
 
 describe('what is written', () => {
