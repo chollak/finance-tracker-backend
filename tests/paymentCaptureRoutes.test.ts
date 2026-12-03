@@ -13,7 +13,7 @@ import { QuickCaptureModule } from '../src/modules/quickCapture/quickCaptureModu
 import { UserModule } from '../src/modules/user/userModule';
 import { SqliteUserRepository } from '../src/modules/user/infrastructure/persistence/SqliteUserRepository';
 import { SqliteUserSettingsRepository } from '../src/modules/user/infrastructure/persistence/SqliteUserSettingsRepository';
-import { openMigratedDatabase, TestDatabase } from './helpers/testDatabase';
+import { prepareDatabaseOnce, TestDatabase } from './helpers/testDatabase';
 import { recordsOn } from './helpers/records';
 import { listenOnLoopback } from './helpers/testServer';
 import { todayDateOnly } from '../src/shared/domain/dates/dateOnly';
@@ -44,13 +44,15 @@ describe('POST /api/quick-capture/payment (FT-176)', () => {
   let openAI: { analyzeInput: jest.Mock; categoryOfMerchant: jest.Mock };
   let records: ReturnType<typeof recordsOn>;
 
+  const migrated = prepareDatabaseOnce();
+
   beforeEach(async () => {
     process.env.NODE_ENV = 'production';
     process.env.SHORTCUT_CAPTURE_TOKEN = TOKEN;
     process.env.SHORTCUT_CAPTURE_OWNER = OWNER;
     jest.replaceProperty(AppConfig, 'TELEGRAM_ACCESS', telegramAccess([OWNER, OTHER_ALLOWED]));
 
-    db = await openMigratedDatabase();
+    db = await migrated.open();
     records = recordsOn(db.dataSource);
     openAI = { analyzeInput: jest.fn(), categoryOfMerchant: jest.fn().mockResolvedValue('Продукты') };
     const parser = openAI as unknown as TranscriptionService;

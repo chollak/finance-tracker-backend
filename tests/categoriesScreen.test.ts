@@ -8,7 +8,7 @@ import { GetMonthAnalyticsUseCase } from '../src/modules/transaction/application
 import { GetCategoryAnalyticsUseCase } from '../src/modules/transaction/application/getCategoryAnalytics';
 import { PeriodTotalsService } from '../src/modules/transaction/application/periodTotalsService';
 import { Transaction } from '../src/modules/transaction/domain/transactionEntity';
-import { openMigratedDatabase, TestDatabase } from './helpers/testDatabase';
+import { prepareDatabaseOnce, TestDatabase } from './helpers/testDatabase';
 import { recordsOn } from './helpers/records';
 import { startTestServer, TestServer } from './helpers/testServer';
 
@@ -23,8 +23,10 @@ describe('categories screen (FT-127)', () => {
   let db: TestDatabase;
   let records: ReturnType<typeof recordsOn>;
 
+  const migrated = prepareDatabaseOnce();
+
   beforeEach(async () => {
-    db = await openMigratedDatabase();
+    db = await migrated.open();
     records = recordsOn(db.dataSource);
   });
 

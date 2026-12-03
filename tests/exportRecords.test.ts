@@ -12,7 +12,7 @@ import { UserModule } from '../src/modules/user/userModule';
 import { SqliteUserRepository } from '../src/modules/user/infrastructure/persistence/SqliteUserRepository';
 import { SqliteUserSettingsRepository } from '../src/modules/user/infrastructure/persistence/SqliteUserSettingsRepository';
 import { todayDateOnly } from '../src/shared/domain/dates/dateOnly';
-import { openMigratedDatabase, TestDatabase } from './helpers/testDatabase';
+import { prepareDatabaseOnce, TestDatabase } from './helpers/testDatabase';
 import { recordsOn } from './helpers/records';
 import { startTestServer, TestServer } from './helpers/testServer';
 
@@ -160,8 +160,10 @@ describe('export from the database and its routes (FT-126)', () => {
 
   const TELEGRAM_ID = 4242;
 
+  const migrated = prepareDatabaseOnce();
+
   beforeEach(async () => {
-    db = await openMigratedDatabase();
+    db = await migrated.open();
     records = recordsOn(db.dataSource);
     accounts = new AccountModule(records.accountRepository, undefined, records.moveRepository);
     accounts.setCbuRates({ cbuRateOn: jest.fn().mockResolvedValue({ rateMinor: 1265000 }) });

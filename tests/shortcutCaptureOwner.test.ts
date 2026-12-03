@@ -15,7 +15,7 @@ import { QuickCaptureModule } from '../src/modules/quickCapture/quickCaptureModu
 import { UserModule } from '../src/modules/user/userModule';
 import { SqliteUserRepository } from '../src/modules/user/infrastructure/persistence/SqliteUserRepository';
 import { SqliteUserSettingsRepository } from '../src/modules/user/infrastructure/persistence/SqliteUserSettingsRepository';
-import { openMigratedDatabase, TestDatabase } from './helpers/testDatabase';
+import { prepareDatabaseOnce, TestDatabase } from './helpers/testDatabase';
 import { recordsOn } from './helpers/records';
 import { appConfigWith } from './helpers/appConfigWith';
 import { listenOnLoopback } from './helpers/testServer';
@@ -142,13 +142,15 @@ describe('POST /api/quick-capture from the iPhone in production (FT-155)', () =>
   let baseUrl: string;
   let analyzeInput: jest.Mock;
 
+  const migrated = prepareDatabaseOnce();
+
   beforeEach(async () => {
     process.env.NODE_ENV = 'production';
     process.env.SHORTCUT_CAPTURE_TOKEN = TOKEN;
     process.env.SHORTCUT_CAPTURE_OWNER = OWNER;
     jest.replaceProperty(AppConfig, 'TELEGRAM_ACCESS', telegramAccess([OWNER, OTHER_ALLOWED]));
 
-    db = await openMigratedDatabase();
+    db = await migrated.open();
     const records = recordsOn(db.dataSource);
     analyzeInput = jest.fn().mockResolvedValue({
       transactions: [{ intent: 'transaction', amount: 25000, category: 'Кафе', type: 'expense', date: '2026-10-27', description: 'кофе' }],

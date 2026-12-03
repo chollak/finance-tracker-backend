@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { openMigratedDatabase, TestDatabase } from './helpers/testDatabase';
+import { prepareDatabaseOnce, TestDatabase } from './helpers/testDatabase';
 import { startTestServer, TestServer } from './helpers/testServer';
 import { resetSharedRateLimiters } from '../src/delivery/web/express/middleware/rateLimitMiddleware';
 import { createSubscriptionRoutes } from '../src/delivery/web/express/routes/subscriptionRoutes';
@@ -27,8 +27,10 @@ let db: TestDatabase;
 let server: TestServer;
 let admins: string | undefined;
 
+const migrated = prepareDatabaseOnce();
+
 beforeEach(async () => {
-  db = await openMigratedDatabase();
+  db = await migrated.open();
   const users = new UserModule(new SqliteUserRepository(db.dataSource));
   const subscriptionModule = new SubscriptionModule(
     new SqliteSubscriptionRepository(db.dataSource),

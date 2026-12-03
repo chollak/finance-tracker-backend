@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import { DataSource } from 'typeorm';
 import { findSchemaDrift } from '../src/shared/infrastructure/database/migrationRunner';
 import { SqliteNotificationLogRepository } from '../src/modules/notification/infrastructure/SqliteNotificationLogRepository';
-import { DatabaseFile, newDatabaseFile } from './helpers/testDatabase';
+import { DatabaseFile, prepareDatabaseOnce } from './helpers/testDatabase';
 
 /**
  * FT-124: what the bot already sent and for which period lives in `notifications_log`, so a notice goes out
@@ -11,8 +11,10 @@ import { DatabaseFile, newDatabaseFile } from './helpers/testDatabase';
 describe('notifications log (FT-124)', () => {
   let db: DatabaseFile;
 
+  const migrated = prepareDatabaseOnce();
+
   beforeEach(() => {
-    db = newDatabaseFile();
+    db = migrated.newFile();
   });
 
   afterEach(() => db.remove());

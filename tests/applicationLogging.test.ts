@@ -3,7 +3,7 @@ import { errorFields, registerLoggerFactory } from '../src/shared/application/lo
 import { ExternalServiceError } from '../src/shared/domain/errors/AppError';
 import { ProcessTextInputUseCase } from '../src/modules/voiceProcessing/application/processTextInput';
 import { TranscriptionService } from '../src/modules/voiceProcessing/domain/transcriptionService';
-import { openMigratedDatabase, TestDatabase } from './helpers/testDatabase';
+import { prepareDatabaseOnce, TestDatabase } from './helpers/testDatabase';
 import { recordsOn } from './helpers/records';
 
 type LoggingModule = typeof import('../src/shared/application/logging');
@@ -121,8 +121,10 @@ describe('application-layer logger (FT-165)', () => {
 describe('a simple phrase the AI could not read (FT-165)', () => {
   let db: TestDatabase;
 
+  const migrated = prepareDatabaseOnce();
+
   beforeEach(async () => {
-    db = await openMigratedDatabase();
+    db = await migrated.open();
   });
 
   afterEach(async () => {

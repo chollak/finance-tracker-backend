@@ -4,7 +4,7 @@ import { SqliteUsageLimitRepository } from '../src/modules/subscription/infrastr
 import { UserModule } from '../src/modules/user/userModule';
 import { SqliteUserRepository } from '../src/modules/user/infrastructure/persistence/SqliteUserRepository';
 import { DeleteTransactionUseCase, RestoreTransactionUseCase } from '../src/modules/transaction/application/deleteTransaction';
-import { openMigratedDatabase, TestDatabase } from './helpers/testDatabase';
+import { prepareDatabaseOnce, TestDatabase } from './helpers/testDatabase';
 import { recordsOn } from './helpers/records';
 import { todayDateOnly } from '../src/shared/domain/dates/dateOnly';
 
@@ -21,8 +21,10 @@ describe('the record counter counts on the record owner (FT-171)', () => {
   let subscriptions: SubscriptionModule;
   let users: UserModule;
 
+  const migrated = prepareDatabaseOnce();
+
   beforeEach(async () => {
-    db = await openMigratedDatabase();
+    db = await migrated.open();
     records = recordsOn(db.dataSource);
     users = new UserModule(new SqliteUserRepository(db.dataSource));
     // Counting needs only the usage limits; subscriptions and grants are not touched

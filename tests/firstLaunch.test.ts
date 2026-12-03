@@ -8,7 +8,7 @@ import { SqliteUserSettingsRepository } from '../src/modules/user/infrastructure
 import { createSettingsRoutes } from '../src/modules/user/presentation/controllers/settingsController';
 import { PeriodTotalsService } from '../src/modules/transaction/application/periodTotalsService';
 import { todayDateOnly } from '../src/shared/domain/dates/dateOnly';
-import { openMigratedDatabase, TestDatabase } from './helpers/testDatabase';
+import { prepareDatabaseOnce, TestDatabase } from './helpers/testDatabase';
 import { startTestServer, TestServer } from './helpers/testServer';
 import { recordsOn } from './helpers/records';
 
@@ -22,8 +22,10 @@ describe('first launch with opening balances (FT-109)', () => {
   let server: TestServer;
   let records: ReturnType<typeof recordsOn>;
 
+  const migrated = prepareDatabaseOnce();
+
   beforeEach(async () => {
-    db = await openMigratedDatabase();
+    db = await migrated.open();
     records = recordsOn(db.dataSource);
     const accountModule = new AccountModule(new SqliteAccountRepository(db.dataSource), undefined, records.moveRepository);
     const userModule = new UserModule(new SqliteUserRepository(db.dataSource), new SqliteUserSettingsRepository(db.dataSource));

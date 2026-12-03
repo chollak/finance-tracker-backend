@@ -7,7 +7,7 @@ import { ProcessTextInputUseCase } from '../src/modules/voiceProcessing/applicat
 import { TranscriptionService } from '../src/modules/voiceProcessing/domain/transcriptionService';
 import { QuickCaptureService } from '../src/modules/quickCapture/application/quickCaptureService';
 import { errorHandler } from '../src/delivery/web/express/middleware/errorMiddleware';
-import { openMigratedDatabase, TestDatabase } from './helpers/testDatabase';
+import { prepareDatabaseOnce, TestDatabase } from './helpers/testDatabase';
 import { recordsOn } from './helpers/records';
 import { listenOnLoopback } from './helpers/testServer';
 import { UserModule } from '../src/modules/user/userModule';
@@ -20,8 +20,10 @@ describe('idempotent create for the offline queue (FT-106)', () => {
   let db: TestDatabase;
   let records: ReturnType<typeof recordsOn>;
 
+  const migrated = prepareDatabaseOnce();
+
   beforeEach(async () => {
-    db = await openMigratedDatabase();
+    db = await migrated.open();
     records = recordsOn(db.dataSource);
   });
 

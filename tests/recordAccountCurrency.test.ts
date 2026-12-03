@@ -4,7 +4,7 @@ import { AccountModule } from '../src/modules/account/accountModule';
 import { PeriodTotalsService } from '../src/modules/transaction/application/periodTotalsService';
 import { summarizePeriod } from '../src/modules/transaction/domain/periodTotals';
 import { Transaction } from '../src/modules/transaction/domain/transactionEntity';
-import { openMigratedDatabase, TestDatabase } from './helpers/testDatabase';
+import { prepareDatabaseOnce, TestDatabase } from './helpers/testDatabase';
 import { recordsOn } from './helpers/records';
 
 describe('account and currency of every record (FT-103)', () => {
@@ -13,8 +13,10 @@ describe('account and currency of every record (FT-103)', () => {
   let openAI: jest.Mocked<Pick<TranscriptionService, 'analyzeInput'>>;
   let capture: ProcessTextInputUseCase;
 
+  const migrated = prepareDatabaseOnce();
+
   beforeEach(async () => {
-    db = await openMigratedDatabase();
+    db = await migrated.open();
     records = recordsOn(db.dataSource);
     openAI = { analyzeInput: jest.fn() };
     capture = new ProcessTextInputUseCase(openAI as unknown as TranscriptionService, records.create, undefined, records.catalog);

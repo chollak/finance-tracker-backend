@@ -1,4 +1,4 @@
-import { openMigratedDatabase, TestDatabase } from './helpers/testDatabase';
+import { prepareDatabaseOnce, TestDatabase } from './helpers/testDatabase';
 import { recordsOn } from './helpers/records';
 import { GetFrequentRecordsUseCase } from '../src/modules/transaction/application/getFrequentRecords';
 
@@ -11,8 +11,10 @@ describe('records between two days (#275)', () => {
   let db: TestDatabase;
   let records: ReturnType<typeof recordsOn>;
 
+  const migrated = prepareDatabaseOnce();
+
   beforeEach(async () => {
-    db = await openMigratedDatabase();
+    db = await migrated.open();
     records = recordsOn(db.dataSource);
   });
 

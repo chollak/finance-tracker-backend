@@ -3,7 +3,7 @@ import { UserModule } from '../src/modules/user/userModule';
 import { SqliteUserRepository } from '../src/modules/user/infrastructure/persistence/SqliteUserRepository';
 import { SqliteUserSettingsRepository } from '../src/modules/user/infrastructure/persistence/SqliteUserSettingsRepository';
 import { validateSettingsPatch } from '../src/modules/user/application/userSettingsUseCases';
-import { openMigratedDatabase, TestDatabase } from './helpers/testDatabase';
+import { prepareDatabaseOnce, TestDatabase } from './helpers/testDatabase';
 import { startTestServer, TestServer } from './helpers/testServer';
 
 describe('user settings (FT-098)', () => {
@@ -65,8 +65,10 @@ describe('user settings (FT-098)', () => {
     let db: TestDatabase;
     let server: TestServer;
 
+    const migrated = prepareDatabaseOnce();
+
     beforeEach(async () => {
-      db = await openMigratedDatabase();
+      db = await migrated.open();
       const userModule = new UserModule(
         new SqliteUserRepository(db.dataSource),
         new SqliteUserSettingsRepository(db.dataSource)

@@ -3,7 +3,7 @@ import { AppConfig } from '../src/shared/infrastructure/config/appConfig';
 import { createAppDataSource } from '../src/shared/infrastructure/database/database.config';
 import { Account } from '../src/shared/infrastructure/database/entities';
 import { captureLogLines, LogCapture, levelOf } from './helpers/logLines';
-import { openMigratedDatabase, TestDatabase } from './helpers/testDatabase';
+import { prepareDatabaseOnce, TestDatabase } from './helpers/testDatabase';
 
 /**
  * #295: TypeORM's own lines — a failed query, a failed migration — go through the app's logger, category DATABASE.
@@ -38,8 +38,10 @@ describe('TypeORM lines go through the app logger (#295)', () => {
   let capture: LogCapture;
   let consoleLines: jest.SpyInstance[];
 
+  const migrated = prepareDatabaseOnce();
+
   beforeEach(async () => {
-    db = await openMigratedDatabase();
+    db = await migrated.open();
     capture = captureLogLines();
     // TypeORM's console logger writes with console.log (PlatformTools); kept off the test output while it is checked
     consoleLines = (['log', 'info', 'warn', 'error'] as const).map(method => jest.spyOn(console, method).mockImplementation(() => undefined));

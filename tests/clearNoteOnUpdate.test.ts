@@ -6,7 +6,7 @@ import { UpdateTransactionWithLearningUseCase } from '../src/modules/transaction
 import { GetTransactionByIdUseCase } from '../src/modules/transaction/application/getTransactionById';
 import { transactionLearning } from '../src/shared/application/learning/transactionLearning';
 import { UserModule } from '../src/modules/user/userModule';
-import { openMigratedDatabase, TestDatabase } from './helpers/testDatabase';
+import { prepareDatabaseOnce, TestDatabase } from './helpers/testDatabase';
 import { recordsOn } from './helpers/records';
 import { listenOnLoopback, LoopbackServer } from './helpers/testServer';
 
@@ -37,8 +37,10 @@ describe('PUT { description: null } is an empty note (FT-249)', () => {
   let records: ReturnType<typeof recordsOn>;
   let api: LoopbackServer;
 
+  const migrated = prepareDatabaseOnce();
+
   beforeEach(async () => {
-    db = await openMigratedDatabase();
+    db = await migrated.open();
     records = recordsOn(db.dataSource);
     const app = express();
     app.use(express.json());

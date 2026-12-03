@@ -7,7 +7,7 @@ import { UserModule } from '../src/modules/user/userModule';
 import { SqliteUserRepository } from '../src/modules/user/infrastructure/persistence/SqliteUserRepository';
 import { SqliteUserSettingsRepository } from '../src/modules/user/infrastructure/persistence/SqliteUserSettingsRepository';
 import { createSettingsRoutes } from '../src/modules/user/presentation/controllers/settingsController';
-import { openMigratedDatabase, TestDatabase } from './helpers/testDatabase';
+import { prepareDatabaseOnce, TestDatabase } from './helpers/testDatabase';
 import { recordsOn } from './helpers/records';
 import { startTestServer, TestServer } from './helpers/testServer';
 
@@ -124,8 +124,10 @@ describe('frequent expenses for the quick chips (FT-114)', () => {
     let frequent: GetFrequentRecordsUseCase;
     const today = '2026-10-19';
 
+    const migrated = prepareDatabaseOnce();
+
     beforeEach(async () => {
-      db = await openMigratedDatabase();
+      db = await migrated.open();
       records = recordsOn(db.dataSource);
       frequent = new GetFrequentRecordsUseCase(records.repository);
     });

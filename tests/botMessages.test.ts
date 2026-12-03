@@ -3,7 +3,7 @@ import { DataSource } from 'typeorm';
 import { findSchemaDrift } from '../src/shared/infrastructure/database/migrationRunner';
 import { BotMessageModule } from '../src/modules/botMessage/botMessageModule';
 import { SqliteBotMessageRepository } from '../src/modules/botMessage/infrastructure/SqliteBotMessageRepository';
-import { DatabaseFile, newDatabaseFile } from './helpers/testDatabase';
+import { DatabaseFile, prepareDatabaseOnce } from './helpers/testDatabase';
 
 /**
  * FT-122: the link «bot message → its records» lives in `bot_messages`, so «Изменить», «Вернуть» and
@@ -12,8 +12,10 @@ import { DatabaseFile, newDatabaseFile } from './helpers/testDatabase';
 describe('bot messages (FT-122)', () => {
   let db: DatabaseFile;
 
+  const migrated = prepareDatabaseOnce();
+
   beforeEach(() => {
-    db = newDatabaseFile();
+    db = migrated.newFile();
   });
 
   afterEach(() => db.remove());

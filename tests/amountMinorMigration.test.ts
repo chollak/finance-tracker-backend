@@ -9,11 +9,14 @@ import { verifyConversion } from '../src/shared/infrastructure/database/migratio
 import { findSchemaDrift, runMigrationsWithBackup } from '../src/shared/infrastructure/database/migrationRunner';
 import { Transaction } from '../src/modules/transaction/domain/transactionEntity';
 import { recordsOn } from './helpers/records';
+import { prepareDatabaseOnce, TestDatabase } from './helpers/testDatabase';
 
 /** FT-097 on real SQLite files: existing amounts convert exactly, and 250 000 000 сум survive a round trip. */
 describe('FT-097 amount_minor migration', () => {
   let dir: string;
   const open: DataSource[] = [];
+  const copies: TestDatabase[] = [];
+  const migratedOnce = prepareDatabaseOnce();
 
   beforeEach(() => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ft097-'));
@@ -23,6 +26,7 @@ describe('FT-097 amount_minor migration', () => {
     for (const ds of open.splice(0)) {
       if (ds.isInitialized) await ds.destroy();
     }
+    for (const copy of copies.splice(0)) await copy.close();
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
@@ -110,8 +114,9 @@ describe('FT-097 amount_minor migration', () => {
   });
 
   it('saves 250 000 000 сум without loss, from the old amount and from amountMinor', async () => {
-    const ds = await migrated(path.join(dir, 'new.sqlite'));
-    const { repository, create } = recordsOn(ds);
+    const db = await migratedOnce.open();
+    copies.push(db);
+    const { repository, create } = recordsOn(db.dataSource);
 
     const legacy = await create.execute({
       userId: 'user-a', amount: 250000000, type: 'expense', category: 'other', description: 'Квартира', date: '2026-10-16',
