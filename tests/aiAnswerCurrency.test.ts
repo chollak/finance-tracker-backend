@@ -1,9 +1,9 @@
 import { OpenAITranscriptionService } from '../src/modules/voiceProcessing/infrastructure/openAITranscriptionService';
 import { ParsedRecordWriter } from '../src/modules/voiceProcessing/application/writeParsedRecords';
 import { AnalysisResult } from '../src/modules/voiceProcessing/domain/transcriptionService';
-import { CreateTransactionUseCase } from '../src/modules/transaction/application/createTransaction';
 import { registerLoggerFactory } from '../src/shared/application/logging';
 import type { ILogger } from '../src/shared/domain/ports/Logger';
+import { writesThrough } from './helpers/writesThrough';
 
 const mockLogLines: unknown[][] = [];
 // A declaration, not a const: the parser takes its logger at import, before this file's lines run
@@ -39,7 +39,7 @@ async function write(parsed: AnalysisResult, text: string) {
     options?.onResolved?.({ category: { id: 'cat-1', name: 'Кафе', presetKey: 'cafe', type: 'expense', isOther: false } });
     return { success: true, data: 'tx-1' };
   });
-  await new ParsedRecordWriter({ execute } as unknown as CreateTransactionUseCase).writeParsed(
+  await new ParsedRecordWriter(writesThrough({ execute })).writeParsed(
     parsed,
     { text, input: 'text', source: 'miniapp', userId: 'user-1', fastPath: false, learned: new Map(), today: TODAY }
   );

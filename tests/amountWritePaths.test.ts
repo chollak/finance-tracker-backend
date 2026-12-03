@@ -33,6 +33,12 @@ class MemoryTransactions implements Partial<TransactionRepository> {
     return stored;
   }
 
+  async createMany(transactions: Transaction[]): Promise<string[]> {
+    const created: string[] = [];
+    for (const transaction of transactions) created.push((await this.create(transaction)).id!);
+    return created;
+  }
+
   async findById(id: string): Promise<Transaction | null> {
     return this.rows.get(id) ?? null;
   }

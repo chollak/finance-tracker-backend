@@ -3,8 +3,8 @@ import os from 'os';
 import path from 'path';
 import { ProcessVoiceInputUseCase } from '../src/modules/voiceProcessing/application/processVoiceInput';
 import { TranscriptionService } from '../src/modules/voiceProcessing/domain/transcriptionService';
-import { CreateTransactionUseCase } from '../src/modules/transaction/application/createTransaction';
 import { AudioConversionError } from '../src/modules/voiceProcessing/domain/voiceErrors';
+import { writesThrough } from './helpers/writesThrough';
 
 /**
  * FT-216: a voice is converted to `<file>.mp3` next to the file the bot downloaded, or — when ffmpeg fails — that file is
@@ -49,7 +49,7 @@ describe('a voice leaves no files behind (FT-216)', () => {
       analyzeInput: jest.fn().mockResolvedValue({ transactions: [], debts: [] }),
       analyzeTransactions: jest.fn(),
     } as unknown as TranscriptionService;
-    voice = new ProcessVoiceInputUseCase(parser, { execute: jest.fn() } as unknown as CreateTransactionUseCase);
+    voice = new ProcessVoiceInputUseCase(parser, writesThrough({ execute: jest.fn() }));
   });
 
   afterEach(() => {

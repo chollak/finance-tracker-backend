@@ -549,7 +549,7 @@ database is busy, the disk — is never a `200`: see [A record that could not be
 | `ack` | `CaptureAck` | Ready-to-render confirmation (Russian), shared by all clients. |
 | `review` | `CaptureReview` | Machine-readable reasons the capture may need attention. |
 | `withoutAmount` | `CapturedWithoutAmount[]` \| absent | FT-123. What the text names without an amount («такси» in «кофе 25к, такси»): **nothing is written** for these. Each item: `description`, `category` (the parser's choice, by name), `type`, `semanticType?`, `date?`, `paymentKind?` (`cash` \| `card`), `merchant?`. The key is omitted when there are none. The bot asks «Сколько?» and writes the item with the answer (`QuickCaptureService.captureWithAmount`); the Mini App (#304) says it under the phrase on the review screen, «Без суммы, не записал: такси — напишите с суммой» («с суммой» with a non-breaking space, #558), and when the text wrote nothing else it says the same in a toast instead of «Не понял, что записать» and keeps the text in the field to add the amount; the iOS app shows the same line with «скажите». |
-| `notWritten` | `CapturedNotWritten[]` \| absent | #299. Records the text names that were **not written**: as a rule refused for what they say, so sending the text again would not write them either. Each item: `description` (as the text names it: «машина») and `reason` — `amount_too_large` (over 1 000 000 000), `amount_invalid` (not a number above zero), `no_account` (no visible account in the record's currency; the item then has `currency`), `refused` (any other refusal of the record itself). One more reason is not a refusal: `not_saved` — the write failed and the text stayed written in part, see [A record that could not be written](#a-record-that-could-not-be-written-299); only these are worth sending again. The other records of the text are written; `ack.summary` names the refused ones too. The key is omitted when there are none, and on a repeat of a `clientId` (the reasons are not stored). The bot says each with its reason. The Mini App (#558) says each under the phrase on the review screen, «Не записал: машина — сумма больше 1 000 000 000» (`not_saved`: «не получилось, напишите только это ещё раз»; a reason it does not know: «запись не прошла проверку»), and when the text wrote nothing it says the names and the reason in a toast instead of «Не понял, что записать» and keeps the text in the field (reasons that differ — the first one's and «ещё N», the second line of a toast being one cut line; `not_saved` there — «не получилось, напишите ещё раз», the whole text goes again). On the review screen and the iOS card the refused come before the named without an amount. The iOS app says the same lines with «скажите» on the card «Последняя фраза» and under «Записал…» in its notification; a phrase only of refusals is «Не записал: …», not «Не нашёл операцию», and a phrase written in part gets the warning haptic. After a repeat that carries neither `withoutAmount` nor `notWritten` nor an account name both clients add «Первый ответ потерялся — не знаю, всё ли из фразы записано». |
+| `notWritten` | `CapturedNotWritten[]` \| absent | #299. Records the text names that were **not written**: as a rule refused for what they say, so sending the text again would not write them either. Each item: `description` (as the text names it: «машина») and `reason` — `amount_too_large` (over 1 000 000 000), `amount_invalid` (not a number above zero), `no_account` (no visible account in the record's currency; the item then has `currency`), `refused` (any other refusal of the record itself). One more reason, `not_saved`, is no longer sent since a text is written by one statement (#608, [A record that could not be written](#a-record-that-could-not-be-written-299)); the clients still read it. The other records of the text are written; `ack.summary` names the refused ones too. The key is omitted when there are none, and on a repeat of a `clientId` (the reasons are not stored). The bot says each with its reason. The Mini App (#558) says each under the phrase on the review screen, «Не записал: машина — сумма больше 1 000 000 000» (`not_saved`: «не получилось, напишите только это ещё раз»; a reason it does not know: «запись не прошла проверку»), and when the text wrote nothing it says the names and the reason in a toast instead of «Не понял, что записать» and keeps the text in the field (reasons that differ — the first one's and «ещё N», the second line of a toast being one cut line; `not_saved` there — «не получилось, напишите ещё раз», the whole text goes again). On the review screen and the iOS card the refused come before the named without an amount. The iOS app says the same lines with «скажите» on the card «Последняя фраза» and under «Записал…» in its notification; a phrase only of refusals is «Не записал: …», not «Не нашёл операцию», and a phrase written in part gets the warning haptic. After a repeat that carries neither `withoutAmount` nor `notWritten` nor an account name both clients add «Первый ответ потерялся — не знаю, всё ли из фразы записано». |
 
 ### `status`
 
@@ -579,10 +579,12 @@ A write that fails — the database is busy or read-only, the disk, a category o
 the server log. Before #299 the record was dropped with a line in the log and the answer was `200 no_transaction`,
 which a client takes as final: the iOS queue stopped sending the phrase, and the record was lost.
 
-- **A text is written whole or not at all.** If one record of a text of several fails, the records of this text
-  written before it are taken back — the rows are removed, not deleted softly (`TransactionRepository.remove`) — and
-  the answer is the `500`. So a repeat of the `clientId` does not find a part of the text and answer `repeated` with
-  it: it reads the text again and writes all of its records, each once (`<clientId>`, `<clientId>:1`, …).
+- **A text is written whole or not at all (#608).** Its records are checked and resolved first, then written by one
+  SQLite statement (`TransactionRepository.createMany`, one `INSERT … VALUES (…), (…)`): a failure of any of them — a
+  row the database refuses, a lock not waited out, the process stopped during the write — leaves none, and the answer
+  is the `500`. Nothing is ever taken back. So a repeat of the `clientId` does not find a part of the text and answer
+  `repeated` with it: it reads the text again and writes all of its records, each once (`<clientId>`, `<clientId>:1`,
+  …). The free limit counts the records once they are in.
 - **Clients send it again.** The iOS queue keeps the capture and tries later on any 5xx (`CaptureClient.outcome`,
   `ios/KapelkaTests/CaptureSendingRulesTests.swift`); the Mini App keeps the text in the field with «Не удалось
   записать» and sends the same `clientId` on the next press (`useSendCapture.test.tsx`); the bot answers «Не
@@ -594,30 +596,18 @@ which a client takes as final: the iOS queue stopped sending the phrase, and the
 - **A record refused for what it says is not this.** An amount over 1 000 000 000 would be refused again on every
   retry, so it is `200` with the record in `notWritten` (above), and the rest of the text is written.
 - **A busy database is waited for.** The app's connection waits up to 3 s for a database another process holds
-  (`PRAGMA busy_timeout`, `DATABASE_BUSY_TIMEOUT_MS`) before a write — or the taking back — fails. The taking back
-  is tried in three passes, 300 ms apart.
-- **A text saved in part.** If the records written before the failure still cannot be taken back — the database
-  stayed busy through every pass — the answer is **not** the `500`, which would claim that nothing was saved. It is
-  `200` with what is in the database: the records that stayed in `transactions`, every other record of the text in
-  `notWritten` with `reason: "not_saved"` (the one that failed, the ones taken back, the ones never reached), and a
-  line for each in `ack.summary` («Хлеб — не записал: не получилось, отправьте ещё раз»). A repeat of the `clientId`
-  answers `repeated` with the same records, so the two answers agree. Only the `not_saved` records are to be sent
-  again, as a new capture; the log has `…was saved in part` with counts and `…could not be taken back` with the
-  record's id. The bot says «Записал не всё. Не получилось записать: «Хлеб». Отправьте заново только это — остальное
-  уже записано.» under its confirmation of what was written.
+  (`PRAGMA busy_timeout`, `DATABASE_BUSY_TIMEOUT_MS`) before the write fails.
+- **`not_saved` is no longer sent (#608).** Before, the records written before a failure were taken back one by one,
+  and when that failed too the answer was `200` with them and the rest of the text as `not_saved`. With one write
+  there is no text saved in part; the clients (the bot, the Mini App, the iOS app) still read the reason, for an
+  older server.
 
 #### Not covered
 
-- **The process stopped between two records of one text** (killed, power): nothing takes the written part back, and
-  no answer is sent. The repeat of the `clientId` answers `repeated` with that part; the rest of the text is lost
-  unless it is entered again.
-- **A text saved in part is not sent again by a client.** The iOS app and the Mini App show the records that are in
-  and name the `not_saved` ones with «…только это ещё раз» (#558); the iOS queue does not send the text again, and the
-  Mini App's text stays in the field only when nothing was written.
-- **The bot cannot tell a phrase sent again from a new one**: a new message has a new `clientId`. After «Записал не
-  всё…» the whole phrase sent again writes the records that stayed a second time — hence «только это».
-- **A repeat does not carry `notWritten`**: the reasons are not stored, so the repeat of a text saved in part shows
-  its records without the `not_saved` list; the clients say under them that the first answer was lost (#558).
+- **The process stopped after the write and before the answer** (killed, power): the text is in, whole, and no answer
+  is sent. The repeat of the `clientId` answers `repeated` with all of it; the free limit may not have counted it.
+- **A repeat does not carry `notWritten`**: the reasons are not stored, so the repeat of a text with a refused record
+  shows its records without it; the clients say under them that the first answer was lost (#558).
 
 Everything in `transactions`/`debts` is **already written to the database** by the time the response is sent. A
 `needs_review` result is a request to correct a saved row, not a pending draft awaiting confirmation.

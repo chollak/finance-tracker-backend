@@ -149,7 +149,14 @@ describe('a record that could not be written (#299)', () => {
     const counter = async (): Promise<number> => Number((await db.dataSource.query('SELECT seq FROM sync_counter WHERE id = 1'))[0].seq);
     const tombstones = async (): Promise<number> => Number((await db.dataSource.query('SELECT COUNT(*) AS n FROM sync_tombstones'))[0].n);
 
+    /** An earlier phrase: the starter categories and «Карта» are made with it, so their change numbers come before. */
+    const earlierPhrase = async () => {
+      reads(taxi);
+      await pipeline.execute('ехали на такси. Вышло 18к', 'user-1', { source: 'miniapp', clientId: 'earlier' });
+    };
+
     it('the database refusing its third record leaves none of the three: no change number, no tombstone, nothing counted', async () => {
+      await earlierPhrase();
       // A failure inside the database, on the row itself — as a full disk would fail it
       await db.dataSource.query(`CREATE TRIGGER "fail_bread" BEFORE INSERT ON "transactions" WHEN NEW."description" = 'хлеб'
         BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END`);
@@ -157,9 +164,9 @@ describe('a record that could not be written (#299)', () => {
       reads(taxi, coffee, bread);
       const seqBefore = await counter();
 
-      await expect(pipeline.execute(text, 'user-1', { clientId: CLIENT_ID })).rejects.toBeInstanceOf(CaptureNotSavedError);
+      await expect(pipeline.execute(text, 'user-1', { source: 'miniapp', clientId: CLIENT_ID })).rejects.toBeInstanceOf(CaptureNotSavedError);
 
-      expect(await clientIds()).toEqual([]);
+      expect(await clientIds()).toEqual(['earlier']);
       // Taking the records back one by one left a tombstone of each and moved the counter: the phones were told of
       // records they had never seen
       expect(await counter()).toBe(seqBefore);
@@ -168,13 +175,11 @@ describe('a record that could not be written (#299)', () => {
     });
 
     it('its records get change numbers one after another, and the counter moves by their count', async () => {
-      // The starter categories and «Карта» are made before the phrase by an earlier one: their numbers come first
-      reads(taxi);
-      await pipeline.execute('ехали на такси. Вышло 18к', 'user-1', { clientId: 'earlier' });
+      await earlierPhrase();
       reads(taxi, coffee, bread);
       const seqBefore = await counter();
 
-      await pipeline.execute(text, 'user-1', { clientId: CLIENT_ID });
+      await pipeline.execute(text, 'user-1', { source: 'miniapp', clientId: CLIENT_ID });
 
       const rows: Array<{ client_id: string; sync_seq: number }> = await db.dataSource.query(
         'SELECT client_id, sync_seq FROM transactions WHERE client_id <> ? ORDER BY sync_seq', ['earlier']
@@ -189,7 +194,7 @@ describe('a record that could not be written (#299)', () => {
       const createMany = jest.spyOn(records.repository, 'createMany');
       const create = jest.spyOn(records.repository, 'create');
 
-      const result = await pipeline.execute(text, 'user-1', { clientId: CLIENT_ID });
+      const result = await pipeline.execute(text, 'user-1', { source: 'miniapp', clientId: CLIENT_ID });
 
       expect(result.transactions.map(record => record.description)).toEqual(['такси', 'кофе', 'хлеб']);
       expect(createMany).toHaveBeenCalledTimes(1);
@@ -222,8 +227,8 @@ describe('a record that could not be written (#299)', () => {
 
   it('a record created alone that could not be read back leaves a line in the log, without what the record says (#441)', async () => {
     reads(coffee);
-    await pipeline.execute('обедали с командой. Вышло 25к', 'user-1');
-    const [{ categoryId, accountId }] = await db.dataSource.query('SELECT category_id AS categoryId, accountId FROM transactions');
+    await pipeline.execute('обедали с командой. Вышло 25к', 'user-1', { source: 'miniapp' });
+    const [{ categoryId, accountId }] = await db.dataSource.query('SELECT category_id AS categoryId, account_id AS accountId FROM transactions');
     jest.spyOn(records.repository as unknown as { findByIdIncludingArchived(id: string): Promise<unknown> }, 'findByIdIncludingArchived')
       .mockRejectedValueOnce(new Error('SQLITE_IOERR: disk I/O error'));
     const log = captureLogLines();
@@ -321,7 +326,7 @@ describe('a record that could not be written (#299)', () => {
     });
 
     it('the answer to «Сколько?» refused for what it says comes back with the reason', async () => {
-      jest.spyOn(records.create, 'execute').mockResolvedValueOnce({ success: false, error: new ValidationError('No visible account to record into', 'accountId') });
+      jest.spyOn(records.create, 'prepare').mockResolvedValueOnce({ success: false, error: new ValidationError('No visible account to record into', 'accountId') });
 
       const result = await service.captureWithAmount({
         item: { description: 'такси', category: 'Транспорт', type: 'expense', date: '2026-11-18' },

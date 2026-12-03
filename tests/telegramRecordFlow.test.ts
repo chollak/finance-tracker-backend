@@ -1447,7 +1447,7 @@ describe('bot record messages (FT-122)', () => {
       it('an answer that could not be written says so and keeps the question open; the amount sent again writes it (#299)', async () => {
         const message = await write('кофе 25к, такси', [coffee], { missing: [taxiItem] });
         const create = running.transactionModule.getCreateTransactionUseCase();
-        jest.spyOn(create, 'execute').mockResolvedValueOnce({ success: false, error: new StorageError('Failed to create transaction') });
+        jest.spyOn(create, 'createPrepared').mockResolvedValueOnce({ success: false, error: new StorageError('Failed to create transaction') });
 
         const failed = await write('18к нал');
 
@@ -1466,7 +1466,7 @@ describe('bot record messages (FT-122)', () => {
       it('an answer refused for what it says names the reason, not «Произошла ошибка», and keeps the question open (#299)', async () => {
         const message = await write('кофе 25к, такси', [coffee], { missing: [taxiItem] });
         const create = running.transactionModule.getCreateTransactionUseCase();
-        jest.spyOn(create, 'execute').mockResolvedValueOnce({ success: false, error: new ValidationError('No visible account to record into', 'accountId') });
+        jest.spyOn(create, 'prepare').mockResolvedValueOnce({ success: false, error: new ValidationError('No visible account to record into', 'accountId') });
 
         const refused = await write('18к нал');
 

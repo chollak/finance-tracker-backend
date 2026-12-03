@@ -162,7 +162,7 @@ describe('a failing database answers 500, not 422 (#270)', () => {
     const body = { amountMinor: 2_500_000, type: 'expense', category: 'Кафе', description: 'кофе', date: '2026-10-30', clientId: CLIENT_ID };
 
     it('a failed write answers 500; the same clientId sent again writes one record', async () => {
-      breakStorage(records.repository, ['create']);
+      breakStorage(records.repository, ['createMany']);
       expectServerFault(await call('POST', '/transactions', body));
 
       jest.restoreAllMocks();
@@ -176,7 +176,7 @@ describe('a failing database answers 500, not 422 (#270)', () => {
     });
 
     it('a record the server finds invalid stays 400', async () => {
-      breakStorage(records.repository, ['create']);
+      breakStorage(records.repository, ['createMany']);
       expect((await call('POST', '/transactions', { ...body, amountMinor: -1 })).status).toBe(400);
     });
   });
