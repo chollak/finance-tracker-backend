@@ -1,5 +1,3 @@
-import Dexie, { type Table } from 'dexie';
-
 /**
  * What the device keeps for the offline mode (FT-129): the outbox of records written without a connection and the
  * last answers of the reads Home and the accounts need. In the browser it is IndexedDB through Dexie; without IndexedDB
@@ -65,51 +63,29 @@ export function memoryOfflineStorage(): OfflineStorage {
   };
 }
 
-class OfflineDatabase extends Dexie {
-  outbox!: Table<OutboxRow, string>;
-  reads!: Table<SavedReadRow, string>;
-
-  constructor() {
-    // Not the IndexedDB of the old guest mode (FT-128 removed it; its records stay where they were). The name is from
-    // before Kapelka (FT-168) and stays: a new name opens an empty database, and the queue of unsent records is lost
-    super('daftar-offline');
-    this.version(1).stores({ outbox: 'clientId, userId, createdAt', reads: 'hash, userId' });
-  }
-}
+/** Dexie's piece (#378): loaded on the storage's first use, not with the app — online, Home opens without it. */
+const loadDexieStorage = () => import('./dexieStorage');
 
 /**
- * IndexedDB, and memory beside it: a write the browser refuses (private mode, quota) is still known for the session,
- * and a read that fails answers what this session knows.
+ * IndexedDB through Dexie, loaded on the first call; every call waits for that same load. A piece that does not load
+ * (a broken install) leaves the storage in memory for the session, as a browser without IndexedDB has it.
  */
-function dexieOfflineStorage(): OfflineStorage {
-  const db = new OfflineDatabase();
-  const memory = memoryOfflineStorage();
-  const attempt = async <T>(work: () => Promise<T>, fallback: () => Promise<T>): Promise<T> => {
-    try {
-      return await work();
-    } catch {
-      return fallback();
-    }
+function lazyDexieStorage(): OfflineStorage {
+  let loading: Promise<OfflineStorage> | null = null;
+  const storage = (): Promise<OfflineStorage> => {
+    loading ??= loadDexieStorage().then(
+      (module) => module.dexieOfflineStorage(memoryOfflineStorage()),
+      () => memoryOfflineStorage(),
+    );
+    return loading;
   };
   return {
-    async putOutbox(rows) {
-      await memory.putOutbox(rows);
-      await attempt(async () => void (await db.outbox.bulkPut(rows)), async () => undefined);
-    },
-    listOutbox: (userId) => attempt(() => db.outbox.where('userId').equals(userId).toArray(), () => memory.listOutbox(userId)),
-    async deleteOutbox(clientIds) {
-      await memory.deleteOutbox(clientIds);
-      await attempt(() => db.outbox.bulkDelete(clientIds), async () => undefined);
-    },
-    async putRead(row) {
-      await memory.putRead(row);
-      await attempt(async () => void (await db.reads.put(row)), async () => undefined);
-    },
-    listReads: (userId) => attempt(() => db.reads.where('userId').equals(userId).toArray(), () => memory.listReads(userId)),
-    async clearReads() {
-      await memory.clearReads();
-      await attempt(() => db.reads.clear(), async () => undefined);
-    },
+    putOutbox: async (rows) => (await storage()).putOutbox(rows),
+    listOutbox: async (userId) => (await storage()).listOutbox(userId),
+    deleteOutbox: async (clientIds) => (await storage()).deleteOutbox(clientIds),
+    putRead: async (row) => (await storage()).putRead(row),
+    listReads: async (userId) => (await storage()).listReads(userId),
+    clearReads: async () => (await storage()).clearReads(),
   };
 }
 
@@ -117,7 +93,7 @@ let current: OfflineStorage | null = null;
 
 /** The device's storage: IndexedDB in the browser, memory where there is none. */
 export function offlineStorage(): OfflineStorage {
-  if (!current) current = typeof indexedDB === 'undefined' ? memoryOfflineStorage() : dexieOfflineStorage();
+  if (!current) current = typeof indexedDB === 'undefined' ? memoryOfflineStorage() : lazyDexieStorage();
   return current;
 }
 
