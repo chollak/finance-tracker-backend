@@ -37,6 +37,8 @@ final class CardAccountsForm {
     private(set) var list: List = .loading
 
     private var issues: [String: CardAccountIssue] = [:]
+    /// `load()` has run in this opening.
+    private var asked = false
     private let accounts: @Sendable () async -> Result<[RecordAccount], RecordsFailure>
 
     init(cards: [CardAccount], accounts: @escaping @Sendable () async -> Result<[RecordAccount], RecordsFailure>) {
@@ -44,8 +46,16 @@ final class CardAccountsForm {
         self.accounts = accounts
     }
 
-    /// As the sheet opens, and «Повторить». Without cards there is nothing to choose for: no request.
+    /// As the sheet opens: once per opening (#433). The sheet's `.task` runs again when the screen comes back — from
+    /// «Журнал команд» too — and the list it has is kept, not asked for again behind «Загружаю счета…».
     func load() async {
+        guard !asked else { return }
+        asked = true
+        await retry()
+    }
+
+    /// «Повторить». Without cards there is nothing to choose for: no request.
+    func retry() async {
         guard !rows.isEmpty else { return }
         list = .loading
         switch await accounts() {
@@ -89,9 +99,7 @@ final class CardAccountsForm {
             change(card) { CardAccount(card: $0.card, account: "", currency: $0.currency) }
         case let .account(id):
             guard case let .loaded(offered) = list, let account = offered.first(where: { $0.id == id }) else { return }
-            change(card) {
-                CardAccount(card: $0.card, account: account.name, accountId: account.id, currency: $0.currency)
-            }
+            change(card) { CardAccountChoice.taking(account, for: $0) }
         }
         issues[card] = nil
     }
@@ -132,11 +140,11 @@ final class CardAccountsForm {
         guard let row = row(card) else { return nil }
         // Over «переименован»: this one costs every payment its «Нужно проверить». The choice stays the owner's
         if let account = chosen(card), CardAccountChoice.currencyDiffers(row, from: account) {
-            return CardAccountNote(
-                text: "Счёт «\(account.name)» в другой валюте, чем карта. "
-                    + "Оплаты этой карты придут с пометкой «Нужно проверить».",
-                isWarning: true
-            )
+            return Self.otherCurrency(account.name)
+        }
+        // The list away: by the currency kept with the card (#433). A hidden account's name is not sent anyway
+        if !isLoaded, !row.isAccountHidden, CardAccountChoice.currencyDiffers(row) {
+            return Self.otherCurrency(row.account)
         }
         switch issues[card] {
         case let .renamed(from):
@@ -167,6 +175,18 @@ final class CardAccountsForm {
     }
 
     private static let untilChosen = "Пока он не выбран, оплаты придут с пометкой «Нужно проверить»."
+
+    private static func otherCurrency(_ account: String) -> CardAccountNote {
+        CardAccountNote(
+            text: "Счёт «\(account)» в другой валюте, чем карта. Оплаты этой карты придут с пометкой «Нужно проверить».",
+            isWarning: true
+        )
+    }
+
+    private var isLoaded: Bool {
+        if case .loaded = list { return true }
+        return false
+    }
 
     private func row(_ card: String) -> CardAccount? {
         rows.first { $0.card == card }
