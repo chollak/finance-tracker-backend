@@ -83,6 +83,29 @@ struct QueueWaitTests {
         #expect(try harness.store.load().wait == nil)
     }
 
+    @Test("пауза 429 кончилась после новых настроек — ни «Отправить очередь», ни журнал не говорят «просит подождать»")
+    func pauseOverAfterNewSettings() async throws {
+        let harness = try QueueHarness(transport: FakeTransport([
+            .http(429, body: ServerReply.rateLimited, headers: ["Retry-After": "120"]),
+        ]))
+        let queue = harness.makeQueue()
+        _ = try await queue.add("кофе 25к")
+        await queue.flush()
+        let paused = await queue.state()
+        #expect(QueueStatus.afterSending(paused, configured: true, now: harness.clock.now)
+            == "В очереди: 1 — сервер просит подождать, уйдёт позже")
+
+        // New settings take the reason off, the pause's end stays: the server asked the old address to wait
+        await queue.settingsChanged()
+        harness.clock.advance(by: 600)
+        let after = await queue.state()
+        #expect(after.wait == nil)
+        #expect(after.notBefore != nil)
+        #expect(QueueStatus.afterSending(after, configured: true, now: harness.clock.now) == "В очереди: 1 — уйдёт позже")
+        #expect(JournalText.queueSent(before: paused, after: after, configured: true, now: harness.clock.now)
+            == "отправка: ждут 1 — не успела, уйдёт позже")
+    }
+
     @Test("удалена последняя ждущая — причины нет; другая ещё ждёт — причина остаётся")
     func removingTheLastWaiting() async throws {
         let harness = try QueueHarness(transport: FakeTransport([.failure(.notConnectedToInternet)]))

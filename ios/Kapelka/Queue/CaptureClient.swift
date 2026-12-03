@@ -207,7 +207,7 @@ private struct SuccessBody: Decodable {
             let summary: String
         }
 
-        let status: String
+        let status: CaptureStatus
         let ack: Ack
         let transactions: [CapturedRecord]
         let withoutAmount: [CapturedWithoutAmount]
@@ -224,7 +224,7 @@ private struct SuccessBody: Decodable {
         // The status and the ack make it Kapelka's answer; what was written is read as far as this build can
         init(from decoder: any Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
-            status = try container.decode(String.self, forKey: .status)
+            status = try container.decode(CaptureStatus.self, forKey: .status)
             ack = try container.decode(Ack.self, forKey: .ack)
             transactions = container.lenientList(CapturedRecord.self, forKey: .transactions)
             withoutAmount = container.lenientList(CapturedWithoutAmount.self, forKey: .withoutAmount)

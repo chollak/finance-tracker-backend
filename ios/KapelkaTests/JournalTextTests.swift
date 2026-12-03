@@ -52,12 +52,18 @@ struct JournalTextTests {
         #expect(JournalText.sent(Self.id, queue, configured: configured) == text)
     }
 
-    @Test("пауза 429 без причины в файле — «просит подождать»; записи уже нет — так и сказано")
+    @Test("пауза 429 ещё идёт, причины нет — «просит подождать»; кончилась — нет; записи уже нет — так и сказано")
     func sentEdges() {
+        let now = Date()
         var paused = Self.state([Self.payment()])
-        paused.notBefore = Date()
-        #expect(JournalText.sent(Self.id, paused, configured: true) == "отправка: сервер просит подождать")
-        #expect(JournalText.sent(UUID(), paused, configured: true) == "отправка: запись удалена")
+        paused.notBefore = now.addingTimeInterval(60)
+        #expect(JournalText.sent(Self.id, paused, configured: true, now: now) == "отправка: сервер просит подождать")
+        #expect(JournalText.sent(UUID(), paused, configured: true, now: now) == "отправка: запись удалена")
+
+        let later = now.addingTimeInterval(120)
+        #expect(JournalText.sent(Self.id, paused, configured: true, now: later) == "отправка: не успела, уйдёт позже")
+        paused.wait = .busy
+        #expect(JournalText.sent(Self.id, paused, configured: true, now: later) == "отправка: не успела, уйдёт позже")
     }
 
     @Test("«Отправить очередь»: нечего, всё ушло, сколько ждёт и почему")

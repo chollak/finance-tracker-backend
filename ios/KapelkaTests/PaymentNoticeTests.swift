@@ -38,13 +38,15 @@ struct PaymentNoticeTests {
     func byTheReason() {
         #expect(body(.offline) == "\(Self.line) — нет связи, уйдёт, когда появится сеть")
         #expect(body(.noAnswer) == "\(Self.line) — сервер не ответил, уйдёт позже")
-        #expect(body(.busy, notBefore: Date()) == "\(Self.line) — сервер просит подождать, уйдёт позже")
+        #expect(body(.busy, notBefore: Date().addingTimeInterval(120)) == "\(Self.line) — сервер просит подождать, уйдёт позже")
     }
 
-    @Test("причины нет — без неё; файл до FT-252 с паузой 429 — «просит подождать»")
+    @Test("причины нет — без неё; пауза 429 ещё идёт — «просит подождать», кончилась — нет")
     func withoutTheReason() {
         #expect(body(nil) == "\(Self.line) — уйдёт позже")
-        #expect(body(nil, notBefore: Date()) == "\(Self.line) — сервер просит подождать, уйдёт позже")
+        #expect(body(nil, notBefore: Date().addingTimeInterval(120)) == "\(Self.line) — сервер просит подождать, уйдёт позже")
+        #expect(body(nil, notBefore: Date().addingTimeInterval(-60)) == "\(Self.line) — уйдёт позже")
+        #expect(body(.busy, notBefore: Date().addingTimeInterval(-60)) == "\(Self.line) — уйдёт позже")
     }
 
     @Test("нажатие — «Записать», под clientId оплаты")

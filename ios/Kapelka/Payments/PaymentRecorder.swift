@@ -40,11 +40,11 @@ struct PaymentRecorder: Sendable {
         let state = await queue.state()
         let configured = isConfigured()
         let step = capture.state == .pending
-            ? JournalText.sent(capture.clientId, state, configured: configured)
+            ? JournalText.sent(capture.clientId, state, configured: configured, now: queue.time())
             : JournalText.notSent(capture)
         await journal.step(run, step)
         let now = state.captures.first { $0.clientId == capture.clientId } ?? capture
-        guard let notice = PaymentNotice.notice(for: now, state, configured: configured) else {
+        guard let notice = PaymentNotice.notice(for: now, state, configured: configured, now: queue.time()) else {
             await journal.step(run, JournalText.noOwnNotice)
             return
         }

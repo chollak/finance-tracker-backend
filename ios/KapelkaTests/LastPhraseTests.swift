@@ -51,7 +51,7 @@ struct LastPhraseTests {
         )
         capture.state = .sent
         capture.attempts = 1
-        capture.reply = CaptureReply(status: "saved", title: "Записал", summary: "Shop · 28 000 сум")
+        capture.reply = CaptureReply(status: .saved, title: "Записал", summary: "Shop · 28 000 сум")
         return capture
     }
 
@@ -293,7 +293,7 @@ struct LastPhraseTests {
             category: "Переводы", accountId: "acc-card", accountName: "Карта", description: "вернули",
             needsReview: true, assumptions: [], deletedAt: nil
         )
-        let reply = CaptureReply(status: "needs_review", title: "Нужно проверить", summary: "…", records: [record])
+        let reply = CaptureReply(status: .needsReview, title: "Нужно проверить", summary: "…", records: [record])
         let shown = try #require(card(state([phrase("вернули 500к", .sent, attempts: 1, reply: reply)])))
 
         #expect(texts(shown) == ["Записал, проверьте: вернули · Переводы · −500\u{00A0}000\u{00A0}сум · Карта"])
@@ -310,7 +310,7 @@ struct LastPhraseTests {
             needsReview: needsReview, assumptions: [], deletedAt: deletedAt
         )
         return CaptureReply(
-            status: "saved", title: "Записал", summary: "Кофе · 45 000 сум · Кафе", records: [record], repeated: true
+            status: .saved, title: "Записал", summary: "Кофе · 45 000 сум · Кафе", records: [record], repeated: true
         )
     }
 
@@ -390,7 +390,7 @@ struct LastPhraseTests {
 
     @Test("не нашёл операцию — подсказка с примером; без «Удалить»")
     func notFound() throws {
-        let reply = CaptureReply(status: "no_transaction", title: "Не нашёл операцию", summary: "Не удалось распознать сумму или операцию")
+        let reply = CaptureReply(status: .noTransaction, title: "Не нашёл операцию", summary: "Не удалось распознать сумму или операцию")
         let shown = try #require(card(state([phrase("привет", .sent, attempts: 1, reply: reply)])))
 
         #expect(texts(shown) == ["Не нашёл операцию — скажите с суммой, например: „кофе 25 тысяч“"])
@@ -401,7 +401,7 @@ struct LastPhraseTests {
     @Test("только без суммы — «Без суммы, не записал: такси — скажите с суммой», а не «не нашёл»")
     func onlyWithoutAmount() throws {
         let reply = CaptureReply(
-            status: "no_transaction", title: "Не нашёл операцию", summary: "…",
+            status: .noTransaction, title: "Не нашёл операцию", summary: "…",
             withoutAmount: [CapturedWithoutAmount(description: "такси", category: "Транспорт")]
         )
         let shown = try #require(card(state([phrase("такси", .sent, attempts: 1, reply: reply)])))
@@ -420,7 +420,7 @@ struct LastPhraseTests {
 
     @Test("сервер до FT-255 — итог ack, без перехода и без «Удалить»")
     func ackOnly() throws {
-        let reply = CaptureReply(status: "saved", title: "Записал", summary: "Кофе · 25 000 сум")
+        let reply = CaptureReply(status: .saved, title: "Записал", summary: "Кофе · 25 000 сум")
         let shown = try #require(card(state([phrase("кофе 25к", .sent, attempts: 1, reply: reply)])))
 
         #expect(texts(shown) == ["Записал: Кофе · 25 000 сум"])
@@ -525,7 +525,7 @@ struct LastPhraseTests {
 
         let notFound = phrase(
             "привет", .sent, attempts: 1,
-            reply: CaptureReply(status: "no_transaction", title: "Не нашёл операцию", summary: "…")
+            reply: CaptureReply(status: .noTransaction, title: "Не нашёл операцию", summary: "…")
         )
         #expect(LastPhraseSection.end(of: try #require(card(state([notFound])))) == "not-found")
 

@@ -61,7 +61,7 @@ struct RecordQueueAnswerTests {
             clientId: Self.phraseId, text: "кофе", capturedAt: Date(), timeZoneIdentifier: "Asia/Tashkent"
         )
         capture.state = .sent
-        capture.reply = CaptureReply(status: "saved", title: "Записал", summary: "Кофе · 25 000 сум")
+        capture.reply = CaptureReply(status: .saved, title: "Записал", summary: "Кофе · 25 000 сум")
         older.captures = [capture]
         #expect(older.answer(for: try record("rec-coffee", clientId: "3903229c-4acb-4547-8620-13dc3b9faa9e")) == nil)
     }

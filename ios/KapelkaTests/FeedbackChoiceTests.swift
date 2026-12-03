@@ -49,7 +49,7 @@ struct FeedbackChoiceTests {
     func wroteWithoutAmount() throws {
         let partly = try capture("кофе 25к, такси", body: CaptureReplyBodies.coffeeAndTaxiWithoutAmount)
 
-        #expect(partly.reply?.status == "saved")
+        #expect(partly.reply?.status == .saved)
         #expect(partly.reply?.withoutAmount.map(\.description) == ["такси"])
         #expect(onScreen(.queue([.wrote([partly])])) == .haptic(.warning))
         #expect(onScreen(.queue([.wrote([try capture(body: CaptureReplyBodies.coffee), partly])])) == .haptic(.warning))

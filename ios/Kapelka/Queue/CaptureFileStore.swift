@@ -31,7 +31,8 @@ struct QueueState: Codable, Equatable, Sendable {
 
     init() {}
 
-    // A file from an older build lacks the keys added since: they take their defaults instead of failing the file
+    // A missing key takes its default rather than failing the file: a file that does not decode is moved aside by
+    // `load`, and the queue on the screen goes empty with every record in it
     init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         captures = try container.decodeIfPresent([Capture].self, forKey: .captures) ?? []

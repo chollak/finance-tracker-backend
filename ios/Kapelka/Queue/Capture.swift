@@ -42,7 +42,8 @@ struct Capture: Codable, Equatable, Identifiable, Sendable {
         self.payment = payment
     }
 
-    // A record from an older build lacks the keys added since: they take their defaults, so it stays pending
+    // A missing key takes its default: one record that does not decode fails the whole file, which
+    // `CaptureFileStore.load` moves aside — the queue on the screen would go empty
     init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         clientId = try container.decode(UUID.self, forKey: .clientId)
@@ -51,7 +52,7 @@ struct Capture: Codable, Equatable, Identifiable, Sendable {
         timeZoneIdentifier = try container.decode(String.self, forKey: .timeZoneIdentifier)
         state = try container.decodeIfPresent(State.self, forKey: .state) ?? .pending
         attempts = try container.decodeIfPresent(Int.self, forKey: .attempts) ?? 0
-        // A build before FT-256 kept no such flag: any attempt counts, as it did there
+        // No flag kept: any attempt counts — «уже уходила на сервер» is the safe side when nothing says otherwise
         mayBeOnServer = try container.decodeIfPresent(Bool.self, forKey: .mayBeOnServer) ?? (attempts > 0)
         reply = try container.decodeIfPresent(CaptureReply.self, forKey: .reply)
         rejection = try container.decodeIfPresent(String.self, forKey: .rejection)

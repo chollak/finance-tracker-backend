@@ -12,7 +12,8 @@ struct LastPhraseMarks: Codable, Equatable, Sendable {
         /// whether the server wrote it.
         let mayBeOnServer: Bool
 
-        // The key of the builds before FT-256, where it meant any attempt
+        // Kept under its first name, `triedBefore`: marks under another key would not read, and the card would lose
+        // the phrase taken off the phone with its «уже уходила на сервер»
         private enum CodingKeys: String, CodingKey {
             case text
             case capturedAt
