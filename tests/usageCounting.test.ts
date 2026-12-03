@@ -36,7 +36,7 @@ const flush = () => new Promise(resolve => setImmediate(resolve));
 describe('CreateTransactionUseCase usage counting', () => {
   it('counts each created transaction exactly once', async () => {
     const { increment, module } = subscriptionMock();
-    const repo = { create: jest.fn().mockResolvedValue({ id: 'tx-1' }) } as any;
+    const repo = { createMany: jest.fn().mockResolvedValue(['tx-1']) } as any;
     const useCase = new CreateTransactionUseCase(repo);
     useCase.setSubscriptionDependencies(module, userModule);
 

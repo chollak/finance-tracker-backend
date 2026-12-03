@@ -4,7 +4,7 @@ import path from 'path';
 import { OpenAITranscriptionService } from '../src/modules/voiceProcessing/infrastructure/openAITranscriptionService';
 import { ProcessVoiceInputUseCase } from '../src/modules/voiceProcessing/application/processVoiceInput';
 import { TranscriptionService } from '../src/modules/voiceProcessing/domain/transcriptionService';
-import { CreateTransactionUseCase } from '../src/modules/transaction/application/createTransaction';
+import { writesThrough } from './helpers/writesThrough';
 
 // ffmpeg is faked: a real one on fake audio is one more process per voice test (#295)
 jest.mock('child_process', () => jest.requireActual('./helpers/fakeFfmpeg').childProcessWithFakeFfmpeg());
@@ -136,9 +136,9 @@ describe('ProcessVoiceInputUseCase - semanticType flow-through', () => {
       analyzeTransactions: jest.fn(),
     } as unknown as TranscriptionService;
 
-    const createTransactionUseCase = {
+    const createTransactionUseCase = writesThrough({
       execute: jest.fn().mockResolvedValue({ success: true, data: 'withdrawal-1' }),
-    } as unknown as CreateTransactionUseCase;
+    });
 
     const useCase = new ProcessVoiceInputUseCase(openAIService, createTransactionUseCase);
     const result = await useCase.execute({ filePath, userId: 'user1', source: 'telegram' });
@@ -165,9 +165,9 @@ describe('ProcessVoiceInputUseCase - semanticType flow-through', () => {
       }),
       analyzeTransactions: jest.fn(),
     } as unknown as TranscriptionService;
-    const createTransactionUseCase = {
+    const createTransactionUseCase = writesThrough({
       execute: jest.fn().mockResolvedValue({ success: true, data: 'voice-1' }),
-    } as unknown as CreateTransactionUseCase;
+    });
 
     const useCase = new ProcessVoiceInputUseCase(openAIService, createTransactionUseCase);
     await useCase.execute({ filePath, userId: 'user1', source });
@@ -182,7 +182,7 @@ describe('ProcessVoiceInputUseCase - semanticType flow-through', () => {
       analyzeInput: jest.fn(),
       analyzeTransactions: jest.fn(),
     } as unknown as TranscriptionService;
-    const createTransactionUseCase = { execute: jest.fn() } as unknown as CreateTransactionUseCase;
+    const createTransactionUseCase = writesThrough({ execute: jest.fn() });
     const takeHeardText = jest.fn().mockResolvedValue(true);
 
     const useCase = new ProcessVoiceInputUseCase(openAIService, createTransactionUseCase);
@@ -200,7 +200,7 @@ describe('ProcessVoiceInputUseCase - semanticType flow-through', () => {
       analyzeInput: jest.fn().mockResolvedValue({ transactions: [], debts: [] }),
       analyzeTransactions: jest.fn(),
     } as unknown as TranscriptionService;
-    const createTransactionUseCase = { execute: jest.fn() } as unknown as CreateTransactionUseCase;
+    const createTransactionUseCase = writesThrough({ execute: jest.fn() });
 
     const useCase = new ProcessVoiceInputUseCase(openAIService, createTransactionUseCase);
     await useCase.execute({ filePath, userId: 'user1', source: 'telegram' }, { takeHeardText: jest.fn().mockResolvedValue(false) });
@@ -224,9 +224,9 @@ describe('ProcessVoiceInputUseCase - semanticType flow-through', () => {
       analyzeTransactions: jest.fn(),
     } as unknown as TranscriptionService;
 
-    const createTransactionUseCase = {
+    const createTransactionUseCase = writesThrough({
       execute: jest.fn().mockResolvedValue({ success: true, data: 'salary-1' }),
-    } as unknown as CreateTransactionUseCase;
+    });
 
     const useCase = new ProcessVoiceInputUseCase(openAIService, createTransactionUseCase);
     const result = await useCase.execute({ filePath, userId: 'user1', source: 'telegram' });
@@ -256,9 +256,9 @@ describe('ProcessVoiceInputUseCase - semanticType flow-through', () => {
       analyzeTransactions: jest.fn(),
     } as unknown as TranscriptionService;
 
-    const createTransactionUseCase = {
+    const createTransactionUseCase = writesThrough({
       execute: jest.fn().mockResolvedValue({ success: true, data: 'uncertain-1' }),
-    } as unknown as CreateTransactionUseCase;
+    });
 
     const useCase = new ProcessVoiceInputUseCase(openAIService, createTransactionUseCase);
     const result = await useCase.execute({ filePath, userId: 'user1', source: 'telegram' });
@@ -283,7 +283,7 @@ describe('ProcessVoiceInputUseCase - semanticType flow-through', () => {
         analyzeTransactions: jest.fn(),
       } as unknown as TranscriptionService;
       const execute = jest.fn().mockResolvedValue({ success: true, data: 'voice-1' });
-      const useCase = new ProcessVoiceInputUseCase(openAIService, { execute } as unknown as CreateTransactionUseCase);
+      const useCase = new ProcessVoiceInputUseCase(openAIService, writesThrough({ execute }));
 
       const result = await useCase.execute({ filePath, userId: 'user1', source: 'telegram' });
 

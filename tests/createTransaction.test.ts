@@ -13,9 +13,9 @@ describe('CreateTransactionUseCase', () => {
       userId: 'user1'
     };
 
-    const create = jest.fn().mockResolvedValue({ ...transaction, id: '1' });
+    const createMany = jest.fn().mockResolvedValue(['1']);
     const repo: TransactionRepository = {
-      create,
+      createMany,
       delete: jest.fn(),
       findById: jest.fn(),
       findByUserId: jest.fn(),
@@ -31,7 +31,7 @@ describe('CreateTransactionUseCase', () => {
     if (result.success) {
       expect(result.data).toBe('1');
     }
-    expect(create).toHaveBeenCalled();
+    expect(createMany).toHaveBeenCalled();
   });
 
   it('defaults needsReview to false when omitted', async () => {
@@ -44,9 +44,9 @@ describe('CreateTransactionUseCase', () => {
       userId: 'user1'
     };
 
-    const create = jest.fn().mockResolvedValue({ ...transaction, id: '1' });
+    const createMany = jest.fn().mockResolvedValue(['1']);
     const repo: TransactionRepository = {
-      create,
+      createMany,
       delete: jest.fn(),
       findById: jest.fn(),
       findByUserId: jest.fn(),
@@ -58,7 +58,7 @@ describe('CreateTransactionUseCase', () => {
     const useCase = new CreateTransactionUseCase(repo);
     await useCase.execute(transaction);
 
-    expect(create).toHaveBeenCalledWith(expect.objectContaining({ needsReview: false }));
+    expect(createMany).toHaveBeenCalledWith([expect.objectContaining({ needsReview: false })]);
   });
 
   it('passes through an explicit needsReview: true', async () => {
@@ -72,9 +72,9 @@ describe('CreateTransactionUseCase', () => {
       needsReview: true
     };
 
-    const create = jest.fn().mockResolvedValue({ ...transaction, id: '1' });
+    const createMany = jest.fn().mockResolvedValue(['1']);
     const repo: TransactionRepository = {
-      create,
+      createMany,
       delete: jest.fn(),
       findById: jest.fn(),
       findByUserId: jest.fn(),
@@ -86,7 +86,7 @@ describe('CreateTransactionUseCase', () => {
     const useCase = new CreateTransactionUseCase(repo);
     await useCase.execute(transaction);
 
-    expect(create).toHaveBeenCalledWith(expect.objectContaining({ needsReview: true }));
+    expect(createMany).toHaveBeenCalledWith([expect.objectContaining({ needsReview: true })]);
   });
 
   it('returns failure Result when validation fails', async () => {
@@ -99,9 +99,9 @@ describe('CreateTransactionUseCase', () => {
       userId: '' // empty userId should fail
     };
 
-    const create = jest.fn();
+    const createMany = jest.fn();
     const repo: TransactionRepository = {
-      create,
+      createMany,
       delete: jest.fn(),
     } as any;
 
@@ -109,6 +109,6 @@ describe('CreateTransactionUseCase', () => {
     const result = await useCase.execute(transaction);
 
     expect(result.success).toBe(false);
-    expect(create).not.toHaveBeenCalled();
+    expect(createMany).not.toHaveBeenCalled();
   });
 });

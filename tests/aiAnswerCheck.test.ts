@@ -4,9 +4,9 @@ import { ProcessTextInputUseCase } from '../src/modules/voiceProcessing/applicat
 import { ProcessVoiceInputUseCase } from '../src/modules/voiceProcessing/application/processVoiceInput';
 import { AnalysisResult, ParsedTransaction, TranscriptionService } from '../src/modules/voiceProcessing/domain/transcriptionService';
 import { ItemWithoutAmount } from '../src/modules/voiceProcessing/domain/processedTransaction';
-import { CreateTransactionUseCase } from '../src/modules/transaction/application/createTransaction';
 import fs from 'fs/promises';
 import { OPENAI_PROMPTS } from '../src/shared/domain/constants/messages';
+import { writesThrough } from './helpers/writesThrough';
 
 // ffmpeg is faked: a real one on fake audio is one more process per voice test (#295)
 jest.mock('child_process', () => jest.requireActual('./helpers/fakeFfmpeg').childProcessWithFakeFfmpeg());
@@ -31,7 +31,7 @@ function creator() {
     options?.onResolved?.({ category: { id: 'cat-1', name: 'Кафе', presetKey: 'cafe', type: 'expense', isOther: false } });
     return { success: true, data: 'tx-1' };
   });
-  return { useCase: { execute } as unknown as CreateTransactionUseCase, execute };
+  return { useCase: writesThrough({ execute }), execute };
 }
 
 const coffee = (changes: Partial<ParsedTransaction> = {}): ParsedTransaction => ({

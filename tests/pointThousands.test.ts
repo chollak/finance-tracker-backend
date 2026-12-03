@@ -1,10 +1,10 @@
 import { ProcessTextInputUseCase } from '../src/modules/voiceProcessing/application/processTextInput';
 import { AnalysisResult, ParsedTransaction, TranscriptionService } from '../src/modules/voiceProcessing/domain/transcriptionService';
-import { CreateTransactionUseCase } from '../src/modules/transaction/application/createTransaction';
 import { captureAssumptions } from '../src/modules/voiceProcessing/application/captureAssumptions';
 import { readWrittenNumber } from '../src/modules/voiceProcessing/domain/writtenNumber';
 import { parseAmountReply } from '../src/delivery/messaging/telegram/utils/amountReply';
 import { OPENAI_PROMPTS } from '../src/shared/domain/constants/messages';
+import { writesThrough } from './helpers/writesThrough';
 
 jest.mock('../src/modules/voiceProcessing/infrastructure/openAITranscriptionService');
 
@@ -31,9 +31,9 @@ function makeText(ai: AnalysisResult = { transactions: [], debts: [] }) {
   const analyzeInput = jest.fn().mockResolvedValue(ai);
   const openAIService = { analyzeInput, analyzeTransactions: jest.fn(), transcribe: jest.fn() } as unknown as TranscriptionService;
   let created = 0;
-  const createTransactionUseCase = {
+  const createTransactionUseCase = writesThrough({
     execute: jest.fn().mockImplementation(async () => ({ success: true, data: `record-${++created}` })),
-  } as unknown as CreateTransactionUseCase;
+  });
   return {
     analyzeInput,
     create: createTransactionUseCase.execute as jest.Mock,

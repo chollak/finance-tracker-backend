@@ -185,7 +185,7 @@ describe('POST /api/quick-capture/payment (FT-176)', () => {
 
   // #270: the phone's queue sends again on a 5xx with the same clientId (CaptureClient.swift); a 422 before meant the same
   it('a database that fails the write answers 500 INTERNAL_ERROR; sent again, the payment is written once', async () => {
-    const create = jest.spyOn(records.repository, 'create').mockRejectedValueOnce(new Error('SQLITE_BUSY: database is locked'));
+    const create = jest.spyOn(records.repository, 'createMany').mockRejectedValueOnce(new Error('SQLITE_BUSY: database is locked'));
 
     const failed = await pay(PAYMENT);
     expect(failed.status).toBe(500);
