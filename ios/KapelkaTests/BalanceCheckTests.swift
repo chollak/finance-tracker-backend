@@ -125,6 +125,20 @@ struct BalanceCheckTests {
         #expect(steps.contains("разница −5\u{00A0}000\u{00A0}сум"))
     }
 
+    @Test("копия без владельца не сверяется: числа сервера не к кому привязать (#537)")
+    func copyWithoutOwner() async throws {
+        let harness = try Harness()
+        try await harness.seed(checks: Self.checks(balance: -2_000_000))
+        try SQLiteConnection(fileURL: harness.store.fileURL).execute("UPDATE meta SET owner = NULL WHERE id = 1")
+
+        let outcome = await harness.reconciler(reload: Self.checks(cursor: 11, balance: -2_000_000)).check()
+
+        #expect(outcome == .noChecks)
+        #expect(harness.reloads.value == 0)
+        #expect(await harness.runs().isEmpty)
+        #expect(harness.memory.serverNumbers() == nil)
+    }
+
     @Test("загрузка из-за расхождения — не чаще раза в сутки, строка журнала — тоже")
     func oncePerDay() async throws {
         let harness = try Harness()
@@ -455,15 +469,15 @@ final class DefaultsBalanceCheckMemoryTests {
         #expect(memory.serverNumbers() == nil)
     }
 
-    @Test("курсор, сохранённый до #528 без аккаунта, не действует и уходит с первой записью")
+    @Test("курсор, сохранённый до #528 без аккаунта, не действует и стирается, как только память создана (#537)")
     func cursorWithoutAccount() throws {
-        let (memory, defaults) = try memory()
+        let defaults = try #require(UserDefaults(suiteName: suite))
         defaults.set(7, forKey: "balanceCheck.serverCursor")
 
+        let memory = DefaultsBalanceCheckMemory(defaults: defaults)
+
+        #expect(defaults.object(forKey: "balanceCheck.serverCursor") == nil)
         #expect(memory.serverNumbers() == nil)
         #expect(memory.serverCursor(of: CopyFixtures.owner) == nil)
-
-        memory.setServerNumbers(nil)
-        #expect(defaults.object(forKey: "balanceCheck.serverCursor") == nil)
     }
 }
