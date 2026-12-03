@@ -15,7 +15,7 @@ import { DailySummarySender } from '../src/modules/notification/application/dail
 import { AUDIT_TIMES, DAILY_SUMMARY_TIMES } from '../src/modules/user/domain/userSettings';
 // The webapp's copy: the time chips of «Сводка дня» and «Звать на ревизию»
 import { AUDIT_TIMES as WEBAPP_AUDIT_TIMES, DAILY_SUMMARY_TIMES as WEBAPP_DAILY_SUMMARY_TIMES } from '../webapp/src/entities/settings/model/options';
-import { openMigratedDatabase, TestDatabase } from './helpers/testDatabase';
+import { prepareDatabaseOnce, TestDatabase } from './helpers/testDatabase';
 import { startTestServer, TestServer } from './helpers/testServer';
 
 /**
@@ -41,8 +41,10 @@ describe('notification settings from «Ещё» drive the scheduler (FT-125)', (
     },
   };
 
+  const migrated = prepareDatabaseOnce();
+
   beforeEach(async () => {
-    db = await openMigratedDatabase();
+    db = await migrated.open();
     const ds = db.dataSource;
     const categoryModule = new CategoryModule(new SqliteCategoryRepository(ds));
     const accountModule = new AccountModule(new SqliteAccountRepository(ds), undefined, new SqliteAccountMoveRepository(ds));

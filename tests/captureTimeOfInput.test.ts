@@ -3,7 +3,7 @@ import { TranscriptionService } from '../src/modules/voiceProcessing/domain/tran
 import { QuickCaptureService } from '../src/modules/quickCapture/application/quickCaptureService';
 import { QuickCaptureRequest } from '../src/modules/quickCapture/domain/quickCaptureTypes';
 import { todayDateOnly } from '../src/shared/domain/dates/dateOnly';
-import { openMigratedDatabase, TestDatabase } from './helpers/testDatabase';
+import { prepareDatabaseOnce, TestDatabase } from './helpers/testDatabase';
 import { recordsOn } from './helpers/records';
 
 /**
@@ -22,8 +22,10 @@ describe('quick capture keeps the time of input (FT-175)', () => {
   let service: QuickCaptureService;
   let serviceAt: (now: Date) => QuickCaptureService;
 
+  const migrated = prepareDatabaseOnce();
+
   beforeEach(async () => {
-    db = await openMigratedDatabase();
+    db = await migrated.open();
     const records = recordsOn(db.dataSource);
     openAI = { analyzeInput: jest.fn() };
     const pipeline = new ProcessTextInputUseCase(openAI as unknown as TranscriptionService, records.create, undefined, records.catalog);

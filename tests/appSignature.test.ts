@@ -16,7 +16,7 @@ import { CategoryModule } from '../src/modules/category/categoryModule';
 import { SqliteCategoryRepository } from '../src/modules/category/infrastructure/SqliteCategoryRepository';
 import { QuickCaptureModule } from '../src/modules/quickCapture/quickCaptureModule';
 import { findSchemaDrift } from '../src/shared/infrastructure/database/migrationRunner';
-import { DatabaseFile, newDatabaseFile } from './helpers/testDatabase';
+import { DatabaseFile, prepareDatabaseOnce } from './helpers/testDatabase';
 import { recordsOn } from './helpers/records';
 import { listenOnLoopback, LoopbackServer } from './helpers/testServer';
 import { signedInitData } from './helpers/telegramInitData';
@@ -112,8 +112,10 @@ describe('the signature date the iOS app sends (#450)', () => {
     let ds: DataSource;
     let userModule: UserModule;
 
+    const migrated = prepareDatabaseOnce();
+
     beforeEach(async () => {
-      db = newDatabaseFile();
+      db = migrated.newFile();
       ds = await db.open();
       userModule = new UserModule(
         new SqliteUserRepository(ds),
@@ -176,6 +178,8 @@ describe('the signature date the iOS app sends (#450)', () => {
     let api: LoopbackServer;
     let remember: jest.SpyInstance;
 
+    const migrated = prepareDatabaseOnce();
+
     beforeEach(async () => {
       process.env.NODE_ENV = 'production';
       process.env.SHORTCUT_CAPTURE_TOKEN = TOKEN;
@@ -183,7 +187,7 @@ describe('the signature date the iOS app sends (#450)', () => {
       jest.replaceProperty(AppConfig, 'TELEGRAM_ACCESS', telegramAccess([String(OWNER)]));
       jest.replaceProperty(AppConfig, 'TG_BOT_API_KEY', BOT_TOKEN);
 
-      db = newDatabaseFile();
+      db = migrated.newFile();
       const ds = await db.open();
       const records = recordsOn(ds);
       const transactionModule = new TransactionModule(records.repository);

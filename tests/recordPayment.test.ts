@@ -10,7 +10,7 @@ import { QuickCaptureService } from '../src/modules/quickCapture/application/qui
 import { PaymentCaptureRequest } from '../src/modules/quickCapture/domain/quickCaptureTypes';
 import { AccountModule } from '../src/modules/account/accountModule';
 import { TransactionLearningService } from '../src/shared/application/learning/transactionLearning';
-import { openMigratedDatabase, TestDatabase } from './helpers/testDatabase';
+import { prepareDatabaseOnce, TestDatabase } from './helpers/testDatabase';
 import { recordsOn } from './helpers/records';
 
 /**
@@ -28,8 +28,10 @@ describe('a payment from Apple Pay (FT-176)', () => {
   let learnedWords: Map<string, string[]>;
   let service: QuickCaptureService;
 
+  const migrated = prepareDatabaseOnce();
+
   beforeEach(async () => {
-    db = await openMigratedDatabase();
+    db = await migrated.open();
     records = recordsOn(db.dataSource);
     openAI = { analyzeInput: jest.fn(), categoryOfMerchant: jest.fn().mockResolvedValue('Продукты') };
     learnedWords = new Map();

@@ -7,7 +7,7 @@ import { categoryNamedIn, namingWordsOf } from '../src/modules/voiceProcessing/d
 import { buildCategoryPrompt } from '../src/modules/voiceProcessing/domain/categoryPrompt';
 import { CATEGORY_PRESETS, presetForLegacyCategory, presetSynonyms } from '../src/modules/category/domain/categoryPresets';
 import { TransactionLearningService } from '../src/shared/application/learning/transactionLearning';
-import { openMigratedDatabase, TestDatabase } from './helpers/testDatabase';
+import { prepareDatabaseOnce, TestDatabase } from './helpers/testDatabase';
 import { recordsOn } from './helpers/records';
 
 /**
@@ -116,8 +116,10 @@ describe('a bare brand on the text fast path (FT-150)', () => {
   });
   const guessOf = (assumptions: { kind: string }[] | undefined) => assumptions?.find(a => a.kind === 'category');
 
+  const migrated = prepareDatabaseOnce();
+
   beforeEach(async () => {
-    db = await openMigratedDatabase();
+    db = await migrated.open();
     tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ft150-'));
     fs.mkdirSync(path.join(tempDir, 'data'), { recursive: true });
     fs.copyFileSync(SEED, path.join(tempDir, 'data', 'patterns.seed.json'));

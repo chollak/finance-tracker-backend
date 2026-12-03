@@ -20,7 +20,7 @@ import { UserModule } from '../src/modules/user/userModule';
 import { todayDateOnly } from '../src/shared/domain/dates/dateOnly';
 import { SqliteUserRepository } from '../src/modules/user/infrastructure/persistence/SqliteUserRepository';
 import { SqliteUserSettingsRepository } from '../src/modules/user/infrastructure/persistence/SqliteUserSettingsRepository';
-import { openMigratedDatabase, TestDatabase } from './helpers/testDatabase';
+import { prepareDatabaseOnce, TestDatabase } from './helpers/testDatabase';
 import { recordsOn } from './helpers/records';
 import { listenOnLoopback, LoopbackServer } from './helpers/testServer';
 
@@ -47,8 +47,10 @@ describe('the Mini App reads write nothing for a known user (#335)', () => {
   let transactionModule: TransactionModule;
   let userModule: UserModule;
 
+  const migrated = prepareDatabaseOnce();
+
   beforeEach(async () => {
-    db = await openMigratedDatabase();
+    db = await migrated.open();
     // Wired the way createModules() wires them, on the test database
     const records = recordsOn(db.dataSource);
     transactionModule = new TransactionModule(records.repository);

@@ -5,7 +5,7 @@ import { DeleteTransactionUseCase, RestoreTransactionUseCase } from '../src/modu
 import { GetTransactionByIdUseCase } from '../src/modules/transaction/application/getTransactionById';
 import { PeriodTotalsService } from '../src/modules/transaction/application/periodTotalsService';
 import { errorHandler } from '../src/delivery/web/express/middleware/errorMiddleware';
-import { openMigratedDatabase, TestDatabase } from './helpers/testDatabase';
+import { prepareDatabaseOnce, TestDatabase } from './helpers/testDatabase';
 import { recordsOn } from './helpers/records';
 import { listenOnLoopback } from './helpers/testServer';
 import { todayDateOnly } from '../src/shared/domain/dates/dateOnly';
@@ -19,8 +19,10 @@ describe('soft delete and restore of records (FT-105)', () => {
   let db: TestDatabase;
   let records: ReturnType<typeof recordsOn>;
 
+  const migrated = prepareDatabaseOnce();
+
   beforeEach(async () => {
-    db = await openMigratedDatabase();
+    db = await migrated.open();
     records = recordsOn(db.dataSource);
   });
 

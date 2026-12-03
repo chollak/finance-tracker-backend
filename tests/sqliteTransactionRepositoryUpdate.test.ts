@@ -4,7 +4,7 @@ import { CategoryCatalog } from '../src/modules/category/application/categoryCat
 import { Category } from '../src/modules/category/domain/category';
 import { AccountBook } from '../src/modules/account/application/accountBook';
 import { SqliteAccountRepository } from '../src/modules/account/infrastructure/SqliteAccountRepository';
-import { openMigratedDatabase, TestDatabase } from './helpers/testDatabase';
+import { prepareDatabaseOnce, TestDatabase } from './helpers/testDatabase';
 
 /** What SqliteTransactionRepository.update writes, on a real SQLite file (FT-087, FT-097, FT-099). */
 describe('SqliteTransactionRepository.update', () => {
@@ -13,8 +13,10 @@ describe('SqliteTransactionRepository.update', () => {
   let categories: Category[];
   let accountId: string;
 
+  const migrated = prepareDatabaseOnce();
+
   beforeEach(async () => {
-    db = await openMigratedDatabase();
+    db = await migrated.open();
     repository = new SqliteTransactionRepository(db.dataSource);
     categories = await new CategoryCatalog(new SqliteCategoryRepository(db.dataSource)).listForUser('user-1');
     accountId = (await new AccountBook(new SqliteAccountRepository(db.dataSource)).listForUser('user-1'))[0].id;

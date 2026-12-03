@@ -11,7 +11,7 @@ import { SqliteAccountRepository } from '../src/modules/account/infrastructure/S
 import { SqliteAccountMoveRepository } from '../src/modules/account/infrastructure/SqliteAccountMoveRepository';
 import { createAccountRoutes } from '../src/modules/account/presentation/accountController';
 import { todayDateOnly } from '../src/shared/domain/dates/dateOnly';
-import { openMigratedDatabase, TestDatabase } from './helpers/testDatabase';
+import { prepareDatabaseOnce, TestDatabase } from './helpers/testDatabase';
 import { startTestServer } from './helpers/testServer';
 
 describe('USD rate (FT-102)', () => {
@@ -95,8 +95,10 @@ describe('USD rate (FT-102)', () => {
     let ownRates: Map<string, { rateMinor: number; since: string }>;
     let service: FxRateService;
 
+    const migrated = prepareDatabaseOnce();
+
     beforeEach(async () => {
-      db = await openMigratedDatabase();
+      db = await migrated.open();
       client = { fetchUsdRate: jest.fn() };
       ownRates = new Map();
       const store: OwnRateStore = {

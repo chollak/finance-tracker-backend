@@ -10,7 +10,7 @@ import { buildCaptureAck } from '../src/modules/quickCapture/application/buildCa
 import { toCapturedTransaction } from '../src/modules/quickCapture/application/toCapturedTransaction';
 import { CreateCategoryUseCase, UpdateCategoryUseCase } from '../src/modules/category/application/categoryUseCases';
 import { SqliteCategoryRepository } from '../src/modules/category/infrastructure/SqliteCategoryRepository';
-import { openMigratedDatabase, TestDatabase } from './helpers/testDatabase';
+import { prepareDatabaseOnce, TestDatabase } from './helpers/testDatabase';
 import { recordsOn } from './helpers/records';
 
 // ffmpeg is faked: a real one on fake audio is one more process per voice test (#295)
@@ -235,8 +235,10 @@ describe('the category guess of a capture (FT-138)', () => {
 
   const guessOf = (assumptions: { kind: string }[] | undefined) => assumptions?.find(a => a.kind === 'category');
 
+  const migrated = prepareDatabaseOnce();
+
   beforeEach(async () => {
-    db = await openMigratedDatabase();
+    db = await migrated.open();
     records = recordsOn(db.dataSource);
     openAI = { analyzeInput: jest.fn(), transcribe: jest.fn() };
     learned = { learnedCategoryWords: jest.fn().mockResolvedValue(new Map()) };

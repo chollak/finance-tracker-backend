@@ -15,7 +15,7 @@ import { SqliteCategoryRepository } from '../src/modules/category/infrastructure
 import { TransactionLearningService } from '../src/shared/application/learning/transactionLearning';
 import { UserModule } from '../src/modules/user/userModule';
 import { AccountModule } from '../src/modules/account/accountModule';
-import { openMigratedDatabase, TestDatabase } from './helpers/testDatabase';
+import { prepareDatabaseOnce, TestDatabase } from './helpers/testDatabase';
 import { recordsOn } from './helpers/records';
 import { listenOnLoopback, LoopbackServer } from './helpers/testServer';
 
@@ -44,8 +44,10 @@ describe('a category correction teaches (FT-184)', () => {
   let payments: RecordPaymentUseCase;
   let api: LoopbackServer;
 
+  const migrated = prepareDatabaseOnce();
+
   beforeEach(async () => {
-    db = await openMigratedDatabase();
+    db = await migrated.open();
     records = recordsOn(db.dataSource);
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ft184-learning-'));
     fs.mkdirSync(path.join(dir, 'data'));

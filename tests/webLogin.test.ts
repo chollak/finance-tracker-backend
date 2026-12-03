@@ -12,7 +12,7 @@ import { createSettingsRoutes } from '../src/modules/user/presentation/controlle
 import { createWebSessionMiddleware } from '../src/delivery/web/express/middleware/webSessionMiddleware';
 import { signedInTelegramId } from '../src/delivery/web/express/middleware/authMiddleware';
 import { errorHandler, notFoundHandler } from '../src/delivery/web/express/middleware/errorMiddleware';
-import { openMigratedDatabase, TestDatabase } from './helpers/testDatabase';
+import { prepareDatabaseOnce, TestDatabase } from './helpers/testDatabase';
 import { listenOnLoopback } from './helpers/testServer';
 
 /**
@@ -93,10 +93,12 @@ describe('web login through the bot (FT-128)', () => {
     return status.data;
   }
 
+  const migrated = prepareDatabaseOnce();
+
   beforeEach(async () => {
     now = new Date('2026-10-14T14:42:00.000Z');
     botUsername = 'KapelkaBot';
-    db = await openMigratedDatabase();
+    db = await migrated.open();
     userModule = new UserModule(new SqliteUserRepository(db.dataSource), new SqliteUserSettingsRepository(db.dataSource));
     authModule = new AuthModule(new SqliteLoginTokenRepository(db.dataSource), {
       botUsername: { username: async () => botUsername },

@@ -11,7 +11,7 @@ import { UserModule } from '../src/modules/user/userModule';
 import { SqliteUserRepository } from '../src/modules/user/infrastructure/persistence/SqliteUserRepository';
 import { SqliteUserSettingsRepository } from '../src/modules/user/infrastructure/persistence/SqliteUserSettingsRepository';
 import { createSettingsRoutes } from '../src/modules/user/presentation/controllers/settingsController';
-import { openMigratedDatabase, TestDatabase } from './helpers/testDatabase';
+import { prepareDatabaseOnce, TestDatabase } from './helpers/testDatabase';
 import { startTestServer, TestServer } from './helpers/testServer';
 
 /**
@@ -22,8 +22,10 @@ import { startTestServer, TestServer } from './helpers/testServer';
 describe('a new user under parallel first requests (FT-140)', () => {
   let db: TestDatabase;
 
+  const migrated = prepareDatabaseOnce();
+
   beforeEach(async () => {
-    db = await openMigratedDatabase();
+    db = await migrated.open();
   });
 
   afterEach(async () => {

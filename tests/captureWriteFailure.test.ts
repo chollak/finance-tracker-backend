@@ -17,7 +17,7 @@ import sqlite3 from 'sqlite3';
 import { DataSource } from 'typeorm';
 import { ValidationError } from '../src/shared/domain/errors/AppError';
 import { DATABASE_BUSY_TIMEOUT_MS } from '../src/shared/infrastructure/database/database.config';
-import { DatabaseFile, newDatabaseFile, openMigratedDatabase, TestDatabase } from './helpers/testDatabase';
+import { DatabaseFile, prepareDatabaseOnce, TestDatabase } from './helpers/testDatabase';
 import { recordsOn } from './helpers/records';
 import { listenOnLoopback } from './helpers/testServer';
 
@@ -43,8 +43,10 @@ describe('a record that could not be written (#299)', () => {
   let pipeline: ProcessTextInputUseCase;
   let service: QuickCaptureService;
 
+  const migrated = prepareDatabaseOnce();
+
   beforeEach(async () => {
-    db = await openMigratedDatabase();
+    db = await migrated.open();
     records = recordsOn(db.dataSource);
     openAI = { analyzeInput: jest.fn(), transcribe: jest.fn() };
     pipeline = new ProcessTextInputUseCase(openAI as unknown as TranscriptionService, records.create, undefined, records.catalog);
@@ -391,8 +393,10 @@ describe('a database another connection holds (#299)', () => {
     });
   }
 
+  const migrated = prepareDatabaseOnce();
+
   beforeEach(async () => {
-    file = newDatabaseFile();
+    file = migrated.newFile();
     dataSource = await file.open();
     records = recordsOn(dataSource);
     const openAI = { analyzeInput: jest.fn().mockResolvedValue({ transactions: [taxi, coffee, bread], debts: [] }), transcribe: jest.fn() };

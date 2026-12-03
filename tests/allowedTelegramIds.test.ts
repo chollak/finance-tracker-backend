@@ -11,7 +11,7 @@ import { SqliteLoginTokenRepository } from '../src/modules/auth/infrastructure/S
 import { UserModule } from '../src/modules/user/userModule';
 import { SqliteUserRepository } from '../src/modules/user/infrastructure/persistence/SqliteUserRepository';
 import { SqliteUserSettingsRepository } from '../src/modules/user/infrastructure/persistence/SqliteUserSettingsRepository';
-import { openMigratedDatabase, TestDatabase } from './helpers/testDatabase';
+import { prepareDatabaseOnce, TestDatabase } from './helpers/testDatabase';
 import { appConfigWith } from './helpers/appConfigWith';
 import { listenOnLoopback } from './helpers/testServer';
 import { signedInitData } from './helpers/telegramInitData';
@@ -162,8 +162,10 @@ describe('the API lets in only the allowed (FT-153)', () => {
 
   const usersInDb = async () => (await db.dataSource.query('SELECT telegram_id FROM users')).map((row: { telegram_id: string }) => row.telegram_id);
 
+  const migrated = prepareDatabaseOnce();
+
   beforeEach(async () => {
-    db = await openMigratedDatabase();
+    db = await migrated.open();
     userModule = new UserModule(new SqliteUserRepository(db.dataSource), new SqliteUserSettingsRepository(db.dataSource));
   });
 

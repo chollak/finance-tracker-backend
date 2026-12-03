@@ -3,14 +3,16 @@ import { BotContext } from '../src/delivery/messaging/telegram/types';
 import { CategoryModule } from '../src/modules/category/categoryModule';
 import { SqliteCategoryRepository } from '../src/modules/category/infrastructure/SqliteCategoryRepository';
 import { toDateOnly, todayDateOnly } from '../src/shared/domain/dates/dateOnly';
-import { openMigratedDatabase, TestDatabase } from './helpers/testDatabase';
+import { prepareDatabaseOnce, TestDatabase } from './helpers/testDatabase';
 
 describe('bot quick-add buttons of messages sent before FT-124 (FT-100)', () => {
   let db: TestDatabase;
   let ctx: BotContext;
 
+  const migrated = prepareDatabaseOnce();
+
   beforeEach(async () => {
-    db = await openMigratedDatabase();
+    db = await migrated.open();
     ctx = { modules: { categoryModule: new CategoryModule(new SqliteCategoryRepository(db.dataSource)) } } as unknown as BotContext;
   });
 
