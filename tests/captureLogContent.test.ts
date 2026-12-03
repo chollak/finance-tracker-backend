@@ -120,7 +120,7 @@ describe('the log keeps counts and signs, not what the user wrote (#269)', () =>
     const text = new ProcessTextInputUseCase(parserOf('', PARSED) as unknown as TranscriptionService, failingCreate());
 
     // The failure goes on to the caller (#299); the log line is the same
-    await expect(text.execute(PHRASE, 'user-1')).rejects.toBeInstanceOf(CaptureNotSavedError);
+    await expect(text.execute(PHRASE, 'user-1', { source: 'miniapp' })).rejects.toBeInstanceOf(CaptureNotSavedError);
 
     const lines = await capture.lines();
     expectNothingPrivate(lines);

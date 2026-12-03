@@ -1,3 +1,4 @@
+import fs from 'fs/promises';
 import path from 'path';
 import { createLogger, LogCategory } from '../logging';
 import { CATEGORY_PRESETS, presetKeyForLearning } from '../../../modules/category/domain/categoryPresets';
@@ -31,6 +32,12 @@ export class TransactionLearningService implements CategoryLessons {
   private patternsSeedPath: string;
   /** The files are read, changed and written whole: one change at a time, or two at once lose one (FT-184). */
   private changes: Promise<unknown> = Promise.resolve();
+  /**
+   * The patterns last read, with the stamp of the file they came from (#308): a phrase asks for its words, guesses,
+   * prompt and merchants, and the file is read once, not each time. A new stamp — this process or another wrote the
+   * file — reads it again.
+   */
+  private patternsRead?: { stamp: string; patterns: LearnedPatterns };
 
   constructor(rootDir: string = process.cwd()) {
     const dataDir = path.join(rootDir, 'data');
@@ -330,11 +337,35 @@ export class TransactionLearningService implements CategoryLessons {
     }
   }
 
+  /** A read for a change always goes to the disk; any other reuses the last read while the file is the same. */
   private async loadPatterns(forChange = false): Promise<LearnedPatterns> {
+    if (forChange) return this.readPatterns(true);
+    // Stamped before the read: a file replaced in between is newer than its stamp and read again next time
+    const stamp = await this.patternsStamp();
+    if (this.patternsRead?.stamp === stamp) return this.patternsRead.patterns;
+    const patterns = await this.readPatterns(false);
+    this.patternsRead = { stamp, patterns };
+    return patterns;
+  }
+
+  private async readPatterns(forChange: boolean): Promise<LearnedPatterns> {
     const data = await readLearningFile(this.patternsPath, forChange);
     if (data !== undefined) return migratePatterns(data as LearnedPatterns);
     const seed = await readLearningFile(this.patternsSeedPath);
     return seed !== undefined ? migratePatterns(seed as LearnedPatterns) : { categories: [], merchants: [] };
+  }
+
+  /** Which file the patterns come from and its version: the runtime file, else the seed, else none. */
+  private async patternsStamp(): Promise<string> {
+    for (const file of [this.patternsPath, this.patternsSeedPath]) {
+      try {
+        const { ino, size, mtimeMs } = await fs.stat(file);
+        return `${file}:${ino}:${size}:${mtimeMs}`;
+      } catch {
+        // No such file: the next one, as the read does
+      }
+    }
+    return 'none';
   }
 
   private async savePatterns(patterns: LearnedPatterns): Promise<void> {

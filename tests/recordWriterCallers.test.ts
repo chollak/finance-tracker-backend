@@ -121,7 +121,7 @@ describe('the records of a phrase (#438)', () => {
     const text = 'кофе и булочка за 25000';
 
     await new ProcessTextInputUseCase(parser('', { transactions: [record()], debts: [] }), useCase)
-      .execute(text, 'user-1', { today: TODAY });
+      .execute(text, 'user-1', { source: 'miniapp', today: TODAY });
 
     expect(execute.mock.calls[0][0].description).toBe(text);
   });
@@ -135,7 +135,7 @@ describe('the record of an answer to «Сколько?» (#438)', () => {
     };
 
     const written = await new ProcessTextInputUseCase(parser('', { transactions: [], debts: [] }), useCase)
-      .executeWithAmount(item, { amount: 500000, currency: 'UZS', text: '500000' }, 'user-1', { today: TODAY });
+      .executeWithAmount(item, { amount: 500000, currency: 'UZS', text: '500000' }, 'user-1', { source: 'miniapp', today: TODAY });
 
     expect('refused' in written).toBe(false);
     expect('refused' in written ? [] : written.assumptions).toContainEqual({ kind: 'category', name: 'Другое' });

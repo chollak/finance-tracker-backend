@@ -50,6 +50,13 @@ function withoutCodeFence(content: string): string {
   return trimmed;
 }
 
+/** What an answer is, for the log: its type and top-level keys, never a value (#269). */
+function answerShape(answer: unknown): { answerType: string; keys: string[] } {
+  if (Array.isArray(answer)) return { answerType: 'array', keys: [] };
+  if (answer === null) return { answerType: 'null', keys: [] };
+  return { answerType: typeof answer, keys: typeof answer === 'object' ? Object.keys(answer as object).slice(0, 10) : [] };
+}
+
 /**
  * The parse error as the log may keep it (#269). V8 quotes a piece of the input in «Unexpected token 'К', "Кофе у
  * Али"... is not valid JSON», and the model's answer repeats the user's phrase: that error becomes one that says only
@@ -88,10 +95,8 @@ export class OpenAITranscriptionService implements TranscriptionService {
           model: AppConfig.WHISPER_MODEL,
           file: fileStream,
           response_format: 'json',
-          language: AppConfig.DEFAULT_LANGUAGE,
-          prompt:
-            OPENAI_PROMPTS[AppConfig.DEFAULT_LANGUAGE.toUpperCase() as keyof typeof OPENAI_PROMPTS]
-              .TRANSCRIPTION_PROMPT,
+          language: OPENAI_PROMPTS.RU.LANGUAGE,
+          prompt: OPENAI_PROMPTS.RU.TRANSCRIPTION_PROMPT,
         },
         // No retry (FT-145): the file goes up as a stream, which cannot be sent a second time
         { maxRetries: 0 }
@@ -116,8 +121,7 @@ export class OpenAITranscriptionService implements TranscriptionService {
     try {
       // The user's day, not the UTC one: before 05:00 in Tashkent that is still yesterday (FT-175)
       const today = context.today ?? todayDateOnly();
-      const language = AppConfig.DEFAULT_LANGUAGE.toUpperCase() as keyof typeof OPENAI_PROMPTS;
-      const prompts = OPENAI_PROMPTS[language];
+      const prompts = OPENAI_PROMPTS.RU;
 
       // The user's own categories (FT-099), then learned patterns shown in the user's names
       const enhancedUserPrompt = await transactionLearning.getEnhancedPrompts(
@@ -163,7 +167,7 @@ export class OpenAITranscriptionService implements TranscriptionService {
    */
   async categoryOfMerchant(merchant: string, context: AnalysisContext = {}): Promise<string> {
     try {
-      const prompts = OPENAI_PROMPTS[AppConfig.DEFAULT_LANGUAGE.toUpperCase() as keyof typeof OPENAI_PROMPTS];
+      const prompts = OPENAI_PROMPTS.RU;
       const userPrompt = await transactionLearning.getEnhancedPrompts(
         prompts.USER_MERCHANT_CATEGORY(buildExpenseCategoryPrompt(context.categories)),
         context.presetNames
@@ -199,32 +203,17 @@ export class OpenAITranscriptionService implements TranscriptionService {
     return result.transactions;
   }
 
-  /**
-   * Parse the new response format with items array; an item without a date gets `today`
-   */
+  /** Reads the items of `{ items: [...] }`; an item without a date gets `today`. */
   private parseAnalysisResponse(content: string, today: string = todayDateOnly()): AnalysisResult {
     const cleanContent = withoutCodeFence(content);
 
     try {
       const parsed = JSON.parse(cleanContent);
 
-      // Handle different response formats
-      let items: any[];
-      if (Array.isArray(parsed)) {
-        // Old format: direct array
-        items = parsed;
-      } else if (parsed && typeof parsed === 'object' && 'items' in parsed) {
-        // New format: { items: [...] }
-        items = Array.isArray(parsed.items) ? parsed.items : [];
-      } else if (parsed && typeof parsed === 'object' && 'transactions' in parsed) {
-        // Legacy format: { transactions: [...] }
-        items = Array.isArray(parsed.transactions) ? parsed.transactions : [];
-      } else if (parsed && typeof parsed === 'object') {
-        // Single item
-        items = [parsed];
-      } else {
-        items = [];
-      }
+      // The prompt and `json_object` give `{ items: [...] }` only (#308): any other shape is no record
+      const hasItems = parsed && typeof parsed === 'object' && Array.isArray(parsed.items);
+      if (!hasItems) logger.warn('The AI answer has no items', answerShape(parsed));
+      const items: any[] = hasItems ? parsed.items : [];
 
       const transactions: ParsedTransaction[] = [];
       const debts: ParsedDebt[] = [];
@@ -319,9 +308,8 @@ export class OpenAITranscriptionService implements TranscriptionService {
     const merchant = item.merchant ? String(item.merchant) : undefined;
 
     let confidence = typeof item.confidence === 'number' ? item.confidence : 0.8;
-    if (amount === 0) confidence = Math.min(confidence, 0.4);
     if (category.toLocaleLowerCase('ru-RU') === 'другое') confidence = Math.min(confidence, 0.5);
-    if (!merchant && !item.merchant) confidence = Math.min(confidence, 0.6);
+    if (!merchant) confidence = Math.min(confidence, 0.6);
     confidence = Math.max(0.1, Math.min(1.0, confidence));
 
     const type = typeOf(item);
