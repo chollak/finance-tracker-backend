@@ -140,7 +140,7 @@ describe('a record that could not be written (#299)', () => {
 
     it.each([['live', false], ['softly deleted', true]])('a %s record of an earlier capture stays, with its id and fields', async (_state, softlyDeleted) => {
       reads(taxi);
-      const earlier = await pipeline.execute('ехали на такси. Вышло 18к', 'user-1', undefined, { clientId: CLIENT_ID });
+      const earlier = await pipeline.execute('ехали на такси. Вышло 18к', 'user-1', { clientId: CLIENT_ID });
       if (softlyDeleted) await records.repository.delete(earlier.transactions[0].id);
       const before = await rows();
       expect(before).toHaveLength(1);
@@ -148,7 +148,7 @@ describe('a record that could not be written (#299)', () => {
       // «<id>» is found by its clientId (no write), «<id>:1» is written, «<id>:2» fails
       reads(taxi, coffee, bread);
       failWrite(2);
-      await expect(pipeline.execute(text, 'user-1', undefined, { clientId: CLIENT_ID })).rejects.toBeInstanceOf(CaptureNotSavedError);
+      await expect(pipeline.execute(text, 'user-1', { clientId: CLIENT_ID })).rejects.toBeInstanceOf(CaptureNotSavedError);
 
       expect(await rows()).toEqual(before);
     });
@@ -266,7 +266,7 @@ describe('a record that could not be written (#299)', () => {
     it('does not take back what was written before it', async () => {
       reads(taxi, car, coffee);
 
-      const result = await pipeline.execute('такси 18к, машина 1.2 млрд и кофе 25к', 'user-1', undefined, { clientId: CLIENT_ID });
+      const result = await pipeline.execute('такси 18к, машина 1.2 млрд и кофе 25к', 'user-1', { clientId: CLIENT_ID });
 
       expect(result.transactions.map(record => record.amount)).toEqual([18000, 25000]);
       // The refused item keeps its place in the phrase: a repeat names the same records

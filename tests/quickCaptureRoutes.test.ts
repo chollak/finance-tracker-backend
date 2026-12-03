@@ -230,7 +230,6 @@ describe('POST /api/quick-capture', () => {
       expect(mocks.quickCaptureService.capture).toHaveBeenCalledWith({
         text: 'такси 18к',
         userId: '597843119',
-        userName: undefined,
         source: 'ios_shortcut',
       });
     });
@@ -341,7 +340,6 @@ describe('POST /api/quick-capture', () => {
       expect(mocks.quickCaptureService.capture).toHaveBeenCalledWith({
         text: 'такси 18к',
         userId: '555111',
-        userName: undefined,
         source: 'miniapp',
       });
     });
@@ -405,7 +403,6 @@ describe('POST /api/quick-capture', () => {
       expect(mocks.quickCaptureService.capture).toHaveBeenCalledWith({
         text: 'кофе 35000',
         userId: '555111',
-        userName: 'Shukur',
         source: undefined,
       });
     });

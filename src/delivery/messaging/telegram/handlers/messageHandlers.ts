@@ -358,7 +358,6 @@ export function createTextMessageHandler(userModule?: UserModule, _subscriptionM
       const result = await quickCaptureModule.getQuickCaptureService().capture({
         text,
         userId,
-        userName,
         source: 'telegram',
         ...withMessageClientId(ctx),
         ...(inputDay ? { inputDay } : {}),
@@ -408,7 +407,6 @@ export function createTextMessageHandler(userModule?: UserModule, _subscriptionM
  */
 export function createVoiceMessageHandler(userModule?: UserModule, subscriptionModule?: SubscriptionModule) {
   return async function handleVoiceMessage(ctx: BotContext) {
-    const userName = `${ctx.from?.first_name || ''} ${ctx.from?.last_name || ''}`.trim() || 'User';
     let filePath: string | undefined;
     // Before the voice is downloaded and heard (#315): a lookup that fails is answered as a write that failed (#299)
     let userId: string;
@@ -448,7 +446,7 @@ export function createVoiceMessageHandler(userModule?: UserModule, subscriptionM
       let answered = false;
       const today = messageDay(ctx);
       const result = await voiceModule.getProcessVoiceInputUseCase().execute(
-        { filePath, userId, userName, source: 'telegram', ...withMessageClientId(ctx), ...(today ? { today } : {}) },
+        { filePath, userId, source: 'telegram', ...withMessageClientId(ctx), ...(today ? { today } : {}) },
         { takeHeardText: async heard => (answered = await answerAmountQuestion(ctx, heard, userId)) }
       );
 

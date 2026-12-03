@@ -26,7 +26,7 @@ describe('ProcessTextInputUseCase', () => {
 
     const useCase = new ProcessTextInputUseCase(openAIService, createTransactionUseCase);
 
-    const result = await useCase.execute('кофе 15000 сум', 'user1', 'Shukur');
+    const result = await useCase.execute('кофе 15000 сум', 'user1');
 
     expect(openAIService.analyzeInput).not.toHaveBeenCalled();
     // The label names one category (FT-143), so the record goes there by that category's name
@@ -39,7 +39,6 @@ describe('ProcessTextInputUseCase', () => {
       merchant: 'кофе',
       description: 'кофе',
       userId: 'user1',
-      userName: 'Shukur',
       originalText: 'кофе 15000 сум',
       originalParsing: expect.objectContaining({ semanticType: 'expense' }),
     }), AUTOMATIC);

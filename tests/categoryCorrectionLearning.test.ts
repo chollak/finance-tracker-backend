@@ -85,7 +85,7 @@ describe('a category correction teaches (FT-184)', () => {
       debts: [],
     });
 
-  const say = async (phrase: string) => (await phrases.execute(phrase, USER, undefined, { clientId: randomUUID() })).transactions;
+  const say = async (phrase: string) => (await phrases.execute(phrase, USER, { clientId: randomUUID() })).transactions;
 
   const pay = async (merchant: string | undefined) => {
     const paid = await payments.execute({
