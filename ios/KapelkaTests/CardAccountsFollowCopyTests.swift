@@ -59,17 +59,51 @@ final class CardAccountsFollowCopyTests {
         withExtendedLifetime(other) {}
     }
 
-    @Test("копии ещё нет — сохранённое не трогается")
-    func noCopyLeavesTheCards() async throws {
+    /// The review of #545: the settings read «Карта TBC» from the server after the copy's last synchronisation; the
+    /// copy still says «Карта». Reading it must not take the card back to the old name — that name may be another
+    /// account's by now, and the payment would go there without a word.
+    @Test("копия старше прочтения сервера в настройках не откатывает имя счёта карты")
+    func olderCopyDoesNotRollBackTheCard() async throws {
         let harness = try OfflineHarness()
+        let cards = CardAccountStore(defaults: try #require(UserDefaults(suiteName: suite)))
+        cards.noticed("TBC Uzbekistan")
+        try cards.save(
+            [CardAccount(card: "TBC Uzbekistan", account: "Карта", accountId: CopyFixtures.card)],
+            removing: []
+        )
+        try await harness.seeded()
+        var copy = harness.copy
+        copy.cards = cards
+        let clock = harness.queues.clock
+        clock.advance(by: 60)
+        let renamed = [RecordAccount(id: CopyFixtures.card, name: "Карта TBC", currency: "UZS")]
+        let settings = CardAccountsSource(cards: cards, now: { clock.now }) { () async throws(RecordsFailure) in renamed }
+        _ = await settings.read()
+        #expect(cards.account(for: "TBC Uzbekistan") == "Карта TBC")
+
+        _ = await copy.history()
+        _ = await copy.recordAccounts()
+
+        #expect(cards.account(for: "TBC Uzbekistan") == "Карта TBC")
+
+        // The next synchronisation brings a newer name: the copy is the fresher one now, and the card follows it
+        clock.advance(by: 60)
+        await harness.server.putAccount(name: "Карта TBC 2")
+        #expect(await harness.sync.sync(.pull) == .synced)
+        _ = await copy.history()
+        #expect(cards.account(for: "TBC Uzbekistan") == "Карта TBC 2")
+    }
+
+    /// A copy without a whole synchronisation — none yet, a first load cut short after its first page, erased by
+    /// «Выйти» — has no time to compare with: its accounts may be any age, so the cards stay as saved.
+    @Test("копия без целой синхронизации — сохранённое не трогается, даже если счёт в ней есть")
+    func copyWithoutSyncLeavesTheCards() throws {
         let cards = CardAccountStore(defaults: try #require(UserDefaults(suiteName: suite)))
         cards.noticed("Humo")
         let saved = [CardAccount(card: "Humo", account: "Зарплатная", accountId: "acc-salary")]
         try cards.save(saved, removing: [])
-        var copy = harness.copy
-        copy.cards = cards
 
-        _ = await copy.history()
+        cards.reconcile(withCopy: [RecordAccount(id: "acc-salary", name: "Зарплата")], syncedAt: nil)
 
         #expect(cards.cards == saved)
     }

@@ -41,13 +41,13 @@ struct OfflineCopy: Sendable {
     }
 
     /// The copy's accounts, hidden ones too. Every screen that reads them — «Записи», «Главная», the card of «Записать»
-    /// — reads them here, and the saved cards follow them at once (#433): a rename on the server reaches the next
-    /// Apple Pay payment without the settings being opened. A copy without accounts — none yet, or erased — changes
-    /// nothing: no account found is no account deleted.
+    /// — reads them here, and the saved cards follow them (#433): a rename on the server reaches the next Apple Pay
+    /// payment without the settings being opened. Only a copy synchronised after the settings last read the server
+    /// counts, so an older copy never takes a card back (`CardAccountStore.reconcile(withCopy:syncedAt:)`).
     func accounts() async throws(StoreError) -> [CopyAccount] {
         let accounts = try await store.accounts()
-        if let cards, !accounts.isEmpty {
-            cards.reconcile(with: accounts.map(RecordAccount.init(copy:)))
+        if let cards {
+            cards.reconcile(withCopy: accounts.map(RecordAccount.init(copy:)), syncedAt: try await store.meta().syncedAt)
         }
         return accounts
     }

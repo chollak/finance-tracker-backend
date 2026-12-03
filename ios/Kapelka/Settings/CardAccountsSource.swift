@@ -7,12 +7,23 @@ import Foundation
 /// not come changes nothing.
 struct CardAccountsSource: Sendable {
     let cards: CardAccountStore
+    let now: @Sendable () -> Date
     let accounts: @Sendable () async throws(RecordsFailure) -> [RecordAccount]
+
+    init(
+        cards: CardAccountStore,
+        now: @escaping @Sendable () -> Date = { Date() },
+        accounts: @escaping @Sendable () async throws(RecordsFailure) -> [RecordAccount]
+    ) {
+        self.cards = cards
+        self.now = now
+        self.accounts = accounts
+    }
 
     func read() async -> Result<[RecordAccount], RecordsFailure> {
         do throws(RecordsFailure) {
             let accounts = try await accounts()
-            cards.reconcile(with: accounts)
+            cards.reconcile(with: accounts, readAt: now())
             return .success(accounts)
         } catch {
             return .failure(error)

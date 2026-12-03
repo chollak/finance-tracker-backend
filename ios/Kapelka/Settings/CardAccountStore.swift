@@ -57,6 +57,8 @@ final class CardAccountStore: @unchecked Sendable {
     static let accountLimit = 100
 
     private static let key = "cardAccounts"
+    /// When the settings last read the accounts from the server (#433).
+    private static let serverReadKey = "cardAccounts.serverReadAt"
 
     private let defaults: UserDefaults
     // UserDefaults is thread-safe; the lock keeps «read, change, write» whole between a payment and the settings
@@ -120,18 +122,38 @@ final class CardAccountStore: @unchecked Sendable {
         }
     }
 
-    /// The accounts were read — from the server by the settings (#415), from the copy by «Записи», «Главная» and the
-    /// card of «Записать» (#433): a card follows its account by the id — renamed on the server, the next payment goes
-    /// with the new name — and a name typed by hand that is an account's whole name gets its id. A card
-    /// whose account is hidden is marked, and its name is not sent until the account is visible again; one whose
-    /// account is not there stays as saved. The settings say both (`CardAccountChoice`).
-    func reconcile(with accounts: [RecordAccount]) {
+    /// The settings read the accounts from the server (#415) at `readAt`: a card follows its account by the id —
+    /// renamed on the server, the next payment goes with the new name — and a name typed by hand that is an account's
+    /// whole name gets its id. A card whose account is hidden is marked, and its name is not sent until the account is
+    /// visible again; one whose account is not there stays as saved. The settings say both (`CardAccountChoice`).
+    /// The time is kept: a copy synchronised before it is older than what the cards follow now
+    /// (`reconcile(withCopy:syncedAt:)`).
+    func reconcile(with accounts: [RecordAccount], readAt: Date = Date()) {
         lock.withLock {
-            let cards = load()
-            let reconciled = cards.map { CardAccountChoice.resolve($0, in: accounts).card }
-            guard reconciled != cards else { return }
-            store(reconciled)
+            reconcileLocked(with: accounts)
+            let last = defaults.object(forKey: Self.serverReadKey) as? Date
+            defaults.set(max(last ?? readAt, readAt), forKey: Self.serverReadKey)
         }
+    }
+
+    /// The copy's accounts, read by «Записи», «Главная» and the card of «Записать» (#433), as of the copy's last whole
+    /// synchronisation `syncedAt`. The cards follow them only when that synchronisation ended after the settings last
+    /// read the server: an older copy would take a card back to an old name, which may be another account's by now
+    /// (the review of #545). A copy without a whole synchronisation — none yet, a first load cut short, erased — has
+    /// no age to compare, and changes nothing.
+    func reconcile(withCopy accounts: [RecordAccount], syncedAt: Date?) {
+        guard let syncedAt else { return }
+        lock.withLock {
+            if let read = defaults.object(forKey: Self.serverReadKey) as? Date, syncedAt <= read { return }
+            reconcileLocked(with: accounts)
+        }
+    }
+
+    private func reconcileLocked(with accounts: [RecordAccount]) {
+        let cards = load()
+        let reconciled = cards.map { CardAccountChoice.resolve($0, in: accounts).card }
+        guard reconciled != cards else { return }
+        store(reconciled)
     }
 
     /// Before anything of the settings is written: an account's name the server would refuse.
