@@ -1,10 +1,13 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import type { AccountsOverview } from '@/entities/account';
 import type { PeriodTotals } from '@/entities/transaction';
 import { toLocalDate } from '@/shared/lib/dates';
-import { BalanceCardView } from '@/widgets/balance-card';
 
 const TODAY = toLocalDate(new Date());
+
+// The card comes with Home's own code (#596): imported here directly, the build gave it a file of its own,
+// and Home loaded one file more for the sake of this page
+const BalanceCardView = lazy(() => import('@/pages/home').then((home) => ({ default: home.BalanceCardView })));
 
 // The board after the first launch: 1 250 000 + 3 180 000 сум + 420,00 USD at 12 650 сум
 const ACCOUNTS: AccountsOverview = {
@@ -49,20 +52,22 @@ export function BalanceCardSamples({ long }: { long: boolean }) {
   const [expanded, setExpanded] = useState(false);
   const month = Number(TODAY.slice(5, 7));
   return (
-    <div className="flex flex-col gap-3">
-      {SAMPLES.map((sample) => (
-        <BalanceCardView
-          key={sample.key}
-          accounts={{ data: ACCOUNTS, isError: false }}
-          totals={{ data: sample.totals, isError: false }}
-          defaultAccountId="card"
-          month={month}
-          expanded={expanded}
-          onToggle={() => setExpanded((value) => !value)}
-          onRetry={() => {}}
-          className={long ? 'w-[285px] max-w-full' : 'w-[358px] max-w-full'}
-        />
-      ))}
-    </div>
+    <Suspense fallback={null}>
+      <div className="flex flex-col gap-3">
+        {SAMPLES.map((sample) => (
+          <BalanceCardView
+            key={sample.key}
+            accounts={{ data: ACCOUNTS, isError: false }}
+            totals={{ data: sample.totals, isError: false }}
+            defaultAccountId="card"
+            month={month}
+            expanded={expanded}
+            onToggle={() => setExpanded((value) => !value)}
+            onRetry={() => {}}
+            className={long ? 'w-[285px] max-w-full' : 'w-[358px] max-w-full'}
+          />
+        ))}
+      </div>
+    </Suspense>
   );
 }
