@@ -1,52 +1,68 @@
 #!/usr/bin/env node
 /*
- * Mobile UI screenshot audit for Finance Tracker Mini App.
+ * Mobile UI screenshot audit for the Kapelka webapp: one screenshot per screen and the sizes of its header and buttons.
  *
- * Usage:
- *   BASE_URL=http://127.0.0.1:3000 npm run design:audit
- *   VIEWPORT_WIDTH=390 VIEWPORT_HEIGHT=844 npm run design:audit
- *   AUTH_MODE=telegram TELEGRAM_USER_ID=<telegram_user_id> npm run design:audit
- *   ROUTES=/add,/accounts npm run design:audit
- *   SCROLL_TO=bottom npm run design:audit
+ * Usage (the server must already run, outside production, with the webapp built — the script starts nothing):
+ *   TELEGRAM_USER_ID=<test Telegram id> BASE_URL=http://127.0.0.1:3100 npm run design:audit
+ *   TELEGRAM_USER_ID=<id> VIEWPORT_WIDTH=390 VIEWPORT_HEIGHT=844 npm run design:audit
+ *   TELEGRAM_USER_ID=<id> ROUTES=/add,/more npm run design:audit
+ *   TELEGRAM_USER_ID=<id> SCROLL_TO=bottom npm run design:audit
+ *   AUTH_MODE=none npm run design:audit   # signed out: the login screen
  *
- * The script expects a running app. It does not start servers.
- * Playwright is resolved from project deps, PLAYWRIGHT_REQUIRE_PATH, or Hermes' npx cache.
+ * Signing in (#395): there is no guest since #206, and a headless browser has neither Telegram's initData nor a session
+ * cookie the bot confirmed. So `AUTH_MODE=dev` (the default) adds `X-Dev-User-Id: TELEGRAM_USER_ID` to the requests to
+ * BASE_URL's `/api`; the webapp's `GET /api/auth/session` then answers that user and the screens open signed in. The
+ * server takes the header only outside production and only from this machine (`requireAuth`); with
+ * ALLOWED_TELEGRAM_IDS set the id must be in it. TELEGRAM_USER_ID has no default: take a test id, not a real user's —
+ * the server creates the user on the first request, and the screens show that user's records. Take an id that has
+ * passed the first start: a new user gets the first-start screen on every route instead of the screen itself.
+ * AUTH_MODE=dev refuses a BASE_URL that is not on this machine (localhost, 127.0.0.1, [::1]): the server would not take
+ * the header there, and every screen would be a 401.
  */
 
 const fs = require('fs');
 const path = require('path');
+const { chromium } = require('playwright');
 
-function loadPlaywright() {
-  const candidates = [
-    'playwright',
-    process.env.PLAYWRIGHT_REQUIRE_PATH,
-    '/home/shukur/.npm/_npx/e41f203b7505f1fb/node_modules/playwright',
-  ].filter(Boolean);
+const AUTH_MODES = ['dev', 'none'];
+const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 
-  for (const candidate of candidates) {
-    try {
-      return require(candidate);
-    } catch (_error) {
-      // Try the next candidate.
-    }
+/**
+ * Playwright's own Chromium; when it is not downloaded, the installed Google Chrome or the browser CHROMIUM_PATH names —
+ * as scripts/render-sign-png.js does.
+ */
+async function launchBrowser() {
+  if (process.env.CHROMIUM_PATH) return chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH });
+  try {
+    return await chromium.launch({ headless: true });
+  } catch (error) {
+    if (!fs.existsSync(CHROME)) throw error;
+    return chromium.launch({ headless: true, executablePath: CHROME });
   }
-
-  throw new Error(
-    'Playwright package not found. Install it or set PLAYWRIGHT_REQUIRE_PATH to a Playwright module path.'
-  );
 }
-
-const { chromium } = loadPlaywright();
 
 const baseUrl = process.env.BASE_URL || 'http://127.0.0.1:3000';
 const baseOrigin = new URL(baseUrl).origin;
+const LOCAL_HOSTNAMES = ['localhost', '127.0.0.1', '[::1]'];
 const width = Number(process.env.VIEWPORT_WIDTH || 390);
 const height = Number(process.env.VIEWPORT_HEIGHT || 844);
-const authMode = process.env.AUTH_MODE || 'guest';
-const telegramUserId = process.env.TELEGRAM_USER_ID || '597843119';
-const telegramUserName = process.env.TELEGRAM_USER_NAME || 'Design QA';
+const authMode = process.env.AUTH_MODE || 'dev';
+const telegramUserId = (process.env.TELEGRAM_USER_ID || '').trim();
 const scrollTo = process.env.SCROLL_TO || 'top';
 const outDir = process.env.OUT_DIR || path.resolve(process.cwd(), 'tmp/mobile-ui-audit');
+
+if (!AUTH_MODES.includes(authMode)) {
+  throw new Error(`Unsupported AUTH_MODE: ${authMode}. Known: ${AUTH_MODES.join(', ')} (there is no guest since #206)`);
+}
+if (authMode === 'dev' && !/^\d+$/.test(telegramUserId)) {
+  throw new Error('AUTH_MODE=dev needs TELEGRAM_USER_ID, a test Telegram id (digits); AUTH_MODE=none audits signed out');
+}
+if (authMode === 'dev' && !LOCAL_HOSTNAMES.includes(new URL(baseUrl).hostname)) {
+  throw new Error(
+    `AUTH_MODE=dev works only with a server on this machine (${LOCAL_HOSTNAMES.join(', ')}), not ${baseOrigin}: ` +
+      'the server takes X-Dev-User-Id only from this machine. Use AUTH_MODE=none to audit signed out'
+  );
+}
 
 const defaultRoutes = [
   { name: 'home', path: '/' },
@@ -69,21 +85,10 @@ if (requestedPaths.length && routes.length !== requestedPaths.length) {
   throw new Error(`Unknown ROUTES entry. Requested: ${requestedPaths.join(', ')}. Known: ${known}`);
 }
 
-function rect(el) {
-  if (!el) return null;
-  const r = el.getBoundingClientRect();
-  return {
-    x: Math.round(r.x * 10) / 10,
-    y: Math.round(r.y * 10) / 10,
-    w: Math.round(r.width * 10) / 10,
-    h: Math.round(r.height * 10) / 10,
-  };
-}
-
 (async () => {
   fs.mkdirSync(path.join(outDir, 'screenshots'), { recursive: true });
 
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowser();
   const results = [];
 
   for (const route of routes) {
@@ -94,43 +99,18 @@ function rect(el) {
       hasTouch: true,
     });
 
-    if (authMode === 'telegram') {
-      await page.setExtraHTTPHeaders({ 'X-Dev-User-Id': telegramUserId });
-
-      await page.addInitScript(({ userId, userName }) => {
-        window.localStorage.setItem(
-          'finance-tracker-user',
-          JSON.stringify({
-            state: {
-              userId,
-              userName,
-              userType: 'telegram',
-              telegramId: userId,
-            },
-            version: 0,
-          })
-        );
-      }, { userId: telegramUserId, userName: telegramUserName });
-
-      // Browser screenshots run outside Telegram, so there is no real initData.
-      // Add the dev auth header at the network layer to avoid false 401s while
-      // still keeping the token out of logs and screenshots.
+    if (authMode === 'dev') {
+      // Only the API of BASE_URL gets the header, not other sites. route.fetch() carries it to the server;
+      // route.continue({ headers }) lost it (docs/tasks/archive/ft-042-072-relaunch.md)
       await page.route('**/api/**', async (routeRequest) => {
         const request = routeRequest.request();
-        const requestUrl = new URL(request.url());
-
-        if (requestUrl.origin !== baseOrigin) {
+        if (new URL(request.url()).origin !== baseOrigin) {
           await routeRequest.continue();
           return;
         }
-
         const response = await routeRequest.fetch({
-          headers: {
-            ...request.headers(),
-            'x-dev-user-id': telegramUserId,
-          },
+          headers: { ...request.headers(), 'x-dev-user-id': telegramUserId },
         });
-
         await routeRequest.fulfill({ response });
       });
     }
@@ -140,12 +120,16 @@ function rect(el) {
     const authFailures = [];
 
     page.on('console', (msg) => {
-      if (msg.type() === 'error') consoleErrors.push(msg.text());
+      // Signed out, the browser reports the expected 401 of the session check as a console error too
+      const expectedSignedOut = authMode === 'none' && msg.text().includes('status of 401');
+      if (msg.type() === 'error' && !expectedSignedOut) consoleErrors.push(msg.text());
     });
     page.on('pageerror', (err) => consoleErrors.push(err.message));
     page.on('response', (res) => {
       const url = res.url();
-      if (res.status() >= 400 && !url.includes('favicon') && !url.includes('manifest')) {
+      // Signed out, the webapp's 401 of GET /api/auth/session is the expected answer, not a fault
+      const expectedSignedOut = authMode === 'none' && res.status() === 401;
+      if (res.status() >= 400 && !expectedSignedOut && !url.includes('favicon') && !url.includes('manifest')) {
         badResponses.push(`${res.status()} ${url}`);
         if (res.status() === 401) authFailures.push(`401 ${url}`);
       }

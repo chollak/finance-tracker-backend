@@ -337,10 +337,14 @@ at a time or as one getUpdates batch (`deliver([...])`, handed over side by side
 then takes one chat's updates in order, #317), from the person or `from` someone else, with `sentAt` as Telegram's
 `message.date`. An update that ends in `bot.catch` fails the delivery unless the test passes `botCatch: 'allow'`.
 `start(modules, { botId })` is a restart, as another bot if asked; the notices' schedulers send through
-`stand.telegram`, and `stand.sent()` is every message Telegram took, as sent. The bot's scenarios use it. Three suites
-fake Telegram otherwise, for what the stand does not do: `telegramBot.test.ts` (`jest.doMock('telegraf')` — the launch,
-409 polling conflicts, the stop), `telegramBotGracefulStop.test.ts` (the Bot API under Telegraf's own polling loop) and
-`premiumWithoutDebts.test.ts` (an object that keeps what `registerPaymentHandlers` registers).
+`stand.telegram`, and `stand.sent()` is every message Telegram took, as sent. The bot's scenarios use it. Other suites
+fake Telegram their own way, for what the stand does not do: `telegramBot.test.ts` (`jest.doMock('telegraf')` — the
+launch, 409 polling conflicts, the stop), `telegramBotGracefulStop.test.ts` (the Bot API under Telegraf's own polling
+loop), `premiumWithoutDebts.test.ts` (an object that keeps what `registerPaymentHandlers` registers),
+`exportRecords.test.ts` (a client `{ sendDocument: jest.fn() }`), `voiceDownloadLog.test.ts` (Telegram's file
+server on 127.0.0.1, with a fake bot token in the link), and `telegramMessageHandlers.test.ts`,
+`telegramQuickAdd.test.ts`, `telegramCaptureRetry.test.ts`, `captureLogContent.test.ts`, `usageCounting.test.ts`
+(`createTextMessageHandler()` called with a `ctx` built by hand).
 
 A suite whose bot restarts opens the same file again: a `DatabaseFile` from `tests/helpers/testDatabase.ts`
 (`prepareDatabaseOnce().newFile()` — the file migrated once per suite — or `newDatabaseFile()`); each `open()` is a new
