@@ -39,6 +39,7 @@ export {
   restoreTransaction,
   patchTransaction,
   refreshAfterRecordsChanged,
+  type DeleteOutcome,
 } from './api/mutations';
 // Records written without a connection (FT-129): the outbox and its send
 export {

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { deleteTransaction, patchTransaction, restoreTransaction } from '@/entities/transaction';
+import { deleteTransaction, patchTransaction, restoreTransaction, type DeleteOutcome } from '@/entities/transaction';
 import { useUserStore } from '@/entities/user';
 import { requestFailure } from '@/shared/api';
 import type { LocalDate } from '@/shared/lib/dates';
@@ -174,14 +174,18 @@ export function useRecordEdits(id: string, loaded: SheetState | null, context: S
     announceMove();
   };
 
-  /** «Удалить операцию»: no question; «Удалено» with «Отменить» brings it back. */
+  /**
+   * «Удалить операцию»: no question; «Удалено» with «Отменить» brings it back. A record deleted elsewhere (404) is
+   * deleted as asked (#583), but its «Удалено» has no «Отменить» (#588): it was not deleted here, and bringing back
+   * what was deleted on another device would surprise.
+   */
   const remove = async () => {
     const state = read();
     if (!userId || !state || deleting) return;
     setDeleting(true);
+    let outcome: DeleteOutcome;
     try {
-      // A record deleted elsewhere (404) is deleted as asked: `deleteTransaction` takes it as done (#583)
-      await deleteTransaction(queryClient, { id, userId });
+      outcome = await deleteTransaction(queryClient, { id, userId });
     } catch (error) {
       setDeleting(false);
       setStatus(requestFailure(error) === 'retry' ? 'delete-failed' : 'delete-refused');
@@ -191,7 +195,7 @@ export function useRecordEdits(id: string, loaded: SheetState | null, context: S
     showUndoToast({
       kind: 'deleted',
       ...deletedToast(state.record, context),
-      undo: () => restoreTransaction(queryClient, { id, userId }),
+      ...(outcome === 'deleted' ? { undo: () => restoreTransaction(queryClient, { id, userId }) } : {}),
     });
   };
 

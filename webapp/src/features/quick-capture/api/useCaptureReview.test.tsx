@@ -122,7 +122,7 @@ const NOT_FOUND = { message: 'Transaction not found', statusCode: 404 };
 beforeEach(() => {
   queryClient = new QueryClient();
   navigate.mockReset();
-  vi.mocked(deleteTransaction).mockReset().mockResolvedValue(undefined);
+  vi.mocked(deleteTransaction).mockReset().mockResolvedValue('deleted');
   vi.mocked(patchTransaction).mockReset().mockResolvedValue(undefined);
   vi.mocked(restoreTransaction).mockReset().mockResolvedValue(undefined);
   vi.mocked(useNavigate).mockReturnValue(navigate);
@@ -195,7 +195,7 @@ describe('«×»', () => {
 
   it('shows no «Убрано» when the review ended while the record was being deleted', async () => {
     const deleting = deferred();
-    vi.mocked(deleteTransaction).mockReturnValueOnce(deleting.promise);
+    vi.mocked(deleteTransaction).mockReturnValueOnce(deleting.promise.then(() => 'deleted' as const));
 
     const removing = mountReview().remove('a');
     await mountReview().cancel(vi.fn());

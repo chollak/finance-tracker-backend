@@ -78,7 +78,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
   vi.setSystemTime(new Date(2026, 9, 14, 12, 0, 0));
   vi.mocked(patchTransaction).mockReset().mockResolvedValue(undefined);
-  vi.mocked(deleteTransaction).mockReset().mockResolvedValue(undefined);
+  vi.mocked(deleteTransaction).mockReset().mockResolvedValue('deleted');
   vi.mocked(restoreTransaction).mockReset().mockResolvedValue(undefined);
   useUserStore.setState({ userId: USER_ID, userType: 'telegram', telegramId: USER_ID, userName: 'Шукур' });
   useRecordSheetStore.setState({ target: null, flashId: null });
@@ -420,6 +420,20 @@ describe('#583: a record deleted elsewhere, and a refused delete', () => {
     expect(useRecordSheetStore.getState().target).toMatchObject({ id: 't4' });
     expect(page()).toContain('Не удалил: проверка не пройдена');
     expect(page()).not.toContain('Проверьте связь');
+  });
+
+  it('a delete of it (404): «Удалено» without «Отменить» — it was not deleted here (#588)', async () => {
+    vi.mocked(deleteTransaction).mockResolvedValueOnce('gone');
+    await openT4();
+    await press(button('Удалить операцию'));
+    await settle();
+
+    expect(useRecordSheetStore.getState().target).toBeNull();
+    const toast = visibleEntry(useUndoToastStore.getState().stack, Date.now());
+    expect(toast).toMatchObject({ kind: 'deleted', title: 'Удалено' });
+    expect(toast?.undo).toBeUndefined();
+    await act(async () => useUndoToastStore.getState().undoVisible());
+    expect(restoreTransaction).not.toHaveBeenCalled();
   });
 
   it('a delete the server failed (5xx): «Проверьте связь»', async () => {

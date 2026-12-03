@@ -128,7 +128,7 @@ beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   container = document.createElement('div');
   document.body.appendChild(container);
-  vi.mocked(deleteTransaction).mockReset().mockResolvedValue(undefined);
+  vi.mocked(deleteTransaction).mockReset().mockResolvedValue('deleted');
   useUndoToastStore.getState().clear();
   useUserStore.setState({ userId: USER_ID, userType: 'telegram', telegramId: USER_ID, userName: 'Шукур' });
   openReview();

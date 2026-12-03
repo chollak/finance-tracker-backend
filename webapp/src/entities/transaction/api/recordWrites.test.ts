@@ -11,7 +11,10 @@ import { deleteTransaction, patchTransaction, restoreTransaction } from './mutat
  * back through `restoreTransaction`. The record is the server's (PUT, POST restore).
  */
 
-vi.mock('@/shared/api', () => ({ apiClient: { put: vi.fn(), post: vi.fn(), get: vi.fn() } }));
+vi.mock('@/shared/api', async () => {
+  const { requestFailure } = await vi.importActual<typeof import('@/shared/api/requestFailure')>('@/shared/api/requestFailure');
+  return { apiClient: { put: vi.fn(), post: vi.fn(), get: vi.fn() }, requestFailure };
+});
 vi.mock('./serverRecords', () => ({ createRecord: vi.fn(), deleteRecord: vi.fn(), restoreRecord: vi.fn() }));
 
 const SAVED: Transaction = {
@@ -96,11 +99,22 @@ describe('a record deleted elsewhere (404)', () => {
     client.setQueryData(transactionKeys.record('t4'), SAVED);
     const invalidate = vi.spyOn(client, 'invalidateQueries');
 
-    await expect(deleteTransaction(client, { id: 't4', userId: '900000001' })).resolves.toBeUndefined();
+    await expect(deleteTransaction(client, { id: 't4', userId: '900000001' })).resolves.toBe('gone');
 
     expect(client.getQueryData(transactionKeys.record('t4'))).toBeUndefined();
     const keys = invalidate.mock.calls.map(([filters]) => JSON.stringify(filters?.queryKey));
     expect(keys).toContain(JSON.stringify(transactionKeys.recent('900000001')));
+  });
+
+  it('a record forgotten after a 404 of a change is not known again by «Отменить» — it was not deleted here (#588)', async () => {
+    vi.mocked(apiClient.put).mockRejectedValue(GONE);
+    vi.mocked(restoreRecord).mockResolvedValue(undefined);
+    client.setQueryData(transactionKeys.record('t4'), SAVED);
+
+    await expect(patchTransaction(client, { id: 't4', userId: '900000001', patch: { date: '2026-10-14' } })).rejects.toBe(GONE);
+    await restoreTransaction(client, { id: 't4', userId: '900000001' });
+
+    expect(client.getQueryData(transactionKeys.record('t4'))).toBeUndefined();
   });
 
   it('a delete refused otherwise, or not answered, still fails', async () => {
@@ -129,7 +143,7 @@ describe('«Отменить» after a delete', () => {
     vi.mocked(restoreRecord).mockResolvedValue(undefined);
     client.setQueryData(transactionKeys.record('t4'), SAVED);
 
-    await deleteTransaction(client, { id: 't4', userId: '900000001' });
+    await expect(deleteTransaction(client, { id: 't4', userId: '900000001' })).resolves.toBe('deleted');
     expect(client.getQueryData(transactionKeys.record('t4'))).toBeUndefined();
 
     await restoreTransaction(client, { id: 't4', userId: '900000001' });
