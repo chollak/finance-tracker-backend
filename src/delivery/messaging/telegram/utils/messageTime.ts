@@ -22,7 +22,11 @@ export function messageSentAt(ctx: BotContext): Date | undefined {
  */
 export function messageDay(ctx: BotContext, now: Date = new Date()): string | undefined {
   const sentAt = messageSentAt(ctx);
-  if (!sentAt) return undefined;
+  return sentAt ? sentDay(sentAt, now) : undefined;
+}
+
+/** The day of a message sent at that time — of the phrase «Отправить ещё раз» sends again too (#609). */
+export function sentDay(sentAt: Date, now: Date = new Date()): string {
   const problem = capturedAtProblem(sentAt, now);
   if (problem) {
     logger.warn('The server clock is off: a message was sent ahead of it or more than 30 days before it', {

@@ -6,8 +6,8 @@ import { RU, formatAmount } from '../i18n/ru';
 import { downloadVoiceFile, cleanupFile } from '../utils';
 import { quickAddCategory } from '../utils/userCategories';
 import { assumedThousands, botMessageLog, chatIdOf, guessedIds, sendKeptConfirmation, sendRecordMessage } from '../utils/recordMessageView';
-import { messageClientId, withMessageClientId } from '../utils/messageClientId';
-import { messageDay } from '../utils/messageTime';
+import { messageClientId, telegramClientId, withMessageClientId } from '../utils/messageClientId';
+import { messageDay, sentDay } from '../utils/messageTime';
 import { RecentMediaGroups } from '../utils/recentMediaGroups';
 import { answerAmountQuestion } from './recordHandlers';
 import { parseAmountReply, refusalText } from '../utils/amountReply';
@@ -69,7 +69,21 @@ async function resolveUserId(ctx: BotContext, userModule: UserModule | undefined
   return userModule ? resolveUserIdToUUID(telegramId, userModule) : telegramId;
 }
 
-async function replyWithError(ctx: BotContext, error: unknown): Promise<void> {
+/** The press of «Отправить ещё раз» under a phrase the database did not take (#609). */
+export const CAPTURE_RETRY_CALLBACK = 'capture_retry';
+
+/**
+ * «Не получилось записать» with «Отправить ещё раз», in reply to the phrase (#609): the reply is how the press finds
+ * the phrase again — its text and its message id, so its client id — with nothing kept by the bot, after a restart too.
+ */
+function notSavedWithRetry(phraseMessageId: number) {
+  return {
+    reply_parameters: { message_id: phraseMessageId, allow_sending_without_reply: true },
+    reply_markup: { inline_keyboard: [[{ text: RU.capture.retry, callback_data: CAPTURE_RETRY_CALLBACK }]] },
+  };
+}
+
+async function replyWithError(ctx: BotContext, error: unknown, phraseMessageId?: number): Promise<void> {
   // The chat refuses the bot's messages (#309): an answer would be one more 403
   if (isChatClosed(error)) return;
   // A failed AI call says so in the user's words; its own message («External service error: OpenAI Chat») is for the log
@@ -79,7 +93,8 @@ async function replyWithError(ctx: BotContext, error: unknown): Promise<void> {
   }
   // The database did not take the record (#299): said in the user's words, and that the message can be sent again
   if (error instanceof StorageError) {
-    await ctx.reply(RU.capture.notSaved);
+    if (phraseMessageId === undefined) await ctx.reply(RU.capture.notSaved);
+    else await ctx.reply(RU.capture.notSavedRetry, notSavedWithRetry(phraseMessageId));
     return;
   }
   // Any other error: its message is English and written for the log and the API (#302), the chat gets the bot's words
@@ -258,6 +273,9 @@ export function registerMessageHandlers(
   const textHandler = createTextMessageHandler(userModule, subscriptionModule);
   const voiceHandler = createVoiceMessageHandler(userModule, subscriptionModule);
 
+  // «Отправить ещё раз» under a phrase the database did not take (#609)
+  bot.action(CAPTURE_RETRY_CALLBACK, createCaptureRetryHandler(userModule));
+
   // If subscription module is provided, apply limit checking middleware
   if (subscriptionModule && userModule) {
     const checkTransactionLimit = createTelegramCheckLimitMiddleware(
@@ -346,60 +364,151 @@ export function createTextMessageHandler(userModule?: UserModule, _subscriptionM
         return;
       }
 
-      const { quickCaptureModule } = ctx.modules;
-
       await sendProcessingFeedback(ctx);
-
-      // Telegram is a client of the shared capture boundary; parsing, the conservative
-      // semantic safeguards and persistence all stay inside it.
-      // The message's client id: sent again after a restart, it does not write its records twice (FT-167). Its day:
-      // read the morning after, an evening's phrase is still the evening's (FT-182)
-      const inputDay = messageDay(ctx);
-      const result = await quickCaptureModule.getQuickCaptureService().capture({
-        text,
-        userId,
-        source: 'telegram',
-        ...withMessageClientId(ctx),
-        ...(inputDay ? { inputDay } : {}),
-      });
-
-      const withoutAmount = result.withoutAmount ?? [];
-      const notWritten = result.notWritten ?? [];
-      if (result.transactions.length === 0 && result.debts.length === 0 && withoutAmount.length === 0) {
-        // Nothing to write: say how to write it, with an example (FT-123) — or what was refused and why (#299)
-        if (notWritten.length > 0) await ctx.reply(notWrittenText(notWritten));
-        else await ctx.reply(RU.capture.notUnderstood, { parse_mode: 'HTML' });
-        return;
-      }
-
-      // One confirmation for all records of the phrase (FT-122); what had no amount is asked (FT-123)
-      await sendRecordMessage(ctx, {
-        userId,
-        recordIds: result.transactions.map(tx => tx.id),
-        guessed: guessedIds(result.transactions),
-        assumed: assumedThousands(result.transactions),
-        missing: withoutAmount,
-      });
-      // What the phrase named but the bot refused to write, after what it did write (#299)
-      if (notWritten.length > 0) await ctx.reply(notWrittenText(notWritten));
-
-      // Process each debt
-      for (const debt of result.debts) {
-        await sendDebtResponse(ctx, debt, false);
-      }
-
-      // Transactions are counted against the free limit by CreateTransactionUseCase, once per
-      // created transaction; counting here as well doubled the usage.
     } catch (error) {
-      // How long the phrase was, not its words (#269)
-      logger.error('Text message error', error instanceof Error ? error : new Error(String(error)), {
-        userId,
-        textLength: text.length,
-      });
-
+      logger.error('Text message error', error instanceof Error ? error : new Error(String(error)), { userId, textLength: text.length });
       await replyWithError(ctx, error);
+      return;
     }
+
+    // The message's client id: sent again after a restart, it does not write its records twice (FT-167). Its day:
+    // read the morning after, an evening's phrase is still the evening's (FT-182)
+    const clientId = messageClientId(ctx);
+    const inputDay = messageDay(ctx);
+    await capturePhrase(ctx, {
+      text,
+      userId,
+      ...(clientId ? { clientId } : {}),
+      ...(inputDay ? { inputDay } : {}),
+      ...(ctx.message ? { messageId: ctx.message.message_id } : {}),
+    });
   };
+}
+
+/** A phrase to write: its text, whose it is, and the message it came in — its client id, day and id (#609). */
+interface PhraseCapture {
+  text: string;
+  userId: string;
+  clientId?: string;
+  inputDay?: string;
+  messageId?: number;
+}
+
+/**
+ * Writes the phrase and answers it: the confirmation, what was refused, the debts. A write the database did not take is
+ * answered with «Отправить ещё раз» (#609). Shared by a text message and that button.
+ */
+async function capturePhrase(ctx: BotContext, phrase: PhraseCapture): Promise<void> {
+  const { text, userId } = phrase;
+  try {
+    // Telegram is a client of the shared capture boundary; parsing, the conservative
+    // semantic safeguards and persistence all stay inside it.
+    const result = await ctx.modules.quickCaptureModule.getQuickCaptureService().capture({
+      text,
+      userId,
+      source: 'telegram',
+      ...(phrase.clientId ? { clientId: phrase.clientId } : {}),
+      ...(phrase.inputDay ? { inputDay: phrase.inputDay } : {}),
+    });
+
+    const withoutAmount = result.withoutAmount ?? [];
+    const notWritten = result.notWritten ?? [];
+    if (result.transactions.length === 0 && result.debts.length === 0 && withoutAmount.length === 0) {
+      // Nothing to write: say how to write it, with an example (FT-123) — or what was refused and why (#299)
+      if (notWritten.length > 0) await ctx.reply(notWrittenText(notWritten));
+      else await ctx.reply(RU.capture.notUnderstood, { parse_mode: 'HTML' });
+      return;
+    }
+
+    // One confirmation for all records of the phrase (FT-122); what had no amount is asked (FT-123)
+    await sendRecordMessage(ctx, {
+      userId,
+      recordIds: result.transactions.map(tx => tx.id),
+      guessed: guessedIds(result.transactions),
+      assumed: assumedThousands(result.transactions),
+      missing: withoutAmount,
+    });
+    // What the phrase named but the bot refused to write, after what it did write (#299)
+    if (notWritten.length > 0) await ctx.reply(notWrittenText(notWritten));
+
+    for (const debt of result.debts) {
+      await sendDebtResponse(ctx, debt, false);
+    }
+
+    // Transactions are counted against the free limit by CreateTransactionUseCase, once per
+    // created transaction; counting here as well doubled the usage.
+  } catch (error) {
+    // How long the phrase was, not its words (#269)
+    logger.error('Text message error', error instanceof Error ? error : new Error(String(error)), {
+      userId,
+      textLength: text.length,
+    });
+
+    await replyWithError(ctx, error, phrase.messageId);
+  }
+}
+
+interface PhraseToRetry {
+  text: string;
+  clientId: string;
+  inputDay: string;
+  messageId: number;
+}
+
+/**
+ * The phrase «Отправить ещё раз» was sent under: `gone` when the answer no longer replies to a text — deleted, or the
+ * answer is older than Telegram shows with a press — and `others` when someone else wrote it (a group).
+ */
+function phraseToRetry(ctx: BotContext): PhraseToRetry | 'gone' | 'others' {
+  const answer = ctx.callbackQuery?.message;
+  const phrase = answer && 'reply_to_message' in answer ? answer.reply_to_message : undefined;
+  const botId = ctx.botInfo?.id;
+  const chatId = ctx.chat?.id;
+  if (!phrase || !('text' in phrase) || typeof botId !== 'number' || typeof chatId !== 'number') return 'gone';
+  if (phrase.from?.id === undefined || phrase.from.id !== ctx.from?.id) return 'others';
+  return {
+    text: phrase.text,
+    clientId: telegramClientId(botId, chatId, phrase.message_id),
+    inputDay: sentDay(new Date(phrase.date * 1000)),
+    messageId: phrase.message_id,
+  };
+}
+
+/**
+ * «Отправить ещё раз» (#609): the phrase again, with the client id of the message it was written in — not a new one.
+ * A write that did land after all is then found by it (FT-106) and confirmed, not written twice; one that did not is
+ * written now. Dated by the day the phrase was sent (FT-182). The phrase is read from the message the answer replies
+ * to, so the button works after a restart; when it is gone the press says so. The button goes once pressed. The free
+ * limit is not asked again: it let this phrase in, and nothing was written.
+ */
+export function createCaptureRetryHandler(userModule?: UserModule) {
+  return async function retryCapture(ctx: BotContext): Promise<void> {
+    const phrase = phraseToRetry(ctx);
+    if (phrase === 'gone' || phrase === 'others') {
+      await ctx.answerCbQuery(RU.capture.retryGone).catch(() => undefined);
+      // Someone else's phrase keeps its button for its author
+      if (phrase === 'gone') await dropRetryButton(ctx);
+      return;
+    }
+    await ctx.answerCbQuery().catch(() => undefined);
+    await dropRetryButton(ctx);
+
+    let userId: string;
+    try {
+      userId = await resolveUserId(ctx, userModule);
+    } catch (error) {
+      logger.error('Capture retry error: the user was not looked up', error as Error, { telegramId: ctx.from?.id });
+      await replyWithError(ctx, error, phrase.messageId);
+      return;
+    }
+    await sendProcessingFeedback(ctx);
+    await capturePhrase(ctx, { ...phrase, userId });
+  };
+}
+
+/** Takes «Отправить ещё раз» off its message; a message Telegram no longer edits keeps it — a press there is safe. */
+async function dropRetryButton(ctx: BotContext): Promise<void> {
+  await ctx.editMessageReplyMarkup(undefined).catch(() => undefined);
 }
 
 /**

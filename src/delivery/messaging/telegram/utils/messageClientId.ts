@@ -15,6 +15,11 @@ export function messageClientId(ctx: BotContext): string | undefined {
   const chatId = ctx.chat?.id;
   const messageId = ctx.message?.message_id;
   if (typeof botId !== 'number' || typeof chatId !== 'number' || typeof messageId !== 'number') return undefined;
+  return telegramClientId(botId, chatId, messageId);
+}
+
+/** The client id of a chat message by its parts — of the phrase «Отправить ещё раз» sends again too (#609). */
+export function telegramClientId(botId: number, chatId: number, messageId: number): string {
   return `tg-${botId}-${chatId}-${messageId}`;
 }
 
