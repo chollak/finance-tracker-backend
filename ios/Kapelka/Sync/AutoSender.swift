@@ -25,13 +25,20 @@ struct AutoSender: Sendable {
     let queue: CaptureQueue
     /// After the queue: the copy comes up to the server (#481, at most once in 10 s by itself).
     var onConnected: @Sendable () async -> Void = {}
+    /// How a path was taken: `false` at once without a connection, `true` after the queue and `onConnected`. A seam for
+    /// the tests (#564), which wait for it instead of a sleep; the app passes nothing.
+    var handled: @Sendable (_ sent: Bool) -> Void = { _ in }
 
     func start() {
-        watcher.start { [queue, onConnected] satisfied in
-            guard satisfied else { return }
+        watcher.start { [queue, onConnected, handled] satisfied in
+            guard satisfied else {
+                handled(false)
+                return
+            }
             Task {
                 await queue.flush()
                 await onConnected()
+                handled(true)
             }
         }
     }
