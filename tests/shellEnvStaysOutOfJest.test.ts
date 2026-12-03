@@ -20,14 +20,18 @@ describe('a variable of the shell or CI does not decide a test (#406)', () => {
 
   /**
    * The variables a file reads (#612): `process.env.X`, `process.env['X']`, `const { X, Y: y = '1' } = process.env`,
-   * and `X` or `['X']` of a name the file gives `process.env` (`const env = process.env`). Only names in capitals:
+   * and `X` or `['X']` of a name the file gives `process.env` (`const env = process.env`), each with `?.` too. The
+   * name may carry a type, an `as`, or be a parameter's default (`(env = process.env)`, #618). Only names in capitals:
    * the application's settings are written so; a lowercase one is npm's own (`npm_package_version`), set by npm for
    * a script and never by a shell for a test.
    */
   const keysReadIn = (text: string): string[] => {
     const keys: string[] = [];
     const reads = (owner: string) =>
-      new RegExp(`(?<![\\w$.])${owner}(?:\\.([A-Z][A-Z0-9_]*)|\\[\\s*['"]([A-Z][A-Z0-9_]*)['"]\\s*\\])`, 'g');
+      new RegExp(
+        `(?<![\\w$.])${owner}(?:\\??\\.([A-Z][A-Z0-9_]*)|(?:\\?\\.)?\\[\\s*['"]([A-Z][A-Z0-9_]*)['"]\\s*\\])`,
+        'g',
+      );
     for (const match of text.matchAll(reads('process\\.env'))) keys.push(match[1] ?? match[2]);
     for (const match of text.matchAll(/\{([^{}]*)\}\s*=\s*process\.env\b/g)) {
       for (const entry of match[1].split(',')) {
@@ -35,7 +39,9 @@ describe('a variable of the shell or CI does not decide a test (#406)', () => {
         if (name) keys.push(name);
       }
     }
-    for (const alias of text.matchAll(/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*process\.env\s*(?:;|\n)/g)) {
+    // `process.env` itself given a name, not one of its values: no `.`, `?.` or `[` after it
+    const aliases = /([A-Za-z_$][\w$]*)\s*(?::[^=;\n]+)?(?<![=!<>])=\s*process\.env\b(?!\s*(?:\??\.|\[))/g;
+    for (const alias of text.matchAll(aliases)) {
       for (const match of text.matchAll(reads(alias[1]))) keys.push(match[1] ?? match[2]);
     }
     return keys;
@@ -58,6 +64,13 @@ describe('a variable of the shell or CI does not decide a test (#406)', () => {
     ["const { ALPHA, BETA: beta = '1' } = process.env;", ['ALPHA', 'BETA']],
     ["const env = process.env;\nconst a = env.ALPHA ?? env['BETA'];", ['ALPHA', 'BETA']],
     ['const version = process.env.npm_package_version;', []],
+    // #618: an optional chain, a name with a type, `as`, a parameter's default
+    ['process.env?.ALPHA ?? process.env?.[\'BETA\']', ['ALPHA', 'BETA']],
+    ['const env: NodeJS.ProcessEnv = process.env;\nconst a = env.ALPHA;', ['ALPHA']],
+    ['const env = process.env as Record<string, string | undefined>;\nconst a = env.ALPHA;', ['ALPHA']],
+    ['function read(env = process.env) {\n  return env.ALPHA;\n}', ['ALPHA']],
+    ['export const read = (env: NodeJS.ProcessEnv = process.env) => env?.ALPHA;', ['ALPHA']],
+    ['const a = process.env.ALPHA;\nconst b = a.length;', ['ALPHA']],
   ])('finds what %j reads (#612)', (text, keys) => {
     expect(keysReadIn(text)).toEqual(keys);
   });
