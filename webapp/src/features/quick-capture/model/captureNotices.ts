@@ -4,8 +4,8 @@ import { insideTelegram } from '@/shared/lib/telegram';
 import type { CapturedNotWritten } from './types';
 
 /**
- * The short notices of the composer and the review (FT-114), shown as an info toast (Toast.md: two lines,
- * the second cut with an ellipsis): what went wrong and what to do. Nothing here claims a record was saved.
+ * The short notices of the composer and the review (FT-114), shown as an info toast (Toast.md: a title and
+ * a second line of up to two, then an ellipsis — #567): what went wrong and what to do. Nothing here claims a record was saved.
  */
 export interface CaptureNotice {
   title: string;
@@ -101,7 +101,7 @@ export function notWrittenLines(items: readonly CapturedNotWritten[]): string[] 
 /**
  * The toast for a phrase the server wrote nothing of, some of it refused (#558): the names, and the reason — one for
  * all when they share it. When they differ, the reason of the first only and how many more: the second line of a toast
- * is one line cut short (Toast.md), and «машина — …; такси — без суммы» would lose the second reason to the ellipsis.
+ * holds two lines at most (Toast.md, #567), and a reason per name would lose the later ones to the ellipsis.
  * The refused come first, as on the review screen and in the iOS app. Null when nothing was refused.
  */
 export function notWrittenNotice(items: readonly CapturedNotWritten[], withoutAmount: readonly string[]): CaptureNotice | null {
