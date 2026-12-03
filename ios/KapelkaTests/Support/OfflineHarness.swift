@@ -119,6 +119,6 @@ enum OperationReply {
 
     static let gone: FakeTransport.Reply = .http(
         404,
-        body: #"{"success":false,"error":{"code":"NOT_FOUND","message":"Transaction not found: rec-1","timestamp":"2026-12-02T10:00:00.000Z"}}"#
+        body: #"{"success":false,"error":{"code":"NOT_FOUND","message":"Transaction not found: rec-1","timestamp":"2026-12-02T10:00:00.000Z","context":{"resource":"transaction"}}}"#
     )
 }
