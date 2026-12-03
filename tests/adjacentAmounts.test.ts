@@ -70,7 +70,7 @@ describe('two amounts in a row (FT-205)', () => {
   it.each(['кофе 25 000, 18 000', 'обед 45000 5,10', 'такси 25000 300', 'обед 45000 500'])('«%s» is not one amount: the AI reads it', async phrase => {
     const { analyzeInput, useCase } = makeText();
 
-    await useCase.execute(phrase, 'user1');
+    await useCase.execute(phrase, 'user1', { source: 'miniapp' });
 
     expect(analyzeInput).toHaveBeenCalledTimes(1);
   });
@@ -78,7 +78,7 @@ describe('two amounts in a row (FT-205)', () => {
   it('writes the two amounts the AI reads from «кофе 25 000, 18 000», with nothing said about thousands', async () => {
     const { create, useCase } = makeText(aiReading(25_000, 18_000));
 
-    const result = await useCase.execute('кофе 25 000, 18 000', 'user1');
+    const result = await useCase.execute('кофе 25 000, 18 000', 'user1', { source: 'miniapp' });
 
     expect(amountsWritten(create)).toEqual([25_000, 18_000]);
     expect(result.transactions.flatMap(record => record.assumptions ?? [])).not.toContainEqual(expect.objectContaining({ kind: 'thousands' }));
@@ -87,7 +87,7 @@ describe('two amounts in a row (FT-205)', () => {
   it('reads a bare second number of «такси 18 000 45» as thousands, as it reads one alone', async () => {
     const { create, useCase } = makeText(aiReading(18_000, 45));
 
-    const result = await useCase.execute('такси 18 000 45', 'user1');
+    const result = await useCase.execute('такси 18 000 45', 'user1', { source: 'miniapp' });
 
     expect(amountsWritten(create)).toEqual([18_000, 45_000]);
     expect(result.transactions[1].assumptions).toContainEqual({ kind: 'thousands', written: '45', amount: 45_000 });
@@ -96,7 +96,7 @@ describe('two amounts in a row (FT-205)', () => {
   it('still reads «кофе 25 000, такси 18 000» as two amounts', async () => {
     const { create, useCase } = makeText(aiReading(25_000, 18_000));
 
-    await useCase.execute('кофе 25 000, такси 18 000', 'user1');
+    await useCase.execute('кофе 25 000, такси 18 000', 'user1', { source: 'miniapp' });
 
     expect(amountsWritten(create)).toEqual([25_000, 18_000]);
   });
@@ -104,7 +104,7 @@ describe('two amounts in a row (FT-205)', () => {
   it('pulls an AI that took a phone number for the amount back onto the marked one, as before', async () => {
     const { create, useCase } = makeText(aiReading(998_901_234_567));
 
-    await useCase.execute('кофе 25000 сум +998 90 123 45 67', 'user1');
+    await useCase.execute('кофе 25000 сум +998 90 123 45 67', 'user1', { source: 'miniapp' });
 
     expect(create.mock.calls[0][0]).toEqual(expect.objectContaining({ amount: 25_000, needsReview: true }));
   });

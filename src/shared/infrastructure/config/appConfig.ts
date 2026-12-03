@@ -57,7 +57,6 @@ export class AppConfig {
   static readonly OPENAI_TIMEOUT_MS = intFromEnv(process.env.OPENAI_TIMEOUT_MS, 20_000, 1, MAX_TIMER_MS);
   // Text only: a voice upload is not retried (the SDK would resend the stream it already read)
   static readonly OPENAI_MAX_RETRIES = intFromEnv(process.env.OPENAI_MAX_RETRIES, 1, 0, 5);
-  static readonly DEFAULT_LANGUAGE = process.env.DEFAULT_LANGUAGE || 'ru';
 
   // File Processing
   static readonly DOWNLOADS_PATH = process.env.DOWNLOADS_PATH || './downloads';

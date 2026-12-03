@@ -138,7 +138,7 @@ describe('a bare brand on the text fast path (FT-150)', () => {
   it.each(['яндекс 20000', 'yandex 20000', 'uber 20000', 'убер 20000'])('«%s» goes to the AI, and its choice is a guess', async phrase => {
     openAI.analyzeInput.mockResolvedValue(answer('Транспорт', 20000, phrase.split(' ')[0]));
 
-    const result = await capture.execute(phrase, 'user-1');
+    const result = await capture.execute(phrase, 'user-1', { source: 'miniapp' });
 
     expect(openAI.analyzeInput).toHaveBeenCalledTimes(1);
     expect(result.transactions[0].category).toBe('Транспорт');
@@ -146,7 +146,7 @@ describe('a bare brand on the text fast path (FT-150)', () => {
   });
 
   it.each(['такси 18000', 'яндекс такси 18000', 'yandex go 18000', 'Яндекс Го 18000', 'uber taxi 18000'])('«%s» is «Транспорт» without the AI', async phrase => {
-    const result = await capture.execute(phrase, 'user-1');
+    const result = await capture.execute(phrase, 'user-1', { source: 'miniapp' });
 
     expect(openAI.analyzeInput).not.toHaveBeenCalled();
     expect(result.transactions[0]).toEqual(expect.objectContaining({ category: 'Транспорт', amount: 18000 }));
@@ -158,8 +158,8 @@ describe('a bare brand on the text fast path (FT-150)', () => {
       .mockResolvedValueOnce(answer('Связь', 99000, 'Яндекс Плюс'))
       .mockResolvedValueOnce(answer('Кафе', 120000, 'Uber Eats'));
 
-    const plus = await capture.execute('яндекс плюс 99000', 'user-1');
-    const eats = await capture.execute('uber eats 120000', 'user-1');
+    const plus = await capture.execute('яндекс плюс 99000', 'user-1', { source: 'miniapp' });
+    const eats = await capture.execute('uber eats 120000', 'user-1', { source: 'miniapp' });
 
     expect(openAI.analyzeInput.mock.calls.map(([text]) => text)).toEqual(['яндекс плюс 99000', 'uber eats 120000']);
     expect(plus.transactions[0].category).toBe('Связь');
@@ -171,7 +171,7 @@ describe('a bare brand on the text fast path (FT-150)', () => {
     async phrase => {
       openAI.analyzeInput.mockRejectedValue(new Error('401 Incorrect API key'));
 
-      const result = await capture.execute(phrase, 'user-1');
+      const result = await capture.execute(phrase, 'user-1', { source: 'miniapp' });
 
       expect(result.transactions[0].category).toBe('Другое');
       expect(guessOf(result.transactions[0].assumptions)).toEqual({ kind: 'category', name: 'Другое' });
@@ -182,10 +182,10 @@ describe('a bare brand on the text fast path (FT-150)', () => {
     fs.writeFileSync(path.join(tempDir, 'data', 'patterns.json'), JSON.stringify(OLD_SEED_FILE));
     openAI.analyzeInput.mockResolvedValue(answer('Транспорт', 20000, 'Яндекс'));
 
-    await capture.execute('yandex 20000', 'user-1');
-    await capture.execute('яндекс 20000', 'user-1');
+    await capture.execute('yandex 20000', 'user-1', { source: 'miniapp' });
+    await capture.execute('яндекс 20000', 'user-1', { source: 'miniapp' });
     // The other words of the same pattern still give the category
-    const refuelled = await capture.execute('заправился 20000', 'user-1');
+    const refuelled = await capture.execute('заправился 20000', 'user-1', { source: 'miniapp' });
 
     expect(openAI.analyzeInput.mock.calls.map(([text]) => text)).toEqual(['yandex 20000', 'яндекс 20000']);
     expect(refuelled.transactions[0].category).toBe('Транспорт');
@@ -198,7 +198,7 @@ describe('a bare brand on the text fast path (FT-150)', () => {
     }));
     openAI.analyzeInput.mockResolvedValue(answer('Кафе', 120000, 'Убер итс'));
 
-    const eats = await capture.execute('убер итс 120000', 'user-1');
+    const eats = await capture.execute('убер итс 120000', 'user-1', { source: 'miniapp' });
 
     expect(openAI.analyzeInput).toHaveBeenCalledTimes(1);
     expect(eats.transactions[0].category).toBe('Кафе');

@@ -142,6 +142,7 @@ const transcription = await openai.audio.transcriptions.create({
 
 **Система обучения:**
 - Читает runtime-паттерны из ignored `data/patterns.json`; если файла нет, использует tracked seed `data/patterns.seed.json`
+- Файл читается один раз, пока он тот же (#308): слова, догадки, промпт и магазины одной фразы берут прочитанное, а новый файл — его записал этот процесс или другой — узнаётся по `stat` (inode, размер, время) и читается снова. Чтение для правки всегда идёт с диска
 - Добавляет learned category keywords
 - Добавляет merchant aliases
 - Улучшает точность парсинга на основе прошлых исправлений

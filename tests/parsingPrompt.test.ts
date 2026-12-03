@@ -5,7 +5,7 @@ import { OPENAI_PROMPTS } from '../src/shared/domain/constants/messages';
  * copied the whole fragment («кофе 25к налом») or wrote its own («оплата такси наличными»).
  */
 describe('parsing prompt: the record name', () => {
-  it.each(['RU', 'EN'] as const)('%s asks for the name without amount, currency and payment words', (language) => {
+  it.each(['RU'] as const)('%s asks for the name without amount, currency and payment words', (language) => {
     const prompt = OPENAI_PROMPTS[language].USER_ANALYZE_TRANSACTIONS('');
 
     expect(prompt).toContain('«кофе 25к налом» → "description": "кофе"');

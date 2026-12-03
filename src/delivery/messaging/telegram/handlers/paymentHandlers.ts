@@ -9,6 +9,7 @@ import { SubscriptionModule } from '../../../../modules/subscription/subscriptio
 import { TelegramPaymentService } from '../../../../modules/subscription/infrastructure/TelegramPaymentService';
 import { SUBSCRIPTION_PRICE_STARS } from '../../../../modules/subscription/domain/subscription';
 import { BotContext } from '../types';
+import { commandTrigger } from '../utils/command';
 import { createLogger, LogCategory } from '../../../../shared/infrastructure/logging';
 
 const logger = createLogger(LogCategory.TELEGRAM);
@@ -34,7 +35,7 @@ export function registerPaymentHandlers(
   paymentService: TelegramPaymentService
 ): void {
   // Command to show subscription info and buy button
-  bot.command('premium', async (ctx) => {
+  bot.command(commandTrigger('premium'), async (ctx) => {
     try {
       const userId = await getUserId(ctx);
       const status = await subscriptionModule
@@ -200,7 +201,7 @@ export function registerPaymentHandlers(
   });
 
   // Command to cancel subscription
-  bot.command('cancel_subscription', async (ctx) => {
+  bot.command(commandTrigger('cancel_subscription'), async (ctx) => {
     try {
       // Get user UUID
       const userId = await getUserId(ctx);

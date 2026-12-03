@@ -192,8 +192,11 @@ export interface AmountAnswer {
 }
 
 export interface TextInputOptions {
-  /** Where the text came from; recorded on every record (FT-103). */
-  source?: RecordSource;
+  /**
+   * Where the text came from; recorded on every record (FT-103). Required, as `VoiceInput.source` is (#234): a new
+   * caller does not get another's source silently (#308).
+   */
+  source: RecordSource;
   /** The client's id for the capture (FT-106); its records get «<id>», «<id>:1», … */
   clientId?: string;
   /**
@@ -220,8 +223,8 @@ export class ProcessTextInputUseCase {
     this.writer = new ParsedRecordWriter(createTransactionUseCase, createDebtUseCase);
   }
 
-  async execute(text: string, userId: string, options: TextInputOptions = {}): Promise<ProcessedTransaction> {
-    const source: RecordSource = options.source ?? 'miniapp';
+  async execute(text: string, userId: string, options: TextInputOptions): Promise<ProcessedTransaction> {
+    const { source } = options;
     // The user's day, not the UTC one: before 05:00 in Tashkent that is still yesterday (FT-175)
     const today = options.today ?? todayDateOnly();
 
@@ -300,7 +303,7 @@ export class ProcessTextInputUseCase {
     item: ItemWithoutAmount,
     answer: AmountAnswer,
     userId: string,
-    options: TextInputOptions = {}
+    options: TextInputOptions
   ): Promise<DetectedTransaction | { refused: NotWrittenItem }> {
     const text = `${item.description} ${answer.readAs ?? answer.text}`.trim();
     const today = options.today ?? todayDateOnly();
@@ -326,7 +329,7 @@ export class ProcessTextInputUseCase {
       itemCount: 1,
       // One record per answer: its id as is (FT-167)
       clientId: options.clientId,
-      source: options.source ?? 'miniapp',
+      source: options.source,
       userId,
       // The parser chose the item's category when it read the phrase
       fastPath: false,
