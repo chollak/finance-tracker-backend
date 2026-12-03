@@ -8,7 +8,7 @@ import Foundation
 /// which a later «Записал: …» replaces, and a refusal on the phone.
 enum PaymentNotice {
     /// `nil` when the server answered: the pass has said it already.
-    static func notice(for capture: Capture, _ state: QueueState, configured: Bool, now: Date = Date()) -> Notice? {
+    static func notice(for capture: Capture, _ state: QueueState, configured: Bool, now: Date) -> Notice? {
         let id = capture.clientId.uuidString
         switch capture.state {
         case .sent:

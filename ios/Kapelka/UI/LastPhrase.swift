@@ -15,7 +15,7 @@ struct LastPhrase: Equatable, Sendable {
             case noAnswer
             /// Went before, and the queue kept no reason: «Уйдёт позже» (#249).
             case later
-            /// 429: until `QueueState.notBefore`.
+            /// 429: until `QueueState.notBefore`, or «уйдёт позже» when the server named no time (#543).
             case busy
             case notConfigured
             case tokenRefused
@@ -205,6 +205,10 @@ struct LastPhrase: Equatable, Sendable {
             return card(.offline, "Нет связи — уйдёт, когда появится сеть", sendNow: true)
         case .noAnswer?:
             return card(.noAnswer, "Сервер не ответил — уйдёт позже", sendNow: true)
+        case .busy? where QueueStatus.asksToWait(state, now: context.now):
+            // 429 without a time: no pause to wait out, so the queue does not send it by itself — the words of
+            // «Отправить очередь» (#543), and «Отправить сейчас» tries now
+            return card(.busy, "Сервер просит подождать — уйдёт позже", sendNow: true)
         case .busy?:
             // The pause is over: the queue sends it now
             return sending

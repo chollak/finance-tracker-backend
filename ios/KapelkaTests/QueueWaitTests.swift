@@ -103,7 +103,7 @@ struct QueueWaitTests {
         #expect(after.notBefore != nil)
         #expect(QueueStatus.afterSending(after, configured: true, now: harness.clock.now) == "В очереди: 1 — уйдёт позже")
         #expect(JournalText.queueSent(before: paused, after: after, configured: true, now: harness.clock.now)
-            == "отправка: ждут 1 — не успела, уйдёт позже")
+            == "отправка: ждут 1 — пауза сервера прошла, уйдёт позже")
     }
 
     @Test("удалена последняя ждущая — причины нет; другая ещё ждёт — причина остаётся")

@@ -202,6 +202,21 @@ struct LastPhraseTests {
         #expect(texts(card(pause, now: Self.inputTime.addingTimeInterval(16 * 60))) == ["Отправляю…"])
     }
 
+    @Test("429 без Retry-After — карточка и «Отправить очередь» говорят одно: просит подождать, уйдёт позже (#543)")
+    func busyWithoutTime() throws {
+        let capture = phrase("кофе 25к", attempts: 1)
+        let busy = state([capture]) { $0.wait = .busy }
+        let shown = try #require(card(busy))
+
+        #expect(texts(shown) == ["Сервер просит подождать — уйдёт позже"])
+        #expect(shown.lines.map(\.kind) == [.busy])
+        #expect(QueueStatus.afterSending(busy, configured: true, now: Self.inputTime)
+            == "В очереди: 1 — сервер просит подождать, уйдёт позже")
+        // No time to wait for: the queue does not send it by itself, a try now may go
+        #expect(shown.offersSendNow)
+        #expect(shown.deletion == .fromPhone(capture.clientId))
+    }
+
     @Test("нет адреса и токена, токен не принят — с кнопкой «Настройки»")
     func settings() throws {
         let capture = phrase("кофе 25к")

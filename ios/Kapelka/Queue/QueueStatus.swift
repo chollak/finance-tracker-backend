@@ -5,7 +5,7 @@ import Foundation
 enum QueueStatus {
     /// What «Отправить очередь» answers once it has sent what it could: «В очереди: N — » and why, in the words of the
     /// payment's notice (#236).
-    static func afterSending(_ state: QueueState, configured: Bool, now: Date = Date()) -> String {
+    static func afterSending(_ state: QueueState, configured: Bool, now: Date) -> String {
         if let problem = problem(state, configured: configured) { return problem }
         let pending = pendingCount(state)
         return pending > 0 ? "В очереди: \(pending) — \(whyLater(state, now: now))" : "Всё отправлено"
@@ -14,7 +14,7 @@ enum QueueStatus {
     /// Why a record goes later, by the reason the queue kept (`QueueWait`), as the card on «Записать» says it (FT-252,
     /// FT-256): after the dash of the payment's notice and of «Отправить очередь» (#236). The settings and the token
     /// come before it, each with its own words.
-    static func whyLater(_ state: QueueState, now: Date = Date()) -> String {
+    static func whyLater(_ state: QueueState, now: Date) -> String {
         switch state.wait {
         case .offline?:
             return "нет связи, уйдёт, когда появится сеть"

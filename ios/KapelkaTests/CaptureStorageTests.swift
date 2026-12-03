@@ -57,6 +57,14 @@ struct CaptureStorageTests {
         #expect(try harness.store.load().captures.count == 1)
     }
 
+    @Test("ошибка ввода под полем — одни слова на экране и для VoiceOver; пустая фраза молчит (#543)")
+    func typingProblem() {
+        #expect(CaptureText.problem(CaptureTextError.tooLong) == "Длиннее 2000 символов — сократите")
+        #expect(CaptureText.problem(QueueError.unavailable)
+            == "Не сохранилось на телефоне: очередь на телефоне пока закрыта — разблокируйте телефон и попробуйте ещё раз")
+        #expect(CaptureText.problem(CaptureTextError.empty) == nil)
+    }
+
     @Test("отправленных хранится 50 последних; ждущие не удаляются")
     func keepsFiftyFinished() async throws {
         let harness = try QueueHarness()

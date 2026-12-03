@@ -64,6 +64,25 @@ final class ExpenseJournalTests {
         #expect(run.outcome == .finished(ms: 0))
     }
 
+    @Test("сервер просит подождать (429) — пауза по часам очереди, не телефона: «просит подождать» (#543)")
+    func busyByQueueClock() async throws {
+        // The queue's clock is a test one, far from the phone's: the phone's would put the pause long over
+        let harness = try QueueHarness(transport: FakeTransport([
+            .http(429, body: ServerReply.rateLimited, headers: ["Retry-After": "120"]),
+        ]))
+        let journal = journals.makeJournal()
+        let speech = FakeSpeech()
+        let (voice, runs) = makeVoice(harness, journal: journal, speech: speech)
+
+        await press(ListenRequest(), journal: journal, voice: voice, runs: runs)
+        #expect(await eventually { await speech.isListening })
+        speech.hear("кофе 25 тысяч")
+
+        let run = try #require(await allEnded(journal).first)
+        #expect(run.texts.last == "отправка: сервер просит подождать")
+        #expect(run.outcome == .finished(ms: 0))
+    }
+
     @Test("приложение закрылось посреди отправки фразы — «оборвана», но фраза цела в очереди и уйдёт")
     func closedWhileSending() async throws {
         // The PC asleep behind Tailscale: the send hangs until the app is gone

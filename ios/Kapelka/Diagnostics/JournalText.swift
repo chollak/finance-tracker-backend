@@ -59,7 +59,7 @@ enum JournalText {
     }
 
     /// What became of one record once the send is over.
-    static func sent(_ clientId: UUID, _ state: QueueState, configured: Bool, now: Date = Date()) -> String {
+    static func sent(_ clientId: UUID, _ state: QueueState, configured: Bool, now: Date) -> String {
         guard let capture = state.captures.first(where: { $0.clientId == clientId }) else {
             return "отправка: запись удалена"
         }
@@ -74,7 +74,7 @@ enum JournalText {
     }
 
     /// «Отправить очередь»: the whole queue.
-    static func queueSent(before: QueueState, after: QueueState, configured: Bool, now: Date = Date()) -> String {
+    static func queueSent(before: QueueState, after: QueueState, configured: Bool, now: Date) -> String {
         guard QueueStatus.pendingCount(before) > 0 else { return "отправка: нечего отправлять" }
         let pending = QueueStatus.pendingCount(after)
         guard pending > 0 else { return "отправка: всё отправлено" }
@@ -91,9 +91,11 @@ enum JournalText {
         case .noAnswer?:
             return "сервер не ответил"
         case .busy?, nil:
-            // No reason kept: the server answered the records before it, and the time ran out on this one (#219); or
-            // the 429 pause is over
-            return QueueStatus.asksToWait(state, now: now) ? "сервер просит подождать" : "не успела, уйдёт позже"
+            if QueueStatus.asksToWait(state, now: now) { return "сервер просит подождать" }
+            // Only a 429 with a time leaves `notBefore`, any other answer takes it off: the pause is over, and the
+            // record waits for the next send (#543). Without it the server answered the records before it, and the
+            // time ran out on this one (#219)
+            return state.notBefore == nil ? "не успела, уйдёт позже" : "пауза сервера прошла, уйдёт позже"
         }
     }
 

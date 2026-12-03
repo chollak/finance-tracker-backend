@@ -31,7 +31,7 @@ struct PaymentNoticeTests {
         var state = QueueState()
         state.wait = wait
         state.notBefore = notBefore
-        return PaymentNotice.notice(for: waiting(), state, configured: true)?.body
+        return PaymentNotice.notice(for: waiting(), state, configured: true, now: Date())?.body
     }
 
     @Test("нет связи — «уйдёт, когда появится сеть»; сервер не ответил — «уйдёт позже»; 429 — «просит подождать»")
@@ -54,7 +54,7 @@ struct PaymentNoticeTests {
         let capture = waiting()
         var state = QueueState()
         state.wait = .offline
-        let notice = try #require(PaymentNotice.notice(for: capture, state, configured: true))
+        let notice = try #require(PaymentNotice.notice(for: capture, state, configured: true, now: Date()))
 
         #expect(notice.opens == .capture)
         #expect(notice.id == capture.clientId.uuidString)
