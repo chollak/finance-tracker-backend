@@ -90,17 +90,14 @@ async function replyWithError(ctx: BotContext, error: unknown): Promise<void> {
  * Text in a chat where a message waits for an amount (FT-122, FT-123): after «Сумму», «не 25, а 28», a large
  * amount, «Сколько?». It runs ahead of the free limit: an amount there corrects a record already written, so
  * the paywall must not answer it. The answer to «Сколько?» adds a record, so it checks the limit itself
- * (answerMissing). Any other text closes the question and goes on to the capture; a text too long to parse leaves it
- * open (#559).
+ * (answerMissing). Any other text closes the question and goes on to the capture; a text too long to parse never
+ * reaches it — refuseTooLongText answers it first and the question stays open (#559, #562).
  */
 export function createAmountAnswerMiddleware(userModule?: UserModule) {
   return async function answerAmount(ctx: BotContext, next: () => Promise<void>): Promise<void> {
     const text = ctx.message && 'text' in ctx.message ? ctx.message.text : '';
     // Commands, an empty text and the amount of a quick-add category are not answers to «Сумму»
     if (!text.trim() || COMMAND.test(text) || ctx.session?.pendingAction?.type === 'awaiting_amount') return next();
-    // Longer than the capture path parses (#559): refused by the text handler, and the question stays open — as a voice
-    // heard that long is not offered as the answer either
-    if (text.length > MAX_CAPTURE_TEXT_LENGTH) return next();
 
     let answered: boolean;
     try {
@@ -190,6 +187,26 @@ export async function answerUnknownCommand(ctx: BotContext, next: () => Promise<
   await ctx.reply(RU.commands.unknown);
 }
 
+/** The refusal of a text longer than the capture path parses (#310): nothing written, nothing sent to the AI. */
+async function replyTooLong(ctx: BotContext, textLength: number): Promise<void> {
+  logger.info('Text is longer than the capture path parses; nothing written', { telegramId: ctx.from?.id, textLength });
+  await ctx.reply(RU.capture.tooLong);
+}
+
+/**
+ * A text longer than the capture path parses is refused ahead of «Сумму» and of the free limit (#562): the paywall
+ * would promise what the text cannot get — bought, it is still refused. The amount question stays open, as for a voice
+ * heard that long (#559). A command, an empty text and the amount of a quick-add category go on: they have their own
+ * answers.
+ */
+export async function refuseTooLongText(ctx: BotContext, next: () => Promise<void>): Promise<void> {
+  const text = ctx.message && 'text' in ctx.message ? ctx.message.text : '';
+  if (text.length <= MAX_CAPTURE_TEXT_LENGTH || COMMAND.test(text) || ctx.session?.pendingAction?.type === 'awaiting_amount') {
+    return next();
+  }
+  await replyTooLong(ctx, text.length);
+}
+
 /**
  * What a person may send that the bot does not read (#279). A GIF comes with `document` too. A location, a contact, a
  * poll and a dice stay unanswered: they are not a try to write a record.
@@ -254,12 +271,13 @@ export function registerMessageHandlers(
       'voice_inputs'
     );
 
-    // Text message handler with limit check; a message sent again, an unknown command and the answer to «Сумму» go
-    // first
+    // Text message handler with limit check; a message sent again, an unknown command, a text too long to parse and
+    // the answer to «Сумму» go first
     bot.on<TextMessageFilter>(
       message('text'),
       skipRepeated,
       answerUnknownCommand,
+      refuseTooLongText,
       answerAmount,
       checkTransactionLimit,
       textHandler
@@ -274,7 +292,7 @@ export function registerMessageHandlers(
     );
   } else {
     // Fallback without subscription checks
-    bot.on<TextMessageFilter>(message('text'), skipRepeated, answerUnknownCommand, answerAmount, textHandler);
+    bot.on<TextMessageFilter>(message('text'), skipRepeated, answerUnknownCommand, refuseTooLongText, answerAmount, textHandler);
     bot.on<VoiceMessageFilter>(message('voice'), skipRepeated, voiceHandler);
   }
 
@@ -321,10 +339,10 @@ export function createTextMessageHandler(userModule?: UserModule, _subscriptionM
       }
 
       // Longer than the API parses (#310): Telegram sends up to 4096 characters. Refused whole, before the AI — so
-      // nothing is written and the confirmation, never sent, cannot leave the records for the person to send again
+      // nothing is written and the confirmation, never sent, cannot leave the records for the person to send again.
+      // In the bot refuseTooLongText answers it first (#562); this is for the handler used on its own
       if (text.length > MAX_CAPTURE_TEXT_LENGTH) {
-        logger.info('Text is longer than the capture path parses; nothing written', { userId, textLength: text.length });
-        await ctx.reply(RU.capture.tooLong);
+        await replyTooLong(ctx, text.length);
         return;
       }
 

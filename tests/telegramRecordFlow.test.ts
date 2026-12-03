@@ -632,6 +632,29 @@ describe('bot record messages (FT-122)', () => {
     expect(running.capture).toHaveBeenCalledTimes(1);
   });
 
+  // #562: «слишком длинное» comes before the free limit — the paywall would promise what the text cannot get: bought,
+  // it is still refused. Nothing is written either way, and the amount question stays open
+  it('refuses a text too long to parse before the free limit, with the amount question open or not', async () => {
+    const message = await write('обед с командой 145к', [lunch]);
+    const [id] = await recordIdsOf(message);
+    await press(message, 'Изменить');
+    await press(message, 'Сумму');
+    limit = { allowed: false };
+
+    const refusal = await write('кофе 25к '.repeat(300));
+
+    expect(text(refusal)).toContain('Сообщение слишком длинное');
+    expect(text(refusal)).not.toContain('Лимит записей исчерпан.');
+    expect((await awaiting())?.messageId).toBe(message);
+
+    await write('150к');
+    expect((await record(id)).amountMinor).toBe(15_000_000);
+
+    const closed = await write('кофе 25к '.repeat(300));
+    expect(text(closed)).toContain('Сообщение слишком длинное');
+    expect(running.capture).toHaveBeenCalledTimes(1);
+  });
+
   it('reads «45» as 45 000 сум for an income too', async () => {
     const message = await write('фриланс 300к', [{ amountMinor: 30_000_000, category: 'Фриланс', description: 'фриланс', type: 'income' }]);
     const [id] = await recordIdsOf(message);
