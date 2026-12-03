@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import { DataSource, IsNull, Not, Repository, SelectQueryBuilder } from 'typeorm';
 import { QueryDeepPartialEntity } from 'typeorm/query-builder/QueryPartialEntity';
 import { AppDataSource } from '../../../../shared/infrastructure/database/database.config';
@@ -43,14 +44,16 @@ export class SqliteTransactionRepository implements TransactionRepository {
     return options.includeDeleted ? builder.where('1 = 1') : builder.where('transaction.deletedAt IS NULL');
   }
 
-  async create(transaction: Transaction): Promise<Transaction> {
+  /** The row of a record to insert, its id made here: one statement of many rows reads no generated id back. */
+  private rowOf(transaction: Transaction): TransactionEntity {
     if (!transaction.categoryId) {
       throw new Error('A transaction needs categoryId; resolve the category before creating it (FT-099)');
     }
     if (!transaction.accountId) {
       throw new Error('A transaction needs accountId; resolve the account before creating it (FT-101)');
     }
-    const entity = this.repository.create({
+    return this.repository.create({
+      id: randomUUID(),
       amountMinor: minorOf(transaction),
       type: transaction.type === 'income' ? TransactionType.INCOME : TransactionType.EXPENSE,
       semanticType: normalizeSemanticType(transaction.semanticType, transaction.type),
@@ -70,21 +73,40 @@ export class SqliteTransactionRepository implements TransactionRepository {
       clientId: transaction.clientId ?? null,
       isArchived: transaction.isArchived ?? false
     });
+  }
 
-    // One INSERT, not wrapped in BEGIN…COMMIT: SQLite gives TypeORM one connection, so a concurrent
-    // create that fails (a repeated clientId, FT-106) and rolls back would roll this insert back too
-    const saved = await this.repository.save(entity, { transaction: false });
+  async create(transaction: Transaction): Promise<Transaction> {
+    const [id] = await this.createMany([transaction]);
     // The row is in: a read back that fails must not make it a failed create (#299) — the record would stay written
-    // with no one knowing its id, neither counted in the free limit nor taken back with the rest of its phrase
-    const stored = await this.findByIdIncludingArchived(saved.id).catch((error: unknown) => {
+    // with no one knowing its id
+    const stored = await this.findByIdIncludingArchived(id).catch((error: unknown) => {
       // The id and the cause, never the record's fields: they are the user's words and amounts (#269, #441)
       logger.warn('A record is in but could not be read back: answered with what was written', {
-        transactionId: saved.id,
+        transactionId: id,
         reason: error instanceof Error ? error.message : String(error),
       });
       return null;
     });
-    return stored ?? { ...transaction, id: saved.id };
+    return stored ?? { ...transaction, id };
+  }
+
+  /**
+   * One `INSERT … VALUES (…), (…)` (#608): SQLite runs a statement in a transaction of its own, so the records are in
+   * all together or not at all — a row the database refuses, a lock not waited out, a process stopped during it. Not
+   * `BEGIN…COMMIT` on the connection: SQLite gives TypeORM one connection, shared by every request, so another
+   * request's queries would run inside such a transaction, and its rollback would take their writes back too (FT-106).
+   * Nothing is read after it (`updateEntity(false)`): a read that failed would make a write that is in look failed.
+   */
+  async createMany(transactions: Transaction[]): Promise<string[]> {
+    if (transactions.length === 0) return [];
+    const rows = transactions.map(transaction => this.rowOf(transaction));
+    await this.repository.createQueryBuilder()
+      .insert()
+      .into(TransactionEntity)
+      .values(rows)
+      .updateEntity(false)
+      .execute();
+    return rows.map(row => row.id);
   }
 
   async findById(id: string): Promise<Transaction | null> {
@@ -109,11 +131,6 @@ export class SqliteTransactionRepository implements TransactionRepository {
   async restore(id: string): Promise<boolean> {
     const result = await this.repository.update({ id, deletedAt: Not(IsNull()) }, { deletedAt: null });
     return result.affected === 1;
-  }
-
-  /** `DELETE`, not `deleted_at`: the row is gone, so a repeat of its `clientId` writes it again (#299). */
-  async remove(id: string): Promise<void> {
-    await this.repository.delete({ id });
   }
 
   async findByClientId(userId: string, clientId: string): Promise<Transaction[]> {

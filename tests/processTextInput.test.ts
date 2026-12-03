@@ -1,9 +1,9 @@
 import { ProcessTextInputUseCase } from '../src/modules/voiceProcessing/application/processTextInput';
 import { TranscriptionService } from '../src/modules/voiceProcessing/domain/transcriptionService';
 import { CaptureNotSavedError } from '../src/modules/voiceProcessing/domain/voiceErrors';
-import { CreateTransactionUseCase } from '../src/modules/transaction/application/createTransaction';
 import { CreateDebtUseCase } from '../src/modules/debt/application/createDebt';
 import { DebtStatus, DebtType } from '../src/modules/debt/domain/debtEntity';
+import { writesThrough } from './helpers/writesThrough';
 
 /** Text and voice paths choose categories and accounts automatically (FT-099, FT-103). */
 const AUTOMATIC = expect.objectContaining({ visibleCategoriesOnly: true, allowCurrencyMismatch: true });
@@ -33,9 +33,9 @@ describe('ProcessTextInputUseCase', () => {
       transcribe: jest.fn()
     } as unknown as TranscriptionService;
 
-    const createTransactionUseCase = {
+    const createTransactionUseCase = writesThrough({
       execute: jest.fn().mockResolvedValue({ success: true, data: 'fast-1' })
-    } as unknown as CreateTransactionUseCase;
+    });
 
     const useCase = new ProcessTextInputUseCase(openAIService, createTransactionUseCase);
 
@@ -76,9 +76,9 @@ describe('ProcessTextInputUseCase', () => {
       transcribe: jest.fn()
     } as unknown as TranscriptionService;
 
-    const createTransactionUseCase = {
+    const createTransactionUseCase = writesThrough({
       execute: jest.fn().mockResolvedValue({ success: true, data: 'transfer-fast-1' })
-    } as unknown as CreateTransactionUseCase;
+    });
 
     const useCase = new ProcessTextInputUseCase(openAIService, createTransactionUseCase);
 
@@ -103,9 +103,9 @@ describe('ProcessTextInputUseCase', () => {
       transcribe: jest.fn()
     } as unknown as TranscriptionService;
 
-    const createTransactionUseCase = {
+    const createTransactionUseCase = writesThrough({
       execute: jest.fn().mockResolvedValue({ success: true, data: 'saving-fast-1' })
-    } as unknown as CreateTransactionUseCase;
+    });
 
     const useCase = new ProcessTextInputUseCase(openAIService, createTransactionUseCase);
 
@@ -130,9 +130,9 @@ describe('ProcessTextInputUseCase', () => {
       transcribe: jest.fn()
     } as unknown as TranscriptionService;
 
-    const createTransactionUseCase = {
+    const createTransactionUseCase = writesThrough({
       execute: jest.fn().mockResolvedValue({ success: true, data: 'cash-fast-1' })
-    } as unknown as CreateTransactionUseCase;
+    });
 
     const useCase = new ProcessTextInputUseCase(openAIService, createTransactionUseCase);
 
@@ -157,9 +157,9 @@ describe('ProcessTextInputUseCase', () => {
       transcribe: jest.fn()
     } as unknown as TranscriptionService;
 
-    const createTransactionUseCase = {
+    const createTransactionUseCase = writesThrough({
       execute: jest.fn().mockResolvedValue({ success: true, data: 'income-fast-1' })
-    } as unknown as CreateTransactionUseCase;
+    });
 
     const useCase = new ProcessTextInputUseCase(openAIService, createTransactionUseCase);
 
@@ -197,9 +197,9 @@ describe('ProcessTextInputUseCase', () => {
       transcribe: jest.fn()
     } as unknown as TranscriptionService;
 
-    const createTransactionUseCase = {
+    const createTransactionUseCase = writesThrough({
       execute: jest.fn().mockResolvedValue({ success: true, data: 'group-1' })
-    } as unknown as CreateTransactionUseCase;
+    });
 
     const useCase = new ProcessTextInputUseCase(openAIService, createTransactionUseCase);
 
@@ -229,9 +229,9 @@ describe('ProcessTextInputUseCase', () => {
       transcribe: jest.fn()
     } as unknown as TranscriptionService;
 
-    const createTransactionUseCase = {
+    const createTransactionUseCase = writesThrough({
       execute: jest.fn(),
-    } as unknown as CreateTransactionUseCase;
+    });
     const createDebtUseCase = {
       execute: jest.fn().mockResolvedValue({
         success: true,
@@ -279,9 +279,9 @@ describe('ProcessTextInputUseCase', () => {
       transcribe: jest.fn()
     } as unknown as TranscriptionService;
 
-    const createTransactionUseCase = {
+    const createTransactionUseCase = writesThrough({
       execute: jest.fn().mockResolvedValue({ success: true, data: 'transfer-1' })
-    } as unknown as CreateTransactionUseCase;
+    });
 
     const useCase = new ProcessTextInputUseCase(openAIService, createTransactionUseCase);
     const result = await useCase.execute('перевёл себе на карту 200000!', 'user1', { source: 'miniapp' });
@@ -312,9 +312,9 @@ describe('ProcessTextInputUseCase', () => {
       transcribe: jest.fn()
     } as unknown as TranscriptionService;
 
-    const createTransactionUseCase = {
+    const createTransactionUseCase = writesThrough({
       execute: jest.fn().mockResolvedValue({ success: true, data: 'income-1' })
-    } as unknown as CreateTransactionUseCase;
+    });
 
     const useCase = new ProcessTextInputUseCase(openAIService, createTransactionUseCase);
     const result = await useCase.execute('получил зарплату 50000!', 'user1', { source: 'miniapp' });
@@ -344,9 +344,9 @@ describe('ProcessTextInputUseCase', () => {
       transcribe: jest.fn()
     } as unknown as TranscriptionService;
 
-    const createTransactionUseCase = {
+    const createTransactionUseCase = writesThrough({
       execute: jest.fn().mockResolvedValue({ success: true, data: 'uncertain-1' })
-    } as unknown as CreateTransactionUseCase;
+    });
 
     const useCase = new ProcessTextInputUseCase(openAIService, createTransactionUseCase);
     const result = await useCase.execute('непонятная транзакция 40000!', 'user1', { source: 'miniapp' });
@@ -375,9 +375,9 @@ describe('ProcessTextInputUseCase', () => {
       transcribe: jest.fn()
     } as unknown as TranscriptionService;
 
-    const createTransactionUseCase = {
+    const createTransactionUseCase = writesThrough({
       execute: jest.fn().mockResolvedValue({ success: true, data: 'certain-1' })
-    } as unknown as CreateTransactionUseCase;
+    });
 
     const useCase = new ProcessTextInputUseCase(openAIService, createTransactionUseCase);
     const result = await useCase.execute('обычная транзакция 40000!', 'user1', { source: 'miniapp' });
@@ -403,12 +403,12 @@ describe('ProcessTextInputUseCase', () => {
       transcribe: jest.fn()
     } as unknown as TranscriptionService;
 
-    const createTransactionUseCase = {
+    const createTransactionUseCase = writesThrough({
       execute: jest
         .fn()
         .mockResolvedValueOnce({ success: true, data: 'meat-1' })
         .mockResolvedValueOnce({ success: true, data: 'apples-1' })
-    } as unknown as CreateTransactionUseCase;
+    });
 
     const useCase = new ProcessTextInputUseCase(openAIService, createTransactionUseCase);
 
@@ -440,9 +440,9 @@ describe('ProcessTextInputUseCase', () => {
     } as unknown as TranscriptionService;
 
     // Return Result<string> pattern
-    const createTransactionUseCase = {
+    const createTransactionUseCase = writesThrough({
       execute: jest.fn().mockResolvedValue({ success: true, data: '42' })
-    } as unknown as CreateTransactionUseCase;
+    });
 
     const useCase = new ProcessTextInputUseCase(openAIService, createTransactionUseCase);
     const result = await useCase.execute('test', 'user1', { source: 'miniapp' });
@@ -483,12 +483,12 @@ describe('ProcessTextInputUseCase', () => {
     } as unknown as TranscriptionService;
 
     // Return Result<string> pattern
-    const createTransactionUseCase = {
+    const createTransactionUseCase = writesThrough({
       execute: jest
         .fn()
         .mockResolvedValueOnce({ success: true, data: '1' })
         .mockResolvedValueOnce({ success: true, data: '2' })
-    } as unknown as CreateTransactionUseCase;
+    });
 
     const useCase = new ProcessTextInputUseCase(openAIService, createTransactionUseCase);
     const result = await useCase.execute('text', 'user1', { source: 'miniapp' });
@@ -548,9 +548,9 @@ describe('ProcessTextInputUseCase', () => {
     } as unknown as TranscriptionService;
 
     // Return failure Result
-    const createTransactionUseCase = {
+    const createTransactionUseCase = writesThrough({
       execute: jest.fn().mockResolvedValue({ success: false, error: new Error('DB error') })
-    } as unknown as CreateTransactionUseCase;
+    });
 
     const useCase = new ProcessTextInputUseCase(openAIService, createTransactionUseCase);
     const failed = await useCase.execute('test', 'user1', { source: 'miniapp' }).catch(error => error);
@@ -569,9 +569,9 @@ describe('ProcessTextInputUseCase', () => {
         transcribe: jest.fn()
       } as unknown as TranscriptionService;
 
-      const createTransactionUseCase = {
+      const createTransactionUseCase = writesThrough({
         execute: jest.fn().mockResolvedValue({ success: true, data: createdId })
-      } as unknown as CreateTransactionUseCase;
+      });
 
       return {
         openAIService,
@@ -793,9 +793,9 @@ describe('ProcessTextInputUseCase', () => {
         transcribe: jest.fn()
       } as unknown as TranscriptionService;
 
-      const createTransactionUseCase = {
+      const createTransactionUseCase = writesThrough({
         execute: jest.fn().mockResolvedValue({ success: true, data: createdId })
-      } as unknown as CreateTransactionUseCase;
+      });
 
       return {
         openAIService,
@@ -932,9 +932,9 @@ describe('ProcessTextInputUseCase', () => {
         transcribe: jest.fn()
       } as unknown as TranscriptionService;
 
-      const createTransactionUseCase = {
+      const createTransactionUseCase = writesThrough({
         execute: jest.fn().mockResolvedValue({ success: true, data: createdId })
-      } as unknown as CreateTransactionUseCase;
+      });
 
       return {
         openAIService,
@@ -1031,9 +1031,9 @@ describe('ProcessTextInputUseCase', () => {
       transcribe: jest.fn(),
     } as unknown as TranscriptionService;
 
-    const createTransactionUseCase = {
+    const createTransactionUseCase = writesThrough({
       execute: jest.fn(),
-    } as unknown as CreateTransactionUseCase;
+    });
     const createDebtUseCase = {
       execute: jest.fn().mockResolvedValue({
         success: true,
@@ -1072,9 +1072,9 @@ describe('ProcessTextInputUseCase', () => {
         transcribe: jest.fn()
       } as unknown as TranscriptionService;
 
-      const createTransactionUseCase = {
+      const createTransactionUseCase = writesThrough({
         execute: jest.fn().mockResolvedValue({ success: true, data: createdId })
-      } as unknown as CreateTransactionUseCase;
+      });
 
       return {
         openAIService,
@@ -1217,9 +1217,9 @@ describe('ProcessTextInputUseCase', () => {
         transcribe: jest.fn()
       } as unknown as TranscriptionService;
 
-      const createTransactionUseCase = {
+      const createTransactionUseCase = writesThrough({
         execute: jest.fn(),
-      } as unknown as CreateTransactionUseCase;
+      });
 
       const createDebtUseCase = {
         execute: jest.fn().mockResolvedValue({

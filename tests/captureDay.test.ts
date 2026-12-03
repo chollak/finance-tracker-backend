@@ -1,9 +1,9 @@
 import { ProcessTextInputUseCase } from '../src/modules/voiceProcessing/application/processTextInput';
 import { TranscriptionService } from '../src/modules/voiceProcessing/domain/transcriptionService';
-import { CreateTransactionUseCase } from '../src/modules/transaction/application/createTransaction';
 import { OpenAITranscriptionService } from '../src/modules/voiceProcessing/infrastructure/openAITranscriptionService';
 import { buildCaptureAck } from '../src/modules/quickCapture/application/buildCaptureAck';
 import { TransactionValidator } from '../src/shared/application/validation/transactionValidator';
+import { writesThrough } from './helpers/writesThrough';
 
 /**
  * FT-175: the day of a record is counted on the user's calendar (Tashkent), from the day the phrase was said.
@@ -21,7 +21,7 @@ function parser(result: Partial<Awaited<ReturnType<TranscriptionService['analyze
 
 function creator() {
   const execute = jest.fn().mockResolvedValue({ success: true, data: 'tx-1' });
-  return { useCase: { execute } as unknown as CreateTransactionUseCase, execute };
+  return { useCase: writesThrough({ execute }), execute };
 }
 
 const writtenDate = (execute: jest.Mock) => execute.mock.calls[0][0].date;

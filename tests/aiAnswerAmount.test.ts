@@ -2,9 +2,9 @@ import { OpenAITranscriptionService } from '../src/modules/voiceProcessing/infra
 import { ParsedRecordWriter } from '../src/modules/voiceProcessing/application/writeParsedRecords';
 import { checkAiAnswer } from '../src/modules/voiceProcessing/application/checkAiAnswer';
 import { AnalysisResult, ParsedTransaction } from '../src/modules/voiceProcessing/domain/transcriptionService';
-import { CreateTransactionUseCase } from '../src/modules/transaction/application/createTransaction';
 import { registerLoggerFactory } from '../src/shared/application/logging';
 import type { ILogger } from '../src/shared/domain/ports/Logger';
+import { writesThrough } from './helpers/writesThrough';
 
 // Every line of both loggers — the parser's Winston one and the application one — recorded, to read what they keep
 const mockLogLines: unknown[][] = [];
@@ -42,7 +42,7 @@ function creator() {
     options?.onResolved?.({ category: { id: 'cat-1', name: 'Кафе', presetKey: 'cafe', type: 'expense', isOther: false } });
     return { success: true, data: 'tx-1' };
   });
-  return { useCase: { execute } as unknown as CreateTransactionUseCase, execute };
+  return { useCase: writesThrough({ execute }), execute };
 }
 
 const coffee = (changes: Partial<ParsedTransaction> = {}): ParsedTransaction => ({

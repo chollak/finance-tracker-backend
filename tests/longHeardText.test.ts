@@ -3,10 +3,10 @@ import os from 'os';
 import path from 'path';
 import { ProcessVoiceInputUseCase } from '../src/modules/voiceProcessing/application/processVoiceInput';
 import { TranscriptionService } from '../src/modules/voiceProcessing/domain/transcriptionService';
-import { CreateTransactionUseCase } from '../src/modules/transaction/application/createTransaction';
 import { MAX_CAPTURE_TEXT_LENGTH } from '../src/modules/voiceProcessing/domain/captureTextLimit';
 import { HeardTextTooLongError } from '../src/modules/voiceProcessing/domain/voiceErrors';
 import { ValidationError } from '../src/shared/domain/errors/AppError';
+import { writesThrough } from './helpers/writesThrough';
 
 /**
  * #310: a voice heard longer than the capture API parses (2000 characters) is not parsed at all: nothing written, not
@@ -45,7 +45,7 @@ describe('a voice heard longer than the API takes (#310)', () => {
     const parser = { transcribe: jest.fn().mockResolvedValue(heard), analyzeInput, analyzeTransactions: jest.fn() };
     return new ProcessVoiceInputUseCase(
       parser as unknown as TranscriptionService,
-      { execute: createTransaction } as unknown as CreateTransactionUseCase
+      writesThrough({ execute: createTransaction })
     );
   }
 

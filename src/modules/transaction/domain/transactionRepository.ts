@@ -5,6 +5,12 @@ import { HistoryAmount, HistoryCursor, HistoryFilters, HistoryPage } from "./tra
 export interface TransactionRepository {
     create(transaction: Transaction): Promise<Transaction>;
     /**
+     * Writes the records — the ones of a phrase (#608) — in one statement, so all of them are in or none: a failure on
+     * any of them, or a process stopped during it, leaves none. Returns their ids in the order given, without reading
+     * the records back.
+     */
+    createMany(transactions: Transaction[]): Promise<string[]>;
+    /**
      * Reads leave deleted records out (FT-105); only the *IncludingDeleted lookup sees them. Records archived before
      * #273 are left out the same way (decision Д7) — only that lookup and findByClientId see them; nothing archives a
      * record or brings one back any more.
@@ -21,11 +27,6 @@ export interface TransactionRepository {
      * restored it, false when it is not deleted — restored by another call at the same moment too — or is unknown.
      */
     restore(id: string): Promise<boolean>;
-    /**
-     * Removes the row itself, not softly: only for a record just created whose phrase could not be written whole
-     * (#299). A softly deleted one would answer the repeat of its `clientId`, and the rest of the phrase would be lost.
-     */
-    remove(id: string): Promise<void>;
     findByIdIncludingDeleted(id: string): Promise<Transaction | null>;
     /**
      * The records the client sent under this id (FT-106), deleted ones too: the record with exactly

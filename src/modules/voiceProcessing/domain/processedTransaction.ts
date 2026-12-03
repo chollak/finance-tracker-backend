@@ -74,9 +74,9 @@ export interface ItemWithoutAmount {
  * `amount_too_large` — over 1 000 000 000, `amount_invalid` — not a number above zero, `no_account` — the user has no
  * visible account in the record's `currency`, `refused` — any other refusal of the record itself.
  *
- * `not_saved` is another matter: the write failed, and the records of the phrase written before it could not all be
- * taken back (the database stayed busy). The answer then says what is in the database — those records as written,
- * the rest `not_saved` — so it never claims that nothing was saved, and only these are to be sent again.
+ * `not_saved` is another matter: a phrase saved in part — its records written before a failure that could not all be
+ * taken back. Since #608 a phrase is written by one statement, so nothing on the server says it any more; the reason
+ * stays in the contract because the clients read it from an older server.
  */
 export type NotWrittenReason = 'amount_too_large' | 'amount_invalid' | 'no_account' | 'refused' | 'not_saved';
 

@@ -4,8 +4,8 @@ import path from 'path';
 import { ProcessTextInputUseCase } from '../src/modules/voiceProcessing/application/processTextInput';
 import { ProcessVoiceInputUseCase } from '../src/modules/voiceProcessing/application/processVoiceInput';
 import { AnalysisResult, ParsedTransaction, TranscriptionService } from '../src/modules/voiceProcessing/domain/transcriptionService';
-import { CreateTransactionUseCase } from '../src/modules/transaction/application/createTransaction';
 import { readWrittenNumber } from '../src/modules/voiceProcessing/domain/writtenNumber';
+import { writesThrough } from './helpers/writesThrough';
 
 // ffmpeg is faked: a real one on fake audio is one more process per voice test (#295)
 jest.mock('child_process', () => jest.requireActual('./helpers/fakeFfmpeg').childProcessWithFakeFfmpeg());
@@ -29,9 +29,9 @@ function aiReading(amount: number, extra: Partial<ParsedTransaction> = {}): Anal
 function makeText(ai: AnalysisResult | Error = { transactions: [], debts: [] }) {
   const analyzeInput = ai instanceof Error ? jest.fn().mockRejectedValue(ai) : jest.fn().mockResolvedValue(ai);
   const openAIService = { analyzeInput, analyzeTransactions: jest.fn(), transcribe: jest.fn() } as unknown as TranscriptionService;
-  const createTransactionUseCase = {
+  const createTransactionUseCase = writesThrough({
     execute: jest.fn().mockResolvedValue({ success: true, data: 'record-1' }),
-  } as unknown as CreateTransactionUseCase;
+  });
   return {
     analyzeInput,
     create: createTransactionUseCase.execute as jest.Mock,
@@ -236,9 +236,9 @@ describe('a decimal comma in a phrase (FT-185)', () => {
         analyzeInput: jest.fn().mockResolvedValue(ai),
         analyzeTransactions: jest.fn(),
       } as unknown as TranscriptionService;
-      const createTransactionUseCase = {
+      const createTransactionUseCase = writesThrough({
         execute: jest.fn().mockResolvedValue({ success: true, data: 'voice-1' }),
-      } as unknown as CreateTransactionUseCase;
+      });
 
       await new ProcessVoiceInputUseCase(openAIService, createTransactionUseCase).execute({ filePath, userId: 'user1', source: 'telegram' });
 

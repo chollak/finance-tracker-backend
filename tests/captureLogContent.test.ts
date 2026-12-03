@@ -9,9 +9,9 @@ import { CaptureNotSavedError } from '../src/modules/voiceProcessing/domain/voic
 import { ProcessVoiceInputUseCase } from '../src/modules/voiceProcessing/application/processVoiceInput';
 import { OpenAITranscriptionService } from '../src/modules/voiceProcessing/infrastructure/openAITranscriptionService';
 import { TranscriptionService } from '../src/modules/voiceProcessing/domain/transcriptionService';
-import { CreateTransactionUseCase } from '../src/modules/transaction/application/createTransaction';
 import { TransactionLearningService } from '../src/shared/application/learning/transactionLearning';
 import { captureLogLines, LogCapture } from './helpers/logLines';
+import { writesThrough } from './helpers/writesThrough';
 
 /**
  * #269: what the user wrote or said — the phrase, what was heard, the amount, the note, the merchant — stays out of
@@ -51,7 +51,7 @@ function parserOf(heard: string, parsed: unknown = PARSED) {
 }
 
 function failingCreate() {
-  return { execute: jest.fn().mockRejectedValue(new Error('database is locked')) } as unknown as CreateTransactionUseCase;
+  return writesThrough({ execute: jest.fn().mockRejectedValue(new Error('database is locked')) });
 }
 
 function expectNothingPrivate(lines: string[]): void {
