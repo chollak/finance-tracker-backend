@@ -22,6 +22,8 @@ struct OfflineCopy: Sendable {
     let store: LocalStore
     let queue: CaptureQueue
     let sync: CopySync
+    /// Which server numbers Home shows (#482): they go with the copy, as the copy's checks do (#521).
+    let numbers: any BalanceCheckMemory
     var now: @Sendable () -> Date = { Date() }
     /// An operation put in the queue goes at once, as a phrase does; the tests send it themselves.
     var sendsAtOnce = true
@@ -123,8 +125,11 @@ struct OfflineCopy: Sendable {
 
     /// One rule for «Выйти», a sign-in of another account and another account the synchronisation found (раздел 1),
     /// once the copy is erased: the operations of the account before and every note about operations go — a conflict's
-    /// note holds the server's values of its records. Those of `account`, the one now signed in, stay.
+    /// note holds the server's values of its records — and the server numbers Home showed instead of its own (#521).
+    /// Those of `account`, the one now signed in, stay.
     func accountChanged(to account: String?) async {
+        // The server numbers Home showed are of the copy just erased: another account's cursor may come to equal them
+        numbers.setServerCursor(nil)
         await queue.dropSessionOperations(keeping: account)
     }
 

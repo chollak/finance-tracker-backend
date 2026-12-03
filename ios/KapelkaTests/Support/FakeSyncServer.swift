@@ -22,6 +22,10 @@ actor FakeSyncServer: HTTPTransport {
     var user = CopyFixtures.owner
     private var interruptions: [FakeTransport.Reply] = []
     private var failing: (index: Int, reply: FakeTransport.Reply)?
+    /// The numbers the last page brings instead of the contract's empty ones; `cursor` is the counter.
+    private var fixedChecks: [String: Any]?
+    /// The next contract answer is counted at once and comes only when the gate opens.
+    private var holding: Gate?
     private(set) var requests: [URLRequest] = []
 
     // MARK: - The database
@@ -88,6 +92,17 @@ actor FakeSyncServer: HTTPTransport {
         failing = (requests.count + count, reply)
     }
 
+    /// The last page brings these `checks` (balances, total, month); their `cursor` is the counter.
+    func checkWith(_ checks: [String: Any]) {
+        fixedChecks = checks
+    }
+
+    /// The next request's answer is taken from the database at once — the server's snapshot — and given only when
+    /// `gate` opens: the copy may change while it is on its way.
+    func holdNext(at gate: Gate) {
+        holding = gate
+    }
+
     /// The database as an older backup had it.
     func restore(rows kept: [Row], counter seq: Int) {
         rows = kept
@@ -120,6 +135,10 @@ actor FakeSyncServer: HTTPTransport {
         let limit = Int(query["limit"].flatMap { $0 } ?? "500") ?? 500
         let asked = query["epoch"].flatMap { $0 }
         let body = answer(since: since, epoch: asked, limit: limit)
+        if let gate = holding {
+            holding = nil
+            try await gate.wait()
+        }
         let data = try JSONSerialization.data(withJSONObject: ["success": true, "data": body])
         let response = try #require(HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil))
         return (data, response)
@@ -146,7 +165,9 @@ actor FakeSyncServer: HTTPTransport {
         body["cursor"] = hasMore ? page.last!.seq : counter
         body["hasMore"] = hasMore
         body["reset"] = false
-        body["checks"] = hasMore ? NSNull() : ["cursor": counter, "accounts": [Any](), "totalMinor": 0]
+        let checks = fixedChecks.map { $0.merging(["cursor": counter]) { $1 } }
+            ?? ["cursor": counter, "accounts": [Any](), "totalMinor": 0]
+        body["checks"] = hasMore ? NSNull() : checks
         return body
     }
 

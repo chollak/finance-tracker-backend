@@ -12,6 +12,8 @@ final class OfflineHarness: Sendable {
     let queue: CaptureQueue
     let sync: CopySync
     let copy: OfflineCopy
+    /// The check's memory: which server numbers Home shows (#521).
+    let balanceCheck = MemoryBalanceCheck()
 
     init(phrases: [FakeTransport.Reply] = [], edits: [FakeTransport.Reply] = []) throws {
         let stores = try StoreHarness()
@@ -44,7 +46,9 @@ final class OfflineHarness: Sendable {
             hooks: OfflineCopy.hooks(store: store, sync: { await sync.sync() })
         )
         self.queue = queue
-        copy = OfflineCopy(store: store, queue: queue, sync: sync, now: { clock.now }, sendsAtOnce: false)
+        copy = OfflineCopy(
+            store: store, queue: queue, sync: sync, numbers: balanceCheck, now: { clock.now }, sendsAtOnce: false
+        )
         later.set(copy)
     }
 
