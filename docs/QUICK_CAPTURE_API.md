@@ -388,8 +388,8 @@ One expense (`type` and `semanticType` `expense`), through the same `CreateTrans
   `needsReview`.
 - **Account** — the visible account in the payment's currency whose **whole name is `accountName`**, compared without
   case, «ё» and spaces around (`accountNameKey`). Only the whole name counts, not a name that stands in it as in a
-  phrase (FT-103): the app has no list of accounts, its names are typed by hand and may go stale, so «Humo Black» is
-  not «Humo» and «Visa карта» is not «Карта». Then the assumption `{ "kind": "account", "reason": "hint" }`.
+  phrase (FT-103): the iOS app picks the name from the server's accounts (#415), but it sends a name, not an id, and a
+  name kept on the phone may go stale after a rename, so «Humo Black» is not «Humo» and «Visa карта» is not «Карта». Then the assumption `{ "kind": "account", "reason": "hint" }`.
   Otherwise — no `accountName`, an unknown, longer, hidden one, or one in another currency — the account a phrase
   without an account word gets (for dollars a dollar account, else the default), the assumption `"reason": "default"`
   and **`needsReview: true`**. Dollars without a dollar account stay dollars on the default account with
@@ -504,9 +504,9 @@ For the queue of FT-161: `400` — an error at the record, it is not sent again;
   still rewritten as text, never through `Double` (`WalletAmountTests` pins «28 000,00 UZS» to `"28000.00"` `UZS`).
   The contract is the same either way.
 - **Currency.** Wallet's code or symbol → `UZS` or `USD`; anything else stays on the phone and is shown, not sent.
-- **Account.** The name from the card → account mapping in the settings, typed there by hand: the server compares it
-  with the account's whole name (case, «ё» and spaces around aside), so it must be the account's name as it is in
-  Kapelka. A wrong or stale name is not an error — the payment lands on the default account with «проверить счёт». An
+- **Account.** The name from the card → account mapping in the settings, chosen there from the server's accounts
+  since #415 (a field to type it in when the list cannot be read): the server compares it with the account's whole
+  name (case, «ё» and spaces around aside), so it must be the account's name as it is in Kapelka. A wrong or stale name is not an error — the payment lands on the default account with «проверить счёт». An
   unmapped card sends no `accountName`.
 - **Queue.** `clientId` and `capturedAt` are fixed when the payment lands in the queue and sent unchanged on every
   retry. A `clientId` is unique among all the owner's records, phrases too.
@@ -586,10 +586,12 @@ which a client takes as final: the iOS queue stopped sending the phrase, and the
   `repeated` with it: it reads the text again and writes all of its records, each once (`<clientId>`, `<clientId>:1`,
   …). The free limit counts the records once they are in.
 - **Clients send it again.** The iOS queue keeps the capture and tries later on any 5xx (`CaptureClient.outcome`,
-  `ios/KapelkaTests/CaptureSendingRulesTests.swift`); the Mini App keeps the text in the field with «Не удалось
-  записать» and sends the same `clientId` on the next press (`useSendCapture.test.tsx`); the bot answers «Не
-  получилось записать — ничего не сохранил. Отправьте это сообщение ещё раз.» (for a voice: «…Скажите ещё раз или
-  напишите текстом.»), and the answer to «Сколько?» leaves its question open.
+  `ios/KapelkaTests/CaptureSendingRulesTests.swift`); after five of Kapelka's own `500 INTERNAL_ERROR` for one capture
+  it is «Не уходит» and is no longer sent by itself, with «Отправить ещё раз» and «Убрать» under it (#610,
+  `ios/README.md`); the Mini App keeps the text in the field with «Не удалось записать» and sends the same `clientId`
+  on the next press (`useSendCapture.test.tsx`); the bot answers a text «Не получилось записать — ничего не сохранил.
+  Нажмите «Отправить ещё раз».» with that button (#609; for a voice: «…Скажите ещё раз или напишите текстом.»), and
+  the answer to «Сколько?» says «Отправьте это сообщение ещё раз» and leaves its question open.
 - **A user lookup that failed is answered the same way (#315).** The user is looked up before the text is read; when
   the lookup fails, the answer is `500 INTERNAL_ERROR` (`The user could not be looked up, send it again`), nothing is
   written, and the clients above do the same: the queue and the Mini App send it again, the bot asks to.
@@ -652,9 +654,9 @@ Alias of `DetectedDebt` (`src/modules/voiceProcessing/domain/processedTransactio
 
 ### `ack`
 
-Pure formatter (`src/modules/quickCapture/application/buildCaptureAck.ts`), shared by the HTTP response and the Telegram
-bot so both channels confirm a capture with the same words. Russian, currency rendered as `сум` with space-grouped
-thousands.
+Pure formatter (`src/modules/quickCapture/application/buildCaptureAck.ts`) of the HTTP response: the Mini App and the
+iOS app show it. The Telegram bot does not — it answers with its record message ([Telegram uses the same
+boundary](#telegram-uses-the-same-boundary)). Russian, currency rendered as `сум` with space-grouped thousands.
 
 | Field | Type | Notes |
 |---|---|---|
@@ -848,10 +850,10 @@ With nothing else in the text the status is `no_transaction` and the ack is
   inputDay })` — the exact same service the HTTP route calls. Telegram is a client of the boundary, not a parallel
   implementation. `clientId` is the message's (FT-167); `inputDay` is the day it was sent (FT-182, below).
 - **Voice messages** still go through `ProcessVoiceInputUseCase` (download → transcription → parse); `capture()` takes
-  text only. The result is then mapped with `toCapturedTransaction()` and formatted with `buildCaptureAck()`, so a voice
-  confirmation reads exactly like a text one apart from the 🎤 prefix. Voice does **not** produce a
-  `QuickCaptureResult`; its records get `source: 'telegram'` from `VoiceInput.source`, and its day of input comes as
-  `VoiceInput.today`.
+  text only. Both write through the same `ParsedRecordWriter` (#301). Voice does **not** produce a
+  `QuickCaptureResult`; its records are mapped with `toCapturedTransaction()` only to tell which category is a guess
+  and which amount was read as thousands. Its records get `source: 'telegram'` from `VoiceInput.source`, and its day of
+  input comes as `VoiceInput.today`.
 - **The time of input is when the message was sent** (FT-182, `utils/messageTime.ts`). While the PC is off, Telegram
   keeps a message up to 24 hours, and the bot reads it once the PC is on. Dated by the time it was read, a phrase sent
   on Thursday evening would land on Friday and its «вчера» on Thursday. So the bot dates every record of a message by
@@ -870,10 +872,20 @@ With nothing else in the text the status is `no_transaction` and the ack is
   updates reach the handlers, so an edit writes nothing. The buttons («Изменить», «Отменить», «Вернуть») and `/undo`
   change records already written, which keep their day. The answer to «Сколько?» writes the item on the phrase's day:
   an item the AI gives neither an amount nor a date gets the day the phrase was said when it is parsed.
-- The bot sends one message per captured transaction so each keeps its own edit/delete keyboard, and renders the ack via
-  `formatCaptureMessage()`.
-- Telegram keeps a separate, older confidence gate: `confidence < 0.6` switches to the confirmation keyboard. That is a
-  bot-side UX rule and is independent of the contract's `needsReview` / `status`.
+- **The bot does not show the `ack`.** It answers a phrase, text or voice, with **one record message** for all its
+  records (FT-122, `sendRecordMessage` in `utils/recordMessageView.ts`, wording in `formatters/recordMessage.ts`,
+  `docs/pastel/components/BotRecord.md`): the records are read back from the database, «Расход −18 000 сум», «Транспорт ·
+  «Такси»», the account and the date, a voice with «Расслышал: «…»», and the keyboard «Изменить» / «Отменить» (several
+  records — a line and a button each, «Отменить все»). A guessed category carries «?» (FT-138); an item without an
+  amount is asked «Сколько?» (FT-123); refused records follow as a line each (`notWrittenText`, #299). The message and
+  its records are kept in `bot_messages`, so the buttons and `/undo` work after a restart.
+- **No confidence gate.** The bot does not read `confidence`; what needs a look is `needsReview` and the «?» of a
+  guessed category, as in the contract. The only question that holds records back is the large amount
+  (`isSuspiciouslyLarge`, «Пока не записал — сумма верная?»).
+- **A failed write** (`StorageError`, [below](#a-record-that-could-not-be-written-299)) is answered to a text as a reply
+  to it with «Отправить ещё раз» (#609, `CAPTURE_RETRY_CALLBACK`): the button sends the same phrase with its message's
+  `clientId`, so a write that did land is found and confirmed, not written twice; a double press confirms once (#618).
+  A voice gets «…Скажите ещё раз или напишите текстом.» without a button.
 
 ---
 
