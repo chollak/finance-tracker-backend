@@ -7,8 +7,8 @@
 > `CreateTransactionUseCase` через `CategoryResolver` находит категорию пользователя (скрытые не выбираются,
 > нераспознанное — «Другое»). Выученные паттерны хранят ключи стартовых категорий и показываются в
 > названиях пользователя. Разбор долгов выключен (решение Д2): «одолжил», «кредит», «рассрочка» — расход
-> в «Другое». Суммы сохраняются в `amount_minor` (FT-097). Ниже — исходная схема, детали категорий в ней
-> устарели.
+> в «Другое». Суммы сохраняются в `amount_minor` (FT-097). Шаги ниже сверены с кодом в #306; номеров строк
+> в ссылках нет — они уходят с первой правкой.
 >
 > **С FT-103.** После разбора `captureMoneyOf` для каждой записи определяет валюту («$», «долл» — USD), вид
 > счёта («нал», «картой») и «45» → 45 000 сум; во фразе из нескольких записей — по данным разбора для каждой.
@@ -43,8 +43,8 @@ flowchart TD
     H --> I[Parsed Transactions<br/>+ withoutAmount]
     T[Текст: быстрый путь<br/>или тот же запрос к ИИ] --> W
     I --> W[ParsedRecordWriter.writeParsed<br/>сверка с фразой: «сум», «вернули»<br/>одна запись на пункт]
-    W --> M[CreateTransactionUseCase]
-    M --> O[TransactionRepository.save]
+    W --> M[CreateTransactionUseCase<br/>prepare каждого пункта, createPrepared]
+    M --> O[TransactionRepository.createMany<br/>одна инструкция на фразу]
     O --> P[Database SQLite]
     P --> Q[Return Transaction IDs]
     Q --> J{Крупная сумма?<br/>Кафе, Транспорт… от 10 млн}
@@ -63,13 +63,15 @@ flowchart TD
 ## Детальные шаги
 
 ### 1. Получение голосового сообщения
-**Handler:** Telegram Bot `bot.on('voice', ...)`
+**Handler:** `bot.on(message('voice'), skipRepeated, voiceHandler)` в `registerMessageHandlers`
 
 - Пользователь отправляет voice message в Telegram
 - Telegram Bot получает voice file metadata
 - File ID используется для скачивания
+- Голосовое, которое Telegram прислал снова, до скачивания отсеивает `skipRepeated` (FT-167, ниже — «Голосовое,
+  присланное снова»)
 
-**Файл:** [`src/delivery/messaging/telegram/telegramBot.ts:140`](../../../src/delivery/messaging/telegram/telegramBot.ts)
+**Файл:** [`src/delivery/messaging/telegram/handlers/messageHandlers.ts`](../../../src/delivery/messaging/telegram/handlers/messageHandlers.ts)
 
 ---
 
@@ -81,24 +83,27 @@ flowchart TD
 - Имя своё у каждого скачивания (FT-222): одно голосовое, пересланное дважды, — два сообщения с одним `file_id`,
   их обработчики идут параллельно. С именем по одному `file_id` они делили файл, и первый, закончив, удалял файл
   второго. Теперь каждый удаляет только свои файлы
-- Timeout: 30 секунд
-- Error handling: Retry с alternative location
+- Timeout: 30 секунд (`DOWNLOAD_TIMEOUT`)
+- Не удалось записать в `DOWNLOADS_PATH` — одна попытка во временную папку (`downloadVoiceFile`,
+  `utils/fileDownloader.ts`); других повторов нет
 - Ссылка `getFileLink` — `https://api.telegram.org/file/bot<TOKEN>/<путь>`, в ней токен бота: в лог не пишется
   (#269). Сбой загрузки — `Download error` с `dest` (в имени `file_id`) и причиной
 
 ---
 
 ### 3. Audio Conversion (OGG → MP3)
-**Method:** `ProcessVoiceInputUseCase.convertOggToMp3()`
+**Method:** `convertOggToMp3()` в `processVoiceInput.ts` (функция модуля, не метод use case)
 
 **Primary Strategy - FFmpeg:**
 ```bash
-ffmpeg -i input.ogg -acodec libmp3lame -ab 128k output.mp3
+ffmpeg -y -i <голос> <голос>.mp3
 ```
+Кодек и битрейт не задаются: ffmpeg берёт их по расширению `.mp3`.
 
 **Fallback Strategy:**
-- Если FFmpeg недоступен: простое переименование файла
-- Whisper API может обработать OGG, но MP3 надежнее
+- FFmpeg не запустился или вышел не с кодом 0 (в логе `warn` «FFmpeg conversion failed, trying fallback rename») —
+  файл переименовывается в `<голос>.mp3` без перекодирования
+- Не удалось и переименовать — `AudioConversionError` (ниже, «FFmpeg Not Available»)
 
 **Файлы после разбора (FT-216):** use case удаляет и сам голос, и `<файл>.mp3` — тот, что есть: после конвертации
 есть оба, после запасного пути голос переименован в `.mp3`. Так и при ошибке. `downloads/` — в `.gitignore`: лишний
@@ -113,20 +118,27 @@ ffmpeg -i input.ogg -acodec libmp3lame -ab 128k output.mp3
 
 **API Call:**
 ```typescript
-const transcription = await openai.audio.transcriptions.create({
-  file: fs.createReadStream(filePath),
-  model: "whisper-1",
-  language: "ru",
-  response_format: "json"
-});
+const response = await openai.audio.transcriptions.create(
+  {
+    model: AppConfig.WHISPER_MODEL,             // env WHISPER_MODEL, по умолчанию "whisper-1"
+    file: fs.createReadStream(filePath),
+    response_format: "json",
+    language: OPENAI_PROMPTS.RU.LANGUAGE,       // "ru"
+    prompt: OPENAI_PROMPTS.RU.TRANSCRIPTION_PROMPT, // словарь подсказки: «покупки, расходы, доходы…»
+  },
+  { maxRetries: 0 } // поток второй раз не отправить (FT-145)
+);
+return response.text;
 ```
 
 **Output Example:**
 ```
-"Купил хлеб в магазине Пятерочка за пятьсот рублей"
+"Купил хлеб в Корзинке за двадцать пять тысяч"
 ```
 
-**Файл:** [`src/modules/voiceProcessing/infrastructure/openAITranscriptionService.ts:24`](../../../src/modules/voiceProcessing/infrastructure/openAITranscriptionService.ts)
+Пустой текст — `NoSpeechDetectedError` («Не расслышал»), длиннее 2000 знаков — `HeardTextTooLongError` (#310).
+
+**Файл:** [`src/modules/voiceProcessing/infrastructure/openAITranscriptionService.ts`](../../../src/modules/voiceProcessing/infrastructure/openAITranscriptionService.ts)
 
 **Открытый вопрос «Сумму» (FT-122).** До разбора услышанный текст отдаётся боту
 (`ProcessVoiceInputUseCase.execute(input, { takeHeardText })`): если под записью открыт вопрос «Напишите новую
@@ -147,17 +159,25 @@ const transcription = await openai.audio.transcriptions.create({
 - Добавляет merchant aliases
 - Улучшает точность парсинга на основе прошлых исправлений
 
-**Enhanced Prompt Example:**
-```
-You are a financial assistant. Parse this text into transaction.
-Today is 2026-01-09, Friday. The last 7 days: Friday 2026-01-09, Thursday 2026-01-08, …
+**Сообщения запроса** (`analyzeInput`, промпты — `OPENAI_PROMPTS.RU` в `src/shared/domain/constants/messages.ts`):
+1. `system` — `SYSTEM_FINANCIAL_ASSISTANT(today, weekday, week)`: «Сегодня 2026-01-09, пятница. Последние 7 дней: …»,
+   ответ — JSON с полем `items`;
+2. `user` — `USER_ANALYZE_TRANSACTIONS(buildCategoryPrompt(categories))`: видимые категории пользователя его
+   названиями, формат ответа и правила сумм, дат, валюты, а после них — выученное (`getEnhancedPrompts`);
+3. `user` — сама фраза или расшифровка, отдельным сообщением.
 
-Learned patterns:
-- "хлеб", "молоко" → category "groceries"
-- "Пятерочка", "5ка" → merchant "Пятёрочка"
-
-Text: "Купил хлеб в магазине Пятерочка за пятьсот рублей"
+**Выученное в конце второго сообщения** (пример):
 ```
+ИЗУЧЕННЫЕ ПАТТЕРНЫ (используй для точной категоризации):
+
+КАТЕГОРИИ:
+• "хлеб", "молоко" → Продукты
+
+МЕРЧАНТЫ:
+• "корзинка", "korzinka" → Korzinka (Продукты)
+```
+Категории — названием пользователя (`presetNames`), слова правок — с двух уроков, магазины оплат Apple Pay в
+подсказку не идут (FT-184). Нечего добавить — второе сообщение остаётся без этого блока.
 
 **«Сегодня» — день пользователя (FT-175).** Это день по календарю пользователя (Ташкент), а не UTC: раньше
 `toISOString()` с 00:00 до 05:00 по Ташкенту давал вчерашний день. У фразы из очереди телефона
@@ -236,55 +256,62 @@ WSL отстают после сна), бот пишет в лог с `warn`, а
 ---
 
 ### 6. OpenAI Transaction Parsing (`gpt-4.1-mini`)
-**Service:** `OpenAITranscriptionService.analyzeTransactions()`
+**Service:** `OpenAITranscriptionService.analyzeInput(text, { categories, presetNames, today })` — и для голоса, и для
+текста, который не взял быстрый путь. `analyzeTransactions()` осталась с `@deprecated` и не вызывается.
 
 **API Call:**
 ```typescript
 const response = await openai.chat.completions.create({
-  model: "gpt-4.1-mini", // AppConfig.OPENAI_MODEL
-  messages: [
-    { role: "system", content: enhancedSystemPrompt },
-    { role: "user", content: text }
-  ],
+  model: AppConfig.OPENAI_MODEL, // env OPENAI_MODEL, по умолчанию "gpt-4.1-mini"
+  messages, // три сообщения из шага 5
   response_format: { type: "json_object" }
 });
 ```
+Таймаут и повтор — `OPENAI_TIMEOUT_MS` и `OPENAI_MAX_RETRIES` (FT-145, ниже).
 
-**Output Example:**
+**Output Example** (формат задаёт `USER_ANALYZE_TRANSACTIONS`):
 ```json
 {
-  "transactions": [{
-    "amount": 500,
+  "items": [{
+    "intent": "transaction",
+    "amount": 25000,
+    "currency": "UZS",
+    "account": null,
+    "category": "Продукты",
     "type": "expense",
-    "category": "groceries",
-    "description": "Хлеб",
-    "merchant": "Пятёрочка",
+    "semanticType": "expense",
+    "needsReview": false,
     "date": "2026-01-09",
-    "confidence": 0.85
+    "merchant": "Korzinka",
+    "confidence": 0.9,
+    "description": "хлеб"
   }]
 }
 ```
 
+`category` — название из списка пользователя, не id: id выбирает `CategoryResolver` в `CreateTransactionUseCase`
+(шаг 8). Ответ без массива `items` — ни одной записи и `warn` «The AI answer has no items» (#308); не JSON —
+`ExternalServiceError`. `parseAnalysisResponse` делит пункты: с суммой — запись, без суммы (`amount: null`) — в
+`withoutAmount` (бот спросит «Сколько?», FT-123), долг (`intent: "debt"`) — расход в «Другое» (решение Д2). Пункт без
+`date` получает день ввода.
+
 ---
 
-### 7. Confidence Scoring
+### 7. Confidence
 
-**Dynamic Confidence Calculation:**
+`confidence` — число, которое прислал ИИ (без него — 0.8), с двумя потолками и границами
+(`parseTransactionItem`):
 
 ```typescript
-let confidence = 0.95; // Base confidence
-
-// Снижение за отсутствующие поля
-if (!merchant) confidence -= 0.1;
-if (!category || category === 'other') confidence -= 0.15;
-if (description.length < 3) confidence -= 0.05;
-
-// Confidence range: 0.0 - 1.0
+let confidence = typeof item.confidence === 'number' ? item.confidence : 0.8;
+if (category === 'другое') confidence = Math.min(confidence, 0.5);
+if (!merchant) confidence = Math.min(confidence, 0.6);
+confidence = Math.max(0.1, Math.min(1.0, confidence));
 ```
 
-**Decision Logic:**
-- **High confidence (≥ 0.6):** Автосохранение с опциями Edit/Delete
-- **Low confidence (< 0.6):** Запрос подтверждения у пользователя
+Быстрый путь текста ставит `confidence: 1`. Значение сохраняется в записи и отдаётся в `CapturedTransaction`, но
+**ничего не решает**: порога нет ни в боте, ни в `POST /api/quick-capture`. Проверить запись просит `needsReview`
+(ответ ИИ, сверки писателя, правило крупной суммы), а угаданную категорию показывает «?» (FT-138).
 
 ---
 
@@ -394,33 +421,40 @@ if (description.length < 3) confidence -= 0.05;
 ---
 
 ### 8. Transaction Creation
-**Use Case:** `CreateTransactionUseCase.execute()`
+**Use Case:** `CreateTransactionUseCase` — путь записи зовёт `prepare()` для каждого пункта и `createPrepared()` для
+всех вместе (#608); `execute()` — то же для одной записи.
 
-**Steps:**
-1. Валидация данных (amount > 0, valid date, etc.)
-2. Enrichment (userId, timestamp)
-3. Repository save
-4. Возврат transaction ID
+**`prepare()`:**
+1. Сумма — `Validators.moneyAmount`: число больше нуля и не больше 1 000 000 000, в `amountMinor` (FT-097).
+2. Тип — `income` или `expense`, иначе отказ; `semanticType` и `needsReview` приводятся к допустимым.
+3. Дата — только приводится к дню: ISO-время становится днём по Ташкенту (`toDateOnly`). **Здесь дата не
+   проверяется.** Настоящий ли это день и не позже ли дня ввода, проверяет писатель до этого шага —
+   `checkAiAnswer` (#300, шаг 7а): у неверной даты — день ввода с «Нужно проверить».
+4. Категория — `CategoryResolver` (id → название → старый id или синоним → «Другое»), счёт и валюта — `AccountBook`
+   (FT-101, FT-103). Нет видимого счёта — отказ `no_account`.
+
+**`createPrepared()`:** все пункты фразы одной инструкцией, затем лимит бесплатного тарифа считает записанные.
 
 **Файл:** [`src/modules/transaction/application/createTransaction.ts`](../../../src/modules/transaction/application/createTransaction.ts)
 
 ---
 
 ### 9. Database Storage
-**Repository:** `TransactionRepository.save()`
+**Repository:** `TransactionRepository.createMany()` (SQLite через TypeORM, только SQLite — Supabase убран в FT-090)
 
-**SQLite:**
-- TypeORM insert через `repository.save()`
-- Auto-increment ID
+- Один `INSERT … VALUES (…), (…)` на фразу: записывается всё или ничего (#608)
+- `id` — UUID (`@PrimaryGeneratedColumn('uuid')`); `sync_seq` ставят триггеры (#480)
+- Повтор с тем же `clientId` находит записанное и не пишет второй раз (FT-106)
 
-**Stored Fields:**
+**Stored Fields** (основные; полностью — `src/shared/infrastructure/database/entities/Transaction.ts`):
 ```typescript
 {
-  id, amount, type, description, date,
-  merchant, confidence,
+  id /* uuid */, amountMinor, currency, type, semanticType, needsReview,
+  description, date /* YYYY-MM-DD */, merchant, confidence,
+  categoryId, accountId, source /* telegram, ios_shortcut, apple_pay… */, clientId,
   originalText: "Купил хлеб...",
-  originalParsing: { /* GPT response */ },
-  userId, createdAt, updatedAt
+  originalParsing: "{ … }", // JSON-строка: разбор и categoryId (FT-184)
+  userId, createdAt, updatedAt, deletedAt
 }
 ```
 
@@ -532,20 +566,20 @@ if (description.length < 3) confidence -= 0.05;
 ---
 
 ### 11. File Cleanup
-**Method:** `fs.unlinkSync()`
+**Method:** `removeVoiceFile()` (`fs.promises.unlink`) в `finally` у `ProcessVoiceInputUseCase.execute`
 
-- Удаление original OGG file
-- Удаление converted MP3 file
-- Error handling для cleanup failures
+- Удаление скачанного голоса и `<голос>.mp3` — того, что есть, и при ошибке тоже (FT-216, шаг 3)
+- Файла уже нет — не ошибка; другая ошибка удаления — `warn` в логе, ответ не меняется
 
 ---
 
 ## Error Handling
 
 ### Telegram Download Errors
-- Retry с alternative directory
+- Одна попытка во временную папку, если `DOWNLOADS_PATH` не записать (шаг 2)
 - Timeout после 30 секунд
-- User-friendly message об ошибке
+- Ответ бота — «Не получилось обработать голосовое. Скажите ещё раз или напишите текстом.» (`RU.errors.voiceProcessing`),
+  причина — в логе
 
 ### Голосовое, присланное снова (FT-167)
 - Записи голосового несут client id сообщения `tg-<bot id>-<chat id>-<message id>` (`<id>`, `<id>:1`, …). Если бот
@@ -566,8 +600,8 @@ if (description.length < 3) confidence -= 0.05;
 - В логе нет ни фразы, ни услышанного, ни ответа ИИ, ни сумм, заметок и мерчантов (#269): только длина
   (`textLength`, `contentLength`) и признаки записи (`transactionLogFields()`). Ответ ИИ, который не JSON, пишется
   «The answer is not valid JSON» — без куска ответа, который V8 цитирует в ошибке `JSON.parse`
-- Rate limit handling
-- Invalid API key detection
+- Отдельной обработки `429` и неверного ключа OpenAI нет: это такой же сбой (`ExternalServiceError`). Пустой
+  `OPENAI_API_KEY` останавливает создание сервиса (`ErrorFactory.configuration`)
 
 ### FFmpeg Not Available
 - Fallback на file rename
@@ -576,9 +610,8 @@ if (description.length < 3) confidence -= 0.05;
   Бот отвечает «Не получилось открыть голосовое — ничего не записал», обе причины — в логе
 
 ### Parsing Failures
-- Возврат пустого массива транзакций
-- User notification о проблеме
-- Logging для debugging
+- Ответ без `items` — пустой разбор и `warn`; ничего не записано, бот отвечает «Не нашёл, что записать»
+- Ответ не JSON — `ExternalServiceError`, как сбой OpenAI выше
 
 ---
 
@@ -590,9 +623,8 @@ if (description.length < 3) confidence -= 0.05;
 3. FFmpeg conversion (1-2 секунды)
 
 **Optimizations:**
-- Кеширование learned patterns
-- Асинхронная обработка
-- Parallel API calls (если несколько транзакций)
+- Выученные паттерны читаются с диска, только когда файл сменился (#308, шаг 5)
+- Один запрос к ИИ на фразу, сколько бы записей в ней ни было; записи — одной инструкцией SQLite (#608)
 
 ---
 
@@ -698,7 +730,7 @@ if (description.length < 3) confidence -= 0.05;
 - [`src/modules/voiceProcessing/application/processVoiceInput.ts`](../../../src/modules/voiceProcessing/application/processVoiceInput.ts) - Main use case
 - [`src/modules/voiceProcessing/application/writeParsedRecords.ts`](../../../src/modules/voiceProcessing/application/writeParsedRecords.ts) - `ParsedRecordWriter`: сверка разбора с фразой и запись, общая для текста и голоса (#301)
 - [`src/modules/voiceProcessing/infrastructure/openAITranscriptionService.ts`](../../../src/modules/voiceProcessing/infrastructure/openAITranscriptionService.ts) - OpenAI integration
-- [`src/delivery/messaging/telegram/telegramBot.ts`](../../../src/delivery/messaging/telegram/telegramBot.ts) - Telegram handlers
+- [`src/delivery/messaging/telegram/handlers/messageHandlers.ts`](../../../src/delivery/messaging/telegram/handlers/messageHandlers.ts) - Telegram: текст, голос, «Отправить ещё раз»
 - [`src/shared/application/learning/transactionLearning.ts`](../../../src/shared/application/learning/transactionLearning.ts) - ML service
 
 ---
