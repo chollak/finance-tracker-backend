@@ -50,6 +50,8 @@ struct AutoSendTests {
         AutoSender(watcher: watcher, queue: queue).start()
 
         watcher.emit(satisfied: false)
+        // A check that nothing happens: there is no event to wait for, so a short sleep gives a wrong start the time to
+        // show. Under load it can only miss a breakage, never turn red by itself (#340)
         try await Task.sleep(for: .milliseconds(50))
         #expect(await harness.transport.requests.isEmpty)
 

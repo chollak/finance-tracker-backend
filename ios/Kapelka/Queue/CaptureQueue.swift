@@ -23,6 +23,9 @@ actor CaptureQueue {
     private let waitForRetry: @Sendable (TimeInterval) async throws -> Void
     /// What each pass did (`QueueEvents.between`), when it did anything: the one entry of `AppServices` (FT-251).
     private let onPass: @Sendable ([QueueEvent]) async -> Void
+    /// A call of `flush()` joined the run that was going — each time it does: a call whose run was stopped joins the
+    /// one started again too. A seam for the tests (#340), which wait for it instead of a sleep; the app passes nothing.
+    private let joined: @Sendable () -> Void
     private let continuation: AsyncStream<QueueState>.Continuation
     private var current: QueueState
     /// The state the last report on a pass was read up to (FT-251): the next report says what changed since — a
@@ -53,7 +56,8 @@ actor CaptureQueue {
         waitForRetry: @escaping @Sendable (TimeInterval) async throws -> Void = { try await Task.sleep(for: .seconds($0)) },
         onPass: @escaping @Sendable ([QueueEvent]) async -> Void = { _ in },
         operations: any OperationSending = NoOperations(),
-        hooks: QueueCopyHooks = QueueCopyHooks()
+        hooks: QueueCopyHooks = QueueCopyHooks(),
+        joined: @escaping @Sendable () -> Void = {}
     ) {
         self.store = store
         self.sender = sender
@@ -63,6 +67,7 @@ actor CaptureQueue {
         self.timeZone = timeZone
         self.waitForRetry = waitForRetry
         self.onPass = onPass
+        self.joined = joined
         let loaded = try? store.load()
         current = loaded ?? QueueState()
         reported = current
@@ -208,6 +213,7 @@ actor CaptureQueue {
             if let sending {
                 passRequested = true
                 run = sending
+                joined()
             } else {
                 guard loadIfNeeded() else { return }
                 run = Task { await sendWhileRequested() }

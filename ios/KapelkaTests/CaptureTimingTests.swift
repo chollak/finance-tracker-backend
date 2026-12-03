@@ -39,16 +39,18 @@ struct CaptureTimingTests {
 
     @Test("вызов, присоединившийся к отправке, возвращается после дополнительного прохода, а не раньше")
     func joinedCallerWaitsForItsPass() async throws {
-        let harness = try QueueHarness(transport: FakeTransport(
-            [.failure(.cannotConnectToHost)],
-            latency: .milliseconds(50)
-        ))
-        let queue = harness.makeQueue()
+        let failure = Gate()
+        let harness = try QueueHarness(transport: FakeTransport([.held(failure, .failure(.cannotConnectToHost))]))
+        let joins = QueueJoins()
+        let queue = harness.makeQueue(joins: joins)
         _ = try await queue.add("кофе 25к")
 
         async let first: Void = queue.flush()
         #expect(await eventually { await harness.transport.requests.count == 1 })
-        await queue.flush()
+        async let joined: Void = queue.flush()
+        #expect(await eventually { joins.count >= 1 })
+        failure.open()
+        await joined
 
         #expect(try harness.store.load().captures.map(\.state) == [.sent])
         await first
@@ -57,13 +59,14 @@ struct CaptureTimingTests {
     @Test("повод отправить, пришедший до отмены, не теряется: отправка начинается снова")
     func triggerBeforeCancelIsKept() async throws {
         let harness = try QueueHarness(transport: FakeTransport([.hang]))
-        let queue = harness.makeQueue()
+        let joins = QueueJoins()
+        let queue = harness.makeQueue(joins: joins)
         _ = try await queue.add("кофе 25к")
 
         async let background: Void = queue.flush()
         #expect(await eventually { await harness.transport.requests.count == 1 })
         async let opened: Void = queue.flush()
-        try await Task.sleep(for: .milliseconds(50))
+        #expect(await eventually { joins.count >= 1 })
         await queue.cancelSending()
         await background
         await opened
@@ -75,13 +78,14 @@ struct CaptureTimingTests {
     @Test("отмена чужим вызовом (лимит «Отправить очередь») — вызов, начавший отправку, начинает её снова")
     func ownerRestartsAfterOthersCancel() async throws {
         let harness = try QueueHarness(transport: FakeTransport([.hang]))
-        let queue = harness.makeQueue()
+        let joins = QueueJoins()
+        let queue = harness.makeQueue(joins: joins)
         _ = try await queue.add("кофе 25к")
 
         async let opened: Void = queue.flush()
         #expect(await eventually { await harness.transport.requests.count == 1 })
         let shortcut = Task { await queue.flush() }
-        try await Task.sleep(for: .milliseconds(50))
+        #expect(await eventually { joins.count >= 1 })
         shortcut.cancel()
         await queue.cancelSending()
         await shortcut.value
@@ -93,16 +97,17 @@ struct CaptureTimingTests {
 
     @Test("дополнительный проход для присоединившегося вызова оборвали — он начинается снова")
     func cutExtraPassRestarts() async throws {
-        let harness = try QueueHarness(transport: FakeTransport(
-            [.failure(.cannotConnectToHost), .hang],
-            latency: .milliseconds(50)
-        ))
-        let queue = harness.makeQueue()
+        let failure = Gate()
+        let harness = try QueueHarness(transport: FakeTransport([.held(failure, .failure(.cannotConnectToHost)), .hang]))
+        let joins = QueueJoins()
+        let queue = harness.makeQueue(joins: joins)
         _ = try await queue.add("кофе 25к")
 
         async let first: Void = queue.flush()
         #expect(await eventually { await harness.transport.requests.count == 1 })
         async let joined: Void = queue.flush()
+        #expect(await eventually { joins.count >= 1 })
+        failure.open()
         #expect(await eventually { await harness.transport.requests.count == 2 })
         await queue.cancelSending()
         await first
@@ -115,13 +120,14 @@ struct CaptureTimingTests {
     @Test("отменённые вызовы после отмены отправку снова не начинают — так фон укладывается во время iOS")
     func cancelledCallersDoNotRestart() async throws {
         let harness = try QueueHarness(transport: FakeTransport([.hang]))
-        let queue = harness.makeQueue()
+        let joins = QueueJoins()
+        let queue = harness.makeQueue(joins: joins)
         _ = try await queue.add("кофе 25к")
 
         let background = Task { await queue.flush() }
         #expect(await eventually { await harness.transport.requests.count == 1 })
         let joined = Task { await queue.flush() }
-        try await Task.sleep(for: .milliseconds(50))
+        #expect(await eventually { joins.count >= 1 })
         background.cancel()
         joined.cancel()
         await queue.cancelSending()

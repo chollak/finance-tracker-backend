@@ -100,6 +100,19 @@ final class TestRetryWait: @unchecked Sendable {
     }
 }
 
+/// Calls of `flush()` that joined the run going (#340): a test waits for the join itself, not for a sleep that may
+/// end before it under load.
+final class QueueJoins: @unchecked Sendable {
+    private let lock = NSLock()
+    private var joined = 0
+
+    var count: Int { lock.withLock { joined } }
+
+    func record() {
+        lock.withLock { joined += 1 }
+    }
+}
+
 /// Folders of this test run. One left by an earlier run — a test that stopped halfway — goes when the next run starts.
 enum TestFolders {
     private static let prefix = "kapelka-tests-"
@@ -163,7 +176,8 @@ final class QueueHarness: Sendable {
         retryWait: TestRetryWait? = nil,
         onPass: @escaping @Sendable ([QueueEvent]) async -> Void = { _ in },
         operations: any OperationSending = NoOperations(),
-        hooks: QueueCopyHooks = QueueCopyHooks()
+        hooks: QueueCopyHooks = QueueCopyHooks(),
+        joins: QueueJoins? = nil
     ) -> CaptureQueue {
         let clock = clock
         let timeZone = timeZone
@@ -176,7 +190,8 @@ final class QueueHarness: Sendable {
             waitForRetry: { try await retryWait.wait($0) },
             onPass: onPass,
             operations: operations,
-            hooks: hooks
+            hooks: hooks,
+            joined: { joins?.record() }
         )
     }
 }

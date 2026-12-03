@@ -66,16 +66,19 @@ struct CaptureRetryTests {
 
     @Test("повод отправить, пришедший во время неудачной попытки, даёт ещё одну — а не теряется")
     func triggerDuringFailingPassRetries() async throws {
-        let harness = try QueueHarness(transport: FakeTransport(
-            [.failure(.cannotConnectToHost)],
-            latency: .milliseconds(50)
-        ))
-        let queue = harness.makeQueue()
+        let failure = Gate()
+        let harness = try QueueHarness(transport: FakeTransport([.held(failure, .failure(.cannotConnectToHost))]))
+        let joins = QueueJoins()
+        let queue = harness.makeQueue(joins: joins)
         _ = try await queue.add("кофе 25к")
 
         async let sending: Void = queue.flush()
         #expect(await eventually { await harness.transport.requests.count == 1 })
-        await queue.flush()
+        // The trigger joins the pass while its request is still out, then the request fails (#340)
+        async let trigger: Void = queue.flush()
+        #expect(await eventually { joins.count >= 1 })
+        failure.open()
+        await trigger
         await sending
 
         #expect(try harness.store.load().captures.map(\.state) == [.sent])
