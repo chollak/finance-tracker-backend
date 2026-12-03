@@ -49,7 +49,16 @@ enum CardAccountChoice {
     /// payment would land on the default account with «Нужно проверить». A card without a currency («Как в сумме»)
     /// pays in whatever Wallet says — nothing is known beforehand.
     static func currencyDiffers(_ card: CardAccount, from account: RecordAccount) -> Bool {
-        guard let cardCurrency = card.currency, let accountCurrency = account.currency else { return false }
+        currencyDiffers(card.currency, account.currency)
+    }
+
+    /// The same by the account's currency kept with the card (#433): while the list is away, the warning stays.
+    static func currencyDiffers(_ card: CardAccount) -> Bool {
+        currencyDiffers(card.currency, card.accountCurrency)
+    }
+
+    private static func currencyDiffers(_ cardCurrency: PaymentCurrency?, _ accountCurrency: String?) -> Bool {
+        guard let cardCurrency, let accountCurrency else { return false }
         return cardCurrency.rawValue != accountCurrency
     }
 
@@ -73,8 +82,15 @@ enum CardAccountChoice {
             .replacingOccurrences(of: "ё", with: "е")
     }
 
-    private static func taking(_ account: RecordAccount, for card: CardAccount) -> CardAccount {
-        CardAccount(card: card.card, account: account.name, accountId: account.id, currency: card.currency)
+    /// The card with this account: its name, id and currency of today.
+    static func taking(_ account: RecordAccount, for card: CardAccount) -> CardAccount {
+        CardAccount(
+            card: card.card,
+            account: account.name,
+            accountId: account.id,
+            accountCurrency: account.currency,
+            currency: card.currency
+        )
     }
 
     /// The hidden account stays the card's own — shown again once it is visible — but its name is not sent.
@@ -84,6 +100,7 @@ enum CardAccountChoice {
             account: hidden.name,
             accountId: hidden.id,
             accountHidden: true,
+            accountCurrency: hidden.currency,
             currency: card.currency
         )
     }

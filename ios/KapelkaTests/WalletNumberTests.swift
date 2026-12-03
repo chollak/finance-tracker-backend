@@ -59,6 +59,14 @@ struct WalletNumberTests {
     }
 
     @Test(
+        "сколь угодно большая — тоже «больше 1 000 000 000», а не «не понял сумму» (#401)",
+        arguments: [1e15, 1e20, 1e300]
+    )
+    func farTooLarge(number: Double) {
+        #expect(WalletAmount.read(number: number, code: "UZS") == .problem(.tooLarge))
+    }
+
+    @Test(
         "другая валюта не уходит: её код — для списка, как из текста",
         arguments: [("EUR", "10,00 EUR"), ("RUB", "10 ₽"), ("eur", "10,00 €")]
     )
@@ -82,6 +90,14 @@ struct WalletNumberTests {
 
     @Test("отрицательная, не число или бесконечность — не понял, не угадывается", arguments: [-5, .nan, .infinity])
     func unreadable(number: Double) {
+        #expect(WalletAmount.read(number: number, code: "UZS") == .problem(.unreadable))
+    }
+
+    @Test(
+        "исчезающе малая — не произвольная сумма: Decimal из такого Double — NaN (#401)",
+        arguments: [1e-110, 1e-200, Double.leastNonzeroMagnitude]
+    )
+    func vanishinglySmall(number: Double) {
         #expect(WalletAmount.read(number: number, code: "UZS") == .problem(.unreadable))
     }
 

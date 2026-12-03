@@ -10,7 +10,6 @@ struct SettingsView: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var address: String
     @State private var token = ""
     /// Read from Keychain once, as the sheet opens (#284) — not on each redraw, which is each letter typed.
@@ -79,17 +78,18 @@ struct SettingsView: View {
                     }
                 }
 
-                cardsSection
+                CardAccountsSection(form: cardAccounts)
 
                 // iOS lets no app create the automation: once by hand (FT-161, FT-179)
                 Section {
                     Text("1. Быстрые команды → Автоматизация → «+» → «Транзакция» (на iOS 26 — «Wallet»).\n"
                         + "2. Отметьте свои карты, выберите «Выполнять сразу» → «Далее» → «Новая пустая автоматизация».\n"
                         + "3. «Добавить действие» → Kapelka → «Записать оплату».\n"
-                        + "4. Нажмите «Сумма» → над клавиатурой «Ввод команды», нажмите на него и выберите «Сумма». "
+                        + "4. Нажмите «Сумма» → над клавиатурой «Ввод команды» (на новых iOS — «Входные данные "
+                        + "команды»), нажмите на него и выберите «Сумма». "
                         + "Так же «Магазин» — продавец, «Карта» — карта.\n"
                         + "5. Нажмите «Код валюты» → «Ввод команды», нажмите на него → «Тип»: «Сумма в валюте» → "
-                        + "«Код валюты».\n"
+                        + "«Код валюты». Без него оплата в другой валюте запишется в валюте карты.\n"
                         + "Автоматизация уже есть — откройте её, сделайте шаги 4 и 5, а в «Показать больше» очистите "
                         + "«Сумма текстом (старое)»: с ним остаётся «Сбой автоматизации».")
                     if let shortcuts = Self.shortcutsApp {
@@ -177,149 +177,6 @@ struct SettingsView: View {
                 Text(line.footer)
             }
         }
-    }
-
-    private var cardsSection: some View {
-        Section {
-            if cardAccounts.rows.isEmpty {
-                Text("Карта появится здесь после первой оплаты Apple Pay.")
-                    .foregroundStyle(.secondary)
-            } else {
-                accountListState
-            }
-            ForEach(cardAccounts.rows) { row in
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(row.card)
-                        .font(.headline)
-                    accountField(row)
-                    if let note = cardAccounts.note(for: row.card) {
-                        Label {
-                            // Whole at the largest type too: a tall row would cut its last line («Нужно прове…»)
-                            Text(note.text)
-                                .fixedSize(horizontal: false, vertical: true)
-                        } icon: {
-                            Image(systemName: note.isWarning ? "exclamationmark.circle" : "info.circle")
-                                .foregroundStyle(note.isWarning ? Color.orange : Color.secondary)
-                        }
-                        .font(.footnote)
-                    }
-                    wrapping("Валюта", value: Self.currencyLabel(row.currency)) {
-                        Picker("Валюта", selection: currency(of: row)) {
-                            ForEach([PaymentCurrency?.none, .uzs, .usd], id: \.self) { currency in
-                                Text(Self.currencyLabel(currency)).tag(currency)
-                            }
-                        }
-                    }
-                }
-                // The note's icon would move the row's separator in to the note's text
-                .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
-            }
-            .onDelete { cardAccounts.remove(at: $0) }
-        } header: {
-            Text("Карты → счета")
-        } footer: {
-            Text("Счёт — из счетов Kapelka. Без счёта оплата ляжет на счёт по умолчанию с пометкой «Нужно "
-                + "проверить». Валюта карты — для суммы, в которой Wallet не пишет код.")
-        }
-    }
-
-    /// Over the cards: the list of accounts is on its way, or why it did not come.
-    @ViewBuilder private var accountListState: some View {
-        switch cardAccounts.list {
-        case .loading:
-            HStack(spacing: 8) {
-                ProgressView()
-                Text("Загружаю счета…")
-                    .foregroundStyle(.secondary)
-            }
-            .accessibilityElement(children: .combine)
-        case .loaded:
-            EmptyView()
-        case let .failed(failure):
-            Text(CardAccountsForm.failureText(failure))
-            Button("Повторить") {
-                Task { await cardAccounts.load() }
-            }
-        }
-    }
-
-    /// The card's account: chosen from the server's accounts; typed by hand while they are away; as saved while they
-    /// are on their way.
-    @ViewBuilder
-    private func accountField(_ row: CardAccount) -> some View {
-        switch cardAccounts.list {
-        case .loading:
-            LabeledContent("Счёт", value: row.account.isEmpty ? "Не выбран" : row.account)
-        case let .loaded(accounts):
-            wrapping("Счёт", value: cardAccounts.selectionLabel(of: row.card)) {
-                accountPicker(row, accounts)
-            }
-        case .failed:
-            LabeledContent("Счёт") {
-                TextField("Имя счёта", text: Binding(
-                    get: { row.account },
-                    set: { cardAccounts.type($0, for: row.card) }
-                ))
-                .multilineTextAlignment(.trailing)
-                .autocorrectionDisabled()
-            }
-        }
-    }
-
-    private func accountPicker(_ row: CardAccount, _ accounts: [RecordAccount]) -> some View {
-        Picker("Счёт", selection: Binding(
-            get: { cardAccounts.selection(of: row.card) },
-            set: { cardAccounts.choose($0, for: row.card) }
-        )) {
-            Text("Не выбран").tag(CardAccountsForm.Selection.none)
-            if let stale = cardAccounts.staleLabel(of: row.card) {
-                Text(stale).tag(CardAccountsForm.Selection.stale)
-            }
-            ForEach(accounts) { account in
-                Text(CardAccountChoice.label(account)).tag(CardAccountsForm.Selection.account(account.id))
-            }
-        }
-    }
-
-    /// A picker of a card's row. At the accessibility type sizes the system's picker cuts its value in the middle
-    /// («Нали… · сум», «Как в…умме»): there the same choice opens from a menu under the title, its value wrapping.
-    @ViewBuilder
-    private func wrapping(_ title: String, value: String, @ViewBuilder picker: () -> some View) -> some View {
-        if dynamicTypeSize.isAccessibilitySize {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title)
-                    .accessibilityHidden(true)
-                Menu {
-                    picker()
-                } label: {
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text(value)
-                            .multilineTextAlignment(.leading)
-                        Image(systemName: "chevron.up.chevron.down")
-                            .imageScale(.small)
-                    }
-                }
-                .accessibilityLabel(title)
-                .accessibilityValue(value)
-            }
-        } else {
-            picker()
-        }
-    }
-
-    private static func currencyLabel(_ currency: PaymentCurrency?) -> String {
-        switch currency {
-        case nil: "Как в сумме"
-        case .uzs: "Сум"
-        case .usd: "Доллар"
-        }
-    }
-
-    private func currency(of row: CardAccount) -> Binding<PaymentCurrency?> {
-        Binding(
-            get: { row.currency },
-            set: { cardAccounts.setCurrency($0, for: row.card) }
-        )
     }
 
     private func check() {

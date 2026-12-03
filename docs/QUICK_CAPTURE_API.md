@@ -495,10 +495,13 @@ For the queue of FT-161: `400` — an error at the record, it is not sent again;
 
 ### For the iOS client (FT-179)
 
-- **Amount.** Bring Wallet's value to the strict string with a dot and at most two decimals — never through
-  `Double`. Wallet gives Shukur's TBC card «28 000,00 UZS»: non-breaking spaces between thousands, a comma before the
-  decimals, the code after the number (its notice, 2026-10-30). The app rewrites the text itself (`WalletAmount`,
-  `ios/Kapelka/Payments/`), and `WalletAmountTests` pins this format to `"28000.00"` `UZS`.
+- **Amount.** Bring Wallet's value to the strict string with a dot and at most two decimals. Wallet gives Shukur's TBC
+  card «28 000,00 UZS»: non-breaking spaces between thousands, a comma before the decimals, the code after the number
+  (its notice, 2026-10-30). Since #398 the automation hands the amount to the app as a number, which Shortcuts make a
+  `Double`: the app rounds it to the cent through `Decimal` and writes the string from integers, always with two
+  decimals (`WalletAmount.read(number:code:)`, `ios/Kapelka/Payments/`; `WalletNumberTests`). The old text field is
+  still rewritten as text, never through `Double` (`WalletAmountTests` pins «28 000,00 UZS» to `"28000.00"` `UZS`).
+  The contract is the same either way.
 - **Currency.** Wallet's code or symbol → `UZS` or `USD`; anything else stays on the phone and is shown, not sent.
 - **Account.** The name from the card → account mapping in the settings, typed there by hand: the server compares it
   with the account's whole name (case, «ё» and spaces around aside), so it must be the account's name as it is in

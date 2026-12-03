@@ -23,7 +23,7 @@ extension OfflineCopy {
             let meta = try await store.meta()
             let copy = try await records()
             let categories = try await store.categories()
-            let accounts = try await store.accounts()
+            let accounts = try await self.accounts()
             let notes = await queue.state().notes
             let usdRate = try await store.usdRate()
             let byId = Dictionary(categories.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -44,8 +44,8 @@ extension OfflineCopy {
     /// The account names and currencies for the card of «Записать» (FT-255) and the settings: from the copy, so no
     /// network is needed.
     func recordAccounts() async -> [RecordAccount]? {
-        guard let accounts = try? await store.accounts(), !accounts.isEmpty else { return nil }
-        return accounts.map { RecordAccount(id: $0.id, name: $0.name, currency: $0.currency, isHidden: $0.isHidden) }
+        guard let accounts = try? await self.accounts(), !accounts.isEmpty else { return nil }
+        return accounts.map(RecordAccount.init(copy:))
     }
 }
 
@@ -65,6 +65,12 @@ extension Record {
             accountId: copy.accountId, description: copy.description, merchant: copy.merchant,
             needsReview: copy.needsReview, source: copy.source, createdAt: copy.createdAt, clientId: copy.clientId
         )
+    }
+}
+
+extension RecordAccount {
+    init(copy: CopyAccount) {
+        self.init(id: copy.id, name: copy.name, currency: copy.currency, isHidden: copy.isHidden)
     }
 }
 

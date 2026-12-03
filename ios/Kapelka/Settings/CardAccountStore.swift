@@ -12,6 +12,10 @@ struct CardAccount: Codable, Equatable, Identifiable, Sendable {
     /// `true` — the account is hidden in the Mini App (#415): its name stays here for the settings, but does not go
     /// with a payment. Absent otherwise, and in every mapping saved before.
     private(set) var accountHidden: Bool?
+    /// The account's currency, `UZS` or `USD`, as the list said when the account was chosen or last read (#433): the
+    /// settings warn about a card in another currency without the list too. `nil` — a name typed by hand, a mapping
+    /// saved before #433, or the server did not say.
+    var accountCurrency: String?
     /// `nil` — «Как в сумме»: an amount without a code takes the currency chosen in the automation
     /// (`PaymentRecorder`). A mapping saved before FT-179's review has none either.
     var currency: PaymentCurrency?
@@ -26,12 +30,14 @@ struct CardAccount: Codable, Equatable, Identifiable, Sendable {
         account: String,
         accountId: String? = nil,
         accountHidden: Bool = false,
+        accountCurrency: String? = nil,
         currency: PaymentCurrency? = nil
     ) {
         self.card = card
         self.account = account
         self.accountId = accountId
         self.accountHidden = accountHidden ? true : nil
+        self.accountCurrency = accountCurrency
         self.currency = currency
     }
 }
@@ -51,6 +57,8 @@ final class CardAccountStore: @unchecked Sendable {
     static let accountLimit = 100
 
     private static let key = "cardAccounts"
+    /// When the settings last read the accounts from the server (#433).
+    private static let serverReadKey = "cardAccounts.serverReadAt"
 
     private let defaults: UserDefaults
     // UserDefaults is thread-safe; the lock keeps «read, change, write» whole between a payment and the settings
@@ -106,6 +114,7 @@ final class CardAccountStore: @unchecked Sendable {
                         account: account,
                         accountId: account.isEmpty ? nil : edit.accountId,
                         accountHidden: !account.isEmpty && edit.isAccountHidden,
+                        accountCurrency: account.isEmpty ? nil : edit.accountCurrency,
                         currency: edit.currency
                     )
                 }
@@ -113,17 +122,38 @@ final class CardAccountStore: @unchecked Sendable {
         }
     }
 
-    /// The server's accounts were read (#415): a card follows its account by the id — renamed on the server, the next
-    /// payment goes with the new name — and a name typed by hand that is an account's whole name gets its id. A card
-    /// whose account is hidden is marked, and its name is not sent until the account is visible again; one whose
-    /// account is not there stays as saved. The settings say both (`CardAccountChoice`).
-    func reconcile(with accounts: [RecordAccount]) {
+    /// The settings read the accounts from the server (#415) at `readAt`: a card follows its account by the id —
+    /// renamed on the server, the next payment goes with the new name — and a name typed by hand that is an account's
+    /// whole name gets its id. A card whose account is hidden is marked, and its name is not sent until the account is
+    /// visible again; one whose account is not there stays as saved. The settings say both (`CardAccountChoice`).
+    /// The time is kept: a copy synchronised before it is older than what the cards follow now
+    /// (`reconcile(withCopy:syncedAt:)`).
+    func reconcile(with accounts: [RecordAccount], readAt: Date = Date()) {
         lock.withLock {
-            let cards = load()
-            let reconciled = cards.map { CardAccountChoice.resolve($0, in: accounts).card }
-            guard reconciled != cards else { return }
-            store(reconciled)
+            reconcileLocked(with: accounts)
+            let last = defaults.object(forKey: Self.serverReadKey) as? Date
+            defaults.set(max(last ?? readAt, readAt), forKey: Self.serverReadKey)
         }
+    }
+
+    /// The copy's accounts, read by «Записи», «Главная» and the card of «Записать» (#433), as of the copy's last whole
+    /// synchronisation `syncedAt`. The cards follow them only when that synchronisation ended after the settings last
+    /// read the server: an older copy would take a card back to an old name, which may be another account's by now
+    /// (the review of #545). A copy without a whole synchronisation — none yet, a first load cut short, erased — has
+    /// no age to compare, and changes nothing.
+    func reconcile(withCopy accounts: [RecordAccount], syncedAt: Date?) {
+        guard let syncedAt else { return }
+        lock.withLock {
+            if let read = defaults.object(forKey: Self.serverReadKey) as? Date, syncedAt <= read { return }
+            reconcileLocked(with: accounts)
+        }
+    }
+
+    private func reconcileLocked(with accounts: [RecordAccount]) {
+        let cards = load()
+        let reconciled = cards.map { CardAccountChoice.resolve($0, in: accounts).card }
+        guard reconciled != cards else { return }
+        store(reconciled)
     }
 
     /// Before anything of the settings is written: an account's name the server would refuse.

@@ -68,7 +68,7 @@ final class HomeModel {
                 return
             }
             var input = HomeInput()
-            input.accounts = try await store.accounts()
+            input.accounts = try await copy.accounts()
             input.records = try await copy.records()
             input.moves = try await store.moves()
             input.categories = try await store.categories()

@@ -44,7 +44,9 @@ struct CardAccountsFormTests {
 
         form.choose(.account("acc-card"), for: "TBC Uzbekistan")
         #expect(form.rows == [
-            CardAccount(card: "TBC Uzbekistan", account: "Карта TBC", accountId: "acc-card", currency: .uzs),
+            CardAccount(
+                card: "TBC Uzbekistan", account: "Карта TBC", accountId: "acc-card", accountCurrency: "UZS", currency: .uzs
+            ),
         ])
         #expect(form.selection(of: "TBC Uzbekistan") == .account("acc-card"))
         #expect(form.note(for: "TBC Uzbekistan") == nil)
@@ -70,7 +72,9 @@ struct CardAccountsFormTests {
         await form.load()
 
         #expect(form.selection(of: "TBC Uzbekistan") == .account("acc-card"))
-        #expect(form.rows == [CardAccount(card: "TBC Uzbekistan", account: "Карта TBC", accountId: "acc-card")])
+        #expect(form.rows == [
+            CardAccount(card: "TBC Uzbekistan", account: "Карта TBC", accountId: "acc-card", accountCurrency: "UZS"),
+        ])
         #expect(form.note(for: "TBC Uzbekistan") == nil)
     }
 
@@ -94,7 +98,9 @@ struct CardAccountsFormTests {
         form.choose(.account("acc-usd"), for: "TBC Uzbekistan")
         #expect(form.staleLabel(of: "TBC Uzbekistan") == nil)
         #expect(form.note(for: "TBC Uzbekistan") == nil)
-        #expect(form.rows == [CardAccount(card: "TBC Uzbekistan", account: "Доллары", accountId: "acc-usd")])
+        #expect(form.rows == [
+            CardAccount(card: "TBC Uzbekistan", account: "Доллары", accountId: "acc-usd", accountCurrency: "USD"),
+        ])
     }
 
     @Test("счёт скрыли в Mini App: в списке его нет, строка говорит «скрыт» и просит выбрать другой")
@@ -121,7 +127,10 @@ struct CardAccountsFormTests {
         #expect(form.selectionLabel(of: "Humo") == "Счёт скрыт")
         #expect(form.note(for: "Humo")?.isWarning == true)
         #expect(form.rows == [
-            CardAccount(card: "Humo", account: "Старая карта", accountId: "acc-old", accountHidden: true, currency: .uzs),
+            CardAccount(
+                card: "Humo", account: "Старая карта", accountId: "acc-old", accountHidden: true,
+                accountCurrency: "UZS", currency: .uzs
+            ),
         ])
     }
 
@@ -140,7 +149,9 @@ struct CardAccountsFormTests {
 
         // The owner's own choice of that account is a choice like any other
         form.choose(.account("acc-new"), for: "Humo")
-        #expect(form.rows == [CardAccount(card: "Humo", account: "Зарплатная", accountId: "acc-new")])
+        #expect(form.rows == [
+            CardAccount(card: "Humo", account: "Зарплатная", accountId: "acc-new", accountCurrency: "UZS"),
+        ])
         #expect(form.note(for: "Humo") == nil)
     }
 
@@ -175,7 +186,9 @@ struct CardAccountsFormTests {
         #expect(form.selection(of: "TBC Uzbekistan") == .account("acc-usd"))
         #expect(form.selectionLabel(of: "TBC Uzbekistan") == "Доллары · USD")
         #expect(form.rows == [
-            CardAccount(card: "TBC Uzbekistan", account: "Доллары", accountId: "acc-usd", currency: .uzs),
+            CardAccount(
+                card: "TBC Uzbekistan", account: "Доллары", accountId: "acc-usd", accountCurrency: "USD", currency: .uzs
+            ),
         ])
     }
 
@@ -229,7 +242,9 @@ struct CardAccountsFormTests {
         await form.load()
 
         #expect(form.selection(of: "TBC Uzbekistan") == .account("acc-card"))
-        #expect(form.rows == [CardAccount(card: "TBC Uzbekistan", account: "Карта TBC", accountId: "acc-card")])
+        #expect(form.rows == [
+            CardAccount(card: "TBC Uzbekistan", account: "Карта TBC", accountId: "acc-card", accountCurrency: "UZS"),
+        ])
         #expect(form.note(for: "TBC Uzbekistan") == CardAccountNote(
             text: "Счёт переименован в Kapelka: был «Карта». Оплаты идут на него, как раньше.",
             isWarning: false
@@ -274,6 +289,40 @@ struct CardAccountsFormTests {
         #expect(form.note(for: "TBC Uzbekistan") == nil)
     }
 
+    @Test("список не пришёл, а счёт выбран раньше в другой валюте: предупреждение видно и без связи (#433)")
+    func otherCurrencyWithoutTheList() async {
+        let saved = CardAccount(
+            card: "TBC Uzbekistan", account: "Доллары", accountId: "acc-usd", accountCurrency: "USD", currency: .uzs
+        )
+        let form = form([saved], answers: [.failure(.later(.offline))])
+        await form.load()
+
+        #expect(form.note(for: "TBC Uzbekistan") == CardAccountNote(
+            text: "Счёт «Доллары» \(Self.otherCurrency)",
+            isWarning: true
+        ))
+        // A name typed by hand has no currency known: nothing to say about it
+        form.type("Карта TBC", for: "TBC Uzbekistan")
+        #expect(form.note(for: "TBC Uzbekistan") == nil)
+    }
+
+    @Test("VoiceOver называет значок предупреждения: «Внимание» перед текстом; у подсказки — только текст (#433)")
+    func spokenNote() {
+        #expect(CardAccountNoteLine.spoken(CardAccountNote(text: "Без счёта…", isWarning: true)) == "Внимание. Без счёта…")
+        #expect(CardAccountNoteLine.spoken(CardAccountNote(text: "Счёт переименован…", isWarning: false))
+            == "Счёт переименован…")
+    }
+
+    @Test("выбор из списка запоминает валюту счёта")
+    func choosingKeepsTheCurrency() async {
+        let form = form([CardAccount(card: "TBC Uzbekistan", account: "")])
+        await form.load()
+
+        form.choose(.account("acc-usd"), for: "TBC Uzbekistan")
+
+        #expect(form.rows.first?.accountCurrency == "USD")
+    }
+
     @Test("имя, введённое руками, уходит без id: его сверит следующее чтение списка; то же имя id не теряет")
     func typingByHand() async {
         let form = form(
@@ -289,8 +338,27 @@ struct CardAccountsFormTests {
         #expect(form.rows == [CardAccount(card: "TBC Uzbekistan", account: "доллары")])
 
         // «Повторить»: the list came, and the typed name is an account's
+        await form.retry()
+        #expect(form.rows == [
+            CardAccount(card: "TBC Uzbekistan", account: "Доллары", accountId: "acc-usd", accountCurrency: "USD"),
+        ])
+    }
+
+    @Test("список уже пришёл — повторное появление экрана (возврат из «Журнала команд») его не запрашивает; «Повторить» — запрашивает (#433)")
+    func loadsOncePerOpening() async {
+        let script = Script([.failure(.later(.offline)), .success(Self.accounts)])
+        let form = CardAccountsForm(cards: [CardAccount(card: "TBC Uzbekistan", account: "")]) { await script.next() }
+
         await form.load()
-        #expect(form.rows == [CardAccount(card: "TBC Uzbekistan", account: "Доллары", accountId: "acc-usd")])
+        #expect(form.list == .failed(.later(.offline)))
+        await form.load()
+        #expect(await script.asked == 1)
+
+        await form.retry()
+        #expect(form.list == .loaded([Self.card, Self.dollars]))
+        await form.load()
+        #expect(await script.asked == 2)
+        #expect(form.list == .loaded([Self.card, Self.dollars]))
     }
 
     @Test("нет карт — список счетов не запрашивается")

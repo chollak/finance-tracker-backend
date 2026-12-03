@@ -37,11 +37,34 @@ final class AppModelActiveTests {
         #expect(request.url?.path() == "/api/auth/session")
     }
 
+    @Test("настройки читают счета через модель — и сохранённая карта сразу идёт за переименованием (#433)")
+    func cardAccountsReconcileTheStore() async throws {
+        let signIn = SignInHarness(service: Self.service)
+        let queue = try QueueHarness(settings: TestSettings(configured: false))
+        let journal = try JournalHarness()
+        let settings = TestSettings()
+        let transport = FakeTransport([
+            .http(200, body: RecordsReply.accounts([#"{"id":"acc-card","name":"Карта TBC","currency":"UZS"}"#])),
+        ])
+        let accounts = RecordsClient(configuration: { settings.recordsAccess }, transport: transport, signedOut: { _ in })
+        let services = try Self.services(signIn: signIn.client, queue: queue, journal: journal, accounts: accounts)
+        services.cards.noticed("TBC Uzbekistan")
+        try services.cards.save([CardAccount(card: "TBC Uzbekistan", account: "Карта", accountId: "acc-card")], removing: [])
+        let model = AppModel(services: services)
+
+        let read = await model.cardAccounts()
+
+        #expect(read == .success([RecordAccount(id: "acc-card", name: "Карта TBC", currency: "UZS")]))
+        #expect(services.cards.account(for: "TBC Uzbekistan") == "Карта TBC")
+        #expect(await transport.requests.first?.url?.path() == "/api/accounts")
+    }
+
     /// The app's services over test doubles: no address or token, so the queue sends nothing; the sign-in is the test's.
     private static func services(
         signIn: SignInClient,
         queue harness: QueueHarness,
-        journal: JournalHarness
+        journal: JournalHarness,
+        accounts: RecordsClient = RecordsClient(configuration: { nil }, transport: FakeTransport(), signedOut: { _ in })
     ) throws -> AppServices {
         let folder = try TestFolders.make()
         let defaults = try #require(UserDefaults(suiteName: defaultsSuite))
@@ -67,7 +90,7 @@ final class AppModelActiveTests {
             ),
             sendQueue: SendQueueCommand(queue: queue, send: {}, isConfigured: { false }, journal: commands),
             journal: commands,
-            accounts: RecordsClient(configuration: { nil }, transport: FakeTransport(), signedOut: { _ in }),
+            accounts: accounts,
             feedback: FeedbackEntry(),
             signIn: signIn,
             sessionEnds: SessionEnds(),
