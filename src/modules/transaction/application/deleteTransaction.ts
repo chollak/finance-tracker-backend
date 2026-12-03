@@ -97,7 +97,8 @@ export class DeleteTransactionUseCase {
 }
 
 /**
- * «Отменить» after a delete (FT-105). Restoring a record that is not deleted changes nothing. Two at the same moment
+ * «Отменить» after a delete (FT-105). Restoring a record that is not deleted changes nothing. A record archived before
+ * #273 is not found, deleted or not (#353): by its id it is `404` everywhere, and nothing archived is brought back. Two at the same moment
  * (the Mini App and the bot, #383) both find the record deleted, but only the restore whose write changed it takes the
  * slot back; both answer the record as it is now.
  */
@@ -116,7 +117,7 @@ export class RestoreTransactionUseCase {
 
     try {
       const record = await this.repository.findByIdIncludingDeleted(id);
-      if (!record) return ResultHelper.failure(new NotFoundError('Transaction', id));
+      if (!record || record.isArchived) return ResultHelper.failure(new NotFoundError('Transaction', id));
       if (!record.deletedAt) return ResultHelper.success(record);
 
       if (await this.repository.restore(id)) {
