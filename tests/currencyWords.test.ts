@@ -217,6 +217,69 @@ describe('#523 «сума», «суму», «сумы» — a typo of «сумм
   });
 });
 
+describe('#525 «сума», «суму», «сумы» answer a question about the amount as сум', () => {
+  it.each<[string, number]>([
+    ['145к сума', 145000],
+    ['145 тыс суму', 145000],
+    ['145 000 сумы', 145000],
+    ['2 сума', 2],
+    ['145к сумов', 145000],
+  ])('the answer «%s» is %i сум, under a dollar record too', (reply, major) => {
+    const expected = { kind: 'amount', amountMinor: major * MINOR_PER_MAJOR, currency: 'UZS' };
+    expect(parseAmountReply(reply, { currency: 'USD' })).toEqual(expected);
+    expect(parseAmountReply(reply, { currency: 'UZS' })).toEqual(expected);
+  });
+
+  it.each(['на суму 145к', 'сума 145к', '145к сума такси', '60$ сума'])('«%s» is no answer', reply => {
+    expect(parseAmountReply(reply, { currency: 'UZS' })).toBeNull();
+  });
+
+  it('a phrase still reads «сума» as no сум (#523)', () => {
+    expect(namesSum('кофе 145к сума')).toBe(false);
+  });
+});
+
+describe('#525 more words of an exchange: a dollar record beside an amount in сум is to check', () => {
+  it.each([
+    'купил 100$ за 1250000 сум',
+    'купила 100 долларов за 1.25 млн сум',
+    'продал 100$ за 1250000 сум',
+    'продал $100 по 12500 сум',
+    'разменял 100$ на 1250000 сум',
+    'размен 100$ 1250000 сум',
+    'конвертировал 100$ в 1250000 сум',
+    'конвертация 100$ 1250000 сум',
+    '100$ курс 12500 сум',
+    '100$ курс: 12 500 сум',
+    '100$ по курсу 12500 сум',
+    '100$ курсом 12500 сум',
+    'курс 12500 сум за 100$',
+    '100$ курс 12 500сум',
+    '100$ → 1 250 000 сум',
+    '100$ -> 1250000 сум',
+  ])('«%s» answered 100 USD is 100 USD, to check', async text => {
+    expect(await write(answer({ amount: 100, currency: 'USD' }), text)).toEqual([[100, 'USD', true]]);
+  });
+
+  it.each<[string, number]>([
+    ['курсы английского 100$', 100],
+    ['курсы английского 100$ это 1250000 сум', 100],
+    ['курс английского 100$ это 1250000 сум', 100],
+    ['купил наушники за 100$ это 1250000 сум', 100],
+    ['конверт 100$ это 1250000 сум', 100],
+    ['подписка 10 долларов или 125000 сум', 10],
+    ['100$ = 1250000 сум', 100],
+    ['оплатил курс 3 месяца 100$ и 50000 сум', 100],
+    ['курс 2 недели 100$ и 50000 сум', 100],
+  ])('«%s» answered %i USD is not flagged', async (text, amount) => {
+    expect(await write(answer({ amount, currency: 'USD' }), text)).toEqual([[amount, 'USD', false]]);
+  });
+
+  it('an arrow between two amounts in сум flags nothing', async () => {
+    expect(await write(answer({ amount: 25000 }), 'кофе 25000 сум → 30000 сум')).toEqual([[25000, 'UZS', false]]);
+  });
+});
+
 describe('the log counts, never the phrase or an amount (#269)', () => {
   beforeEach(() => { mockLogLines.length = 0; });
 

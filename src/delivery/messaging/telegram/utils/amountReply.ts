@@ -45,8 +45,22 @@ export interface AmountReplyRecord {
 }
 
 const MAGNITUDE = '(?:млрд|миллиард\\p{L}*|mlrd|млн|миллион\\p{L}*|mln|тысяч\\p{L}*|тыщ\\p{L}*|тыс\\.?|ming|к|k)';
-// Сум as the capture path writes them, «145 000 сумов» too (#520)
-const AMOUNT_ONLY = new RegExp(`^([-−]?\\d[\\d\\s.,]*?)\\s*(${MAGNITUDE})?\\s*(${SUM_UNIT})?$`, 'iu');
+// Сум as the capture path writes them, «145 000 сумов» too (#520); and «сума», «суму», «сумы» (#525), which a phrase
+// does not take (#523: there they are «сумма» misspelt, «на суму 60»). An answer to a question about the amount is a
+// number and its unit alone, where «2 сума» can only be сум
+const REPLY_SUM_UNIT = `(?:${SUM_UNIT}|сум[ауы])`;
+const AMOUNT_ONLY = new RegExp(`^([-−]?\\d[\\d\\s.,]*?)\\s*(${MAGNITUDE})?\\s*(${REPLY_SUM_UNIT})?$`, 'iu');
+
+// After a space or a digit («2сума»), not inside a word
+const REPLY_ONLY_SUM = /(?<![\p{L}_])сум[ауы](?![\p{L}\p{N}_])/giu;
+
+/**
+ * The answer as the capture path is to read it (#525): «2 сума» there is «2 сум», or the phrase's rules, which do not
+ * take «сума», would read «2» as 2 000 сум once more.
+ */
+export function amountReplyText(text: string): string {
+  return text.replace(REPLY_ONLY_SUM, 'сум');
+}
 
 const FACTORS: Array<[RegExp, number]> = [
   [/^(?:млрд|миллиард|mlrd)/iu, 1_000_000_000],

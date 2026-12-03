@@ -423,6 +423,27 @@ describe('bot record messages (FT-122)', () => {
     expect(text(reply)).toBe(`Изменил: ${MINUS}45${NB}000${NB}сум · «Обед с командой». «45» понял как 45${NB}000${NB}сум`);
   });
 
+  it.each<[string, number]>([
+    ['145к сума', 14_500_000],
+    ['2 сума', 200],
+    ['145к сумов', 14_500_000],
+  ])('«Сумму» answered «%s» changes the amount in сум and writes no new record (#525)', async (reply, amountMinor) => {
+    const message = await write('обед с командой 145к', [lunch]);
+    const [id] = await recordIdsOf(message);
+    await press(message, 'Изменить');
+    await press(message, 'Сумму');
+    // A different amount first, so the answer is seen to change it
+    await write('150к');
+    await press(message, 'Изменить');
+    await press(message, 'Сумму');
+
+    await write(reply);
+
+    expect(running.capture).toHaveBeenCalledTimes(1); // only the phrase itself
+    expect(await record(id)).toEqual(expect.objectContaining({ amountMinor, currency: 'UZS' }));
+    expect(await awaiting()).toBeNull();
+  });
+
   it('a dollar amount moves a сум record to the dollar account', async () => {
     const message = await write('наушники 600к', [{ amountMinor: 60_000_000, category: 'Покупки', description: 'наушники' }]);
     const [id] = await recordIdsOf(message);
@@ -1375,6 +1396,27 @@ describe('bot record messages (FT-122)', () => {
         const answer = await write('18');
 
         expect(text(answer)).toContain(`<b>Расход ${MINUS}18${NB}000${NB}сум</b>\n<i>«18» понял как 18${NB}000${NB}сум.</i>`);
+      });
+
+      it.each<[string, number]>([
+        ['145к сума', 14_500_000],
+        ['2 сума', 200],
+        ['2сума', 200],
+        ['145ксума', 14_500_000],
+        ['145к сумов', 14_500_000],
+      ])('«%s» answers it in сум: «Такси» gets the amount, no record of its own (#525)', async (reply, amountMinor) => {
+        const message = await write('кофе 25к, такси', [coffee], { missing: [taxiItem] });
+
+        const answer = await write(reply);
+
+        expect(running.capture).toHaveBeenCalledTimes(1); // the phrase only: the answer is no phrase
+        const [taxiId] = await recordIdsOf(answer);
+        // What the person wrote, not the text the capture path read (#525)
+        expect(await record(taxiId)).toEqual(expect.objectContaining({
+          amountMinor, currency: 'UZS', description: 'такси', originalText: `такси ${reply}`,
+        }));
+        expect(text(message)).toMatch(/\n\n«Такси» — записал отдельным сообщением\.$/);
+        expect(await awaiting()).toBeNull();
       });
 
       it('asks again when the answer is two numbers, and writes nothing (FT-224)', async () => {

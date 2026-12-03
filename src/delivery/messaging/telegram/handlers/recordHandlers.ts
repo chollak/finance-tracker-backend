@@ -35,7 +35,7 @@ import {
   restoreRecords,
   sendRecordMessage,
 } from '../utils/recordMessageView';
-import { AmountReply, parseAmountCorrection, parseAmountReply, refusalText, writtenAmountMatches } from '../utils/amountReply';
+import { AmountReply, amountReplyText, parseAmountCorrection, parseAmountReply, refusalText, writtenAmountMatches } from '../utils/amountReply';
 import { botUserId } from '../utils/userCategories';
 import { COMMAND } from '../utils/command';
 import { messageClientId, withMessageClientId } from '../utils/messageClientId';
@@ -764,7 +764,13 @@ async function answerMissing(ctx: BotContext, log: BotMessageLog, message: BotMe
 
   const captured = await ctx.modules.quickCaptureModule.getQuickCaptureService().captureWithAmount({
     item,
-    answer: { text: text.trim(), amount: reply.amountMinor / MINOR_PER_MAJOR, currency: reply.currency, kind: reply.account },
+    answer: {
+      text: text.trim(),
+      readAs: amountReplyText(text.trim()),
+      amount: reply.amountMinor / MINOR_PER_MAJOR,
+      currency: reply.currency,
+      kind: reply.account,
+    },
     userId,
     userName: userNameOf(ctx),
     source: 'telegram',

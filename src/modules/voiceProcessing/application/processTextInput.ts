@@ -179,8 +179,10 @@ function parseSimpleTextTransaction(text: string, date: string): AnalysisResult 
 
 /** The answer to «Сколько?» (FT-123): what the person wrote and the amount read from it. */
 export interface AmountAnswer {
-  /** As written: «18к нал», «45», «60$». */
+  /** As written: «18к нал», «45», «60$». The record keeps it. */
   text: string;
+  /** The answer as the capture path is to read it, when not as written: «2 сума» read as «2 сум» (#525). */
+  readAs?: string;
   /** In the answer's currency, major units, «45» already read as 45 000. */
   amount: number;
   currency: 'UZS' | 'USD';
@@ -349,7 +351,7 @@ export class ProcessTextInputUseCase {
     userName?: string,
     options: TextInputOptions = {}
   ): Promise<DetectedTransaction | { refused: NotWrittenItem }> {
-    const text = `${item.description} ${answer.text}`.trim();
+    const text = `${item.description} ${answer.readAs ?? answer.text}`.trim();
     const today = options.today ?? todayDateOnly();
     const parsed: ParsedTransaction = {
       intent: 'transaction',
@@ -367,6 +369,7 @@ export class ProcessTextInputUseCase {
     };
     const outcome = await this.writer.writeRecord(parsed, {
       text,
+      writtenText: `${item.description} ${answer.text}`.trim(),
       input: 'text',
       hints: detectPaymentHints(text),
       itemCount: 1,

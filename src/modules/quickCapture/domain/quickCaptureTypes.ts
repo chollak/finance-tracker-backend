@@ -121,6 +121,8 @@ export interface AmountAnswerRequest {
   answer: {
     /** As written: «18к нал». */
     text: string;
+    /** The answer as the capture path is to read it, when not as written (#525). */
+    readAs?: string;
     /** Major units of `currency`, «45» already read as 45 000. */
     amount: number;
     currency: 'UZS' | 'USD';
