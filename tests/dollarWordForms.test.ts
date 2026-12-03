@@ -60,3 +60,59 @@ describe('a dollar is the forms of the currency word (#534)', () => {
     expect(lessonWordsOf(phrase, [])).toEqual(words);
   });
 });
+
+/**
+ * #534, review: the forms an Uzbek phrase gives the dollar — «долларга», «dollardan», «бакслар» — are the currency word
+ * too, in Cyrillic and in Latin, and so is the common misspelling «доллор».
+ */
+describe('the Uzbek forms of the dollar and «доллор» are the currency word (#534)', () => {
+  const UZBEK_CYRILLIC = [
+    'долларга', 'доллардан', 'долларда', 'долларни', 'долларнинг', 'долларлар', 'долларларни', 'долларлардан',
+    'долларларга', 'долларларда', 'долларларнинг', 'доллари', 'долларим', 'долларингиз', 'долларини', 'долларимни',
+    'баксга', 'баксдан', 'бакслар', 'баксни', 'бакслардан',
+  ];
+  const UZBEK_LATIN = [
+    'dollarga', 'dollardan', 'dollarda', 'dollarni', 'dollarning', 'dollarlar', 'dollarlarni', 'dollarlardan',
+    'dollarlarga', 'dollarlarda', 'dollarlarning', 'dollari', 'dollarim', 'dollaringiz', 'dollarini', 'Dollarga',
+    'baks', 'baksga', 'baksdan', 'bakslar',
+  ];
+  const MISSPELT = [
+    'доллор', 'доллора', 'доллору', 'доллором', 'доллоре', 'доллоры', 'доллоров', 'доллорам', 'доллорами', 'доллорах',
+  ];
+
+  it.each([...UZBEK_CYRILLIC, ...UZBEK_LATIN, ...MISSPELT])('«%s» is a currency word', word => {
+    expect(isCurrencyWord(word)).toBe(true);
+  });
+
+  it.each(['кофе 5 долларга', 'кофе 5 dollarga', 'такси 3 dollarlardan', 'обед 10 баксга', 'кофе 5 доллоров'])(
+    '«%s» is in dollars',
+    text => {
+      expect(detectPaymentHints(text).currency).toBe('USD');
+    }
+  );
+
+  it.each([
+    ['кафе 50000 долларга', 'кафе 50000'],
+    ['кафе 50000 dollardan', 'кафе 50000'],
+    ['кафе 50000 доллоров', 'кафе 50000'],
+  ])('«%s» loses its dollar word: «%s»', (text, stripped) => {
+    expect(stripPaymentWords(text)).toBe(stripped);
+  });
+
+  it.each([
+    ['купил 100 dollarga по 12800', true],
+    ['купил 100 долларлар по 12800', true],
+    ['купил 100 долларов', true],
+    ['купил 100 доллоров', true],
+  ])('«%s» names an exchange: %s', (text, exchange) => {
+    expect(namesExchange(text)).toBe(exchange);
+  });
+
+  it.each([
+    ['zzqx 9 dollarga', ['zzqx']],
+    ['zzqx 9 долларлардан', ['zzqx']],
+    ['zzqx 9 доллоров', ['zzqx']],
+  ])('«%s» teaches %j', (phrase, words) => {
+    expect(lessonWordsOf(phrase, [])).toEqual(words);
+  });
+});
