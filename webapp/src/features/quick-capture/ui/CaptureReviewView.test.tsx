@@ -117,6 +117,13 @@ describe('the review screen', () => {
   it('takes a record out with «×»', () => {
     expect(button(view(), `Убрать: Кафе, ${MINUS}45${NBSP}000 сум`)).toMatch(/size-touch/);
   });
+
+  it('says under the phrase what it named without an amount (#304), and nothing when there is none', () => {
+    const html = view({ ...SESSION, withoutAmount: ['такси'] });
+
+    expect(html).toMatch(/<p role="status"[^>]*>Без суммы, не записал: такси — напишите с суммой<\/p>/);
+    expect(view()).not.toContain('Без суммы');
+  });
 });
 
 describe('the chips of a record', () => {

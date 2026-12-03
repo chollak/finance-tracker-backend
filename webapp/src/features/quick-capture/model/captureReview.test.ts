@@ -200,6 +200,30 @@ describe('a change the server refused', () => {
   });
 });
 
+/** #304: «кофе 25к, такси» writes the coffee; the taxi, named without an amount, is said under the phrase. */
+describe('what the phrase named without an amount', () => {
+  const coffeeAndTaxi = (): ReviewSession =>
+    reviewSessionFrom(
+      {
+        ...BOARD,
+        text: 'кофе 25к, такси',
+        transactions: [BOARD.transactions[0]],
+        withoutAmount: [{ description: 'такси', category: 'Транспорт', type: 'expense', date: TODAY }],
+      },
+      CATEGORIES
+    );
+
+  it('is kept with the records of the phrase', () => {
+    expect(coffeeAndTaxi().withoutAmount).toEqual(['такси']);
+    expect(board().withoutAmount).toEqual([]);
+  });
+
+  it('is said on the review screen', () => {
+    expect(reviewModel(coffeeAndTaxi(), CONTEXT).withoutAmount).toBe('Без суммы, не записал: такси — напишите с суммой');
+    expect(reviewModel(board(), CONTEXT).withoutAmount).toBeNull();
+  });
+});
+
 describe('«"45" понял как 45 000 сум»', () => {
   const short = (): ReviewSession =>
     reviewSessionFrom(

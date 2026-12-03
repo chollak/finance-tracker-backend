@@ -154,6 +154,11 @@ export function CaptureReviewView({ model, busy = false, onEdit, onSave, ...on }
             Изменить
           </Button>
         </div>
+        {model.withoutAmount && (
+          <p role="status" className="pb-2.5 pr-2.5 type-label text-ink-muted">
+            {model.withoutAmount}
+          </p>
+        )}
       </section>
 
       <ul aria-label="Распознанные операции" className="flex flex-col gap-2">

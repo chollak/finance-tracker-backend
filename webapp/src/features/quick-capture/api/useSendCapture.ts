@@ -17,6 +17,7 @@ import {
   NOT_UNDERSTOOD,
   OFFLINE_NOT_UNDERSTOOD,
   sendFailedNotice,
+  withoutAmountNotice,
   type CaptureNotice,
 } from '../model/captureNotices';
 import { offlineRecords, parseOfflineText } from '../model/offlineText';
@@ -87,7 +88,8 @@ export function useSendCapture() {
 
     const session = reviewSessionFrom(result, categories.data ?? []);
     if (!session.items.some((item) => !item.removed)) {
-      notify(NOT_UNDERSTOOD);
+      // «такси» alone was understood, only not written (#304): say so, the text stays to add the amount
+      notify(withoutAmountNotice(session.withoutAmount ?? []) ?? NOT_UNDERSTOOD);
       return 'kept';
     }
 
