@@ -4,6 +4,7 @@ import { aiAnswerCalendarDay, aiAnswerDay } from '../domain/aiAnswer';
 import { dayOfMonthNamed, latestDayOfMonth } from '../domain/phraseDay';
 import { namesDollarsByAdjectiveOnly, namesSum, readTextAmounts, TextAmount } from '../domain/textAmounts';
 import { detectPaymentHints } from '../domain/paymentHints';
+import { expandShortenedThousands } from './captureMoney';
 import { isValidDateOnly } from '../../../shared/domain/dates/dateOnly';
 import { getLogger, LogCategory } from '../../../shared/application/logging';
 
@@ -59,6 +60,13 @@ interface Phrase {
   single: boolean;
   /** Dollars named only by the adjective: «долларовой картой», «долларовыми купюрами» (#546). */
   adjectiveDollarsOnly: boolean;
+  text: string;
+}
+
+/** A record in сум whose bare number under a thousand the writer reads as thousands: «кофе 45» is 45 000 (FT-185). */
+function readAsThousands(record: ParsedTransaction, text: string): boolean {
+  const type = record.type === 'income' ? 'income' : 'expense';
+  return expandShortenedThousands(Math.abs(record.amount), text, 'UZS', type) !== Math.abs(record.amount);
 }
 
 /**
@@ -83,6 +91,8 @@ function currencyAgainstPhrase(record: ParsedTransaction, phrase: Phrase): boole
   const writtenInDollars = record.currency === 'USD' || (phrase.single && phrase.dollar);
   // «такси 30к долларовой картой» answered in dollars: the adjective names a card, not what the amount is in (#546)
   if (writtenInDollars && phrase.adjectiveDollarsOnly) return true;
+  // «такси 30 долларовой картой» in сум: 30 $ or 30 000 сум, which the writer makes of a bare 30 — the person says (#546)
+  if (!writtenInDollars && phrase.adjectiveDollarsOnly && readAsThousands(record, phrase.text)) return true;
   if (record.currency === 'USD') {
     return (phrase.sum && !phrase.dollar) || markedOnly(amount, phrase.amounts, a => a.sumMarked);
   }
@@ -171,6 +181,7 @@ export function checkAiAnswer(answer: AnalysisResult, text: string, today: strin
     dollar: detectPaymentHints(text).currency === 'USD',
     single: parsed.transactions.length + (parsed.withoutAmount?.length ?? 0) === 1,
     adjectiveDollarsOnly: namesDollarsByAdjectiveOnly(text),
+    text,
   };
   const problems: Problem[] = [];
   const transactions = parsed.transactions.map(record => checkedRecord(record, today, phrase, problems));

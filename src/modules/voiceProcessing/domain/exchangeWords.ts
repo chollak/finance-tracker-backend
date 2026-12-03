@@ -1,5 +1,5 @@
 import { conservativeKeywordPattern } from '../../../shared/domain/semantics/semanticKeywords';
-import { DOLLAR_CURRENCY_WORDS, SUM_UNIT } from './textAmounts';
+import { DOLLAR_CURRENCY_WORDS, readTextAmounts, SUM_UNIT } from './textAmounts';
 
 /**
  * Money changed from one currency into another (FT-104), as a phrase says it: a dollar record beside an amount in сум
@@ -19,11 +19,23 @@ const EXCHANGE_WORDS_PATTERN = conservativeKeywordPattern([
   'обмен\\p{L}*', 'по курсу', 'курсом', 'конверт(?:ир|ац)\\p{L}*',
 ]);
 
+const CHANGED_VERB = `${NOT_AFTER_WORD}(?:поменя|размен)\\p{L}*`;
 // «поменял 100$», «разменял доллары», «поменял на сумы 100$»: changed money — not «поменял масло 20$ за 2 литра» (#546)
 const CHANGED_MONEY_PATTERN = new RegExp(
-  `${NOT_AFTER_WORD}(?:поменя|размен)\\p{L}*(?:\\s+(?:на|в))?\\s+(?:\\d|${DOLLARS}|(?:сум|сўм|деньг)\\p{L}*)`,
+  `${CHANGED_VERB}(?:\\s+(?:на|в))?\\s+(?:\\d|${DOLLARS}|(?:сум|сўм|деньг)\\p{L}*)`,
   'iu'
 );
+const CHANGED_VERB_PATTERN = new RegExp(CHANGED_VERB, 'iu');
+const DOLLARS_NAMED_PATTERN = new RegExp(`\\$|${NOT_AFTER_WORD}${DOLLARS}`, 'iu');
+
+/**
+ * «поменял сегодня 100$ на 1 280 000 сум», «поменял у менялы доллары на … сум»: the verb, dollars and an amount in сум —
+ * whatever words stand between them (#546). «поменял масло 20$ за 2 литра» writes no сум.
+ */
+function changedDollarsForSum(text: string): boolean {
+  return CHANGED_VERB_PATTERN.test(text) && DOLLARS_NAMED_PATTERN.test(text)
+    && readTextAmounts(text).some(({ sumMarked }) => sumMarked);
+}
 
 // «100$ курс 12500 сум», «курс: 12 500 сум» — a rate is said in сум: «курс» right before a number in сум, not «курсы»,
 // «курс английского» nor «оплатил курс 3 месяца 100$» (#525). «по курсу», «курсом» are in the words above
@@ -64,5 +76,5 @@ export function namesExchange(text: string): boolean {
     EXCHANGE_WORDS_PATTERN, CHANGED_MONEY_PATTERN, RATE_IN_SUM_PATTERN, RATE_PER_DOLLAR_PATTERN, DOLLARS_AT_RATE_PATTERN, DOLLARS_BOUGHT_PATTERN,
     ARROW_PATTERN,
   ]
-    .some(pattern => pattern.test(text));
+    .some(pattern => pattern.test(text)) || changedDollarsForSum(text);
 }

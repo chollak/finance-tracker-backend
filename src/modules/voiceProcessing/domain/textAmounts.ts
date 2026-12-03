@@ -25,24 +25,30 @@ const RUSSIAN_DOLLAR_ADJECTIVE_ENDINGS = 'ов(?:ый|ая|ое|ые|ого|ой
 // «долларимни», «dollarlardan», «dollaringiz» (#534)
 const UZBEK_CYRILLIC_DOLLAR_ENDINGS = '(?:лар)?(?:и|им|инг|имиз|ингиз)?(?:га|да|дан|ни|нинг)?';
 const UZBEK_LATIN_DOLLAR_ENDINGS = '(?:lar)?(?:i|im|ing|imiz|ingiz)?(?:ga|da|dan|ni|ning)?';
+// A card or an account: «картой», «карты», «kartadan», «счёта»
+const ACCOUNT_NOUN = '(?:карт\\p{L}*|kart\\p{L}*|сч[её]т\\p{L}*)';
+// A card or an account right after a word: «… картой», «… kartasi bilan»
+const ACCOUNT_FOLLOWS = `(?![\\p{L}\\p{N}_])(?=\\s+${ACCOUNT_NOUN}(?![\\p{L}\\p{N}_]))`;
+// «dollar kartadan», «доллар карта билан»: the Uzbek way of saying a dollar card, the bare word before the card (#546)
+const DOLLAR_BEFORE_CARD = `(?:dollar|долл[ао]р)${ACCOUNT_FOLLOWS}`;
+
 // The currency word itself, «доллары», «баксов», «dollarga», «долларлардан»: the unit of an amount too — «60 долларов»,
 // «5 dollarga», «20 бакслар», «10 долл.» (#514, #539). The forms only, so «Долли», «доллс», «dollarama», «баксик» are
-// names, not dollars (#534). «доллор» is the common misspelling of «доллар».
+// names, not dollars (#534). «доллор» is the common misspelling of «доллар». The bare word before a card is no unit.
 const DOLLAR_UNIT_WORDS = [
-  `долл[ао]р(?:${RUSSIAN_DOLLAR_ENDINGS}|${UZBEK_CYRILLIC_DOLLAR_ENDINGS})`,
+  `(?!${DOLLAR_BEFORE_CARD})долл[ао]р(?:${RUSSIAN_DOLLAR_ENDINGS}|${UZBEK_CYRILLIC_DOLLAR_ENDINGS})`,
   'долл',
   'usd',
   `бакс(?:${RUSSIAN_DOLLAR_ENDINGS}|${UZBEK_CYRILLIC_DOLLAR_ENDINGS})`,
-  `dollar(?:s|${UZBEK_LATIN_DOLLAR_ENDINGS})`,
+  `(?!${DOLLAR_BEFORE_CARD})dollar(?:s|${UZBEK_LATIN_DOLLAR_ENDINGS})`,
   `baks${UZBEK_LATIN_DOLLAR_ENDINGS}`,
 ];
 const DOLLAR_ADJECTIVE = `долл[ао]р${RUSSIAN_DOLLAR_ADJECTIVE_ENDINGS}`;
-// A dollar named anywhere in the phrase (FT-103): the currency word, and the adjective — «долларовой картой» — which
-// is no unit of an amount: «60 долларовый» is no 60 dollars (#514)
-export const DOLLAR_WORDS = [...DOLLAR_UNIT_WORDS, DOLLAR_ADJECTIVE];
-
-// A card or an account: «картой», «карты», «kartadan», «счёта»
-const ACCOUNT_NOUN = '(?:карт\\p{L}*|kart\\p{L}*|сч[её]т\\p{L}*)';
+// A dollar card or account: the adjective, «долларовый», and the bare word before a card, «dollar kartadan»
+const DOLLAR_ATTRIBUTE = `(?:${DOLLAR_ADJECTIVE}|${DOLLAR_BEFORE_CARD})`;
+// A dollar named anywhere in the phrase (FT-103): the currency word, and the attribute — «долларовой картой», «dollar
+// kartadan» — which is no unit of an amount: «60 долларовый» is no 60 dollars (#514)
+export const DOLLAR_WORDS = [...DOLLAR_UNIT_WORDS, DOLLAR_ATTRIBUTE];
 /**
  * The dollar words that say what the money was in (#546): the units, and the adjective unless a card or an account
  * follows it — «долларовой картой», «с долларового счёта» name where the money was paid from, not the currency of
@@ -53,20 +59,24 @@ export const DOLLAR_CURRENCY_WORDS = [
   `${DOLLAR_ADJECTIVE}(?![\\p{L}\\p{N}_])(?!\\s+${ACCOUNT_NOUN}(?![\\p{L}\\p{N}_]))`,
 ];
 
-const DOLLAR_ADJECTIVE_PATTERN = new RegExp(`(?<![\\p{L}\\p{N}_])${DOLLAR_ADJECTIVE}(?![\\p{L}\\p{N}_])`, 'iu');
+const DOLLAR_ATTRIBUTE_PATTERN = new RegExp(`(?<![\\p{L}\\p{N}_])${DOLLAR_ATTRIBUTE}(?![\\p{L}\\p{N}_])`, 'iu');
 const DOLLAR_UNIT_ANYWHERE_PATTERN = new RegExp(
   `\\$|(?<![\\p{L}\\p{N}_])(?:${DOLLAR_UNIT_WORDS.join('|')})(?![\\p{L}\\p{N}_])`,
   'iu'
 );
 
-/** «долларовый», «долларовой картой»: the adjective, which names dollars but is no unit of an amount (#514, #541). */
+/**
+ * «долларовый», «долларовой картой», «dollar kartadan»: the adjective, or the bare word before a card, which names
+ * dollars but is no unit of an amount (#514, #541, #546).
+ */
 export function namesDollarAdjective(text: string): boolean {
-  return DOLLAR_ADJECTIVE_PATTERN.test(text);
+  return DOLLAR_ATTRIBUTE_PATTERN.test(text);
 }
 
 /**
- * The phrase names dollars by the adjective alone — «такси 30к долларовой картой», «50 долларовыми купюрами» — with no
- * «$», «долларов», «usd»: a record it makes dollars is to check, never written unflagged (#546).
+ * The phrase names dollars by the adjective alone — «такси 30к долларовой картой», «50 долларовыми купюрами», «taksi
+ * 30000 dollar kartadan» — with no «$», «долларов», «usd»: a record it makes dollars is to check, never written
+ * unflagged (#546).
  */
 export function namesDollarsByAdjectiveOnly(text: string): boolean {
   return namesDollarAdjective(text) && !DOLLAR_UNIT_ANYWHERE_PATTERN.test(text);

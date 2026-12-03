@@ -16,7 +16,7 @@ const USD_WORDS = DOLLAR_WORDS;
 // «кэш», «кэшем», but not «кэшбэк» — that is a category of income, not a way to pay
 const CASH_WORDS = ['нал', 'налом', 'наличн\\p{L}*', 'наличк\\p{L}*', 'к[эе]ш(?:а|ем|ом|у)?', 'naqd\\p{L}*', 'nakd\\p{L}*', 'cash'];
 const CARD_WORDS = [
-  'карт(?:а|ой|е|у|ы|очк\\p{L}*)', 'uzcard', 'узкард\\p{L}*', 'humo', 'хумо', 'card', 'kart(?:a|adan|aga|ada)',
+  'карт(?:а|ой|е|у|ы|очк\\p{L}*)', 'uzcard', 'узкард\\p{L}*', 'humo', 'хумо', 'card', 'kart(?:a|adan|aga|ada|asi|asidan)',
 ];
 
 // Only the words that say what the money was in give the currency: «долларовой картой» names a card (#546)
