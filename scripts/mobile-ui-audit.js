@@ -22,6 +22,21 @@ const path = require('path');
 const { chromium } = require('playwright');
 
 const AUTH_MODES = ['dev', 'none'];
+const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+
+/**
+ * Playwright's own Chromium; when it is not downloaded, the installed Google Chrome or the browser CHROMIUM_PATH names —
+ * as scripts/render-sign-png.js does.
+ */
+async function launchBrowser() {
+  if (process.env.CHROMIUM_PATH) return chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH });
+  try {
+    return await chromium.launch({ headless: true });
+  } catch (error) {
+    if (!fs.existsSync(CHROME)) throw error;
+    return chromium.launch({ headless: true, executablePath: CHROME });
+  }
+}
 
 const baseUrl = process.env.BASE_URL || 'http://127.0.0.1:3000';
 const baseOrigin = new URL(baseUrl).origin;
@@ -63,7 +78,7 @@ if (requestedPaths.length && routes.length !== requestedPaths.length) {
 (async () => {
   fs.mkdirSync(path.join(outDir, 'screenshots'), { recursive: true });
 
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchBrowser();
   const results = [];
 
   for (const route of routes) {
@@ -95,12 +110,16 @@ if (requestedPaths.length && routes.length !== requestedPaths.length) {
     const authFailures = [];
 
     page.on('console', (msg) => {
-      if (msg.type() === 'error') consoleErrors.push(msg.text());
+      // Signed out, the browser reports the expected 401 of the session check as a console error too
+      const expectedSignedOut = authMode === 'none' && msg.text().includes('status of 401');
+      if (msg.type() === 'error' && !expectedSignedOut) consoleErrors.push(msg.text());
     });
     page.on('pageerror', (err) => consoleErrors.push(err.message));
     page.on('response', (res) => {
       const url = res.url();
-      if (res.status() >= 400 && !url.includes('favicon') && !url.includes('manifest')) {
+      // Signed out, the webapp's 401 of GET /api/auth/session is the expected answer, not a fault
+      const expectedSignedOut = authMode === 'none' && res.status() === 401;
+      if (res.status() >= 400 && !expectedSignedOut && !url.includes('favicon') && !url.includes('manifest')) {
         badResponses.push(`${res.status()} ${url}`);
         if (res.status() === 401) authFailures.push(`401 ${url}`);
       }
