@@ -1,4 +1,5 @@
 import { conservativeKeywordPattern } from '../../../shared/domain/semantics/semanticKeywords';
+import { SUM_UNIT } from './textAmounts';
 
 /**
  * Money changed from one currency into another (FT-104), as a phrase says it: a dollar record beside an amount in сум
@@ -7,6 +8,7 @@ import { conservativeKeywordPattern } from '../../../shared/domain/semantics/sem
  * «конверт» (an envelope) say no exchange.
  */
 
+const MAGNITUDE = '(?:тыс\\.?|тысяч\\p{L}*|к|k|млн|миллион\\p{L}*)';
 const NOT_AFTER_WORD = '(?<![\\p{L}\\p{N}_])';
 const DOLLARS = '(?:\\$|usd|долл\\p{L}*|бакс\\p{L}*|валют\\p{L}*)';
 
@@ -15,8 +17,12 @@ const EXCHANGE_WORDS_PATTERN = conservativeKeywordPattern([
   'обмен\\p{L}*', 'поменя\\p{L}*', 'по курсу', 'курсом', 'размен\\p{L}*', 'конверт(?:ир|ац)\\p{L}*',
 ]);
 
-// «100$ курс 12500 сум», «курс: 12 500» — «курс» right before a number, not «курсы» nor «курс английского» (#525)
-const RATE_BEFORE_NUMBER_PATTERN = new RegExp(`${NOT_AFTER_WORD}курс\\s*[:=]?\\s*\\d`, 'iu');
+// «100$ курс 12500 сум», «курс: 12 500 сум» — a rate is said in сум: «курс» right before a number in сум, not «курсы»,
+// «курс английского» nor «оплатил курс 3 месяца 100$» (#525). «по курсу», «курсом» are in the words above
+const RATE_IN_SUM_PATTERN = new RegExp(
+  `${NOT_AFTER_WORD}курс\\s*[:=]?\\s*\\d[\\d\\s.,]*?\\s*${MAGNITUDE}?\\s*${SUM_UNIT}(?![\\p{L}\\p{N}_])`,
+  'iu'
+);
 
 // «купил 100$ за…», «продал $100…», «купила 100 долларов…»: dollars right after the verb are what was bought (#525)
 const DOLLARS_BOUGHT_PATTERN = new RegExp(
@@ -29,6 +35,6 @@ const ARROW_PATTERN = /→|->/u;
 
 /** Whether the phrase says money was changed from one currency into another. */
 export function namesExchange(text: string): boolean {
-  return [EXCHANGE_WORDS_PATTERN, RATE_BEFORE_NUMBER_PATTERN, DOLLARS_BOUGHT_PATTERN, ARROW_PATTERN]
+  return [EXCHANGE_WORDS_PATTERN, RATE_IN_SUM_PATTERN, DOLLARS_BOUGHT_PATTERN, ARROW_PATTERN]
     .some(pattern => pattern.test(text));
 }

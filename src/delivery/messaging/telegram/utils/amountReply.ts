@@ -51,7 +51,8 @@ const MAGNITUDE = '(?:млрд|миллиард\\p{L}*|mlrd|млн|миллио�
 const REPLY_SUM_UNIT = `(?:${SUM_UNIT}|сум[ауы])`;
 const AMOUNT_ONLY = new RegExp(`^([-−]?\\d[\\d\\s.,]*?)\\s*(${MAGNITUDE})?\\s*(${REPLY_SUM_UNIT})?$`, 'iu');
 
-const REPLY_ONLY_SUM = /(?<![\p{L}\p{N}_])сум[ауы](?![\p{L}\p{N}_])/giu;
+// After a space or a digit («2сума»), not inside a word
+const REPLY_ONLY_SUM = /(?<![\p{L}_])сум[ауы](?![\p{L}\p{N}_])/giu;
 
 /**
  * The answer as the capture path is to read it (#525): «2 сума» there is «2 сум», or the phrase's rules, which do not

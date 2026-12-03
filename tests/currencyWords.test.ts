@@ -251,6 +251,10 @@ describe('#525 more words of an exchange: a dollar record beside an amount in с
     'конвертация 100$ 1250000 сум',
     '100$ курс 12500 сум',
     '100$ курс: 12 500 сум',
+    '100$ по курсу 12500 сум',
+    '100$ курсом 12500 сум',
+    'курс 12500 сум за 100$',
+    '100$ курс 12 500сум',
     '100$ → 1 250 000 сум',
     '100$ -> 1250000 сум',
   ])('«%s» answered 100 USD is 100 USD, to check', async text => {
@@ -265,6 +269,8 @@ describe('#525 more words of an exchange: a dollar record beside an amount in с
     ['конверт 100$ это 1250000 сум', 100],
     ['подписка 10 долларов или 125000 сум', 10],
     ['100$ = 1250000 сум', 100],
+    ['оплатил курс 3 месяца 100$ и 50000 сум', 100],
+    ['курс 2 недели 100$ и 50000 сум', 100],
   ])('«%s» answered %i USD is not flagged', async (text, amount) => {
     expect(await write(answer({ amount, currency: 'USD' }), text)).toEqual([[amount, 'USD', false]]);
   });

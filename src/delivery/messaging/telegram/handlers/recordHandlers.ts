@@ -764,7 +764,13 @@ async function answerMissing(ctx: BotContext, log: BotMessageLog, message: BotMe
 
   const captured = await ctx.modules.quickCaptureModule.getQuickCaptureService().captureWithAmount({
     item,
-    answer: { text: amountReplyText(text.trim()), amount: reply.amountMinor / MINOR_PER_MAJOR, currency: reply.currency, kind: reply.account },
+    answer: {
+      text: text.trim(),
+      readAs: amountReplyText(text.trim()),
+      amount: reply.amountMinor / MINOR_PER_MAJOR,
+      currency: reply.currency,
+      kind: reply.account,
+    },
     userId,
     userName: userNameOf(ctx),
     source: 'telegram',

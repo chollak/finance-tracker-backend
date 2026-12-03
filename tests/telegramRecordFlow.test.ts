@@ -1401,6 +1401,8 @@ describe('bot record messages (FT-122)', () => {
       it.each<[string, number]>([
         ['145к сума', 14_500_000],
         ['2 сума', 200],
+        ['2сума', 200],
+        ['145ксума', 14_500_000],
         ['145к сумов', 14_500_000],
       ])('«%s» answers it in сум: «Такси» gets the amount, no record of its own (#525)', async (reply, amountMinor) => {
         const message = await write('кофе 25к, такси', [coffee], { missing: [taxiItem] });
@@ -1409,7 +1411,10 @@ describe('bot record messages (FT-122)', () => {
 
         expect(running.capture).toHaveBeenCalledTimes(1); // the phrase only: the answer is no phrase
         const [taxiId] = await recordIdsOf(answer);
-        expect(await record(taxiId)).toEqual(expect.objectContaining({ amountMinor, currency: 'UZS', description: 'такси' }));
+        // What the person wrote, not the text the capture path read (#525)
+        expect(await record(taxiId)).toEqual(expect.objectContaining({
+          amountMinor, currency: 'UZS', description: 'такси', originalText: `такси ${reply}`,
+        }));
         expect(text(message)).toMatch(/\n\n«Такси» — записал отдельным сообщением\.$/);
         expect(await awaiting()).toBeNull();
       });

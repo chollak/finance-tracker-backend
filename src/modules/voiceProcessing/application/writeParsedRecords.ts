@@ -194,6 +194,8 @@ export type RecordOutcome =
 interface WriteContext {
   /** The phrase: typed, or heard in a voice. */
   text: string;
+  /** The record's `originalText` when `text` is not what the person wrote (#525); `text` when absent. */
+  writtenText?: string;
   /** How the phrase came — only the log line of a failed write says it. */
   input: 'text' | 'voice';
   source: RecordSource;
@@ -403,7 +405,7 @@ export class ParsedRecordWriter {
         userName,
         merchant: p.merchant,
         confidence: p.confidence,
-        originalText: text,
+        originalText: write.writtenText ?? text,
         originalParsing: {
           amount: money.amount,
           category: p.category || 'Другое',
