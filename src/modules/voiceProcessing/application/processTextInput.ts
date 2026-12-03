@@ -3,10 +3,10 @@ import { TranscriptionService } from '../domain/transcriptionService';
 import { CreateTransactionUseCase } from '../../transaction/application/createTransaction';
 import { CreateDebtUseCase } from '../../debt/application/createDebt';
 import { errorFields, getLogger, LogCategory } from '../../../shared/application/logging';
-import { AnalysisContext, starterRecordCategories, UserCategorySource } from '../domain/categoryPrompt';
+import { UserCategorySource } from '../domain/categoryPrompt';
 import { detectPaymentHints, stripPaymentWords } from '../domain/paymentHints';
 import { RecordSource } from '../../transaction/domain/recordSource';
-import { categoryNamedBy, CategoryOfRecord, LearnedCategoryWords } from '../domain/categoryGuess';
+import { categoryNamedBy, LearnedCategoryWords } from '../domain/categoryGuess';
 import { todayDateOnly } from '../../../shared/domain/dates/dateOnly';
 import { phraseDayOf } from '../domain/phraseDay';
 import {
@@ -18,6 +18,7 @@ import {
 import { TransactionSemanticType } from '../../transaction/domain/transactionSemanticType';
 import { AnalysisResult, ParsedTransaction } from '../domain/transcriptionService';
 import { ParsedRecordWriter } from './writeParsedRecords';
+import { analysisContextFor, learnedWordsFor, recordCategoriesFor, tentativeWordsFor } from './captureSources';
 import {
   conservativeKeywordPattern,
   DEBT_KEYWORDS_PATTERN,
@@ -202,54 +203,6 @@ export interface TextInputOptions {
   today?: string;
 }
 
-/** The user's categories for the parser prompt; the starter set if they cannot be read. */
-export async function analysisContextFor(source: UserCategorySource | undefined, userId: string): Promise<AnalysisContext> {
-  if (!source) return {};
-  try {
-    const [categories, presetNames] = await Promise.all([source.promptCategories(userId), source.presetNames(userId)]);
-    return { categories, presetNames };
-  } catch (error) {
-    logger.error('Failed to read categories for the parser prompt', error as Error);
-    return {};
-  }
-}
-
-/** The user's visible categories for the word rule of the fast path (FT-143); the starter set if they cannot be read. */
-export async function recordCategoriesFor(source: UserCategorySource | undefined, userId: string): Promise<CategoryOfRecord[]> {
-  if (!source) return starterRecordCategories();
-  try {
-    return await source.recordCategories(userId);
-  } catch (error) {
-    logger.error('Failed to read categories for the text fast path', error as Error);
-    return starterRecordCategories();
-  }
-}
-
-/**
- * Learned words of the starter categories, for the category guess rule (FT-138). Without them every
- * category the words do not name stays a guess — the capture goes on.
- */
-/** Words one correction taught (FT-184): they give their category on the fast path, as a guess. */
-export async function tentativeWordsFor(source: LearnedCategoryWords | undefined): Promise<ReadonlyMap<string, readonly string[]>> {
-  if (!source?.tentativeCategoryWords) return new Map();
-  try {
-    return await source.tentativeCategoryWords();
-  } catch (error) {
-    logger.error('Failed to read tentative category words', error as Error);
-    return new Map();
-  }
-}
-
-export async function learnedWordsFor(source: LearnedCategoryWords | undefined): Promise<ReadonlyMap<string, readonly string[]>> {
-  if (!source) return new Map();
-  try {
-    return await source.learnedCategoryWords();
-  } catch (error) {
-    logger.error('Failed to read learned category words', error as Error);
-    return new Map();
-  }
-}
-
 export class ProcessTextInputUseCase {
   /** Writes what was read, as the voice path does (#301). */
   private readonly writer: ParsedRecordWriter;
@@ -267,7 +220,7 @@ export class ProcessTextInputUseCase {
     this.writer = new ParsedRecordWriter(createTransactionUseCase, createDebtUseCase);
   }
 
-  async execute(text: string, userId: string, userName?: string, options: TextInputOptions = {}): Promise<ProcessedTransaction> {
+  async execute(text: string, userId: string, options: TextInputOptions = {}): Promise<ProcessedTransaction> {
     const source: RecordSource = options.source ?? 'miniapp';
     // The user's day, not the UTC one: before 05:00 in Tashkent that is still yesterday (FT-175)
     const today = options.today ?? todayDateOnly();
@@ -289,7 +242,6 @@ export class ProcessTextInputUseCase {
       clientId: options.clientId,
       source,
       userId,
-      userName,
       fastPath,
       learned,
       today,
@@ -348,7 +300,6 @@ export class ProcessTextInputUseCase {
     item: ItemWithoutAmount,
     answer: AmountAnswer,
     userId: string,
-    userName?: string,
     options: TextInputOptions = {}
   ): Promise<DetectedTransaction | { refused: NotWrittenItem }> {
     const text = `${item.description} ${answer.readAs ?? answer.text}`.trim();
@@ -377,7 +328,6 @@ export class ProcessTextInputUseCase {
       clientId: options.clientId,
       source: options.source ?? 'miniapp',
       userId,
-      userName,
       // The parser chose the item's category when it read the phrase
       fastPath: false,
       learned: await learnedWordsFor(this.learnedWords),

@@ -42,7 +42,7 @@ describe('account and currency of every record (FT-103)', () => {
       await account('Наличные', 'cash');
       await account('Humo', 'card');
 
-      const cash = await capture.execute('кофе 25000 нал', 'user-1', undefined, { source: 'telegram' });
+      const cash = await capture.execute('кофе 25000 нал', 'user-1', { source: 'telegram' });
       const card = await capture.execute('продукты 186400 картой', 'user-1');
       const humo = await capture.execute('аптека 50000 humo', 'user-1');
 

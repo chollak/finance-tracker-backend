@@ -174,7 +174,6 @@ describe('Telegram message handlers', () => {
       expect(capture).toHaveBeenCalledWith({
         text: 'такси 18к',
         userId: '131184740',
-        userName: 'Shukur',
         source: 'telegram',
       });
       expect(processTextExecute).not.toHaveBeenCalled();
@@ -567,7 +566,6 @@ describe('Telegram message handlers', () => {
       expect(voiceExecute).toHaveBeenCalledWith({
         filePath: '/tmp/voice/voice-file-1.ogg',
         userId: '131184740',
-        userName: 'Shukur',
         source: 'telegram',
       }, { takeHeardText: expect.any(Function) });
       expect(capture).not.toHaveBeenCalled();

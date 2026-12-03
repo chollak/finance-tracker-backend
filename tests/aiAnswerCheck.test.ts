@@ -181,7 +181,6 @@ describe('the date of an item named without an amount is checked as well', () =>
       { ...taxi(TODAY), needsReview: true },
       { amount: 18000, currency: 'UZS', text: '18000' },
       'user-1',
-      undefined,
       { today: TODAY }
     );
 

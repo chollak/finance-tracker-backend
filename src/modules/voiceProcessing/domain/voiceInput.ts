@@ -3,7 +3,6 @@ import { RecordSource } from '../../transaction/domain/recordSource';
 export interface VoiceInput {
     filePath: string;
     userId: string;
-    userName?: string;
     /**
      * Where the voice came from (FT-103), written on each of its records. Only the bot sends voices since the web upload
      * went (#221), and it says `telegram`; required, so a new caller cannot forget it and get another source (#234).

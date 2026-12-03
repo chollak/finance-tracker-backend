@@ -206,14 +206,11 @@ interface WriteContext {
   input: 'text' | 'voice';
   source: RecordSource;
   userId: string;
-  userName?: string;
   /** Read by a text fast path, not by the AI (FT-138). */
   fastPath: boolean;
   learned: ReadonlyMap<string, readonly string[]>;
   /** The day the phrase was said: the date of a record the parser gave none. */
   today: string;
-  /** The note of a record the parser gave none; the phrase itself when absent. */
-  noteFallback?: string;
 }
 
 /** A parsed phrase to write. */
@@ -388,7 +385,7 @@ export class ParsedRecordWriter {
    * be dropped with a line in the log, and the answer was «не нашёл операцию».
    */
   async writeRecord(p: ParsedTransaction, write: RecordWrite): Promise<RecordOutcome> {
-    const { text, hints, userId, userName } = write;
+    const { text, hints, userId } = write;
     try {
       const type = p.type || 'expense';
       const semanticType = normalizeSemanticType(p.semanticType, type);
@@ -398,8 +395,9 @@ export class ParsedRecordWriter {
       const transaction: Transaction = {
         date: p.date || write.today,
         category: p.category || 'Другое',
-        // Within the limit of an edit: a record with a longer note could not be edited (#299)
-        description: noteWithinLimit(p.description || (write.noteFallback ?? text)),
+        // No note from the parser: the phrase, or what was heard. Within the limit of an edit: a record with a longer
+        // note could not be edited (#299) — a voice is heard up to 2000 characters (#310)
+        description: noteWithinLimit(p.description || text),
         amount: money.amount,
         currency,
         source: write.source,
@@ -408,7 +406,6 @@ export class ParsedRecordWriter {
         semanticType,
         needsReview,
         userId,
-        userName,
         merchant: p.merchant,
         confidence: p.confidence,
         originalText: write.writtenText ?? text,
@@ -521,7 +518,7 @@ export class ParsedRecordWriter {
           type: debtType,
           personName: d.personName,
           amount: d.amount,
-          description: d.description || (phrase.noteFallback ?? phrase.text),
+          description: d.description || noteWithinLimit(phrase.text),
           dueDate: d.dueDate || undefined,
           moneyTransferred: d.moneyTransferred,
         });

@@ -103,7 +103,7 @@ describe('the fast paths count the day from the day the phrase was said (FT-175)
     const ai = parser();
     const create = creator();
     await new ProcessTextInputUseCase(ai as unknown as TranscriptionService, create.useCase)
-      .execute(text, 'user-1', undefined, today ? { today } : {});
+      .execute(text, 'user-1', today ? { today } : {});
     return { ai, create };
   }
 
@@ -162,7 +162,7 @@ describe('the fast paths count the day from the day the phrase was said (FT-175)
     });
 
     await new ProcessTextInputUseCase(ai as unknown as TranscriptionService, create.useCase)
-      .execute('кофе 25000 и такси 18000', 'user-1', undefined, { today: SAID_ON });
+      .execute('кофе 25000 и такси 18000', 'user-1', { today: SAID_ON });
 
     expect(ai.analyzeInput).toHaveBeenCalledWith('кофе 25000 и такси 18000', expect.objectContaining({ today: SAID_ON }));
     expect(writtenDate(create.execute)).toBe(SAID_ON);
