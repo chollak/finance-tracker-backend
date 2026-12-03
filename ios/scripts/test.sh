@@ -66,7 +66,7 @@ $(printf '%s\n' "$simulators" | awk -F '\t' 'NF == 3 { print "  " $2 " (iOS " $3
   fi
 fi
 
-output="$(mktemp -t kapelka-test)"
+output="$(mktemp "${TMPDIR:-/tmp}/kapelka-test.XXXXXX")"
 trap 'rm -f "$output"' EXIT
 
 # After a red run xcodebuild would spend minutes on `simctl diagnose`, which looks like a hang (#339): never collect it

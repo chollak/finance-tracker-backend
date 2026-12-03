@@ -123,6 +123,13 @@ describe('ios/scripts/test.sh', () => {
     expect(valueOf('-destination')).toBe(`platform=iOS Simulator,id=${AIR}`);
   });
 
+  it('passes a lowercase UDID on as Xcode lists it, even when the name holds brackets', () => {
+    simulators(`== Devices ==\n-- iOS 26.4 --\n    Review (533) iOS26 (${SE}) (Shutdown) \n    iPhone Air (${AIR}) (Shutdown) `);
+
+    expect(run({ KAPELKA_SIMULATOR: SE.toLowerCase() }).code).toBe(0);
+    expect(valueOf('-destination')).toBe(`platform=iOS Simulator,id=${SE}`);
+  });
+
   it('turns a name into the UDID of the newest iOS: xcodebuild reads name= as the latest iOS only', () => {
     simulators(
       `== Devices ==\n-- iOS 26.0 --\n    iPhone 17 Pro (${OLD_PRO}) (Shutdown) \n-- iOS 26.10 --\n    iPhone 17 Pro (${PRO}) (Shutdown) \n-- iOS 26.4 --\n    iPhone 17 Pro (${AIR}) (Shutdown) `,
