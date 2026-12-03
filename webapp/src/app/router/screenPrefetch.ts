@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { loadRecordSheet } from '@/features/record-sheet';
 import { isNoConnectionError, isOffline } from '@/shared/lib/offline';
 import { pageLoaders, SCREENS_AFTER_HOME } from './pageLoaders';
 
@@ -98,8 +99,12 @@ export function createScreenPrefetch(loads: readonly Load[], idle: (run: () => v
   };
 }
 
-// Each load looks its loader up when it runs, so it is the same function the router's `lazy()` calls
-const prefetchScreensAfterHome = createScreenPrefetch(SCREENS_AFTER_HOME.map((key) => () => pageLoaders[key]()));
+// Each load looks its loader up when it runs, so it is the same function the router's `lazy()` calls. First the code of
+// the record sheet (#378): Home itself opens it, from a recent record
+const prefetchScreensAfterHome = createScreenPrefetch([
+  loadRecordSheet,
+  ...SCREENS_AFTER_HOME.map((key) => () => pageLoaders[key]()),
+]);
 
 /** Drawn beside Home: once Home is on screen, the other screens' code loads ahead (#291). Draws nothing. */
 export function PrefetchScreensAfterHome() {

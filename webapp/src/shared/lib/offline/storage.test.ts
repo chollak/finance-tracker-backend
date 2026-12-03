@@ -7,20 +7,26 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
  * without IndexedDB has it.
  */
 
-const dexie = { loaded: false, fail: false, rows: new Map<string, unknown>() };
+type Row = Record<string, unknown>;
+
+/** The rows each table keeps, by its key field. */
+const dexie = { loaded: false, fail: false, rows: new Map<string, Map<string, Row>>() };
 
 /** A Dexie of tables in memory; a fresh module for each test, so each test sees whether it was loaded. */
 function fakeDexie() {
   dexie.loaded = true;
   if (dexie.fail) throw new TypeError('Failed to fetch dynamically imported module: /assets/dexieStorage-x.js');
   class Table {
-    private readonly rows = new Map<string, Record<string, unknown>>();
-    constructor(private readonly key: string) {}
-    async bulkPut(rows: Record<string, unknown>[]) {
+    private readonly rows = new Map<string, Row>();
+    private readonly key: string;
+    constructor(key: string) {
+      this.key = key;
+    }
+    async bulkPut(rows: Row[]) {
       for (const row of rows) this.rows.set(String(row[this.key]), row);
       dexie.rows.set(this.key, this.rows);
     }
-    async put(row: Record<string, unknown>) {
+    async put(row: Row) {
       await this.bulkPut([row]);
     }
     async bulkDelete(keys: string[]) {
@@ -34,7 +40,6 @@ function fakeDexie() {
     }
   }
   class Dexie {
-    constructor(public readonly name: string) {}
     version() {
       return {
         stores: (schema: Record<string, string>) => {

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { deleteTransaction, patchTransaction, restoreTransaction, transactionKeys } from '@/entities/transaction';
@@ -72,6 +72,29 @@ const T4: Transaction = {
 let container: HTMLDivElement;
 let root: Root;
 let client: QueryClient;
+
+// The sheet's code comes in its own piece (#378, RecordSheet.lazy.test.tsx): opened once here, so every test below
+// sees the sheet as soon as it opens it
+beforeAll(async () => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  const warm = createRoot(document.createElement('div'));
+  const warmClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+  warmClient.setQueryData(transactionKeys.record('t4'), T4);
+  useRecordSheetStore.setState({ target: { id: 't4', view: 'sheet', seed: T4 }, flashId: null });
+  await act(async () =>
+    warm.render(
+      <QueryClientProvider client={warmClient}>
+        <MemoryRouter>
+          <RecordSheet />
+        </MemoryRouter>
+      </QueryClientProvider>
+    )
+  );
+  await act(async () => {
+    await vi.dynamicImportSettled();
+  });
+  act(() => warm.unmount());
+});
 
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
