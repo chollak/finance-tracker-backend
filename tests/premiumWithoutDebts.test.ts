@@ -16,7 +16,10 @@ type Handler = (ctx: any) => Promise<void>;
 function botWithHandlers() {
   const handlers: Record<string, Handler> = {};
   const bot = {
-    command: (name: string, handler: Handler) => { handlers[`/${name}`] = handler; },
+    // A command's trigger is its name in any case (#421): `/^premium$/i` is kept as `/premium`
+    command: (trigger: string | RegExp, handler: Handler) => {
+      handlers[`/${typeof trigger === 'string' ? trigger : trigger.source.replace(/^\^|\$$/g, '')}`] = handler;
+    },
     action: (name: string, handler: Handler) => { handlers[name] = handler; },
     on: (filter: unknown, handler: Handler) => {
       handlers[typeof filter === 'string' ? filter : 'successful_payment'] = handler;
