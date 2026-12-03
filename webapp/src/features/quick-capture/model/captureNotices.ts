@@ -1,5 +1,7 @@
 import { REQUEST_TIMEOUT_CODE } from '@/shared/api';
+import { NBSP } from '@/shared/lib/money';
 import { insideTelegram } from '@/shared/lib/telegram';
+import type { CapturedNotWritten } from './types';
 
 /**
  * The short notices of the composer and the review (FT-114), shown as an info toast (Toast.md: two lines,
@@ -44,6 +46,13 @@ function named(names: readonly string[]): string | null {
   return shown.length > 0 ? shown.join(', ') : null;
 }
 
+function capitalized(text: string): string {
+  return text.charAt(0).toLocaleUpperCase('ru-RU') + text.slice(1);
+}
+
+/** «с суммой» on one line: the preposition never hangs at the end of one (#558). */
+const WITH_AMOUNT = `с${NBSP}суммой`;
+
 /**
  * What the phrase named without an amount and so did not write (#304, FT-123): «Без суммы, не записал: такси —
  * напишите с суммой». The iOS app's words (`ios/Kapelka/UI/LastPhrase.swift`), «напишите» for its «скажите». Null
@@ -51,14 +60,67 @@ function named(names: readonly string[]): string | null {
  */
 export function withoutAmountLine(names: readonly string[]): string | null {
   const list = named(names);
-  return list ? `Без суммы, не записал: ${list} — напишите с суммой` : null;
+  return list ? `Без суммы, не записал: ${list} — напишите ${WITH_AMOUNT}` : null;
 }
 
 /** The same as a toast, for a phrase that named nothing else: the text stays in the field to add the amount. */
 export function withoutAmountNotice(names: readonly string[]): CaptureNotice | null {
   const list = named(names);
-  return list ? { title: `Без суммы, не записал: ${list}`, detail: 'Напишите с суммой' } : null;
+  return list ? { title: `Без суммы, не записал: ${list}`, detail: `Напишите ${WITH_AMOUNT}` } : null;
 }
+
+/**
+ * Why the server did not write a record (#299), in the words of its ack (`buildCaptureAck.ts`). `not_saved` alone is
+ * worth writing again — only it: the rest of the phrase is written, and the whole of it would be written twice.
+ */
+function notWrittenReason(item: CapturedNotWritten): string {
+  switch (item.reason) {
+    case 'amount_too_large':
+      return `сумма больше 1${NBSP}000${NBSP}000${NBSP}000`;
+    case 'amount_invalid':
+      return 'сумма должна быть числом больше нуля';
+    case 'no_account':
+      return item.currency === 'USD' ? `нет счёта в${NBSP}долларах` : `нет счёта в${NBSP}сумах`;
+    case 'not_saved':
+      return 'не получилось, напишите только это ещё раз';
+    default:
+      return 'запись не прошла проверку';
+  }
+}
+
+function withName(items: readonly CapturedNotWritten[]): CapturedNotWritten[] {
+  return items.map((item) => ({ ...item, description: item.description.trim() })).filter((item) => item.description);
+}
+
+/** What the server did not write (#558): «Не записал: машина — сумма больше 1 000 000 000», a line per record. */
+export function notWrittenLines(items: readonly CapturedNotWritten[]): string[] {
+  return withName(items).map((item) => `Не записал: ${item.description} — ${notWrittenReason(item)}`);
+}
+
+/**
+ * The toast for a phrase the server wrote nothing of, some of it refused (#558): the names, and the reason — one for
+ * all when they share it, else each its own, the named without an amount too. Null when nothing was refused.
+ */
+export function notWrittenNotice(items: readonly CapturedNotWritten[], withoutAmount: readonly string[]): CaptureNotice | null {
+  const refused = withName(items);
+  if (refused.length === 0) return null;
+  const entries = [
+    ...refused.map((item) => ({ name: item.description, reason: notWrittenReason(item) })),
+    ...withoutAmount.map((name) => name.trim()).filter(Boolean).map((name) => ({ name, reason: 'без суммы' })),
+  ];
+  const reasons = new Set(entries.map((entry) => entry.reason));
+  const detail =
+    reasons.size === 1
+      ? capitalized(entries[0].reason)
+      : capitalized(entries.map((entry) => `${entry.name} — ${entry.reason}`).join('; '));
+  return { title: `Не записал: ${entries.map((entry) => entry.name).join(', ')}`, detail };
+}
+
+/**
+ * A press again after «Не дождался ответа» (#558): the repeat brings the records from the database, without what was
+ * named without an amount or refused — the server does not store them. The iOS app's card says the same.
+ */
+export const LOST_DETAILS_FOOTNOTE = 'Первый ответ потерялся — не знаю, всё ли из фразы записано';
 
 function field(error: unknown, key: 'name' | 'message' | 'statusCode' | 'code'): unknown {
   return typeof error === 'object' && error !== null ? (error as Record<string, unknown>)[key] : undefined;

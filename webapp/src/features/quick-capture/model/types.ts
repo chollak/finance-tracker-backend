@@ -99,6 +99,23 @@ export interface QuickCaptureResult {
   repeated?: boolean;
   /** What the phrase names without an amount (FT-123): nothing is written for it. Absent when there is none. */
   withoutAmount?: CapturedWithoutAmount[];
+  /** What the server refused to write, with why (#299): «машина» over the limit. Absent when there is none and on a repeat. */
+  notWritten?: CapturedNotWritten[];
+}
+
+/**
+ * Why a record was not written (#299): refused for what it says, or `not_saved` — the write failed and the phrase
+ * stayed written in part. A string beside them: a reason this build does not know is said as a refusal.
+ */
+export type NotWrittenReason = 'amount_too_large' | 'amount_invalid' | 'no_account' | 'refused' | 'not_saved' | (string & {});
+
+/** «машина» in «кофе 25к, машина 1.2 млрд» (#299): not written, with why. */
+export interface CapturedNotWritten {
+  /** As the phrase names it: «машина». */
+  description: string;
+  reason: NotWrittenReason;
+  /** With `no_account`: the currency no visible account has. */
+  currency?: 'UZS' | 'USD';
 }
 
 /** «такси» in «кофе 25к, такси» (FT-123): named without an amount, so not written. */

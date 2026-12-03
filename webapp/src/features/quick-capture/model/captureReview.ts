@@ -6,8 +6,8 @@ import { CURRENCY_UNIT, formatMinor, MINUS, NBSP, recalculationAfterMove, type C
 import type { PastelColor } from '@/shared/lib/pastel/categoryColors';
 import type { PickerAccount, PickerCategory } from '@/shared/ui/pastel';
 import { pluralRu } from '@/shared/lib/plural';
-import { withoutAmountLine } from './captureNotices';
-import type { CapturedTransaction, QuickCaptureResult } from './types';
+import { LOST_DETAILS_FOOTNOTE, notWrittenLines, withoutAmountLine } from './captureNotices';
+import type { CapturedNotWritten, CapturedTransaction, QuickCaptureResult } from './types';
 
 /**
  * The review of the records one phrase made (FT-114, boards «Проверка записей» and «Проверка · категория
@@ -41,6 +41,10 @@ export interface ReviewSession {
   items: ReviewItem[];
   /** What the phrase named without an amount, not written (#304): «такси». */
   withoutAmount?: readonly string[];
+  /** What the server refused to write, with why (#558): «машина» over the limit. */
+  notWritten?: readonly CapturedNotWritten[];
+  /** A repeat after a lost answer (#558): what was named without an amount or refused is not known. */
+  lostDetails?: boolean;
 }
 
 export interface ReviewContext {
@@ -92,7 +96,23 @@ export function reviewSessionFrom(result: QuickCaptureResult, categories: readon
     text: result.text,
     items: result.transactions.map((record) => toItem(record, categories)),
     withoutAmount: (result.withoutAmount ?? []).map((item) => item.description),
+    notWritten: result.notWritten ?? [],
+    lostDetails: lostDetails(result),
   };
+}
+
+/**
+ * A repeat read from the database: no account names, no «без суммы», nothing refused — the server stores none of
+ * them. A repeat that waited for the first request still being written carries its whole answer
+ * (`quickCaptureService.ts`, `once`): the account names or the lists in it tell it apart, as on the iOS app's card.
+ */
+function lostDetails(result: QuickCaptureResult): boolean {
+  return (
+    !!result.repeated &&
+    !result.withoutAmount?.length &&
+    !result.notWritten?.length &&
+    result.transactions.every((record) => !record.accountName)
+  );
 }
 
 export function liveItems(session: ReviewSession): ReviewItem[] {
@@ -198,6 +218,10 @@ export interface ReviewModel {
   items: ReviewItemView[];
   /** «Без суммы, не записал: такси — напишите с суммой» (#304); null when the phrase named nothing so. */
   withoutAmount: string | null;
+  /** «Не записал: машина — сумма больше 1 000 000 000» (#558), a line per record the server refused. */
+  notWritten: string[];
+  /** After a lost answer: «Первый ответ потерялся — …» (#558); null otherwise. */
+  footnote: string | null;
   save: { label: string; ready: boolean };
 }
 
@@ -259,6 +283,8 @@ export function reviewModel(session: ReviewSession, context: ReviewContext): Rev
     summary: count === 0 ? 'Ничего не осталось' : `${count} ${pluralRu(count, ...OPERATIONS)}${guessed ? ` · ${guessed} проверить` : ''}`,
     items: live.map((item) => itemView(item, context)),
     withoutAmount: withoutAmountLine(session.withoutAmount ?? []),
+    notWritten: notWrittenLines(session.notWritten ?? []),
+    footnote: session.lostDetails ? LOST_DETAILS_FOOTNOTE : null,
     save:
       count === 0
         ? { label: 'Нечего сохранять', ready: false }

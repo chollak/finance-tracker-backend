@@ -154,11 +154,14 @@ export function CaptureReviewView({ model, busy = false, onEdit, onSave, ...on }
             Изменить
           </Button>
         </div>
-        {model.withoutAmount && (
-          <p role="status" className="pb-2.5 pr-2.5 type-label text-ink-muted">
-            {model.withoutAmount}
-          </p>
-        )}
+        {[model.withoutAmount, ...model.notWritten, model.footnote]
+          .filter((line): line is string => !!line)
+          .map((line, index) => (
+            // Two records of one name may be refused alike: the place, not the words, tells the lines apart
+            <p key={index} role="status" className="pb-2.5 pr-2.5 type-label text-ink-muted">
+              {line}
+            </p>
+          ))}
       </section>
 
       <ul aria-label="Распознанные операции" className="flex flex-col gap-2">

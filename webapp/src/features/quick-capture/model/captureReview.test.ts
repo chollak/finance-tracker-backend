@@ -219,8 +219,63 @@ describe('what the phrase named without an amount', () => {
   });
 
   it('is said on the review screen', () => {
-    expect(reviewModel(coffeeAndTaxi(), CONTEXT).withoutAmount).toBe('Без суммы, не записал: такси — напишите с суммой');
+    expect(reviewModel(coffeeAndTaxi(), CONTEXT).withoutAmount).toBe(`Без суммы, не записал: такси — напишите с${NBSP}суммой`);
     expect(reviewModel(board(), CONTEXT).withoutAmount).toBeNull();
+  });
+});
+
+/** #558: «кофе 25к, машина 1.2 млрд» writes the coffee; the car the server refused is said under the phrase with why. */
+describe('what the server did not write', () => {
+  const coffeeAndCar = (): ReviewSession =>
+    reviewSessionFrom(
+      {
+        ...BOARD,
+        text: 'кофе 25к, машина 1.2 млрд',
+        transactions: [BOARD.transactions[0]],
+        notWritten: [{ description: 'машина', reason: 'amount_too_large' }],
+      },
+      CATEGORIES
+    );
+
+  it('is kept with the records of the phrase', () => {
+    expect(coffeeAndCar().notWritten).toEqual([{ description: 'машина', reason: 'amount_too_large' }]);
+    expect(board().notWritten).toEqual([]);
+  });
+
+  it('is said on the review screen, a line per record', () => {
+    expect(reviewModel(coffeeAndCar(), CONTEXT).notWritten).toEqual([
+      `Не записал: машина — сумма больше 1${NBSP}000${NBSP}000${NBSP}000`,
+    ]);
+    expect(reviewModel(board(), CONTEXT).notWritten).toEqual([]);
+  });
+});
+
+/**
+ * #558: a press again after «Не дождался ответа» gets `repeated: true` with the records from the database — without
+ * what was named without an amount or refused, which are not stored. The screen says it cannot know, as the iOS app's
+ * card does (`LastPhrase.lostDetails`).
+ */
+describe('a repeat after a lost answer', () => {
+  const repeat = (overrides: Partial<QuickCaptureResult>): ReviewSession =>
+    reviewSessionFrom(
+      {
+        ...BOARD,
+        transactions: BOARD.transactions.map((record) => ({ ...record, accountName: undefined, assumptions: undefined })),
+        repeated: true,
+        ...overrides,
+      },
+      CATEGORIES
+    );
+
+  it('says the details of the first answer are lost', () => {
+    expect(reviewModel(repeat({}), CONTEXT).footnote).toBe('Первый ответ потерялся — не знаю, всё ли из фразы записано');
+  });
+
+  it('says nothing when the answer is whole: a repeat that waited for the first request carries it all', () => {
+    expect(reviewModel(board(), CONTEXT).footnote).toBeNull();
+    expect(reviewModel(repeat({ withoutAmount: [{ description: 'такси', category: 'Транспорт', type: 'expense' }] }), CONTEXT).footnote).toBeNull();
+    expect(reviewModel(repeat({ notWritten: [{ description: 'машина', reason: 'amount_too_large' }] }), CONTEXT).footnote).toBeNull();
+    expect(reviewModel(repeat({ transactions: [{ ...BOARD.transactions[0], accountName: 'Карта' }] }), CONTEXT).footnote).toBeNull();
   });
 });
 

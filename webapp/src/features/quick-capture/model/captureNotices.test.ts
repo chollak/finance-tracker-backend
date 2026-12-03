@@ -1,6 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as notices from './captureNotices';
-import { sendFailedNotice, withoutAmountLine, withoutAmountNotice } from './captureNotices';
+import {
+  LOST_DETAILS_FOOTNOTE,
+  notWrittenLines,
+  notWrittenNotice,
+  sendFailedNotice,
+  withoutAmountLine,
+  withoutAmountNotice,
+} from './captureNotices';
 
 /**
  * A phrase the server refused with 401. In a browser the session is over and the login screen opens (FT-128): «Вход —
@@ -38,23 +45,84 @@ describe('the notices about voice', () => {
   });
 });
 
+
 /**
  * #304: what the phrase names without an amount is not written. The words are the iOS app's
- * (`ios/Kapelka/UI/LastPhrase.swift`), «напишите» for its «скажите»: the Mini App has no voice.
+ * (`ios/Kapelka/UI/LastPhrase.swift`), «напишите» for its «скажите»: the Mini App has no voice. «с суммой» is held
+ * together by a non-breaking space, so the preposition never ends a line (#558).
  */
 describe('what was named without an amount', () => {
   it('is one line on the review screen', () => {
-    expect(withoutAmountLine(['такси'])).toBe('Без суммы, не записал: такси — напишите с суммой');
-    expect(withoutAmountLine(['такси', 'обед'])).toBe('Без суммы, не записал: такси, обед — напишите с суммой');
+    expect(withoutAmountLine(['такси'])).toBe('Без суммы, не записал: такси — напишите с суммой');
+    expect(withoutAmountLine(['такси', 'обед'])).toBe('Без суммы, не записал: такси, обед — напишите с суммой');
   });
 
   it('is the toast when nothing else was in the phrase', () => {
-    expect(withoutAmountNotice(['такси'])).toEqual({ title: 'Без суммы, не записал: такси', detail: 'Напишите с суммой' });
+    expect(withoutAmountNotice(['такси'])).toEqual({ title: 'Без суммы, не записал: такси', detail: 'Напишите с суммой' });
   });
 
   it('names only what has a name, and nothing when there is none', () => {
-    expect(withoutAmountLine(['такси', '  '])).toBe('Без суммы, не записал: такси — напишите с суммой');
+    expect(withoutAmountLine(['такси', '  '])).toBe('Без суммы, не записал: такси — напишите с суммой');
     expect(withoutAmountLine([])).toBeNull();
     expect(withoutAmountNotice([' '])).toBeNull();
+  });
+});
+
+/**
+ * #558: what the server refused to write (`notWritten`, #299) — «кофе 25к, машина 1.2 млрд» writes the coffee, the car
+ * is over the limit. A line per record with its reason, in the words of the server's ack.
+ */
+describe('what the server did not write', () => {
+  const BILLION = '1 000 000 000';
+
+  it('is a line per record with its reason', () => {
+    expect(
+      notWrittenLines([
+        { description: 'машина', reason: 'amount_too_large' },
+        { description: 'долг', reason: 'amount_invalid' },
+        { description: 'наушники', reason: 'no_account', currency: 'USD' },
+        { description: 'чай', reason: 'no_account', currency: 'UZS' },
+        { description: 'дом', reason: 'refused' },
+        { description: 'хлеб', reason: 'not_saved' },
+      ])
+    ).toEqual([
+      `Не записал: машина — сумма больше ${BILLION}`,
+      'Не записал: долг — сумма должна быть числом больше нуля',
+      'Не записал: наушники — нет счёта в долларах',
+      'Не записал: чай — нет счёта в сумах',
+      'Не записал: дом — запись не прошла проверку',
+      'Не записал: хлеб — не получилось, напишите только это ещё раз',
+    ]);
+  });
+
+  it('says a reason this build does not know as a refusal, and leaves out what has no name', () => {
+    expect(notWrittenLines([{ description: 'машина', reason: 'something_new' }, { description: ' ', reason: 'refused' }])).toEqual([
+      'Не записал: машина — запись не прошла проверку',
+    ]);
+  });
+
+  it('is the toast when nothing was written: the names, and the reason', () => {
+    expect(notWrittenNotice([{ description: 'машина', reason: 'amount_too_large' }], [])).toEqual({
+      title: 'Не записал: машина',
+      detail: `Сумма больше ${BILLION}`,
+    });
+    expect(
+      notWrittenNotice([{ description: 'машина', reason: 'amount_too_large' }, { description: 'дом', reason: 'amount_too_large' }], [])
+    ).toEqual({ title: 'Не записал: машина, дом', detail: `Сумма больше ${BILLION}` });
+  });
+
+  it('gives each its reason when they differ, the named without an amount too', () => {
+    expect(notWrittenNotice([{ description: 'машина', reason: 'amount_too_large' }], ['такси'])).toEqual({
+      title: 'Не записал: машина, такси',
+      detail: `Машина — сумма больше ${BILLION}; такси — без суммы`,
+    });
+  });
+
+  it('is no toast when the server refused nothing', () => {
+    expect(notWrittenNotice([], ['такси'])).toBeNull();
+  });
+
+  it('after a lost answer says the details are not known', () => {
+    expect(LOST_DETAILS_FOOTNOTE).toBe('Первый ответ потерялся — не знаю, всё ли из фразы записано');
   });
 });
