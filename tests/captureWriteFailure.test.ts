@@ -140,7 +140,7 @@ describe('a record that could not be written (#299)', () => {
 
     it.each([['live', false], ['softly deleted', true]])('a %s record of an earlier capture stays, with its id and fields', async (_state, softlyDeleted) => {
       reads(taxi);
-      const earlier = await pipeline.execute('ехали на такси. Вышло 18к', 'user-1', { clientId: CLIENT_ID });
+      const earlier = await pipeline.execute('ехали на такси. Вышло 18к', 'user-1', { source: 'miniapp', clientId: CLIENT_ID });
       if (softlyDeleted) await records.repository.delete(earlier.transactions[0].id);
       const before = await rows();
       expect(before).toHaveLength(1);
@@ -148,7 +148,7 @@ describe('a record that could not be written (#299)', () => {
       // «<id>» is found by its clientId (no write), «<id>:1» is written, «<id>:2» fails
       reads(taxi, coffee, bread);
       failWrite(2);
-      await expect(pipeline.execute(text, 'user-1', { clientId: CLIENT_ID })).rejects.toBeInstanceOf(CaptureNotSavedError);
+      await expect(pipeline.execute(text, 'user-1', { source: 'miniapp', clientId: CLIENT_ID })).rejects.toBeInstanceOf(CaptureNotSavedError);
 
       expect(await rows()).toEqual(before);
     });
@@ -176,7 +176,7 @@ describe('a record that could not be written (#299)', () => {
     reads(coffee);
     failWrite(1);
 
-    await expect(pipeline.execute('обедали с командой. Вышло 25к', 'user-1')).rejects.toBeInstanceOf(CaptureNotSavedError);
+    await expect(pipeline.execute('обедали с командой. Вышло 25к', 'user-1', { source: 'miniapp' })).rejects.toBeInstanceOf(CaptureNotSavedError);
   });
 
   it('the answer to «Сколько?» that could not be written is the error, not «nothing written»', async () => {
@@ -231,7 +231,7 @@ describe('a record that could not be written (#299)', () => {
     it('an amount that is not above zero has its own reason', async () => {
       reads({ ...coffee, amount: 0 });
 
-      const result = await pipeline.execute('пили кофе, вышло бесплатно', 'user-1');
+      const result = await pipeline.execute('пили кофе, вышло бесплатно', 'user-1', { source: 'miniapp' });
 
       expect(result.transactions).toEqual([]);
       expect(result.notWritten).toEqual([{ description: 'кофе', reason: 'amount_invalid' }]);
@@ -239,7 +239,7 @@ describe('a record that could not be written (#299)', () => {
 
     it('no visible account in the record’s currency is named as that, with the currency', async () => {
       reads(taxi);
-      await pipeline.execute('ехали на такси. Вышло 18к', 'user-1');
+      await pipeline.execute('ехали на такси. Вышло 18к', 'user-1', { source: 'miniapp' });
       await db.dataSource.query("UPDATE accounts SET is_hidden = 1 WHERE user_id = 'user-1'");
       reads(coffee);
 
@@ -266,7 +266,7 @@ describe('a record that could not be written (#299)', () => {
     it('does not take back what was written before it', async () => {
       reads(taxi, car, coffee);
 
-      const result = await pipeline.execute('такси 18к, машина 1.2 млрд и кофе 25к', 'user-1', { clientId: CLIENT_ID });
+      const result = await pipeline.execute('такси 18к, машина 1.2 млрд и кофе 25к', 'user-1', { source: 'miniapp', clientId: CLIENT_ID });
 
       expect(result.transactions.map(record => record.amount)).toEqual([18000, 25000]);
       // The refused item keeps its place in the phrase: a repeat names the same records
@@ -279,7 +279,7 @@ describe('a record that could not be written (#299)', () => {
       const phrase = `вчера обедали с командой. ${'очень '.repeat(120)}вкусно, вышло 45000`;
       reads({ ...coffee, amount: 45000, description: '' });
 
-      const result = await pipeline.execute(phrase, 'user-1');
+      const result = await pipeline.execute(phrase, 'user-1', { source: 'miniapp' });
 
       expect(phrase.length).toBeGreaterThan(MAX_NOTE_LENGTH);
       const [{ description }] = await db.dataSource.query('SELECT description FROM transactions');
@@ -292,7 +292,7 @@ describe('a record that could not be written (#299)', () => {
     it('the AI’s own long note is cut the same way', async () => {
       reads({ ...coffee, description: 'к'.repeat(MAX_NOTE_LENGTH + 40) });
 
-      await pipeline.execute('обедали с командой. Вышло 25к', 'user-1');
+      await pipeline.execute('обедали с командой. Вышло 25к', 'user-1', { source: 'miniapp' });
 
       const [{ description }] = await db.dataSource.query('SELECT description FROM transactions');
       expect(description).toHaveLength(MAX_NOTE_LENGTH);

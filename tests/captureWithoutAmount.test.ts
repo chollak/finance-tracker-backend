@@ -88,7 +88,7 @@ describe('text and voice capture pass it through (FT-123)', () => {
     const created = creator();
     const useCase = new ProcessTextInputUseCase(parser({ withoutAmount: [taxi] }), created.useCase);
 
-    const result = await useCase.execute('такси', 'user-1');
+    const result = await useCase.execute('такси', 'user-1', { source: 'miniapp' });
 
     expect(created.execute).not.toHaveBeenCalled();
     expect(result.transactions).toEqual([]);
@@ -104,7 +104,7 @@ describe('text and voice capture pass it through (FT-123)', () => {
       const service = parser({ transactions: [coffee], withoutAmount: [cashTaxi] });
       const useCase = new ProcessTextInputUseCase(service, created.useCase);
 
-      const result = await useCase.execute('кофе 25к, такси нал', 'user-1');
+      const result = await useCase.execute('кофе 25к, такси нал', 'user-1', { source: 'miniapp' });
 
       expect(service.analyzeInput).toHaveBeenCalled();
       expect(created.execute).toHaveBeenCalledTimes(1);
@@ -116,7 +116,7 @@ describe('text and voice capture pass it through (FT-123)', () => {
       const created = creator('coffee-2', { presetKey: 'transport' });
       const useCase = new ProcessTextInputUseCase(parser({ transactions: [coffee], withoutAmount: [{ ...taxi, description: 'такси в долларах $' }] }), created.useCase);
 
-      const result = await useCase.execute('кофе 25к, такси $', 'user-1');
+      const result = await useCase.execute('кофе 25к, такси $', 'user-1', { source: 'miniapp' });
 
       expect(created.execute.mock.calls[0][0]).toEqual(expect.objectContaining({ amount: 25000, currency: 'UZS' }));
       // «такси» names Транспорт, but it is the other item's word: for the coffee the category stays a guess
@@ -211,7 +211,7 @@ describe('writing a named item once the amount is known (FT-123)', () => {
   it('says «18» was read as 18 000', async () => {
     const useCase = new ProcessTextInputUseCase(parser({}), creator().useCase);
 
-    const result = await useCase.executeWithAmount(taxi, { text: '18', amount: 18000, currency: 'UZS' }, 'user-1');
+    const result = await useCase.executeWithAmount(taxi, { text: '18', amount: 18000, currency: 'UZS' }, 'user-1', { source: 'miniapp' });
 
     expect((result as DetectedTransaction).assumptions).toContainEqual({ kind: 'thousands', written: '18', amount: 18000 });
   });

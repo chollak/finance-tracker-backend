@@ -91,7 +91,7 @@ describe('a comma after a zero head (FT-224)', () => {
     it.each(['кофе 0,500', 'кофе 0.500'])('«%s» is 500 сум, and the answer says so', async phrase => {
       const { analyzeInput, create, useCase } = makeText();
 
-      const result = await useCase.execute(phrase, 'user1');
+      const result = await useCase.execute(phrase, 'user1', { source: 'miniapp' });
 
       expect(analyzeInput).not.toHaveBeenCalled();
       expect(writtenRecords(create)).toEqual([{ amount: 500, currency: 'UZS' }]);
@@ -101,7 +101,7 @@ describe('a comma after a zero head (FT-224)', () => {
     it('«кофе 0,500 $» is half a dollar, as «0.500 $» is', async () => {
       const { create, useCase } = makeText();
 
-      await useCase.execute('кофе 0,500 $', 'user1');
+      await useCase.execute('кофе 0,500 $', 'user1', { source: 'miniapp' });
 
       expect(writtenRecords(create)).toEqual([{ amount: 0.5, currency: 'USD' }]);
     });
@@ -116,7 +116,7 @@ describe('a comma after a zero head (FT-224)', () => {
     ])('«%s» is still %d %s', async (phrase, amount, currency, notes) => {
       const { create, useCase } = makeText();
 
-      const result = await useCase.execute(phrase, 'user1');
+      const result = await useCase.execute(phrase, 'user1', { source: 'miniapp' });
 
       expect(writtenRecords(create)).toEqual([{ amount, currency }]);
       expect(thousandsNotes(result)).toEqual(notes);
@@ -126,7 +126,7 @@ describe('a comma after a zero head (FT-224)', () => {
   it('keeps «0,500 $» read by the AI as 0,5 $', async () => {
     const { create, useCase } = makeText(aiReading({ amount: 0.5, currency: 'USD' }, { amount: 25_000 }));
 
-    await useCase.execute('чаевые 0,500 $ и кофе 25к', 'user1');
+    await useCase.execute('чаевые 0,500 $ и кофе 25к', 'user1', { source: 'miniapp' });
 
     expect(writtenRecords(create)).toEqual([{ amount: 0.5, currency: 'USD' }, { amount: 25_000, currency: 'UZS' }]);
   });

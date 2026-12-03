@@ -97,7 +97,7 @@ describe('a point as a thousands separator (FT-206)', () => {
     ])('«%s» is %d %s without asking the AI, with nothing said about thousands', async (phrase, amount, currency) => {
       const { analyzeInput, create, useCase } = makeText();
 
-      const result = await useCase.execute(phrase, 'user1');
+      const result = await useCase.execute(phrase, 'user1', { source: 'miniapp' });
 
       expect(analyzeInput).not.toHaveBeenCalled();
       expect(writtenRecords(create)).toEqual([{ amount, currency }]);
@@ -110,7 +110,7 @@ describe('a point as a thousands separator (FT-206)', () => {
     ])('«%s» is still %d: before a magnitude word the point is a fraction', async (phrase, amount) => {
       const { analyzeInput, create, useCase } = makeText();
 
-      await useCase.execute(phrase, 'user1');
+      await useCase.execute(phrase, 'user1', { source: 'miniapp' });
 
       expect(analyzeInput).not.toHaveBeenCalled();
       expect(writtenRecords(create)).toEqual([{ amount, currency: 'UZS' }]);
@@ -119,7 +119,7 @@ describe('a point as a thousands separator (FT-206)', () => {
     it('still ends a sentence at a point not between digits', async () => {
       const { analyzeInput, useCase } = makeText(aiReading(25_000, 18_000));
 
-      await useCase.execute('кофе 25000. такси 18000', 'user1');
+      await useCase.execute('кофе 25000. такси 18000', 'user1', { source: 'miniapp' });
 
       expect(analyzeInput).toHaveBeenCalledTimes(1);
     });
@@ -129,7 +129,7 @@ describe('a point as a thousands separator (FT-206)', () => {
     it('writes «кофе 1.500 и такси 25.000» as read, with nothing said about thousands', async () => {
       const { create, useCase } = makeText(aiReading(1_500, 25_000));
 
-      const result = await useCase.execute('кофе 1.500 и такси 25.000', 'user1');
+      const result = await useCase.execute('кофе 1.500 и такси 25.000', 'user1', { source: 'miniapp' });
 
       expect(writtenRecords(create)).toEqual([{ amount: 1_500, currency: 'UZS' }, { amount: 25_000, currency: 'UZS' }]);
       expect(thousandsNotes(result)).toEqual([]);
@@ -138,7 +138,7 @@ describe('a point as a thousands separator (FT-206)', () => {
     it('takes «1.500» read as 1,5 for 1 500, and says nothing about thousands', async () => {
       const { create, useCase } = makeText(aiReading(1.5, 25));
 
-      const result = await useCase.execute('кофе 1.500 и такси 25.000', 'user1');
+      const result = await useCase.execute('кофе 1.500 и такси 25.000', 'user1', { source: 'miniapp' });
 
       expect(writtenRecords(create)).toEqual([{ amount: 1_500, currency: 'UZS' }, { amount: 25_000, currency: 'UZS' }]);
       expect(thousandsNotes(result)).toEqual([]);
@@ -150,7 +150,7 @@ describe('a point as a thousands separator (FT-206)', () => {
         { amount: 1.5, type: 'income', semanticType: 'income' },
       ));
 
-      await useCase.execute('подписка 4.500 $ и кэшбэк 1.500', 'user1');
+      await useCase.execute('подписка 4.500 $ и кэшбэк 1.500', 'user1', { source: 'miniapp' });
 
       expect(writtenRecords(create)).toEqual([{ amount: 4_500, currency: 'USD' }, { amount: 1_500, currency: 'UZS' }]);
     });
@@ -158,7 +158,7 @@ describe('a point as a thousands separator (FT-206)', () => {
     it('keeps «0.250 $» read as 0,25 $: a leading zero is no thousands group', async () => {
       const { create, useCase } = makeText(aiReading({ amount: 0.25, currency: 'USD' }, 25_000));
 
-      await useCase.execute('чаевые 0.250 $ и кофе 25к', 'user1');
+      await useCase.execute('чаевые 0.250 $ и кофе 25к', 'user1', { source: 'miniapp' });
 
       expect(writtenRecords(create)).toEqual([{ amount: 0.25, currency: 'USD' }, { amount: 25_000, currency: 'UZS' }]);
     });
@@ -166,7 +166,7 @@ describe('a point as a thousands separator (FT-206)', () => {
     it('keeps a fraction the phrase writes as one: «4.50 $» is 4,50 $', async () => {
       const { create, useCase } = makeText(aiReading({ amount: 4.5, currency: 'USD' }));
 
-      await useCase.execute('кофе 4.50 $', 'user1');
+      await useCase.execute('кофе 4.50 $', 'user1', { source: 'miniapp' });
 
       expect(writtenRecords(create)).toEqual([{ amount: 4.5, currency: 'USD' }]);
     });
@@ -174,7 +174,7 @@ describe('a point as a thousands separator (FT-206)', () => {
     it('reads a bare «1.5» in сум as 1 500, as in FT-185, and says so', async () => {
       const { create, useCase } = makeText(aiReading(1.5));
 
-      const result = await useCase.execute('кофе 1.5', 'user1');
+      const result = await useCase.execute('кофе 1.5', 'user1', { source: 'miniapp' });
 
       expect(writtenRecords(create)).toEqual([{ amount: 1_500, currency: 'UZS' }]);
       expect(thousandsNotes(result)).toEqual([{ kind: 'thousands', written: '1.5', amount: 1_500 }]);
@@ -183,7 +183,7 @@ describe('a point as a thousands separator (FT-206)', () => {
     it('leaves «1,5» of «чай 1.5 и кофе 1.500» to the tea: a number written as it is read is not a misread', async () => {
       const { create, useCase } = makeText(aiReading(1.5, 1_500));
 
-      await useCase.execute('чай 1.5 и кофе 1.500', 'user1');
+      await useCase.execute('чай 1.5 и кофе 1.500', 'user1', { source: 'miniapp' });
 
       expect(writtenRecords(create)).toEqual([{ amount: 1_500, currency: 'UZS' }, { amount: 1_500, currency: 'UZS' }]);
     });

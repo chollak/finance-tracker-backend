@@ -142,7 +142,7 @@ describe('a simple phrase the AI could not read (FT-165)', () => {
     const learned = { learnedCategoryWords: jest.fn().mockResolvedValue(new Map()) };
     const capture = new ProcessTextInputUseCase(openAI as unknown as TranscriptionService, records.create, undefined, records.catalog, learned);
 
-    const result = await capture.execute('стрижка 50000', 'user-1');
+    const result = await capture.execute('стрижка 50000', 'user-1', { source: 'miniapp' });
 
     expect(result.transactions[0].category).toBe('Другое');
     expect(openAI.analyzeInput).toHaveBeenCalledTimes(1);

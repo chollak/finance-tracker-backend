@@ -251,8 +251,8 @@ describe('the category guess of a capture (FT-138)', () => {
 
   describe('without the AI', () => {
     it('a dictionary word («такси», «кофе») gives the category — no guess', async () => {
-      const taxi = await capture.execute('такси 18000', 'user-1');
-      const coffee = await capture.execute('кофе 45', 'user-1');
+      const taxi = await capture.execute('такси 18000', 'user-1', { source: 'miniapp' });
+      const coffee = await capture.execute('кофе 45', 'user-1', { source: 'miniapp' });
 
       expect(openAI.analyzeInput).not.toHaveBeenCalled();
       expect(taxi.transactions[0].category).toBe('Транспорт');
@@ -267,7 +267,7 @@ describe('the category guess of a capture (FT-138)', () => {
     it('a word the dictionary does not know lands in «Другое» as a guess when the AI cannot read it (decided on review)', async () => {
       openAI.analyzeInput.mockRejectedValue(new Error('401 Incorrect API key'));
 
-      const result = await capture.execute('стрижка 50000', 'user-1');
+      const result = await capture.execute('стрижка 50000', 'user-1', { source: 'miniapp' });
 
       expect(openAI.analyzeInput).toHaveBeenCalledTimes(1);
       expect(result.transactions[0].category).toBe('Другое');
@@ -275,7 +275,7 @@ describe('the category guess of a capture (FT-138)', () => {
     });
 
     it('«Другое» the dictionary gives is not a guess («кино» was «Развлечения»)', async () => {
-      const result = await capture.execute('кино 80000', 'user-1');
+      const result = await capture.execute('кино 80000', 'user-1', { source: 'miniapp' });
 
       expect(openAI.analyzeInput).not.toHaveBeenCalled();
       expect(result.transactions[0].category).toBe('Другое');
@@ -283,7 +283,7 @@ describe('the category guess of a capture (FT-138)', () => {
     });
 
     it('a transfer goes to «Другое» by its kind — no guess', async () => {
-      const result = await capture.execute('перевел 500000 на Alif', 'user-1');
+      const result = await capture.execute('перевел 500000 на Alif', 'user-1', { source: 'miniapp' });
 
       expect(openAI.analyzeInput).not.toHaveBeenCalled();
       expect(result.transactions[0]).toEqual(expect.objectContaining({ category: 'Другое', semanticType: 'own_transfer' }));
@@ -298,7 +298,7 @@ describe('the category guess of a capture (FT-138)', () => {
     });
 
     it('a label of several words with a dictionary word — the board’s «обед с командой 145к» is «Кафе», no AI, no guess', async () => {
-      const result = await capture.execute('обед с командой 145к', 'user-1');
+      const result = await capture.execute('обед с командой 145к', 'user-1', { source: 'miniapp' });
 
       expect(openAI.analyzeInput).not.toHaveBeenCalled();
       expect(result.transactions[0]).toEqual(expect.objectContaining({ category: 'Кафе', amount: 145000, description: 'обед с командой' }));
@@ -310,8 +310,8 @@ describe('the category guess of a capture (FT-138)', () => {
         .mockResolvedValueOnce(answer('Другое', 'стрижка', { amount: 50000 }))
         .mockResolvedValueOnce(answer('Покупки', 'наушники', { amount: 55, currency: 'USD' }));
 
-      const haircut = await capture.execute('стрижка 50000', 'user-1');
-      const headphones = await capture.execute('наушники 55$', 'user-1');
+      const haircut = await capture.execute('стрижка 50000', 'user-1', { source: 'miniapp' });
+      const headphones = await capture.execute('наушники 55$', 'user-1', { source: 'miniapp' });
 
       expect(openAI.analyzeInput.mock.calls.map(([text]) => text)).toEqual(['стрижка 50000', 'наушники 55$']);
       expect(haircut.transactions[0].category).toBe('Другое');
@@ -322,7 +322,7 @@ describe('the category guess of a capture (FT-138)', () => {
     it('a label whose words name two categories goes to the AI', async () => {
       openAI.analyzeInput.mockResolvedValue(answer('Продукты', 'кофе продукты', { amount: 50000 }));
 
-      const result = await capture.execute('кофе продукты 50000', 'user-1');
+      const result = await capture.execute('кофе продукты 50000', 'user-1', { source: 'miniapp' });
 
       expect(openAI.analyzeInput).toHaveBeenCalledTimes(1);
       expect(result.transactions[0].category).toBe('Продукты');
@@ -331,7 +331,7 @@ describe('the category guess of a capture (FT-138)', () => {
     it('a learned word gives the category on the fast path', async () => {
       learned.learnedCategoryWords.mockResolvedValue(new Map([['groceries', ['korzinka']]]));
 
-      const result = await capture.execute('korzinka 120000', 'user-1');
+      const result = await capture.execute('korzinka 120000', 'user-1', { source: 'miniapp' });
 
       expect(openAI.analyzeInput).not.toHaveBeenCalled();
       expect(result.transactions[0].category).toBe('Продукты');
@@ -343,7 +343,7 @@ describe('the category guess of a capture (FT-138)', () => {
         .execute({ userId: 'user-1', body: { type: 'expense', name: 'Салон красоты', color: 'peach' } });
       expect(created.success).toBe(true);
 
-      const result = await capture.execute('салон красоты 200000', 'user-1');
+      const result = await capture.execute('салон красоты 200000', 'user-1', { source: 'miniapp' });
 
       expect(openAI.analyzeInput).not.toHaveBeenCalled();
       expect(result.transactions[0].category).toBe('Салон красоты');
@@ -354,7 +354,7 @@ describe('the category guess of a capture (FT-138)', () => {
         .execute({ userId: 'user-1', body: { type: 'expense', name: 'Кофе', color: 'peach' } });
       expect(created.success).toBe(true);
 
-      const result = await capture.execute('кофе 25000', 'user-1');
+      const result = await capture.execute('кофе 25000', 'user-1', { source: 'miniapp' });
 
       expect(openAI.analyzeInput).not.toHaveBeenCalled();
       expect(result.transactions[0].category).toBe('Кофе');
@@ -363,7 +363,7 @@ describe('the category guess of a capture (FT-138)', () => {
     it('a learned word does not outvote the dictionary: «кофе» learned for «Продукты» stays «Кафе»', async () => {
       learned.learnedCategoryWords.mockResolvedValue(new Map([['groceries', ['кофе', 'зернах']]]));
 
-      const result = await capture.execute('кофе 25000', 'user-1');
+      const result = await capture.execute('кофе 25000', 'user-1', { source: 'miniapp' });
 
       expect(openAI.analyzeInput).not.toHaveBeenCalled();
       expect(result.transactions[0].category).toBe('Кафе');
@@ -376,7 +376,7 @@ describe('the category guess of a capture (FT-138)', () => {
         .execute({ userId: 'user-1', categoryId: cafe.id, body: { isHidden: true } });
       openAI.analyzeInput.mockResolvedValue(answer('Другое', 'кофе', { amount: 25000 }));
 
-      await capture.execute('кофе 25000', 'user-1');
+      await capture.execute('кофе 25000', 'user-1', { source: 'miniapp' });
 
       expect(openAI.analyzeInput).toHaveBeenCalledTimes(1);
     });
@@ -384,7 +384,7 @@ describe('the category guess of a capture (FT-138)', () => {
     it('an AI answer without records keeps the simple reading: the record is not lost', async () => {
       openAI.analyzeInput.mockResolvedValue({ transactions: [], debts: [] });
 
-      const result = await capture.execute('стрижка 50000', 'user-1');
+      const result = await capture.execute('стрижка 50000', 'user-1', { source: 'miniapp' });
 
       expect(result.transactions).toEqual([expect.objectContaining({ category: 'Другое', amount: 50000 })]);
       expect(guessOf(result.transactions[0].assumptions)).toEqual({ kind: 'category', name: 'Другое' });
@@ -393,7 +393,7 @@ describe('the category guess of a capture (FT-138)', () => {
     it('a phrase that is not a simple label still fails when the AI does', async () => {
       openAI.analyzeInput.mockRejectedValue(new Error('401 Incorrect API key'));
 
-      await expect(capture.execute('кофе 25к и такси 18к', 'user-1')).rejects.toThrow('401');
+      await expect(capture.execute('кофе 25к и такси 18к', 'user-1', { source: 'miniapp' })).rejects.toThrow('401');
     });
   });
 
@@ -408,7 +408,7 @@ describe('the category guess of a capture (FT-138)', () => {
         debts: [],
       });
 
-      const result = await capture.execute('кофе 25к, такси до работы 18 тысяч наличными, вчера пришло 300 долларов за лендинг', 'user-1');
+      const result = await capture.execute('кофе 25к, такси до работы 18 тысяч наличными, вчера пришло 300 долларов за лендинг', 'user-1', { source: 'miniapp' });
 
       expect(result.transactions.map(t => [t.category, guessOf(t.assumptions)])).toEqual([
         ['Кафе', undefined],
@@ -426,7 +426,7 @@ describe('the category guess of a capture (FT-138)', () => {
         debts: [],
       });
 
-      const result = await capture.execute('такси 20к и самокат 15к', 'user-1');
+      const result = await capture.execute('такси 20к и самокат 15к', 'user-1', { source: 'miniapp' });
 
       expect(guessOf(result.transactions[0].assumptions)).toBeUndefined();
       expect(guessOf(result.transactions[1].assumptions)).toEqual({ kind: 'category', name: 'Транспорт' });
@@ -441,7 +441,7 @@ describe('the category guess of a capture (FT-138)', () => {
         debts: [],
       });
 
-      const result = await capture.execute('купил продуктов на 50к и такси 20к', 'user-1');
+      const result = await capture.execute('купил продуктов на 50к и такси 20к', 'user-1', { source: 'miniapp' });
 
       expect(result.transactions.map(t => guessOf(t.assumptions))).toEqual([undefined, undefined]);
     });
@@ -455,7 +455,7 @@ describe('the category guess of a capture (FT-138)', () => {
         debts: [],
       });
 
-      const result = await capture.execute('uzum 180к и такси 20к', 'user-1');
+      const result = await capture.execute('uzum 180к и такси 20к', 'user-1', { source: 'miniapp' });
 
       expect(guessOf(result.transactions[0].assumptions)).toEqual({ kind: 'category', name: 'Покупки' });
     });
@@ -466,9 +466,9 @@ describe('the category guess of a capture (FT-138)', () => {
         debts: [],
       });
 
-      const before = await capture.execute('заказал на Uzum. 180 000', 'user-1');
+      const before = await capture.execute('заказал на Uzum. 180 000', 'user-1', { source: 'miniapp' });
       learned.learnedCategoryWords.mockResolvedValue(new Map([['shopping', ['uzum']]]));
-      const after = await capture.execute('заказал на Uzum. 180 000', 'user-1');
+      const after = await capture.execute('заказал на Uzum. 180 000', 'user-1', { source: 'miniapp' });
 
       expect(guessOf(before.transactions[0].assumptions)).toEqual({ kind: 'category', name: 'Покупки' });
       expect(guessOf(after.transactions[0].assumptions)).toBeUndefined();
@@ -481,7 +481,7 @@ describe('the category guess of a capture (FT-138)', () => {
       });
       learned.learnedCategoryWords.mockRejectedValue(new Error('disk'));
 
-      const result = await capture.execute('заказал на Uzum. 180 000', 'user-1');
+      const result = await capture.execute('заказал на Uzum. 180 000', 'user-1', { source: 'miniapp' });
 
       expect(result.transactions).toHaveLength(1);
       expect(guessOf(result.transactions[0].assumptions)).toEqual({ kind: 'category', name: 'Покупки' });
@@ -509,8 +509,8 @@ describe('the category guess of a capture (FT-138)', () => {
 
     it('«купил» of the seed does not name «Кафе»: the AI’s choice stays a guess', async () => {
       answer('Кафе');
-      const shawarma = await capture.execute('купил шаурму 35к', 'user-1');
-      const ordered = await capture.execute('заказал шаурму 35к.', 'user-1');
+      const shawarma = await capture.execute('купил шаурму 35к', 'user-1', { source: 'miniapp' });
+      const ordered = await capture.execute('заказал шаурму 35к.', 'user-1', { source: 'miniapp' });
 
       expect(openAI.analyzeInput).toHaveBeenCalledTimes(2);
       expect(guessOf(shawarma.transactions[0].assumptions)).toEqual({ kind: 'category', name: 'Кафе' });
@@ -519,7 +519,7 @@ describe('the category guess of a capture (FT-138)', () => {
 
     it('a word of the seed that points at a category still gives it', async () => {
       answer('Транспорт');
-      const result = await capture.execute('заправился на 200к.', 'user-1');
+      const result = await capture.execute('заправился на 200к.', 'user-1', { source: 'miniapp' });
 
       expect(openAI.analyzeInput).toHaveBeenCalled();
       expect(guessOf(result.transactions[0].assumptions)).toBeUndefined();
@@ -533,8 +533,8 @@ describe('the category guess of a capture (FT-138)', () => {
       }));
       answer('Кафе');
 
-      const oqtepa = await capture.execute('купил в oqtepa 35к', 'user-1');
-      const evos = await capture.execute('купил в evos 35к', 'user-1');
+      const oqtepa = await capture.execute('купил в oqtepa 35к', 'user-1', { source: 'miniapp' });
+      const evos = await capture.execute('купил в evos 35к', 'user-1', { source: 'miniapp' });
 
       expect(guessOf(oqtepa.transactions[0].assumptions)).toBeUndefined();
       expect(guessOf(evos.transactions[0].assumptions)).toBeUndefined();
@@ -583,7 +583,7 @@ describe('the category guess of a capture (FT-138)', () => {
         debts: [],
       });
 
-      const result = await capture.execute('uzum 180к и такси до работы 20к', 'user-1');
+      const result = await capture.execute('uzum 180к и такси до работы 20к', 'user-1', { source: 'miniapp' });
       // The bot sends one confirmation per record (sendCaptureResponse)
       const [uzum, taxi] = result.transactions.map(t => buildCaptureAck([toCapturedTransaction(t)], { today: '2026-10-14' }).summary);
 

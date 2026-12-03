@@ -249,8 +249,8 @@ describe('categories in the database (FT-099)', () => {
         const openAI = { analyzeInput: jest.fn() } as unknown as TranscriptionService;
         const useCase = new ProcessTextInputUseCase(openAI, create, undefined, catalog);
 
-        const taxi = await useCase.execute('такси 18000', 'user-1');
-        const coffee = await useCase.execute('кофе 25к', 'user-1');
+        const taxi = await useCase.execute('такси 18000', 'user-1', { source: 'miniapp' });
+        const coffee = await useCase.execute('кофе 25к', 'user-1', { source: 'miniapp' });
 
         expect(taxi.transactions[0]).toMatchObject({ category: 'Транспорт', amount: 18000 });
         expect(coffee.transactions[0]).toMatchObject({ category: 'Кафе', amount: 25000 });
@@ -267,7 +267,7 @@ describe('categories in the database (FT-099)', () => {
         } as unknown as TranscriptionService;
         const { create } = recordsOn(db.dataSource);
 
-        await new ProcessTextInputUseCase(openAI, create, undefined, catalog).execute('вчера ужин с друзьями и такси домой', 'user-1');
+        await new ProcessTextInputUseCase(openAI, create, undefined, catalog).execute('вчера ужин с друзьями и такси домой', 'user-1', { source: 'miniapp' });
 
         const context = (openAI.analyzeInput as jest.Mock).mock.calls[0][1];
         const names = context.categories.map((c: { name: string }) => c.name);
