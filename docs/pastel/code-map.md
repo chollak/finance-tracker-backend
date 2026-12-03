@@ -115,7 +115,9 @@ Feature-Sliced Design: `app`, `pages` (16), `widgets` (7), `features` (11), `ent
 `/accounts/transfer`, `/audit`, `/more`, `/more/categories`, `/dev/pastel`; любой другой адрес — «Такой страницы нет»
 (#222). Каждая страница — свой кусок кода (`app/router/pageLoaders.ts`), куски экранов, куда ведёт главная, грузятся
 заранее после неё (`screenPrefetch.ts`, #291); пока кусок грузится — `PageLoader`: у главной `HomeSkeleton`, у
-остальных `LoadingScreen`.
+остальных `LoadingScreen`. Dexie и карточка операции — свои куски, главная их не ждёт (#378): Dexie грузится при первом
+обращении к хранилищу (`shared/lib/offline/storage.ts`), карточка — при первом открытии записи
+(`features/record-sheet/ui/loadRecordSheet.ts`) или первой в загрузке заранее.
 
 **Навигация.** Нижнего бара нет (FT-110): главная открывает историю и аналитику, «Ещё» — остальное. «Назад» вложенных
 экранов — BackButton Telegram (`useTelegramBackButton`, `shared/lib/navigation`), вне Telegram — своя круглая кнопка.
