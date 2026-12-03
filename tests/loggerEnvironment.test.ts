@@ -48,6 +48,15 @@ describe('the env file is loaded before the logger is created (FT-165)', () => {
     expect(levelOfFreshLogger()).toBe('error');
   });
 
+  it('with both .env.local and .env, .env.local is taken and .env is not read (#406)', () => {
+    fs.writeFileSync(path.join(dir, '.env.local'), 'LOG_LEVEL=warn\n');
+    fs.writeFileSync(path.join(dir, '.env'), 'LOG_LEVEL=error\nMARKER_406=from-env\n');
+    delete process.env.MARKER_406;
+
+    expect(levelOfFreshLogger()).toBe('warn');
+    expect(process.env.MARKER_406).toBeUndefined();
+  });
+
   it('a variable already set in the process still wins over the file', () => {
     process.env.LOG_LEVEL = 'error';
     fs.writeFileSync(path.join(dir, '.env.local'), 'LOG_LEVEL=warn\n');

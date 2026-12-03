@@ -81,8 +81,10 @@ OPENAI_API_KEY=sk-...
   `LOG_LEVEL` and `NODE_ENV` from it set the log level and format too (FT-165; before that only the process
   environment did).
 - Jest does not read the env file (#393): `tests/setup/env.ts` puts an empty module in place of `loadEnvironment.ts`,
-  so `npm test` gives the same result with any `.env.local` and without one. A test that needs a variable sets it
-  itself; what the shell exports still reaches the tests.
+  so `npm test` gives the same result with any `.env.local` and without one. Nor does the shell or CI decide (#406):
+  the setup sets `NODE_ENV=test` and removes every other variable the application reads (`tests/setup/clearedEnvKeys.ts`;
+  a new one in `src/` fails `tests/shellEnvStaysOutOfJest.test.ts` until it is listed). `TEST_LOGS=true` still shows
+  the log lines. A test that needs a variable sets it itself.
 
 **Получить OpenAI API Key:**
 1. Перейти на [platform.openai.com](https://platform.openai.com/)
