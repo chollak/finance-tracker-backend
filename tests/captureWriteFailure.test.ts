@@ -132,6 +132,50 @@ describe('a record that could not be written (#299)', () => {
     });
   });
 
+  describe('taking back a phrase that was not saved whole (#441)', () => {
+    const text = 'такси 18к, кофе 25к и хлеб 7к';
+
+    it('a record taken back is answered as not saved, the one that stayed as written', async () => {
+      reads(taxi, coffee, bread);
+      failWrite(3);
+      // The coffee (taken back first, the last written) goes; the taxi never does
+      const takeBack = records.create.takeBack.bind(records.create);
+      let taxiId: string | undefined;
+      jest.spyOn(records.create, 'takeBack').mockImplementation(async (id, userId) => {
+        taxiId ??= (await db.dataSource.query('SELECT id FROM transactions WHERE client_id = ?', [CLIENT_ID]))[0].id;
+        if (id === taxiId) throw new Error('SQLITE_BUSY: database is locked');
+        return takeBack(id, userId);
+      });
+
+      const result = await pipeline.execute(text, 'user-1', { clientId: CLIENT_ID });
+
+      expect(result.transactions.map(record => record.description)).toEqual(['такси']);
+      expect(result.notWritten).toEqual([
+        { description: 'кофе', reason: 'not_saved' },
+        { description: 'хлеб', reason: 'not_saved' },
+      ]);
+      expect(await clientIds()).toEqual([CLIENT_ID]);
+    });
+
+    it('waits between the passes: a database busy a moment ago is given time to let go', async () => {
+      reads(taxi, coffee);
+      failWrite(2);
+      const takeBack = records.create.takeBack.bind(records.create);
+      const tried: number[] = [];
+      jest.spyOn(records.create, 'takeBack').mockImplementation(async (id, userId) => {
+        tried.push(Date.now());
+        if (tried.length === 1) throw new Error('SQLITE_BUSY: database is locked');
+        return takeBack(id, userId);
+      });
+
+      await expect(pipeline.execute('такси 18к и кофе 25к', 'user-1', { clientId: CLIENT_ID })).rejects.toBeInstanceOf(CaptureNotSavedError);
+
+      expect(tried).toHaveLength(2);
+      expect(tried[1] - tried[0]).toBeGreaterThanOrEqual(250);
+      expect(await clientIds()).toEqual([]);
+    });
+  });
+
   describe('a record found by its clientId is not this call’s to take back', () => {
     const text = 'такси 18к, кофе 25к и хлеб 7к';
     const rows = async (): Promise<string[]> =>
