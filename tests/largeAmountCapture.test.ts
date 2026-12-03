@@ -33,13 +33,14 @@ describe('a suspiciously large amount of a phrase or a voice is written to be ch
   const migrated = prepareDatabaseOnce();
   let db: TestDatabase;
   let transactionModule: TransactionModule;
+  let accountModule: AccountModule;
   let parsed: ParsedTransaction[];
   let parser: TranscriptionService;
 
   beforeEach(async () => {
     db = await migrated.open();
     const categoryModule = new CategoryModule(new SqliteCategoryRepository(db.dataSource));
-    const accountModule = new AccountModule(new SqliteAccountRepository(db.dataSource), undefined, new SqliteAccountMoveRepository(db.dataSource));
+    accountModule = new AccountModule(new SqliteAccountRepository(db.dataSource), undefined, new SqliteAccountMoveRepository(db.dataSource));
     transactionModule = new TransactionModule(new SqliteTransactionRepository(db.dataSource));
     transactionModule.setCategoryResolver(categoryModule.getCatalog());
     transactionModule.setAccountResolver(accountModule.getBook());
@@ -58,6 +59,17 @@ describe('a suspiciously large amount of a phrase or a voice is written to be ch
 
   function quickCapture(): QuickCaptureService {
     return new QuickCaptureService(new ProcessTextInputUseCase(parser, transactionModule.getCreateTransactionUseCase()));
+  }
+
+  /** A dollar account the only visible one: a record in сум goes to it and is flagged by the account. */
+  async function hideAccountsInSum() {
+    const created = await accountModule.getCreateAccountUseCase().execute({ userId: USER_ID, body: { name: 'Доллары', kind: 'card', currency: 'USD' } });
+    if (!created.success) throw created.error;
+    for (const account of await accountModule.getBook().listForUser(USER_ID)) {
+      if (account.currency !== 'UZS') continue;
+      const hidden = await accountModule.getUpdateAccountUseCase().execute({ userId: USER_ID, accountId: account.id, body: { isHidden: true } });
+      if (!hidden.success) throw hidden.error;
+    }
   }
 
   async function stored(id: string) {
@@ -114,6 +126,40 @@ describe('a suspiciously large amount of a phrase or a voice is written to be ch
 
     expect(result.status).toBe('needs_review');
     expect((await stored(result.transactions[0].id)).needsReview).toBe(true);
+  });
+
+  it('remembers that the rule put the flag, so the answer to «сумма верная?» takes off only it (#448)', async () => {
+    parsed = [item({ amount: 25_000_000, category: 'Кафе' })];
+
+    const result = await quickCapture().capture({ text: 'кофе 25000000', userId: USER_ID, source: 'telegram' });
+
+    expect((await stored(result.transactions[0].id)).originalParsing).toEqual(
+      expect.objectContaining({ needsReview: false, largeAmount: true })
+    );
+  });
+
+  it('does not say the rule put the flag when the parse or the account had put it already (#448)', async () => {
+    // In words, not «кофе 25000000»: that one is read without the parser, which never flags it
+    parsed = [item({ amount: 25_000_000, category: 'Кафе', needsReview: true })];
+    const flaggedByParse = await quickCapture().capture({ text: 'кофе двадцать пять миллионов', userId: USER_ID, source: 'telegram' });
+    expect(parser.analyzeInput).toHaveBeenCalledTimes(1);
+    expect((await stored(flaggedByParse.transactions[0].id)).originalParsing).toEqual(expect.objectContaining({ needsReview: true }));
+    expect((await stored(flaggedByParse.transactions[0].id)).originalParsing).not.toHaveProperty('largeAmount');
+
+    await hideAccountsInSum();
+    parsed = [item({ amount: 25_000_000, category: 'Кафе' })];
+    const flaggedByAccount = await quickCapture().capture({ text: 'кофе 25000000', userId: USER_ID, source: 'telegram' });
+    const record = await stored(flaggedByAccount.transactions[0].id);
+    expect(record.needsReview).toBe(true);
+    expect(record.originalParsing).not.toHaveProperty('largeAmount');
+  });
+
+  it('an ordinary amount is stored without the mark (#448)', async () => {
+    parsed = [item({ amount: 25_000, category: 'Кафе' })];
+
+    const result = await quickCapture().capture({ text: 'кофе 25000', userId: USER_ID, source: 'telegram' });
+
+    expect((await stored(result.transactions[0].id)).originalParsing).not.toHaveProperty('largeAmount');
   });
 
   it('a voice message is written the same way', async () => {

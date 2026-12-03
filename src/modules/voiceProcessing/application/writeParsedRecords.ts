@@ -438,13 +438,18 @@ export class ParsedRecordWriter {
           // «кофе 25000000» is most likely «кофе 25000» (#305): written, but to be checked, whoever sent the phrase —
           // the rule needs the category's starter key, known only here, before the record is stored. The bot asks
           // «сумма верная?» on top of it and takes the flag off with the answer. `originalParsing` keeps what the
-          // parse itself said.
-          if (isSuspiciouslyLarge({
+          // parse itself said, and `largeAmount` that the rule alone put the flag (#448): one the parse or the
+          // account had put already (no visible account in сум) is not the answer's to take off.
+          const large = isSuspiciouslyLarge({
             type,
             currency,
             amountMinor: transaction.amountMinor ?? Math.round(money.amount * MINOR_PER_MAJOR),
             presetKey: category?.presetKey,
-          })) transaction.needsReview = true;
+          });
+          if (large && transaction.needsReview !== true) {
+            transaction.needsReview = true;
+            transaction.originalParsing = { ...transaction.originalParsing!, largeAmount: true };
+          }
         },
         onRepeat: () => { repeated = true; },
       });

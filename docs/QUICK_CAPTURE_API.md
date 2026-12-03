@@ -564,7 +564,8 @@ A record is flagged `needsReview` by the parse (returned-money wording, an amoun
 spending — the starter categories «Кафе», «Транспорт», «Продукты», «Связь», «Здоровье», renamed or not. «кофе 25000000»
 is most likely «кофе 25000», so the record is written as sent, flagged, and the answer is `needs_review`; the rule is
 the same for a phrase and a voice from any source. An Apple Pay payment (`/payment`) is not checked by it: its amount
-comes from the bank. The bot asks «сумма верная?» on top of the flag and takes it off with the answer.
+comes from the bank. The bot asks «сумма верная?» on top of the flag and takes it off with the answer — only when the rule alone put
+it: the writer marks such a record `originalParsing.largeAmount: true` (#448); a flag of the parse or of the account stays.
 
 **There is no `draft` status.** There is no parse-without-save path, so a status the code cannot produce is deliberately
 absent from the type union (`src/modules/quickCapture/domain/quickCaptureTypes.ts`). There is also no `error` status —
