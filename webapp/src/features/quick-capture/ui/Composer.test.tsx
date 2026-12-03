@@ -304,7 +304,7 @@ describe('sending a phrase (FT-146)', () => {
 
     expect(shownPath).toBe(ROUTES.HOME);
     expect(field()?.value).toBe('такси');
-    expect(shownToast()).toMatchObject({ kind: 'info', title: 'Без суммы, не записал: такси', detail: 'Напишите с суммой' });
+    expect(shownToast()).toMatchObject({ kind: 'info', title: 'Без суммы, не записал: такси', detail: 'Напишите с\u00a0суммой' });
   });
 
   const CAR = { description: 'машина', reason: 'amount_too_large' };
@@ -333,7 +333,7 @@ describe('sending a phrase (FT-146)', () => {
 
     expect(shownPath).toBe(ROUTES.HOME);
     expect(field()?.value).toBe('машина 1.2 млрд');
-    expect(shownToast()).toMatchObject({ kind: 'info', title: 'Не записал: машина', detail: 'Сумма больше 1 000 000 000' });
+    expect(shownToast()).toMatchObject({ kind: 'info', title: 'Не записал: машина', detail: 'Сумма больше 1\u00a0000\u00a0000\u00a0000' });
   });
 
   it('stops when the send failed, and the phrase stays in the field', async () => {

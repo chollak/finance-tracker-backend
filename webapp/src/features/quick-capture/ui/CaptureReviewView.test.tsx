@@ -121,14 +121,14 @@ describe('the review screen', () => {
   it('says under the phrase what it named without an amount (#304), and nothing when there is none', () => {
     const html = view({ ...SESSION, withoutAmount: ['такси'] });
 
-    expect(html).toMatch(/<p role="status"[^>]*>Без суммы, не записал: такси — напишите с суммой<\/p>/);
+    expect(html).toMatch(/<p role="status"[^>]*>Без суммы, не записал: такси — напишите с\u00a0суммой<\/p>/);
     expect(view()).not.toContain('Без суммы');
   });
 
   it('says under the phrase what the server did not write and why (#558)', () => {
     const html = view({ ...SESSION, notWritten: [{ description: 'машина', reason: 'amount_too_large' }] });
 
-    expect(html).toMatch(/<p role="status"[^>]*>Не записал: машина — сумма больше 1 000 000 000<\/p>/);
+    expect(html).toMatch(/<p role="status"[^>]*>Не записал: машина — сумма больше 1\u00a0000\u00a0000\u00a0000<\/p>/);
     expect(view()).not.toContain('Не записал');
   });
 
