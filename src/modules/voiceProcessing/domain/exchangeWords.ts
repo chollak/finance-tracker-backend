@@ -1,5 +1,5 @@
 import { conservativeKeywordPattern } from '../../../shared/domain/semantics/semanticKeywords';
-import { SUM_UNIT } from './textAmounts';
+import { DOLLAR_WORDS, SUM_UNIT } from './textAmounts';
 
 /**
  * Money changed from one currency into another (FT-104), as a phrase says it: a dollar record beside an amount in сум
@@ -10,7 +10,8 @@ import { SUM_UNIT } from './textAmounts';
 
 const MAGNITUDE = '(?:тыс\\.?|тысяч\\p{L}*|к|k|млн|миллион\\p{L}*)';
 const NOT_AFTER_WORD = '(?<![\\p{L}\\p{N}_])';
-const DOLLARS = '(?:\\$|usd|долл\\p{L}*|бакс\\p{L}*|валют\\p{L}*)';
+// The capture path's dollar words (#534: «купила Долли» bought no dollars), and «валюту»
+const DOLLARS = `(?:\\$|(?:${[...DOLLAR_WORDS, 'валют\\p{L}*'].join('|')})(?![\\p{L}\\p{N}_]))`;
 
 // «обмен», «поменял», «по курсу», «курсом», «разменял», «конвертировал», «конвертация» (#525)
 const EXCHANGE_WORDS_PATTERN = conservativeKeywordPattern([

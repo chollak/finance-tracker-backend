@@ -19,8 +19,25 @@ export const CURRENCY_WORDS_PATTERN = conservativeKeywordPattern(CURRENCY_WORD_A
 export const SUM_WORDS = ['сум(?:ов|ам|ами|ах)?', 'сўм(?:а|ов)?', "so['’ʻ`]?m", 'sum', 'uzs'];
 // A dollar as the unit of an amount: «60 долларов», «10 баксов», «10 долл.» — «60 долларовый» is no unit (#514)
 const DOLLAR_UNIT_WORDS = ['usd', 'доллар(?:а|ов)?', 'долл', 'бакс(?:а|ов)?', 'dollars?'];
-// A dollar named anywhere in the phrase, «в долларах» and «баксами» too (FT-103)
-export const DOLLAR_WORDS = ['долл\\p{L}*', 'usd', 'бакс\\p{L}*', 'dollar\\p{L}*'];
+// The Russian cases: «долларов», «в долларах», «баксами»
+const RUSSIAN_DOLLAR_ENDINGS = '(?:а|у|ом|е|ы|ам|ами|ах|ов)';
+// «долларовый», «долларовой картой»
+const RUSSIAN_DOLLAR_ADJECTIVE_ENDINGS = 'ов(?:ый|ая|ое|ые|ого|ой|ому|ую|ым|ом|ых|ыми)';
+// The Uzbek endings, each part optional and in this order: plural, possessive, case — «долларга», «долларларни»,
+// «долларимни», «dollarlardan», «dollaringiz» (#534)
+const UZBEK_CYRILLIC_DOLLAR_ENDINGS = '(?:лар)?(?:и|им|инг|имиз|ингиз)?(?:га|да|дан|ни|нинг)?';
+const UZBEK_LATIN_DOLLAR_ENDINGS = '(?:lar)?(?:i|im|ing|imiz|ingiz)?(?:ga|da|dan|ni|ning)?';
+// A dollar named anywhere in the phrase, «в долларах», «баксами», «долларовой картой», «dollarga» too (FT-103) — the
+// forms of the currency word only, so «Долли», «доллс», «dollarama», «баксик» are names, not dollars (#534). «доллор» is
+// the common misspelling of «доллар».
+export const DOLLAR_WORDS = [
+  `долл[ао]р(?:${RUSSIAN_DOLLAR_ENDINGS}|${RUSSIAN_DOLLAR_ADJECTIVE_ENDINGS}|${UZBEK_CYRILLIC_DOLLAR_ENDINGS})`,
+  'долл',
+  'usd',
+  `бакс(?:${RUSSIAN_DOLLAR_ENDINGS}|${UZBEK_CYRILLIC_DOLLAR_ENDINGS})`,
+  `dollar(?:s|${UZBEK_LATIN_DOLLAR_ENDINGS})`,
+  `baks${UZBEK_LATIN_DOLLAR_ENDINGS}`,
+];
 
 // «сума», «суму», «сумы»: never a unit in a phrase (#523), but a unit in an answer to «Сколько?» — «2 сума» (#525)
 export const MISSPELT_SUM_WORDS = ['сум[ауы]'];
