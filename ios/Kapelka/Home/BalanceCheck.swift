@@ -108,7 +108,7 @@ enum UsdRate {
 
 /// What the check after a synchronisation found.
 enum BalanceCheckOutcome: Equatable, Sendable {
-    /// The last page brought no checks: nothing to check.
+    /// The last page brought no checks, or the copy has no owner to tie the server's numbers to: nothing to check.
     case noChecks
     case matched
     /// It did not match, a full load came and then it did.
@@ -154,13 +154,15 @@ struct DefaultsBalanceCheckMemory: BalanceCheckMemory, @unchecked Sendable {
     // UserDefaults is thread-safe; each value is one key, written whole
     private static let reloadKey = "balanceCheck.lastReload"
     private static let numbersKey = "balanceCheck.serverNumbers"
-    /// The cursor alone, as kept before #528: of no known account, so never read.
+    /// The cursor alone, as kept before #528: of no known account, so never read and erased on creation (#537).
     private static let cursorWithoutAccountKey = "balanceCheck.serverCursor"
 
     private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        // Erased here, not on a write: the check writes only when the shown numbers change, so it may never write
+        defaults.removeObject(forKey: Self.cursorWithoutAccountKey)
     }
 
     func lastReload() -> Date? {
@@ -177,7 +179,6 @@ struct DefaultsBalanceCheckMemory: BalanceCheckMemory, @unchecked Sendable {
     }
 
     func setServerNumbers(_ numbers: ServerNumbers?) {
-        defaults.removeObject(forKey: Self.cursorWithoutAccountKey)
         guard let numbers, let data = try? JSONEncoder().encode(numbers) else {
             defaults.removeObject(forKey: Self.numbersKey)
             return
@@ -224,7 +225,7 @@ actor BalanceReconciler {
         guard !running else { return .matched }
         running = true
         defer { running = false }
-        let (numbers, differences): (ServerNumbers?, [CheckDifference])
+        let (numbers, differences): (ServerNumbers, [CheckDifference])
         switch await compare() {
         case let .compared(found, different): (numbers, differences) = (found, different)
         case let .skipped(outcome): return outcome
@@ -268,8 +269,8 @@ actor BalanceReconciler {
     private enum Comparison {
         /// The numbers to show should the copy differ — of the checks and the copy's account, read with them — and
         /// what differs.
-        case compared(ServerNumbers?, [CheckDifference])
-        /// Nothing to compare: no checks, a copy changed past its last page, or one not readable.
+        case compared(ServerNumbers, [CheckDifference])
+        /// Nothing to compare: no checks, a copy without an owner, a copy changed past its last page, or one not readable.
         case skipped(BalanceCheckOutcome)
     }
 
@@ -278,7 +279,11 @@ actor BalanceReconciler {
             // One read of the store: a phrase's records written between the checks and the rows would be a difference
             guard let copy = try await store.asSynced() else { return .skipped(.copyChanged) }
             guard let checks = SyncChecks(copy.checks) else { return .skipped(.noChecks) }
-            let numbers = copy.owner.map { ServerNumbers(owner: $0, cursor: checks.cursor) }
+            // A synchronisation always writes the owner with the page (`LocalStore.apply`), so such a copy does not
+            // come; should it, the server's numbers would have no account to belong to (#528): no check, as without
+            // checks — neither a load nor the journal, and the screens keep their own numbers (#537)
+            guard let owner = copy.owner else { return .skipped(.noChecks) }
+            let numbers = ServerNumbers(owner: owner, cursor: checks.cursor)
             return .compared(numbers, MoneyBook(clean: copy).differences(from: checks))
         } catch {
             Self.logger.error("Balance check: the copy is not readable: \(String(describing: error), privacy: .public)")
