@@ -10,9 +10,16 @@ struct Capture: Codable, Equatable, Identifiable, Sendable {
         case sent
         /// The server refused the record itself (400); never sent again.
         case rejected
-        /// «Не уходит» (#610): Kapelka answered `500 INTERNAL_ERROR` `CaptureQueue.internalErrorLimit` times running. Not
+        /// «Не уходит» (#610): Kapelka answered `500 INTERNAL_ERROR` `CaptureQueue.internalErrorLimit` times. Not
         /// sent by itself, so it does not hold the records after it; «Отправить ещё раз» makes it pending again.
         case stuck
+
+        // A state a newer build wrote reads as «Не уходит» (#610): not sent by itself, still on the screen with
+        // «Отправить ещё раз» and «Убрать» — not a file moved aside with every waiting record in it
+        init(from decoder: any Decoder) throws {
+            let raw = try decoder.singleValueContainer().decode(String.self)
+            self = Self(rawValue: raw) ?? .stuck
+        }
     }
 
     /// `clientId` of `POST /api/quick-capture`: a repeat with it writes nothing new (FT-106).
@@ -48,8 +55,8 @@ struct Capture: Codable, Equatable, Identifiable, Sendable {
         self.payment = payment
     }
 
-    // A missing key takes its default: one record that does not decode fails the whole file, which
-    // `CaptureFileStore.load` moves aside — the queue on the screen would go empty
+    // A missing key takes its default: a record that does not decode is left out of the queue (`QueueState`), and
+    // the record is lost with it
     init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         clientId = try container.decode(UUID.self, forKey: .clientId)

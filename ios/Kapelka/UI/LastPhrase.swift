@@ -30,7 +30,7 @@ struct LastPhrase: Equatable, Sendable {
             case notFound
             /// 400.
             case refused
-            /// «Не уходит» (#610): Kapelka failed on it five times running.
+            /// «Не уходит» (#610): Kapelka failed on it five times.
             case stuck
         }
 
@@ -177,8 +177,8 @@ struct LastPhrase: Equatable, Sendable {
         }
     }
 
-    /// «Не уходит — сервер 5 раз подряд ответил ошибкой».
-    static let stuckText = "Не уходит — сервер \(CaptureQueue.internalErrorLimit) раз подряд ответил ошибкой"
+    /// «Не уходит — сервер 5 раз ответил ошибкой».
+    static let stuckText = "Не уходит — сервер \(CaptureQueue.internalErrorLimit) раз ответил ошибкой"
 
     // MARK: On the phone
 

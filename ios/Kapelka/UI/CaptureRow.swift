@@ -11,7 +11,7 @@ struct CaptureRow: Identifiable, Equatable {
         case notFound
         /// The server refused the record (400).
         case error
-        /// «Не уходит» (#610): Kapelka failed on it `CaptureQueue.internalErrorLimit` times running.
+        /// «Не уходит» (#610): Kapelka failed on it `CaptureQueue.internalErrorLimit` times.
         case stuck
 
         var systemImage: String {
@@ -46,7 +46,7 @@ struct CaptureRow: Identifiable, Equatable {
     var canRemove: Bool { kind == .stuck }
 
     /// Why a record does not go (#610): under it on «Записать» and on the card.
-    static let stuckText = "Сервер \(CaptureQueue.internalErrorLimit) раз подряд ответил ошибкой"
+    static let stuckText = "Сервер \(CaptureQueue.internalErrorLimit) раз ответил ошибкой"
 
     /// What the swipe «Удалить» says (FT-220): `removed` — the record as the queue took it off the phone, `nil` when its
     /// request went out between the swipe and the tap. `nil` — nothing to say.

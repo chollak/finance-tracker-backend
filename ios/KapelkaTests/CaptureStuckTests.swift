@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import Kapelka
 
-/// «Не уходит» (#610): a record Kapelka answers with its own `500 INTERNAL_ERROR` five times running stops being sent,
+/// «Не уходит» (#610): a record Kapelka answers with its own `500 INTERNAL_ERROR` five times stops being sent,
 /// so it no longer holds the queue; «Отправить ещё раз» puts it back with the count from zero, «Убрать» takes it off.
 @Suite("Запись, которая не уходит")
 struct CaptureStuckTests {
@@ -13,7 +13,7 @@ struct CaptureStuckTests {
         Array(repeating: .http(500, body: body), count: count)
     }
 
-    @Test("пятый 500 INTERNAL_ERROR подряд — «Не уходит», следующая запись уходит", arguments: [nested, flat])
+    @Test("пятый 500 INTERNAL_ERROR — «Не уходит», следующая запись уходит", arguments: [nested, flat])
     func fifthInternalErrorMarksStuck(body: String) async throws {
         let harness = try QueueHarness(transport: FakeTransport(Self.internalErrors(5, body: body) + [.http(200)]))
         let queue = harness.makeQueue()
@@ -106,6 +106,9 @@ struct CaptureStuckTests {
 
         await queue.flush()
         #expect(try harness.store.load().captures.map(\.state) == [.sent])
+        // The same clientId every time: a repeat after a 500 that wrote the record writes nothing new (FT-106)
+        let id = coffee.clientId.uuidString.lowercased()
+        #expect(try await harness.transport.sentClientIds() == Array(repeating: id, count: 7))
         // Only a record that does not go is sent again this way
         #expect(try await queue.retry(coffee.clientId) == false)
     }
@@ -158,6 +161,35 @@ struct CaptureStuckTests {
         #expect(capture.internalErrors == 0)
     }
 
+    @Test("состояние, которого эта сборка не знает, — «Не уходит», ждущие остаются")
+    func unknownStateReadsAsStuck() throws {
+        let json = """
+            {"captures":[{"capturedAt":815000000,"clientId":"3903229C-4ACB-4547-8620-13DC3B9FAA9E",\
+            "state":"parked","text":"кофе 25к","timeZoneIdentifier":"Asia/Tashkent"},\
+            {"capturedAt":815000060,"clientId":"0E1F2A3B-4C5D-4E6F-8A9B-0C1D2E3F4A5B",\
+            "state":"pending","text":"такси 18к","timeZoneIdentifier":"Asia/Tashkent"}],"tokenRefused":false}
+            """
+        let state = try JSONDecoder().decode(QueueState.self, from: Data(json.utf8))
+
+        #expect(state.captures.map(\.text) == ["кофе 25к", "такси 18к"])
+        #expect(state.captures.map(\.state) == [.stuck, .pending])
+    }
+
+    @Test("одна битая запись в файле не роняет остальные")
+    func brokenCaptureLeftOut() throws {
+        let json = """
+            {"captures":[{"capturedAt":815000000,"clientId":"не uuid",\
+            "state":"pending","text":"кофе 25к","timeZoneIdentifier":"Asia/Tashkent"},\
+            {"capturedAt":815000060,"clientId":"0E1F2A3B-4C5D-4E6F-8A9B-0C1D2E3F4A5B",\
+            "state":"pending","text":"такси 18к","timeZoneIdentifier":"Asia/Tashkent"}],"tokenRefused":true}
+            """
+        let state = try JSONDecoder().decode(QueueState.self, from: Data(json.utf8))
+
+        #expect(state.captures.map(\.text) == ["такси 18к"])
+        #expect(state.captures.map(\.state) == [.pending])
+        #expect(state.tokenRefused)
+    }
+
     @Test("«Не уходит» и счётчик переживают перезапуск")
     func stuckSurvivesRestart() async throws {
         let harness = try QueueHarness(transport: FakeTransport(Self.internalErrors(5)))
@@ -206,7 +238,7 @@ struct CaptureStuckTests {
 
         #expect(row.kind == .stuck)
         #expect(row.status == "Не уходит · 14:32")
-        #expect(row.reason == "Сервер 5 раз подряд ответил ошибкой")
+        #expect(row.reason == "Сервер 5 раз ответил ошибкой")
         #expect(row.canRetry)
         #expect(row.canRemove)
         #expect(row.canDelete == false)
@@ -223,7 +255,7 @@ struct CaptureStuckTests {
         ))
 
         #expect(phrase.lines.map(\.kind) == [.stuck])
-        #expect(phrase.lines.first?.text == "Не уходит — сервер 5 раз подряд ответил ошибкой")
+        #expect(phrase.lines.first?.text == "Не уходит — сервер 5 раз ответил ошибкой")
         #expect(phrase.offersRetry)
         #expect(phrase.offersSendNow == false)
         #expect(phrase.deletion == .stuck(capture.clientId))
