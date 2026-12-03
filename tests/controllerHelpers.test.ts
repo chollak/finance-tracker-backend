@@ -1,5 +1,5 @@
 import { handleControllerError, handleControllerSuccess } from '../src/shared/infrastructure/utils/controllerHelpers';
-import { AuthorizationError, ExternalServiceError, NotFoundError, StorageError, ValidationError } from '../src/shared/domain/errors/AppError';
+import { AuthorizationError, ConfigurationError, ExternalServiceError, NotFoundError, StorageError, ValidationError } from '../src/shared/domain/errors/AppError';
 import { captureLogLines, levelOf, LogCapture } from './helpers/logLines';
 
 function createMockResponse() {
@@ -47,6 +47,23 @@ describe('controllerHelpers', () => {
       error: {
         code: 'EXTERNAL_SERVICE_ERROR',
         message: 'External service is unavailable, try again later',
+        timestamp: expect.any(String),
+      },
+    });
+  });
+
+  // #446: «Configuration error: OpenAI API key is required» names what the server lacks; the client gets one text
+  it('handleControllerError answers a configuration error without its own text', () => {
+    const res = createMockResponse();
+
+    handleControllerError(new ConfigurationError('Payments are not wired into quick capture'), res);
+
+    expect(res.status).toHaveBeenCalledWith(500);
+    expect(res.json).toHaveBeenCalledWith({
+      success: false,
+      error: {
+        code: 'CONFIGURATION_ERROR',
+        message: 'Service configuration error',
         timestamp: expect.any(String),
       },
     });

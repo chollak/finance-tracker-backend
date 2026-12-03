@@ -1,5 +1,5 @@
 import { Request, Response } from 'express';
-import { AppError, ExternalServiceError } from '../../domain/errors/AppError';
+import { AppError, ConfigurationError, ExternalServiceError } from '../../domain/errors/AppError';
 import { ERROR_MESSAGES } from '../../domain/constants/messages';
 import { createLogger, LogCategory } from '../logging';
 
@@ -12,7 +12,8 @@ const logger = createLogger(LogCategory.HTTP);
  *
  * A failed external service (#302) answers its status and code with one text for any cause: the error's own message
  * names the service, and its `context.originalError` is the SDK's text — a timeout, a quota, on a 401 OpenAI's message
- * with the key masked. Both stay in the log line above the answer.
+ * with the key masked. Both stay in the log line above the answer. A `ConfigurationError` likewise (#446): its message
+ * names what the server lacks.
  */
 export function handleControllerError(error: unknown, res: Response): void {
   if (error instanceof AppError && error.statusCode < 500) {
@@ -33,6 +34,18 @@ export function handleControllerError(error: unknown, res: Response): void {
       error: {
         code: error.code,
         message: ERROR_MESSAGES.EXTERNAL_SERVICE_ERROR,
+        timestamp: error.timestamp
+      }
+    });
+    return;
+  }
+
+  if (error instanceof ConfigurationError) {
+    res.status(error.statusCode).json({
+      success: false,
+      error: {
+        code: error.code,
+        message: ERROR_MESSAGES.CONFIGURATION_ERROR,
         timestamp: error.timestamp
       }
     });

@@ -12,7 +12,7 @@ import { UserCategorySource } from '../domain/categoryPrompt';
 import { analysisContextFor, learnedWordsFor } from './processTextInput';
 import { LearnedCategoryWords } from '../domain/categoryGuess';
 import { ParsedRecordWriter } from './writeParsedRecords';
-import { HeardTextTooLongError, NoSpeechDetectedError } from '../domain/voiceErrors';
+import { AudioConversionError, HeardTextTooLongError, NoSpeechDetectedError } from '../domain/voiceErrors';
 import { MAX_CAPTURE_TEXT_LENGTH } from '../domain/captureTextLimit';
 import { todayDateOnly } from '../../../shared/domain/dates/dateOnly';
 import { checkAiAnswer } from './checkAiAnswer';
@@ -113,10 +113,7 @@ export class ProcessVoiceInputUseCase {
         try {
           await fs.rename(input.filePath, newFilePath);
         } catch (renameError) {
-          throw ErrorFactory.externalService(
-            'Audio Conversion',
-            new Error(`Both FFmpeg and rename failed. FFmpeg: ${ffmpegError}. Rename: ${renameError}`)
-          );
+          throw new AudioConversionError(ffmpegError, renameError);
         }
       }
 
