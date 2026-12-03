@@ -85,6 +85,16 @@ describe('accounts list', () => {
     expect(accountsListModel({ ...BOARD, rate: null, missingRate: true }, TODAY).rows[2].inUzs).toBeNull();
   });
 
+  // #612: as Home's card (#409) — the server's total is 0 with every account left out of it, so the dollars are shown as they are
+  it('only dollar accounts and no rate: the total in dollars, not «0 сум»', () => {
+    const second = { ...USD, id: 'usd-2', name: 'Карта в долларах', balanceMinor: 125_050 };
+    const model = accountsListModel({ ...BOARD, accounts: [USD, second, { ...CASH, isHidden: true }], totalMinor: 0, rate: null, missingRate: true }, TODAY);
+
+    expect([model.total, model.unit, model.totalNote]).toEqual([`1${NBSP}670,50`, 'USD', 'Все счета в долларах']);
+    expect(accountsListModel(BOARD, TODAY).unit).toBe('сум');
+    expect(accountsListModel({ ...BOARD, totalMinor: 443_000_000, rate: null, missingRate: true }, TODAY).unit).toBe('сум');
+  });
+
   it('a negative balance keeps its minus', () => {
     const model = accountsListModel({ ...BOARD, accounts: [{ ...CARD, balanceMinor: -32_500_000 }, CASH] }, TODAY);
     expect(model.rows[0].balance).toBe(`${MINUS}325${NBSP}000${NBSP}сум`);

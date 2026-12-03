@@ -18,7 +18,7 @@ function TotalCard({ model }: { model: AccountsListModel }) {
       <h2 className="text-[14px] font-semibold leading-snug text-on-primary-muted">Всего на счетах</h2>
       <p className="flex min-w-0 items-baseline gap-2">
         <span className="whitespace-nowrap text-[40px] font-bold leading-[1.05] tracking-[-1.4px] tabular-nums">{model.total}</span>
-        <span className="text-[17px] font-semibold text-on-primary-muted">сум</span>
+        <span className="text-[17px] font-semibold text-on-primary-muted">{model.unit}</span>
       </p>
       <span className="type-label leading-[1.4] text-on-primary-muted">{model.totalNote}</span>
     </section>

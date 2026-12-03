@@ -520,13 +520,17 @@ async function closeUnwritten(
 /**
  * The reply of /undo that closed a question — «Не записал «Такси».» — and the message drawn with the question closed.
  * The reply is kept as said before it is sent (#421): whether one cut off by a stop reached the chat is not known, and
- * a second one reads as a second /undo. The message redrawn says what was not written either way.
+ * a second one reads as a second /undo. The message redrawn says what was not written either way — also when Telegram
+ * refused the reply (#612): the question is closed already, its button must not stay to write what /undo took back.
  */
 async function sayNotWritten(ctx: BotContext, log: BotMessageLog, message: BotMessage, reply: string): Promise<void> {
   const closed = message.state.undoClosed;
   const said = closed ? await log.save(message, { state: { ...message.state, undoClosed: { ...closed, replied: true } } }) : message;
-  await ctx.reply(escapeHtml(reply), { parse_mode: 'HTML' });
-  await redrawRecordMessage(ctx, said);
+  try {
+    await ctx.reply(escapeHtml(reply), { parse_mode: 'HTML' });
+  } finally {
+    await redrawRecordMessage(ctx, said);
+  }
 }
 
 /**

@@ -8,6 +8,7 @@ import { AppConfig } from '../src/shared/infrastructure/config/appConfig';
 import { buildServer, JSON_BODY_LIMIT_BYTES } from '../src/delivery/web/express/expressServer';
 import { createHttpApp } from '../src/delivery/web/express/httpApp';
 import { errorHandler } from '../src/delivery/web/express/middleware/errorMiddleware';
+import { NotFoundError } from '../src/shared/domain/errors/AppError';
 import { UserModule } from '../src/modules/user/userModule';
 import { QuickCaptureModule } from '../src/modules/quickCapture/quickCaptureModule';
 import { QuickCaptureService } from '../src/modules/quickCapture/application/quickCaptureService';
@@ -449,5 +450,22 @@ describe('the largest capture of the iPhone fits the body limit (#272)', () => {
 
     expect(res.status).toBe(200);
     expect(service.capturePayment).toHaveBeenCalledWith(expect.objectContaining({ merchant: payment.merchant, userId: OWNER }));
+  });
+});
+
+describe('the flat answer of errorHandler to a NotFoundError (#612, docs/pastel/api.md)', () => {
+  it('carries context.resource, as the nested one does', () => {
+    const res = { status: jest.fn().mockReturnThis(), json: jest.fn().mockReturnThis() } as any;
+    const req = { path: '/categories/c-1', method: 'PATCH', body: {}, params: {} } as any;
+
+    errorHandler(new NotFoundError('Category', 'c-1'), req, res, jest.fn());
+
+    expect(res.status).toHaveBeenCalledWith(404);
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
+      success: false,
+      error: 'Category not found: c-1',
+      code: 'NOT_FOUND',
+      context: { resource: 'category' },
+    }));
   });
 });

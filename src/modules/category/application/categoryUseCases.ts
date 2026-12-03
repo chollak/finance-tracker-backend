@@ -1,5 +1,6 @@
 import { randomUUID } from 'crypto';
 import { Result, ResultHelper } from '../../../shared/domain/types/Result';
+import { isFieldsObject } from '../../../shared/domain/types/fieldsObject';
 import { ConflictError, NotFoundError, ValidationError, StorageError } from '../../../shared/domain/errors/AppError';
 import { getLogger, LogCategory } from '../../../shared/application/logging';
 import {
@@ -66,6 +67,10 @@ export class CreateCategoryUseCase {
 
   /** A field other than `type`, `name` and `color` is refused, as PATCH refuses one (#276), not dropped silently. */
   async execute(input: { userId: string; body: Record<string, unknown> }): Promise<Result<Category>> {
+    // An array has keys too («0»): it is not an object of fields (#612)
+    if (!isFieldsObject(input.body)) {
+      return ResultHelper.failure(new ValidationError('Send an object { type, name, color }'));
+    }
     const unknown = Object.keys(input.body).filter(field => !NEW_CATEGORY_FIELDS.includes(field));
     if (unknown.length > 0) {
       return ResultHelper.failure(new ValidationError(`${unknown.join(', ')} cannot be set`));
@@ -114,7 +119,7 @@ export class UpdateCategoryUseCase {
 
   /** Rename, recolour or hide one of the user's categories. «Другое» can be renamed and recoloured, not hidden. */
   async execute(input: { userId: string; categoryId: string; body: Record<string, unknown> }): Promise<Result<Category>> {
-    const fields = Object.keys(input.body);
+    const fields = isFieldsObject(input.body) ? Object.keys(input.body) : [];
     const unknown = fields.filter(field => !EDITABLE.includes(field));
     if (fields.length === 0 || unknown.length > 0) {
       return ResultHelper.failure(new ValidationError(

@@ -114,7 +114,7 @@ enum RecordsReply {
     /// A server before #359: the same 404 with no `context` — only the start of the message says what is not found.
     static func legacyNotFound(_ message: String) -> String {
         """
-        {"success":false,"error":{"code":"NOT_FOUND","message":"\(message)",\
+        {"success":false,"error":{"code":"NOT_FOUND","message":\(jsonString(message)),\
         "timestamp":"2026-10-29T10:00:00.000Z"}}
         """
     }
@@ -122,9 +122,15 @@ enum RecordsReply {
     /// A server after #359 whose message is worded otherwise: only `context.resource` decides.
     static func notFound(resource: String, message: String) -> String {
         """
-        {"success":false,"error":{"code":"NOT_FOUND","message":"\(message)",\
-        "timestamp":"2026-10-29T10:00:00.000Z","context":{"resource":"\(resource)"}}}
+        {"success":false,"error":{"code":"NOT_FOUND","message":\(jsonString(message)),\
+        "timestamp":"2026-10-29T10:00:00.000Z","context":{"resource":\(jsonString(resource))}}}
         """
+    }
+
+    /// A string as JSON writes it, quotes included: a message with `"` or `\` stays valid JSON (#612).
+    static func jsonString(_ text: String) -> String {
+        // Encoding a String cannot fail; the fallback only keeps the helper total
+        (try? JSONEncoder().encode(text)).flatMap { String(data: $0, encoding: .utf8) } ?? "\"\""
     }
 
     /// `notFoundHandler`: a route the server does not have.

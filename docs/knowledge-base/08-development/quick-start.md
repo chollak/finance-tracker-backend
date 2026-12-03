@@ -83,7 +83,8 @@ OPENAI_API_KEY=sk-...
 - Jest does not read the env file (#393): `tests/setup/env.ts` puts an empty module in place of `loadEnvironment.ts`,
   so `npm test` gives the same result with any `.env.local` and without one. Nor does the shell or CI decide (#406):
   the setup sets `NODE_ENV=test` and removes every other variable the application reads (`tests/setup/clearedEnvKeys.ts`;
-  a new one in `src/` fails `tests/shellEnvStaysOutOfJest.test.ts` until it is listed). `TEST_LOGS=true` still shows
+  a new one in `src/` or a TypeScript script of `scripts/` — read directly, destructured or through `const env =
+  process.env` — fails `tests/shellEnvStaysOutOfJest.test.ts` until it is listed, #612). `TEST_LOGS=true` still shows
   the log lines. A test that needs a variable sets it itself.
 
 **Получить OpenAI API Key:**

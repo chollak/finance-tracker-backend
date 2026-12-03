@@ -20,6 +20,11 @@ struct ServerErrorTests {
         #expect(ServerError(body: Data(RecordsReply.recordNotFound("r1").utf8))?.resource == "transaction")
         #expect(ServerError(body: Data(RecordsReply.categoryNotFound("c1").utf8))?.resource == "category")
         #expect(ServerError(body: Data(RecordsReply.legacyNotFound("Transaction not found: r1").utf8))?.resource == nil)
+        // A message with a quote and a backslash stays valid JSON in the replies of the tests (#612)
+        let quoted = #"Category "Кафе" not found: a\b"#
+        #expect(ServerError(body: Data(RecordsReply.notFound(resource: "category", message: quoted).utf8))
+            == ServerError(code: "NOT_FOUND", message: quoted, resource: "category"))
+        #expect(ServerError(body: Data(RecordsReply.legacyNotFound(quoted).utf8))?.message == quoted)
         #expect(ServerError(body: Data(RecordsReply.routeNotFound.utf8))?.resource == nil)
         let odd = #"{"success":false,"error":{"code":"NOT_FOUND","message":"x","context":{"resource":7}}}"#
         #expect(ServerError(body: Data(odd.utf8)) == ServerError(code: "NOT_FOUND", message: "x"))
