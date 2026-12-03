@@ -19,8 +19,15 @@ export const CURRENCY_WORDS_PATTERN = conservativeKeywordPattern(CURRENCY_WORD_A
 export const SUM_WORDS = ['сум(?:ов|ам|ами|ах)?', 'сўм(?:а|ов)?', "so['’ʻ`]?m", 'sum', 'uzs'];
 // A dollar as the unit of an amount: «60 долларов», «10 баксов», «10 долл.» — «60 долларовый» is no unit (#514)
 const DOLLAR_UNIT_WORDS = ['usd', 'доллар(?:а|ов)?', 'долл', 'бакс(?:а|ов)?', 'dollars?'];
-// A dollar named anywhere in the phrase, «в долларах» and «баксами» too (FT-103)
-export const DOLLAR_WORDS = ['долл\\p{L}*', 'usd', 'бакс\\p{L}*', 'dollar\\p{L}*'];
+// A dollar named anywhere in the phrase, «в долларах», «баксами», «долларовой картой» too (FT-103) — the forms of the
+// currency word only, so «Долли», «доллс», «dollarama» are names, not dollars (#534)
+export const DOLLAR_WORDS = [
+  'доллар(?:а|у|ом|е|ы|ам|ами|ах|ов(?:ый|ая|ое|ые|ого|ой|ому|ую|ым|ом|ых|ыми)?)?',
+  'долл',
+  'usd',
+  'бакс(?:а|у|ом|е|ы|ов|ам|ами|ах)?',
+  'dollars?',
+];
 
 // «сума», «суму», «сумы»: never a unit in a phrase (#523), but a unit in an answer to «Сколько?» — «2 сума» (#525)
 export const MISSPELT_SUM_WORDS = ['сум[ауы]'];

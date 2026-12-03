@@ -25,6 +25,11 @@ describe('amount reply (FT-122)', () => {
     ['1.5млн', 150_000_000],
     ['2 млн', 200_000_000],
     ['145 000 сум', 14_500_000],
+    // «суму», «сумы»: сум misspelt in an answer to «Сколько?» (#525, #534)
+    ['145 000 суму', 14_500_000],
+    ['145 000 сумы', 14_500_000],
+    ['2 суму', 200],
+    ['2 сумы', 200],
     ['  28000. ', 2_800_000],
   ])('«%s» is %i minor units of сум', (text, amountMinor) => {
     expect(parseAmountReply(text, sumExpense)).toEqual({ kind: 'amount', amountMinor, currency: 'UZS' });
