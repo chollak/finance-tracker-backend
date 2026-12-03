@@ -206,7 +206,9 @@ final class CardAccountTests {
         store.reconcile(with: Self.accounts)
 
         #expect(try makeStore().cards == [
-            CardAccount(card: "TBC Uzbekistan", account: "Карта TBC", accountId: "acc-card", currency: .uzs),
+            CardAccount(
+                card: "TBC Uzbekistan", account: "Карта TBC", accountId: "acc-card", accountCurrency: "UZS", currency: .uzs
+            ),
             CardAccount(card: "Visa Kapitalbank", account: "", currency: .usd),
             CardAccount(card: "Humo", account: "Зарплатная"),
         ])
@@ -247,7 +249,8 @@ final class CardAccountTests {
         store.reconcile(with: Self.accounts)
 
         let kept = CardAccount(
-            card: "Humo", account: "Старая карта", accountId: "acc-old", accountHidden: true, currency: .uzs
+            card: "Humo", account: "Старая карта", accountId: "acc-old", accountHidden: true, accountCurrency: "UZS",
+            currency: .uzs
         )
         #expect(store.cards == [kept])
         #expect(store.account(for: "Humo") == nil)
@@ -267,7 +270,9 @@ final class CardAccountTests {
         store.reconcile(with: Self.accounts)
 
         #expect(store.cards == [
-            CardAccount(card: "Humo", account: "Старая карта", accountId: "acc-old", accountHidden: true),
+            CardAccount(
+                card: "Humo", account: "Старая карта", accountId: "acc-old", accountHidden: true, accountCurrency: "UZS"
+            ),
         ])
         #expect(store.account(for: "Humo") == nil)
     }
@@ -281,7 +286,9 @@ final class CardAccountTests {
         store.reconcile(with: Self.accounts + [RecordAccount(id: "acc-new", name: "Зарплатная", currency: "UZS")])
 
         #expect(store.cards == [
-            CardAccount(card: "Humo", account: "Старая карта", accountId: "acc-old", accountHidden: true),
+            CardAccount(
+                card: "Humo", account: "Старая карта", accountId: "acc-old", accountHidden: true, accountCurrency: "UZS"
+            ),
         ])
         #expect(store.account(for: "Humo") == nil)
     }
@@ -295,7 +302,9 @@ final class CardAccountTests {
 
         store.reconcile(with: [RecordAccount(id: "acc-old", name: "Старая карта", currency: "UZS")])
 
-        #expect(store.cards == [CardAccount(card: "Humo", account: "Старая карта", accountId: "acc-old")])
+        #expect(store.cards == [
+            CardAccount(card: "Humo", account: "Старая карта", accountId: "acc-old", accountCurrency: "UZS"),
+        ])
         #expect(store.account(for: "Humo") == "Старая карта")
     }
 
@@ -310,6 +319,24 @@ final class CardAccountTests {
 
         try store.save([CardAccount(card: "Humo", account: "Карта TBC")], removing: [])
         #expect(store.account(for: "Humo") == "Карта TBC")
+    }
+
+    @Test("валюта выбранного счёта хранится рядом с id: сверка пишет её, «Сохранить» не теряет, новая сборка читает старое без неё (#433)")
+    func accountCurrencyIsKept() throws {
+        let store = try makeStore()
+        store.noticed("TBC Uzbekistan")
+        try store.save([CardAccount(card: "TBC Uzbekistan", account: "Доллары", accountId: "acc-usd")], removing: [])
+        #expect(store.cards.first?.accountCurrency == nil)
+
+        store.reconcile(with: Self.accounts)
+        #expect(try makeStore().cards.first?.accountCurrency == "USD")
+
+        try store.save(store.cards, removing: [])
+        #expect(try makeStore().cards.first?.accountCurrency == "USD")
+
+        // «Не выбран» and a name typed by hand take it away with the id
+        try store.save([CardAccount(card: "TBC Uzbekistan", account: "", accountId: "acc-usd", accountCurrency: "USD")], removing: [])
+        #expect(store.cards.first?.accountCurrency == nil)
     }
 
     // MARK: - Reading the list reaches the store (#415)

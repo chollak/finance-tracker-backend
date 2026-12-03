@@ -27,6 +27,9 @@ struct OfflineCopy: Sendable {
     var now: @Sendable () -> Date = { Date() }
     /// An operation put in the queue goes at once, as a phrase does; the tests send it themselves.
     var sendsAtOnce = true
+    /// Wallet cards → accounts (FT-179): they follow each reading of the copy's accounts (#433, `accounts()`). `nil`
+    /// in the tests that do not need them.
+    var cards: CardAccountStore?
 
     // MARK: - Reading
 
@@ -35,6 +38,18 @@ struct OfflineCopy: Sendable {
     func records() async throws(StoreError) -> [CopyRecord] {
         let records = try await store.records()
         return CopyOverlay.apply(await queue.state().operations, to: records)
+    }
+
+    /// The copy's accounts, hidden ones too. Every screen that reads them — «Записи», «Главная», the card of «Записать»
+    /// — reads them here, and the saved cards follow them (#433): a rename on the server reaches the next Apple Pay
+    /// payment without the settings being opened. Only a copy synchronised after the settings last read the server
+    /// counts, so an older copy never takes a card back (`CardAccountStore.reconcile(withCopy:syncedAt:)`).
+    func accounts() async throws(StoreError) -> [CopyAccount] {
+        let accounts = try await store.accounts()
+        if let cards {
+            cards.reconcile(withCopy: accounts.map(RecordAccount.init(copy:)), syncedAt: try await store.meta().syncedAt)
+        }
+        return accounts
     }
 
     func record(_ id: String) async throws(StoreError) -> CopyRecord? {

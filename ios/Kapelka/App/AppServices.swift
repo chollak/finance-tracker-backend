@@ -95,7 +95,8 @@ struct AppServices: Sendable {
             operations: OperationClient(configuration: access, transport: transport, signedOut: sessionEnded),
             hooks: OfflineCopy.hooks(store: store, sync: { await sync.sync() })
         )
-        let copy = OfflineCopy(store: store, queue: queue, sync: sync, numbers: balanceCheck)
+        var copy = OfflineCopy(store: store, queue: queue, sync: sync, numbers: balanceCheck)
+        copy.cards = cards
         later.set(copy)
         let background = BackgroundSend(
             queue: queue,
