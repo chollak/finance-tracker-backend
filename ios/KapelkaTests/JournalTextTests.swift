@@ -49,7 +49,7 @@ struct JournalTextTests {
     )
     func sent(state: Capture.State, wait: QueueWait?, tokenRefused: Bool, configured: Bool, text: String) {
         let queue = Self.state([Self.payment(state)], wait: wait, tokenRefused: tokenRefused)
-        #expect(JournalText.sent(Self.id, queue, configured: configured) == text)
+        #expect(JournalText.sent(Self.id, queue, configured: configured, now: Date()) == text)
     }
 
     @Test("пауза 429 ещё идёт, причины нет — «просит подождать»; кончилась — нет; записи уже нет — так и сказано")
@@ -60,20 +60,21 @@ struct JournalTextTests {
         #expect(JournalText.sent(Self.id, paused, configured: true, now: now) == "отправка: сервер просит подождать")
         #expect(JournalText.sent(UUID(), paused, configured: true, now: now) == "отправка: запись удалена")
 
+        // The pause is over: the record did not run out of time (#219), it waits for the next send (#543)
         let later = now.addingTimeInterval(120)
-        #expect(JournalText.sent(Self.id, paused, configured: true, now: later) == "отправка: не успела, уйдёт позже")
+        #expect(JournalText.sent(Self.id, paused, configured: true, now: later) == "отправка: пауза сервера прошла, уйдёт позже")
         paused.wait = .busy
-        #expect(JournalText.sent(Self.id, paused, configured: true, now: later) == "отправка: не успела, уйдёт позже")
+        #expect(JournalText.sent(Self.id, paused, configured: true, now: later) == "отправка: пауза сервера прошла, уйдёт позже")
     }
 
     @Test("«Отправить очередь»: нечего, всё ушло, сколько ждёт и почему")
     func queueSent() {
         let empty = QueueState()
         let waiting = Self.state([Self.payment()])
-        #expect(JournalText.queueSent(before: empty, after: empty, configured: true) == "отправка: нечего отправлять")
-        #expect(JournalText.queueSent(before: waiting, after: Self.state([Self.payment(.sent)]), configured: true)
+        #expect(JournalText.queueSent(before: empty, after: empty, configured: true, now: Date()) == "отправка: нечего отправлять")
+        #expect(JournalText.queueSent(before: waiting, after: Self.state([Self.payment(.sent)]), configured: true, now: Date())
             == "отправка: всё отправлено")
-        #expect(JournalText.queueSent(before: waiting, after: Self.state([Self.payment()], wait: .offline), configured: true)
+        #expect(JournalText.queueSent(before: waiting, after: Self.state([Self.payment()], wait: .offline), configured: true, now: Date())
             == "отправка: ждут 1 — нет связи")
     }
 

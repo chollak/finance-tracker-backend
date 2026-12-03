@@ -75,4 +75,14 @@ enum CaptureText {
         guard text.utf16.count <= maxLength else { throw .tooLong }
         return text
     }
+
+    /// What a phrase typed on «Записать» could not do, under the field and for VoiceOver alike (#543); `nil` — nothing
+    /// to say: an empty phrase is not saved, and the button is off for it anyway.
+    static func problem(_ error: any Error) -> String? {
+        switch error {
+        case CaptureTextError.empty: nil
+        case CaptureTextError.tooLong: "Длиннее \(maxLength) символов — сократите"
+        default: "Не сохранилось на телефоне: \(error.localizedDescription)"
+        }
+    }
 }

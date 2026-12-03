@@ -243,7 +243,7 @@ struct CaptureListTests {
         ]
     )
     func afterSendingSaysWhy(wait: QueueWait, text: String) {
-        #expect(QueueStatus.afterSending(waitingQueue(wait), configured: true) == text)
+        #expect(QueueStatus.afterSending(waitingQueue(wait), configured: true, now: Date()) == text)
     }
 
     @Test("причины нет — «уйдёт позже» (сервер ответил, время прохода кончилось, #219); пауза 429 ещё идёт — «просит подождать»")
@@ -271,16 +271,16 @@ struct CaptureListTests {
     @Test("ответ «Отправить очередь»: «всё отправлено»; токен и настройки — первыми, какой бы ни была причина")
     func afterSending() {
         var state = waitingQueue(.offline)
-        #expect(QueueStatus.afterSending(state, configured: false) == "Укажите адрес и токен в настройках Kapelka")
+        #expect(QueueStatus.afterSending(state, configured: false, now: Date()) == "Укажите адрес и токен в настройках Kapelka")
         state.tokenRefused = true
-        #expect(QueueStatus.afterSending(state, configured: true) == "Сервер не принял токен — проверьте токен в настройках Kapelka")
+        #expect(QueueStatus.afterSending(state, configured: true, now: Date()) == "Сервер не принял токен — проверьте токен в настройках Kapelka")
 
         state.tokenRefused = false
         state.captures = [capture("кофе", .rejected, rejection: "Text is too long (maximum 2000 characters)")]
-        #expect(QueueStatus.afterSending(state, configured: true) == "Всё отправлено")
+        #expect(QueueStatus.afterSending(state, configured: true, now: Date()) == "Всё отправлено")
 
         state.tokenRefused = true
-        #expect(QueueStatus.afterSending(state, configured: true) == "Сервер не принял токен — проверьте токен в настройках Kapelka")
-        #expect(QueueStatus.afterSending(state, configured: false) == "Укажите адрес и токен в настройках Kapelka")
+        #expect(QueueStatus.afterSending(state, configured: true, now: Date()) == "Сервер не принял токен — проверьте токен в настройках Kapelka")
+        #expect(QueueStatus.afterSending(state, configured: false, now: Date()) == "Укажите адрес и токен в настройках Kapelka")
     }
 }

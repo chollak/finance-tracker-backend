@@ -156,7 +156,7 @@ struct CaptureView: View {
                             Button(role: .destructive) {
                                 Task {
                                     let note = await model.remove(row.id)
-                                    swiped(note, said: CaptureRow.deleteSpeech(note: note))
+                                    showFooter(note, said: CaptureRow.deleteSpeech(note: note))
                                 }
                             } label: {
                                 Label("Удалить", systemImage: "trash")
@@ -169,7 +169,7 @@ struct CaptureView: View {
                             Button {
                                 Task {
                                     let footer = await model.dismiss(row.id)
-                                    swiped(footer, said: footer)
+                                    showFooter(footer, said: footer)
                                 }
                             } label: {
                                 Label("Убрать", systemImage: "xmark")
@@ -186,12 +186,12 @@ struct CaptureView: View {
         }
     }
 
-    /// What a swipe on «Требует внимания» could not do or asks to check, under the field; VoiceOver hears `words`
-    /// (#346), each time — the same note after the next swipe is said again. «Удалить» says the footer's words or the
-    /// card's «Удалено с телефона» (`CaptureRow.deleteSpeech`); «Убрать» only the footer — done, nothing said: the row
-    /// goes, as it does for the eye. Not held for the microphone, unlike the card: the swipe is the user's own action,
-    /// and VoiceOver speaks while they reach it anyway.
-    private func swiped(_ footer: String?, said words: String?) {
+    /// What a swipe on «Требует внимания» could not do or asks to check, or what a typed phrase could not do (#543),
+    /// under the field; VoiceOver hears `words` (#346), each time — the same note after the next swipe is said again.
+    /// «Удалить» says the footer's words or the card's «Удалено с телефона» (`CaptureRow.deleteSpeech`); «Убрать» only
+    /// the footer — done, nothing said: the row goes, as it does for the eye. Not held for the microphone, unlike the
+    /// card: the swipe and the typing are the user's own action, and VoiceOver speaks while they reach it anyway.
+    private func showFooter(_ footer: String?, said words: String?) {
         error = footer
         if let words {
             AccessibilityNotification.Announcement(words).post()
@@ -208,14 +208,14 @@ struct CaptureView: View {
                 error = nil
                 // The next phrase follows often: Return must not close the keyboard
                 fieldFocused = true
-            } catch CaptureTextError.empty {
-                error = nil
-            } catch CaptureTextError.tooLong {
-                text = phrase
-                error = "Длиннее \(CaptureText.maxLength) символов — сократите"
             } catch {
-                text = phrase
-                self.error = "Не сохранилось на телефоне: \(error.localizedDescription)"
+                let problem = CaptureText.problem(error)
+                if problem != nil {
+                    text = phrase
+                }
+                // VoiceOver hears the words under the field, as after a swipe (#346, #543): the footer alone is not
+                // read out, and the field still holds the phrase
+                showFooter(problem, said: problem)
             }
         }
     }
