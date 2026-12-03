@@ -34,6 +34,7 @@ import {
 import { showUndoToast } from '@/shared/lib/undo';
 import { notWrittenNotice } from '@/features/quick-capture';
 import { relativeDayLabel, toLocalDate } from '@/shared/lib/dates';
+import { BalanceCardSamples } from './BalanceCardSamples';
 
 /** Labels about 30% longer, the way Uzbek ones will be. */
 const LONG: Record<string, string> = {
@@ -107,6 +108,10 @@ function Panel({ theme, long }: { theme: 'light' | 'dark'; long: boolean }) {
           <BackButton onClick={() => {}} />
           <Button variant="text">Отменить</Button>
         </div>
+      </Block>
+
+      <Block title="BalanceCard">
+        <BalanceCardSamples long={long} />
       </Block>
 
       <Block title="Segmented">

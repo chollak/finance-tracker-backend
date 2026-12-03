@@ -195,6 +195,13 @@ describe('balance card', () => {
     expect(text(html)).toContain(`Расходы больше дохода на${NBSP} 98,81${NBSP}USD`);
   });
 
+  it('sets the figure of the line apart: the share and the amount are bold in the card’s main colour (#413)', () => {
+    const bold = (html: string) => [...html.matchAll(/<span class="font-extrabold text-on-primary">([^<]*)<\/span>/g)].map((match) => match[1]);
+
+    expect(bold(board())).toEqual(['47%']);
+    expect(bold(home({ accounts: ACCOUNTS, totals: totals(500_000_000, 625_000_000) }))).toEqual([`1${NBSP}250${NBSP}000${NBSP}сум`]);
+  });
+
   it('lists the accounts in their own currencies and links to «Все счета и курс доллара» when open', () => {
     const html = home({ accounts: ACCOUNTS, totals: totals(0, 0), expanded: true });
 
@@ -232,6 +239,23 @@ describe('the skeleton of Home (Skeleton.md: nothing moves when the data comes)'
 
     expect(hasRows(card.slice(0, card.indexOf('</section>')))).toBe(true);
     expect(hasRows(skeleton.slice(skeleton.indexOf('data-skeleton="balance"')))).toBe(true);
+  });
+
+  // The class of the element whose text starts with `start`
+  const classOf = (html: string, start: string) => html.match(new RegExp(`<span class="([^"]*)">${start}`))?.[1].split(' ');
+
+  it('keeps the line under the bar 20px tall, as the skeleton’s row (#413)', () => {
+    const skeleton = renderToStaticMarkup(<HomeSkeletonView slow={false} onRetry={() => {}} onOffline={() => {}} />);
+    const bar = skeleton.slice(skeleton.indexOf('data-skeleton="balance"'));
+
+    expect(classOf(home({ accounts: ACCOUNTS, totals: totals(1_629_500_000, 768_440_000) }), `В ${monthNameIn(MONTH)} потрачено`)).toContain('leading-5');
+    expect(classOf(home({ accounts: ACCOUNTS, totals: totals(500_000_000, 625_000_000) }), 'Расходы больше дохода')).toContain('leading-5');
+    // the skeleton's row under its bar is h-5 too
+    expect(bar).toMatch(/h-2 w-full[^"]*"[^>]*><\/[a-z]+><span class="flex h-5 items-center">/);
+  });
+
+  it('keeps the hint without income two 18px lines: as tall as the bar with the line under it (#413)', () => {
+    expect(classOf(home({ accounts: ACCOUNTS, totals: totals(0, 0) }), 'Здесь появится')).toContain('leading-[18px]');
   });
 });
 
