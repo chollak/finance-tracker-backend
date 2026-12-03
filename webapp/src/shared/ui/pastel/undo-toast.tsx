@@ -10,7 +10,8 @@ interface UndoToastProps {
 
 /**
  * The action toast of «Пастель» (docs/pastel/components/Toast.md): primary card, two lines, «Отменить»
- * on the right when the action can really be undone. The second line may wrap onto two before the ellipsis (#567).
+ * on the right when the action can really be undone. Each line may wrap onto two before the ellipsis (#567, #571):
+ * the clamp is the guard — the text itself is written to fit, a list of names ends with «и ещё N» (captureNotices.ts).
  * Each action lives 4 seconds; undo goes from the latest. Hidden while a sheet is open. Mount once per screen.
  */
 export function UndoToast({ bottom = 16 }: UndoToastProps) {
@@ -52,7 +53,7 @@ export function UndoToast({ bottom = 16 }: UndoToastProps) {
             {entry.kind === 'deleted' ? <Trash2 strokeWidth={2} /> : entry.kind === 'info' ? <Info strokeWidth={2} /> : <Check strokeWidth={2.4} />}
           </span>
           <span className="flex min-w-0 flex-1 flex-col">
-            <span className="text-[14px] font-extrabold leading-snug">{entry.title}</span>
+            <span className="line-clamp-2 text-[14px] font-extrabold leading-snug [overflow-wrap:anywhere]">{entry.title}</span>
             {entry.detail && <span className="line-clamp-2 text-[13px] font-semibold leading-snug text-on-primary-muted [overflow-wrap:anywhere]">{entry.detail}</span>}
           </span>
           {entry.undo && (

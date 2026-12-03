@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as notices from './captureNotices';
 import {
   LOST_DETAILS_FOOTNOTE,
+  TOAST_TITLE_BUDGET,
   notWrittenLines,
   notWrittenNotice,
   sendFailedNotice,
@@ -59,6 +60,12 @@ describe('what was named without an amount', () => {
 
   it('is the toast when nothing else was in the phrase', () => {
     expect(withoutAmountNotice(['такси'])).toEqual({ title: 'Без суммы, не записал: такси', detail: 'Напишите с\u00a0суммой' });
+  });
+
+  it('names the ones that fit the two lines of the title, then how many more (#571)', () => {
+    const notice = withoutAmountNotice(['такси', 'обед', 'кофе', 'продукты', 'аптека', 'бензин']);
+    expect(notice?.title).toBe('Без суммы, не записал: такси, обед, кофе и ещё 3');
+    expect(notice?.title.length).toBeLessThanOrEqual(TOAST_TITLE_BUDGET);
   });
 
   it('names only what has a name, and nothing when there is none', () => {
@@ -132,6 +139,22 @@ describe('what the server did not write', () => {
       title: 'Не записал: хлеб',
       detail: 'Не получилось, напишите ещё раз',
     });
+  });
+
+  it('keeps the title to two lines: the names that fit, then how many more — none is lost silently (#571)', () => {
+    const refused = ['машина', 'наушники', 'холодильник', 'стиральная машина', 'велосипед'].map((description) => ({
+      description,
+      reason: 'amount_too_large',
+    }));
+    const notice = notWrittenNotice(refused, []);
+    expect(notice?.title).toBe('Не записал: машина, наушники, холодильник и ещё 2');
+    expect(notice?.title.length).toBeLessThanOrEqual(TOAST_TITLE_BUDGET);
+  });
+
+  it('names one at least, however long, and counts the rest', () => {
+    const long = 'очень длинное название покупки в магазине у дома на углу';
+    const refused = [long, 'дом'].map((description) => ({ description, reason: 'amount_too_large' }));
+    expect(notWrittenNotice(refused, [])?.title).toBe(`Не записал: ${long} и ещё 1`);
   });
 
   it('is no toast when the server refused nothing', () => {
