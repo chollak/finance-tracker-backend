@@ -1,14 +1,36 @@
-import { ExternalServiceError, StorageError, ValidationError } from '../../../shared/domain/errors/AppError';
+import { AppError, ExternalServiceError, StorageError, ValidationError } from '../../../shared/domain/errors/AppError';
 import { MAX_CAPTURE_TEXT_LENGTH } from './captureTextLimit';
 
 /**
  * A voice message in which nothing was heard (FT-123): the bot answers «Не расслышал» with an example phrase.
- * Still an ExternalServiceError, so the API answers as it did before.
+ * An `ExternalServiceError` by its class only: the bot checks for it first; nothing else catches it — the web voice
+ * routes are gone (#221).
  */
 export class NoSpeechDetectedError extends ExternalServiceError {
   constructor() {
     super('Voice Transcription', new Error('No speech detected in audio'));
   }
+}
+
+/**
+ * A voice that could not be made into the `.mp3` the speech recognition reads (#446): ffmpeg failed and so did renaming
+ * the file to it. No service failed, so not an `ExternalServiceError` — the bot answers «не получилось открыть
+ * голосовое», not «сервис распознавания не ответил». Both causes are in the message, which is for the log only.
+ */
+export class AudioConversionError extends AppError {
+  readonly code = 'AUDIO_CONVERSION_ERROR';
+  readonly statusCode = 500;
+
+  constructor(ffmpegError: unknown, renameError: unknown) {
+    super(`Voice could not be converted. FFmpeg: ${reasonOf(ffmpegError)}. Rename: ${reasonOf(renameError)}`);
+  }
+}
+
+/** An error's text for the log; the ffmpeg failure carries ffmpeg's own words in `context.originalError`. */
+function reasonOf(error: unknown): string {
+  if (!(error instanceof Error)) return String(error);
+  const cause = error instanceof AppError ? error.context?.originalError : undefined;
+  return typeof cause === 'string' && cause ? `${error.message} (${cause})` : error.message;
 }
 
 /**

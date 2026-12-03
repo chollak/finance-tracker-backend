@@ -555,6 +555,8 @@ if (description.length < 3) confidence -= 0.05;
 ### FFmpeg Not Available
 - Fallback на file rename
 - Whisper может обработать OGG
+- Не удалось и переименовать → `AudioConversionError` (#446), не `ExternalServiceError`: ни один сервис не сбоил.
+  Бот отвечает «Не получилось открыть голосовое — ничего не записал», обе причины — в логе
 
 ### Parsing Failures
 - Возврат пустого массива транзакций

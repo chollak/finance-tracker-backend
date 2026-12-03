@@ -92,6 +92,8 @@ export const RU = {
     // message can be sent again. Not «Не нашёл, что записать»: there was something to write
     notSaved: 'Не получилось записать — ничего не сохранил.\nОтправьте это сообщение ещё раз.',
     notSavedVoice: 'Не получилось записать — ничего не сохранил.\nСкажите ещё раз или напишите текстом.',
+    // #446: the voice could not be converted for the speech recognition — not «сервис не ответил», no service failed
+    notConvertedVoice: 'Не получилось открыть голосовое — ничего не записал.\nОтправьте его ещё раз или напишите текстом.',
     // A photo, an audio file, a video note, a video, a document or a sticker: the bot reads none of them (#279)
     unsupported: 'Пока понимаю текст и голосовые. Напишите: такси 18к.',
     // #310: longer than the capture path parses — nothing of it written, so it is safe to send in parts

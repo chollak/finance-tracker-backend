@@ -11,7 +11,7 @@ import {
 import { createTransactionRouter } from '../src/modules/transaction/presentation/controllers/transactionController';
 import { createHealthHandler } from '../src/delivery/web/express/routes/healthRoutes';
 import { UserModule } from '../src/modules/user/userModule';
-import { NotFoundError, ValidationError } from '../src/shared/domain/errors/AppError';
+import { ConfigurationError, ExternalServiceError, NotFoundError, ValidationError } from '../src/shared/domain/errors/AppError';
 import { listenOnLoopback } from './helpers/testServer';
 
 /**
@@ -67,6 +67,12 @@ function buildTestApp() {
   });
   router.get('/test/throw-generic', (_req, _res, next) => {
     next(new Error('boom'));
+  });
+  router.get('/test/throw-external', (_req, _res, next) => {
+    next(new ExternalServiceError('OpenAI Chat', new Error('Request timed out.')));
+  });
+  router.get('/test/throw-configuration', (_req, _res, next) => {
+    next(new ConfigurationError('OpenAI API key is required'));
   });
 
   router.use('*', notFoundHandler);
@@ -222,6 +228,31 @@ describe('API routes and middleware (characterization)', () => {
       expect(res.status).toBe(500);
       const body = await res.json();
       expect(body).toMatchObject({ success: false, code: 'INTERNAL_ERROR' });
+    });
+
+    // #446: the service's name and the SDK's text are for the log, as handleControllerError answers since #302
+    it('maps an external service failure to a 502 without the service\'s name or its cause', async () => {
+      const res = await fetch(`${baseUrl}/api/test/throw-external`);
+      expect(res.status).toBe(502);
+      const body = await res.json();
+      expect(body).toEqual({
+        success: false,
+        error: 'External service is unavailable, try again later',
+        code: 'EXTERNAL_SERVICE_ERROR',
+        timestamp: expect.any(String),
+      });
+    });
+
+    it('maps a configuration error to a 500 without its own text', async () => {
+      const res = await fetch(`${baseUrl}/api/test/throw-configuration`);
+      expect(res.status).toBe(500);
+      const body = await res.json();
+      expect(body).toEqual({
+        success: false,
+        error: 'Service configuration error',
+        code: 'CONFIGURATION_ERROR',
+        timestamp: expect.any(String),
+      });
     });
 
     it('maps malformed JSON bodies to a 400 INVALID_JSON response', async () => {

@@ -75,7 +75,7 @@ export function errorHandler(
   if (error instanceof ConfigurationError) {
     res.status(500).json({
       success: false,
-      error: 'Service configuration error',
+      error: ERROR_MESSAGES.CONFIGURATION_ERROR,
       code: 'CONFIGURATION_ERROR',
       timestamp: error.timestamp
     });
@@ -85,7 +85,8 @@ export function errorHandler(
   if (error instanceof ExternalServiceError) {
     res.status(502).json({
       success: false,
-      error: `External service error: ${error.message}`,
+      // One text for any cause, as handleControllerError answers (#302, #446): the service and the SDK's text are logged
+      error: ERROR_MESSAGES.EXTERNAL_SERVICE_ERROR,
       code: 'EXTERNAL_SERVICE_ERROR',
       timestamp: error.timestamp
     });

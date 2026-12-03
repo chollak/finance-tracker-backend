@@ -4,6 +4,7 @@ import path from 'path';
 import { ProcessVoiceInputUseCase } from '../src/modules/voiceProcessing/application/processVoiceInput';
 import { TranscriptionService } from '../src/modules/voiceProcessing/domain/transcriptionService';
 import { CreateTransactionUseCase } from '../src/modules/transaction/application/createTransaction';
+import { AudioConversionError } from '../src/modules/voiceProcessing/domain/voiceErrors';
 
 /**
  * FT-216: a voice is converted to `<file>.mp3` next to the file the bot downloaded, or — when ffmpeg fails — that file is
@@ -88,6 +89,19 @@ describe('a voice leaves no files behind (FT-216)', () => {
       await expect(voice.execute({ filePath: file, userId: 'user-1', source: 'telegram' })).rejects.toThrow();
 
       expect(fs.readdirSync(dir)).toEqual([]);
+    });
+
+    // #446: neither ffmpeg nor the rename could make the .mp3 — no service failed, so not an ExternalServiceError,
+    // which the bot answers «сервис распознавания не ответил»; nothing is sent to the speech recognition
+    it('without ffmpeg and with the rename refused: an AudioConversionError, nothing transcribed', async () => {
+      mockFfmpeg.missing = true;
+      const file = downloaded();
+      fs.mkdirSync(`${file}.mp3`);
+      fs.writeFileSync(path.join(`${file}.mp3`, 'taken'), '');
+
+      await expect(voice.execute({ filePath: file, userId: 'user-1', source: 'telegram' }))
+        .rejects.toBeInstanceOf(AudioConversionError);
+      expect(transcribe).not.toHaveBeenCalled();
     });
   });
 });

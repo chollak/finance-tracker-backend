@@ -11,7 +11,7 @@ import {
 } from '../src/modules/voiceProcessing/domain/processedTransaction';
 import { Transaction } from '../src/modules/transaction/domain/transactionEntity';
 import { downloadVoiceFile, cleanupFile } from '../src/delivery/messaging/telegram/utils';
-import { CaptureNotSavedError, HeardTextTooLongError, NoSpeechDetectedError } from '../src/modules/voiceProcessing/domain/voiceErrors';
+import { AudioConversionError, CaptureNotSavedError, HeardTextTooLongError, NoSpeechDetectedError } from '../src/modules/voiceProcessing/domain/voiceErrors';
 import { MAX_CAPTURE_TEXT_LENGTH } from '../src/modules/voiceProcessing/domain/captureTextLimit';
 import { ExternalServiceError, ValidationError } from '../src/shared/domain/errors/AppError';
 import { winstonLogger } from '../src/shared/infrastructure/logging';
@@ -674,6 +674,21 @@ describe('Telegram message handlers', () => {
       });
       await handler(ctx as any);
       expect(replyText(reply)).toBe(notHeard);
+    });
+
+    // #446: the voice could not be made into a file the recognition reads — no service failed, so not «сервис
+    // распознавания не ответил»
+    it('says the voice could not be opened when it could not be converted', async () => {
+      const { ctx, reply } = createVoiceContext();
+      (ctx as any).modules.voiceModule.getProcessVoiceInputUseCase = () => ({
+        execute: jest.fn().mockRejectedValue(new AudioConversionError(new Error('spawn ffmpeg ENOENT'), new Error('EISDIR'))),
+      });
+      const handler = createVoiceMessageHandler();
+
+      await handler(ctx as any);
+
+      expect(reply).toHaveBeenCalledTimes(1);
+      expect(replyText(reply)).toBe('Не получилось открыть голосовое — ничего не записал.\nОтправьте его ещё раз или напишите текстом.');
     });
 
     // #310: a voice heard longer than the API's 2000 characters writes nothing — not its first 2000, which could stop

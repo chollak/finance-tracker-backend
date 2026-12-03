@@ -26,7 +26,7 @@ import { resolveUserIdToUUID } from '../../../../shared/application/helpers/user
 import { LimitType } from '../../../../modules/subscription/domain/usageLimit';
 import { createLogger, LogCategory } from '../../../../shared/infrastructure/logging';
 import { toCapturedTransaction } from '../../../../modules/quickCapture/application/toCapturedTransaction';
-import { HeardTextTooLongError, NoSpeechDetectedError } from '../../../../modules/voiceProcessing/domain/voiceErrors';
+import { AudioConversionError, HeardTextTooLongError, NoSpeechDetectedError } from '../../../../modules/voiceProcessing/domain/voiceErrors';
 import { MAX_CAPTURE_TEXT_LENGTH } from '../../../../modules/voiceProcessing/domain/captureTextLimit';
 import { Transaction } from '../../../../modules/transaction/domain/transactionEntity';
 import { BotMessage } from '../../../../modules/botMessage/domain/botMessage';
@@ -506,6 +506,9 @@ export function createVoiceMessageHandler(userModule?: UserModule, subscriptionM
       } else if (error instanceof HeardTextTooLongError) {
         // Heard longer than the capture path parses (#310): nothing of it written
         await ctx.reply(RU.capture.tooLongVoice);
+      } else if (error instanceof AudioConversionError) {
+        // The voice could not be made into a file the recognition reads (#446): no service failed
+        await ctx.reply(RU.capture.notConvertedVoice);
       } else if (error instanceof ExternalServiceError) {
         await ctx.reply(RU.errors.aiUnavailable, { parse_mode: 'HTML' });
       } else if (error instanceof StorageError) {
