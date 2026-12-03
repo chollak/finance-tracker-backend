@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { deleteTransaction, patchTransaction, restoreTransaction } from '@/entities/transaction';
 import { useUserStore } from '@/entities/user';
+import { requestFailure } from '@/shared/api';
 import type { LocalDate } from '@/shared/lib/dates';
 import { dismissUndoGroup, showUndoToast } from '@/shared/lib/undo';
 import {
@@ -25,21 +26,19 @@ import { closeRecordSheet, flashRecord } from '../model/recordSheetStore';
 export const SAVED_NOTICE_MS = 2000;
 
 /** The line under the fields: the hint, «Сохранено» for 2 seconds, or what went wrong. */
-export type SaveStatus = 'idle' | 'saved' | 'save-failed' | 'save-refused' | 'delete-failed';
-
-const SAVE_FAILED_TOAST = { title: 'Не получилось сохранить', detail: 'Проверьте связь и измените ещё раз' } as const;
-const SAVE_REFUSED_TOAST = { title: 'Не сохранил', detail: 'Проверка не пройдена' } as const;
+export type SaveStatus = 'idle' | 'saved' | 'save-failed' | 'save-refused' | 'delete-failed' | 'delete-refused';
 
 /**
- * The server answered and will not take the change (#577): a 4xx other than the session (401), a timeout (408) and too
- * many requests (429) — the outbox's rule (#422). Not a lost connection, so the sheet does not say «Проверьте связь».
+ * Why a change failed, by the outbox's rule (`requestFailure`, #583): no answer or the server down — «Проверьте связь»;
+ * refused (#577) — the check; 404 — the record was deleted elsewhere (another device, the bot).
  */
-function refused(error: unknown): boolean {
-  const status = (error as { statusCode?: unknown } | null)?.statusCode;
-  return typeof status === 'number' && status >= 400 && status < 500 && status !== 401 && status !== 408 && status !== 429;
-}
+const SAVE_FAILED_TOAST = {
+  retry: { title: 'Не получилось сохранить', detail: 'Проверьте связь и измените ещё раз' },
+  refused: { title: 'Не сохранил', detail: 'Проверка не пройдена' },
+  gone: { title: 'Запись удалена', detail: 'Изменение не сохранено' },
+} as const;
 
-const failedToast = (error: unknown) => (refused(error) ? SAVE_REFUSED_TOAST : SAVE_FAILED_TOAST);
+const failedToast = (error: unknown) => SAVE_FAILED_TOAST[requestFailure(error)];
 
 /** The toast group of «Дата изменена» of a record: a move the server refused after the sheet closed takes it away. */
 const movedGroup = (id: string) => `record-moved:${id}`;
@@ -110,11 +109,15 @@ export function useRecordEdits(id: string, loaded: SheetState | null, context: S
       if (closed.current) flashRecord(id);
       if (mounted.current) showSaved();
     } catch (error) {
+      if (requestFailure(error) === 'gone') {
+        recordGone();
+        return;
+      }
       const latest = read();
       if (latest) write(revertSheetChange(latest, before, made.state));
       if (mounted.current) {
         clearTimeout(savedTimer.current);
-        setStatus(refused(error) ? 'save-refused' : 'save-failed');
+        setStatus(requestFailure(error) === 'refused' ? 'save-refused' : 'save-failed');
       } else {
         // The move out of the screen's days was refused after the sheet closed: the record is back, so is its date
         const back = read();
@@ -122,6 +125,16 @@ export function useRecordEdits(id: string, loaded: SheetState | null, context: S
         showUndoToast({ kind: 'info', ...failedToast(error) });
       }
     }
+  };
+
+  /**
+   * The record was deleted elsewhere (#583): there is nothing to change — the sheet closes, a «Дата изменена» of it
+   * goes, and the toast says so. `patchTransaction` already took it out of the lists.
+   */
+  const recordGone = () => {
+    if (mounted.current) closeRecordSheet();
+    dismissUndoGroup(movedGroup(id));
+    showUndoToast({ kind: 'info', ...SAVE_FAILED_TOAST.gone });
   };
 
   /** Closing a record moved out of the screen's days: it has left the list, the toast says where to. */
@@ -167,10 +180,11 @@ export function useRecordEdits(id: string, loaded: SheetState | null, context: S
     if (!userId || !state || deleting) return;
     setDeleting(true);
     try {
+      // A record deleted elsewhere (404) is deleted as asked: `deleteTransaction` takes it as done (#583)
       await deleteTransaction(queryClient, { id, userId });
-    } catch {
+    } catch (error) {
       setDeleting(false);
-      setStatus('delete-failed');
+      setStatus(requestFailure(error) === 'retry' ? 'delete-failed' : 'delete-refused');
       return;
     }
     closeRecordSheet();

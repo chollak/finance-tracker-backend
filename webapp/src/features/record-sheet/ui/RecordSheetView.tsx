@@ -71,12 +71,13 @@ const STATUS_TEXT: Record<Exclude<SaveStatus, 'idle' | 'saved'>, string> = {
   'save-failed': 'Не получилось сохранить. Проверьте связь',
   'save-refused': 'Не сохранил: проверка не пройдена',
   'delete-failed': 'Не получилось удалить. Проверьте связь',
+  'delete-refused': 'Не удалил: проверка не пройдена',
 };
 
 /** The line under the fields: «Изменения сохраняются сразу», «✓ Сохранено» for 2 seconds, or what failed. */
 function SaveLine({ status }: { status: SaveStatus }) {
   const saved = status === 'saved';
-  const failed = status === 'save-failed' || status === 'save-refused' || status === 'delete-failed';
+  const failed = status !== 'idle' && status !== 'saved';
   return (
     <div className={cn('flex min-h-5 items-center gap-1.5 px-1 text-[13px] font-semibold', saved || failed ? 'text-ink' : 'text-ink-muted')}>
       {saved && (

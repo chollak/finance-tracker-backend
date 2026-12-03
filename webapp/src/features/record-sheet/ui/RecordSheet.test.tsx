@@ -317,7 +317,9 @@ describe('#577: an amount over 1 000 000 000 and a refused change', () => {
     await settle();
 
     expect(page()).toContain('Валюта сменилась, число осталось прежним');
-    expect(button(TOO_LARGE).disabled).toBe(true);
+    // #583: the converted amount is over it, not the one above the button
+    expect(button(`Пересчёт больше 1${NBSP}000${NBSP}000${NBSP}000`).disabled).toBe(true);
+    expect(buttons().some((item) => item.textContent === TOO_LARGE)).toBe(false);
     expect(buttons().some((item) => item.textContent?.startsWith('Пересчитать'))).toBe(false);
     expect(patchTransaction).toHaveBeenCalledTimes(1);
   });
@@ -363,6 +365,70 @@ describe('#577: an amount over 1 000 000 000 and a refused change', () => {
     await settle();
 
     expect(page()).toContain('Не получилось сохранить. Проверьте связь');
+  });
+});
+
+/**
+ * #583: a record deleted on another device answers 404. A change of it says «Запись удалена» and the sheet closes
+ * (the lists drop it — `patchTransaction` reads them again); a delete of it is done (`deleteTransaction` takes the 404
+ * as done). Another refusal of a delete says the check, not the connection.
+ */
+describe('#583: a record deleted elsewhere, and a refused delete', () => {
+  const GONE = { statusCode: 404, message: 'Transaction not found' };
+
+  it('a change of it: the sheet closes and says «Запись удалена», not «проверка не пройдена»', async () => {
+    vi.mocked(patchTransaction).mockRejectedValueOnce(GONE);
+    await openT4();
+    await press(button('Дата: Вчера, 13 октября. Изменить'));
+    await press(button('Сегодня'));
+    await settle();
+
+    expect(useRecordSheetStore.getState().target).toBeNull();
+    expect(toastNow()).toMatchObject({ kind: 'info', title: 'Запись удалена', detail: 'Изменение не сохранено' });
+    expect(page()).not.toContain('проверка не пройдена');
+  });
+
+  it('after «Готово»: the same toast, and no ring on the row', async () => {
+    let refuse!: (error: unknown) => void;
+    vi.mocked(patchTransaction).mockImplementationOnce(() => new Promise<void>((_, reject) => (refuse = reject)));
+    await openT4();
+    await press(button('Дата: Вчера, 13 октября. Изменить'));
+    await press(button('Сегодня'));
+    await press(button('Готово'));
+
+    await act(async () => refuse(GONE));
+    expect(toastNow()).toMatchObject({ kind: 'info', title: 'Запись удалена' });
+    expect(useRecordSheetStore.getState().flashId).toBeNull();
+  });
+
+  it('a quick pick of it: «Запись удалена»', async () => {
+    vi.mocked(patchTransaction).mockRejectedValueOnce(GONE);
+    await act(async () => openRecordCategory('t4', T4));
+    await press(radio('Продукты'));
+    await settle();
+
+    expect(toastNow()).toMatchObject({ kind: 'info', title: 'Запись удалена' });
+    expect(useRecordSheetStore.getState().flashId).toBeNull();
+  });
+
+  it('a delete refused with a 4xx: the sheet stays and says the check, not «Проверьте связь»', async () => {
+    vi.mocked(deleteTransaction).mockRejectedValueOnce({ statusCode: 400, message: 'Bad id' });
+    await openT4();
+    await press(button('Удалить операцию'));
+    await settle();
+
+    expect(useRecordSheetStore.getState().target).toMatchObject({ id: 't4' });
+    expect(page()).toContain('Не удалил: проверка не пройдена');
+    expect(page()).not.toContain('Проверьте связь');
+  });
+
+  it('a delete the server failed (5xx): «Проверьте связь»', async () => {
+    vi.mocked(deleteTransaction).mockRejectedValueOnce({ statusCode: 503, message: 'Service Unavailable' });
+    await openT4();
+    await press(button('Удалить операцию'));
+    await settle();
+
+    expect(page()).toContain('Не получилось удалить. Проверьте связь');
   });
 });
 

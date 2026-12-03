@@ -60,6 +60,57 @@ describe('a change of a saved record (server)', () => {
   });
 });
 
+/**
+ * #583: a record deleted elsewhere — another device, the bot — answers a change or a delete with 404. The device
+ * forgets the record it read and reads the lists again, so the record does not stay or come back in them.
+ */
+describe('a record deleted elsewhere (404)', () => {
+  const GONE = { statusCode: 404, message: 'Transaction not found' };
+
+  it('a change still fails, but the record is forgotten and the lists are read again', async () => {
+    vi.mocked(apiClient.put).mockRejectedValue(GONE);
+    client.setQueryData(transactionKeys.record('t4'), SAVED);
+    const invalidate = vi.spyOn(client, 'invalidateQueries');
+
+    await expect(patchTransaction(client, { id: 't4', userId: '900000001', patch: { date: '2026-10-14' } })).rejects.toBe(GONE);
+
+    expect(client.getQueryData(transactionKeys.record('t4'))).toBeUndefined();
+    const keys = invalidate.mock.calls.map(([filters]) => JSON.stringify(filters?.queryKey));
+    expect(keys).toContain(JSON.stringify(transactionKeys.recent('900000001')));
+    expect(keys).toContain(JSON.stringify(transactionKeys.history('900000001')));
+  });
+
+  it('a change refused otherwise leaves the record and the lists as they are', async () => {
+    vi.mocked(apiClient.put).mockRejectedValue({ statusCode: 400, message: 'Validation failed' });
+    client.setQueryData(transactionKeys.record('t4'), SAVED);
+    const invalidate = vi.spyOn(client, 'invalidateQueries');
+
+    await expect(patchTransaction(client, { id: 't4', userId: '900000001', patch: { date: '2026-10-14' } })).rejects.toMatchObject({ statusCode: 400 });
+
+    expect(client.getQueryData(transactionKeys.record('t4'))).toEqual(SAVED);
+    expect(invalidate).not.toHaveBeenCalled();
+  });
+
+  it('a delete of it is done: the record is forgotten and the lists are read again', async () => {
+    vi.mocked(deleteRecord).mockRejectedValue(GONE);
+    client.setQueryData(transactionKeys.record('t4'), SAVED);
+    const invalidate = vi.spyOn(client, 'invalidateQueries');
+
+    await expect(deleteTransaction(client, { id: 't4', userId: '900000001' })).resolves.toBeUndefined();
+
+    expect(client.getQueryData(transactionKeys.record('t4'))).toBeUndefined();
+    const keys = invalidate.mock.calls.map(([filters]) => JSON.stringify(filters?.queryKey));
+    expect(keys).toContain(JSON.stringify(transactionKeys.recent('900000001')));
+  });
+
+  it('a delete refused otherwise, or not answered, still fails', async () => {
+    vi.mocked(deleteRecord).mockRejectedValueOnce({ statusCode: 400, message: 'Bad id' }).mockRejectedValueOnce({ statusCode: 0, message: 'offline' });
+
+    await expect(deleteTransaction(client, { id: 't4', userId: '900000001' })).rejects.toMatchObject({ statusCode: 400 });
+    await expect(deleteTransaction(client, { id: 't4', userId: '900000001' })).rejects.toMatchObject({ statusCode: 0 });
+  });
+});
+
 describe('«Отменить» after a delete', () => {
   it('brings the record back on the server and refreshes the lists', async () => {
     vi.mocked(restoreRecord).mockResolvedValue(undefined);
