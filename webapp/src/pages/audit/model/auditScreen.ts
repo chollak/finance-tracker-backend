@@ -2,6 +2,7 @@ import type { Audit, AuditCandidate, Goal, GoalChoice, SubscriptionAnswer } from
 import { dayMonth, monthNameIn, monthNameLower, monthNameOf } from '@/shared/lib/dates';
 import { formatMinor } from '@/shared/lib/money';
 import { pluralRu } from '@/shared/lib/plural';
+import { lowerFirst } from '@/shared/lib/text';
 
 /**
  * The texts of the audit screen (FT-132, row «Ревизия трат — что было лишним», design-system «Ревизия трат»;
@@ -325,7 +326,7 @@ export function goalRow(goal: Goal): GoalRowView {
 /** What a screen reader hears after «Уже отменено» or «Напомнить». */
 export function goalLiveText(goal: Goal, answer: SubscriptionAnswer): string {
   const words = serviceWords(goal);
-  if (answer === 'cancelled') return `${goal.name}: ${words.doneStatus.charAt(0).toLocaleLowerCase('ru-RU')}${words.doneStatus.slice(1)}`;
+  if (answer === 'cancelled') return `${goal.name}: ${lowerFirst(words.doneStatus)}`;
   if (answer === 'remind' && goal.subscription?.remindOn) return `Напомним про «${goal.name}» ${dayMonth(goal.subscription.remindOn)}`;
   return '';
 }
