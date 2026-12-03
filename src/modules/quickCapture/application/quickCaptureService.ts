@@ -129,7 +129,7 @@ export class QuickCaptureService {
     const today = request.capturedAt ? this.dayOfCapturedAt(request.capturedAt) : request.inputDay;
 
     // The source is now stored on every record (FT-103); a client that does not say is the Mini App
-    const processed = await this.processTextInputUseCase.execute(text, request.userId, request.userName, {
+    const processed = await this.processTextInputUseCase.execute(text, request.userId, {
       source: request.source ?? 'miniapp',
       ...(request.clientId ? { clientId: request.clientId } : {}),
       ...(today ? { today } : {}),
@@ -185,7 +185,6 @@ export class QuickCaptureService {
       request.item,
       request.answer,
       request.userId,
-      request.userName,
       { source: request.source ?? 'miniapp', ...(request.clientId ? { clientId: request.clientId } : {}) }
     );
     const text = `${request.item.description} ${request.answer.text}`.trim();

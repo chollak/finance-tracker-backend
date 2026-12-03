@@ -70,7 +70,7 @@ export async function openCaptureStand(learned: LearnedCategoryWords): Promise<V
     async capture(phrase, ai, today) {
       const userId = await newUser();
       const useCase = new ProcessTextInputUseCase(ai, create, undefined, catalog, learned);
-      return outcomeOf(await useCase.execute(phrase, userId, undefined, { source: 'miniapp', today }));
+      return outcomeOf(await useCase.execute(phrase, userId, { source: 'miniapp', today }));
     },
     async captureVoice(phrase, ai, today) {
       const userId = await newUser();

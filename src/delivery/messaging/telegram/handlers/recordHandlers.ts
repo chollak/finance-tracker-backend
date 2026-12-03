@@ -738,10 +738,6 @@ async function answerWithAmount(
   return true;
 }
 
-function userNameOf(ctx: BotContext): string {
-  return `${ctx.from?.first_name || ''} ${ctx.from?.last_name || ''}`.trim() || 'User';
-}
-
 /**
  * The answer to «Сколько?» (FT-123): the first item named without an amount is written with it — through
  * the capture pipeline, so its guesses read as a phrase's — and confirmed in a message of its own, which asks
@@ -774,7 +770,6 @@ async function answerMissing(ctx: BotContext, log: BotMessageLog, message: BotMe
       kind: reply.account,
     },
     userId,
-    userName: userNameOf(ctx),
     source: 'telegram',
     // The answer sent again after a restart writes nothing (FT-167)
     ...withMessageClientId(ctx),

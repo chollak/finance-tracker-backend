@@ -187,7 +187,6 @@ describe('writing a named item once the amount is known (FT-123)', () => {
       taxi,
       { text: '18к нал', amount: 18000, currency: 'UZS', kind: 'cash' },
       'user-1',
-      'Shukur',
       { source: 'telegram' }
     );
 

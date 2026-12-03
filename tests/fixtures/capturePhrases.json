@@ -763,6 +763,21 @@
         ],
         "withoutAmount": []
       }
+    },
+    {
+      "id": "sum-marked-extra-number",
+      "phrase": "кофе 25000 сум 1788405366",
+      "covers": "одна сумма с «сум» и лишнее голое число — номер телефона или заказа",
+      "ai": { "items": [
+        {"intent":"transaction","amount":25000,"currency":"UZS","account":null,"category":"Кафе","type":"expense","semanticType":"expense","needsReview":false,"date":"2026-11-18","merchant":"","confidence":0.9,"description":"кофе"}
+      ] },
+      "aiSource": "recorded",
+      "expected": {
+        "records": [
+          {"type":"expense","semanticType":"expense","amountMinor":2500000,"currency":"UZS","date":"2026-11-18","category":"Кафе","account":"Карта","needsReview":false}
+        ],
+        "withoutAmount": []
+      }
     }
   ]
 }

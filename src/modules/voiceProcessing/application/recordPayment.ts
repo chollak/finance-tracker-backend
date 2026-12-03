@@ -11,7 +11,7 @@ import { UserCategorySource } from '../domain/categoryPrompt';
 import { categoryNamedBy, categoryNamedIn, CategoryOfRecord, LearnedCategoryWords } from '../domain/categoryGuess';
 import { merchantKey } from '../domain/lessonWords';
 import { CaptureAssumption, DetectedTransaction } from '../domain/processedTransaction';
-import { analysisContextFor, learnedWordsFor, recordCategoriesFor } from './processTextInput';
+import { analysisContextFor, learnedWordsFor, recordCategoriesFor } from './captureSources';
 
 const logger = getLogger(LogCategory.TRANSACTION);
 

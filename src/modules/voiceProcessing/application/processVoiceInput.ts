@@ -6,10 +6,10 @@ import { TranscriptionService } from '../domain/transcriptionService';
 import { CreateTransactionUseCase } from '../../transaction/application/createTransaction';
 import { CreateDebtUseCase } from '../../debt/application/createDebt';
 import { ErrorFactory } from '../../../shared/domain/errors/AppError';
-import { noteWithinLimit, Validators } from '../../../shared/application/validation/validators';
+import { Validators } from '../../../shared/application/validation/validators';
 import { getLogger, LogCategory } from '../../../shared/application/logging';
 import { UserCategorySource } from '../domain/categoryPrompt';
-import { analysisContextFor, learnedWordsFor } from './processTextInput';
+import { analysisContextFor, learnedWordsFor } from './captureSources';
 import { LearnedCategoryWords } from '../domain/categoryGuess';
 import { ParsedRecordWriter } from './writeParsedRecords';
 import { AudioConversionError, HeardTextTooLongError, NoSpeechDetectedError } from '../domain/voiceErrors';
@@ -156,20 +156,17 @@ export class ProcessVoiceInputUseCase {
       }
 
       // What was read is checked against what was heard and written by the code the text path writes with (#301).
-      // Every category here is the AI's choice: a voice has no text fast paths (FT-138)
-      const userId = input.userId.trim();
+      // Every category here is the AI's choice: a voice has no text fast paths (FT-138). A record the AI gave no note
+      // has what was heard, cut by the writer to the limit of a note, as any note is (#299)
       return await this.writer.writeParsed(parsed, {
         text: recognizedText,
         input: 'voice',
         clientId: input.clientId,
         source: input.source,
-        userId,
-        userName: input.userName?.trim() || userId,
+        userId: input.userId.trim(),
         fastPath: false,
         learned: parsed.transactions.length > 0 ? await learnedWordsFor(this.learnedWords) : new Map<string, readonly string[]>(),
         today,
-        // What was heard can be longer than a note may be
-        noteFallback: noteWithinLimit(recognizedText),
       });
     } finally {
       // Both the voice and its .mp3, whichever is there: converted, both are; after a failed ffmpeg the voice was
