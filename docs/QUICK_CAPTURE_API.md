@@ -388,8 +388,10 @@ One expense (`type` and `semanticType` `expense`), through the same `CreateTrans
   `needsReview`.
 - **Account** — the visible account in the payment's currency whose **whole name is `accountName`**, compared without
   case, «ё» and spaces around (`accountNameKey`). Only the whole name counts, not a name that stands in it as in a
-  phrase (FT-103): the iOS app picks the name from the server's accounts (#415), but it sends a name, not an id, and a
-  name kept on the phone may go stale after a rename, so «Humo Black» is not «Humo» and «Visa карта» is not «Карта». Then the assumption `{ "kind": "account", "reason": "hint" }`.
+  phrase (FT-103): the iOS app picks the account from the server's list (#415) and keeps its id, but sends its name,
+  not the id. A rename reaches the card when the app reads the list again (`CardAccountChoice.resolve`, «renamed»);
+  until then the name it sends is the old one, and a name typed by hand while the list was away may be wrong, so
+  «Humo Black» is not «Humo» and «Visa карта» is not «Карта». Then the assumption `{ "kind": "account", "reason": "hint" }`.
   Otherwise — no `accountName`, an unknown, longer, hidden one, or one in another currency — the account a phrase
   without an account word gets (for dollars a dollar account, else the default), the assumption `"reason": "default"`
   and **`needsReview: true`**. Dollars without a dollar account stay dollars on the default account with
@@ -409,7 +411,8 @@ The same envelope and [`QuickCaptureResult`](#data--quickcaptureresult) as a phr
 - `status` — `saved`, or `needs_review` when the account is not the card's or dollars landed on a сум account. Never
   `no_transaction`: a payment is written or refused.
 - `ack` — `Записал` / `Нужно проверить`; `summary` like `KORZINKA 24 · 25 000 сум · Продукты?`; `details` `Сегодня` or
-  the day. `ack.summary` is what the app shows in its list.
+  the day. The iOS app words its notice from `records`; `ack.summary` only when the answer has no records (a server
+  before FT-255), and then the payment's own line if the summary is empty ([`ack`](#ack)).
 - `repeated: true` on a repeat of the `clientId`: the first record, nothing written, no AI call, whatever the repeat's
   fields. A repeat is told by the `clientId` of **any** record of the user — a phrase's, a payment's, one from
   `POST /api/transactions` (FT-106): the ids share one space, so the app must not reuse one.
@@ -654,9 +657,16 @@ Alias of `DetectedDebt` (`src/modules/voiceProcessing/domain/processedTransactio
 
 ### `ack`
 
-Pure formatter (`src/modules/quickCapture/application/buildCaptureAck.ts`) of the HTTP response: the Mini App and the
-iOS app show it. The Telegram bot does not — it answers with its record message ([Telegram uses the same
-boundary](#telegram-uses-the-same-boundary)). Russian, currency rendered as `сум` with space-grouped thousands.
+Pure formatter (`src/modules/quickCapture/application/buildCaptureAck.ts`) of the HTTP response. What the clients
+show of it:
+- **The iOS app** builds its lines from `records` (`WrittenText`: the notice, the card «Последняя фраза»). It takes
+  `ack.summary` only when the answer carries no records — a server before FT-255: in the payment notice (the
+  payment's own line if the summary is empty), the phrase notice and the card (`NoticeText.swift`, `LastPhrase.swift`).
+- **The Mini App** maps `ack` into its capture result (`toCaptureFeedback.ts`), but no screen prints `title`, `summary`
+  or `details`: it reads only whether something was written and whether it needs a check (haptics, which lists to
+  read again); the review screen shows the records themselves.
+- **The Telegram bot** does not use it — it answers with its record message ([Telegram uses the same
+  boundary](#telegram-uses-the-same-boundary)). Russian, currency rendered as `сум` with space-grouped thousands.
 
 | Field | Type | Notes |
 |---|---|---|

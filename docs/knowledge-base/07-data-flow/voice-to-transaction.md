@@ -84,8 +84,9 @@ flowchart TD
   их обработчики идут параллельно. С именем по одному `file_id` они делили файл, и первый, закончив, удалял файл
   второго. Теперь каждый удаляет только свои файлы
 - Timeout: 30 секунд (`DOWNLOAD_TIMEOUT`)
-- Не удалось записать в `DOWNLOADS_PATH` — одна попытка во временную папку (`downloadVoiceFile`,
-  `utils/fileDownloader.ts`); других повторов нет
+- Любой сбой первой загрузки — не записать в `DOWNLOADS_PATH`, таймаут, сеть, ответ Telegram не `200` — даёт
+  вторую, последнюю попытку во временную папку (`downloadVoiceFile`, `utils/fileDownloader.ts`; в логе `warn`
+  «Cannot write to downloads directory, using temp directory»); других повторов нет
 - Ссылка `getFileLink` — `https://api.telegram.org/file/bot<TOKEN>/<путь>`, в ней токен бота: в лог не пишется
   (#269). Сбой загрузки — `Download error` с `dest` (в имени `file_id`) и причиной
 
@@ -124,7 +125,7 @@ const response = await openai.audio.transcriptions.create(
     file: fs.createReadStream(filePath),
     response_format: "json",
     language: OPENAI_PROMPTS.RU.LANGUAGE,       // "ru"
-    prompt: OPENAI_PROMPTS.RU.TRANSCRIPTION_PROMPT, // словарь подсказки: «покупки, расходы, доходы…»
+    prompt: OPENAI_PROMPTS.RU.TRANSCRIPTION_PROMPT, // подсказка-словарь: «финансовые транзакции», затем слова покупок, доходов и долгов
   },
   { maxRetries: 0 } // поток второй раз не отправить (FT-145)
 );
@@ -309,6 +310,7 @@ if (!merchant) confidence = Math.min(confidence, 0.6);
 confidence = Math.max(0.1, Math.min(1.0, confidence));
 ```
 
+Пункт-долг (`debtAsExpense`) уходит в «Другое» без этих потолков: к нему применяются только границы 0.1–1.0.
 Быстрый путь текста ставит `confidence: 1`. Значение сохраняется в записи и отдаётся в `CapturedTransaction`, но
 **ничего не решает**: порога нет ни в боте, ни в `POST /api/quick-capture`. Проверить запись просит `needsReview`
 (ответ ИИ, сверки писателя, правило крупной суммы), а угаданную категорию показывает «?» (FT-138).
@@ -425,6 +427,8 @@ confidence = Math.max(0.1, Math.min(1.0, confidence));
 всех вместе (#608); `execute()` — то же для одной записи.
 
 **`prepare()`:**
+0. Повтор: пункт с `clientId` (формат — до 64 букв, цифр и «-») ищется среди записей пользователя (`findRepeat`);
+   найденный возвращается как `repeat` и не пишется второй раз (FT-106).
 1. Сумма — `Validators.moneyAmount`: число больше нуля и не больше 1 000 000 000, в `amountMinor` (FT-097).
 2. Тип — `income` или `expense`, иначе отказ; `semanticType` и `needsReview` приводятся к допустимым.
 3. Дата — только приводится к дню: ISO-время становится днём по Ташкенту (`toDateOnly`). **Здесь дата не
@@ -434,6 +438,9 @@ confidence = Math.max(0.1, Math.min(1.0, confidence));
    (FT-101, FT-103). Нет видимого счёта — отказ `no_account`.
 
 **`createPrepared()`:** все пункты фразы одной инструкцией, затем лимит бесплатного тарифа считает записанные.
+Два одинаковых запроса разом: уникальный индекс (пользователь, `clientId`) пускает один, инструкция второго падает
+с `UNIQUE`, и `repeatsAfterConflict` отвечает записями первого — ищет их по `clientId` до 5 раз, пока первая
+запись не закончится.
 
 **Файл:** [`src/modules/transaction/application/createTransaction.ts`](../../../src/modules/transaction/application/createTransaction.ts)
 
@@ -443,8 +450,9 @@ confidence = Math.max(0.1, Math.min(1.0, confidence));
 **Repository:** `TransactionRepository.createMany()` (SQLite через TypeORM, только SQLite — Supabase убран в FT-090)
 
 - Один `INSERT … VALUES (…), (…)` на фразу: записывается всё или ничего (#608)
-- `id` — UUID (`@PrimaryGeneratedColumn('uuid')`); `sync_seq` ставят триггеры (#480)
-- Повтор с тем же `clientId` находит записанное и не пишет второй раз (FT-106)
+- `id` — UUID, его ставит сам репозиторий (`randomUUID()` в `rowOf`): одна инструкция на много строк не читает
+  созданные id обратно (`updateEntity(false)`), а `createMany` их возвращает; `sync_seq` ставят триггеры (#480)
+- Повтор по `clientId` ищет use case (шаг 8), не репозиторий
 
 **Stored Fields** (основные; полностью — `src/shared/infrastructure/database/entities/Transaction.ts`):
 ```typescript
@@ -576,7 +584,7 @@ confidence = Math.max(0.1, Math.min(1.0, confidence));
 ## Error Handling
 
 ### Telegram Download Errors
-- Одна попытка во временную папку, если `DOWNLOADS_PATH` не записать (шаг 2)
+- Любой сбой первой загрузки — вторая, последняя попытка во временную папку (шаг 2)
 - Timeout после 30 секунд
 - Ответ бота — «Не получилось обработать голосовое. Скажите ещё раз или напишите текстом.» (`RU.errors.voiceProcessing`),
   причина — в логе
