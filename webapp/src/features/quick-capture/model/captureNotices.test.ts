@@ -2,13 +2,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as notices from './captureNotices';
 import {
   LOST_DETAILS_FOOTNOTE,
-  TOAST_TITLE_BUDGET,
   notWrittenLines,
   notWrittenNotice,
   sendFailedNotice,
   withoutAmountLine,
   withoutAmountNotice,
 } from './captureNotices';
+import { TOAST_TITLE_BUDGET } from '@/shared/lib/text';
 
 /**
  * A phrase the server refused with 401. In a browser the session is over and the login screen opens (FT-128): «Вход —
@@ -151,10 +151,10 @@ describe('what the server did not write', () => {
     expect(notice?.title.length).toBeLessThanOrEqual(TOAST_TITLE_BUDGET);
   });
 
-  it('names one at least, however long, and counts the rest', () => {
+  it('names one at least, cut in the text when long, and counts the rest (#574)', () => {
     const long = 'очень длинное название покупки в магазине у дома на углу';
     const refused = [long, 'дом'].map((description) => ({ description, reason: 'amount_too_large' }));
-    expect(notWrittenNotice(refused, [])?.title).toBe(`Не записал: ${long} и\u00a0ещё\u00a01`);
+    expect(notWrittenNotice(refused, [])?.title).toBe('Не записал: очень длинное название покупки в… и\u00a0ещё\u00a01');
   });
 
   it('is no toast when the server refused nothing', () => {

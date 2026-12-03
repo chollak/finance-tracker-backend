@@ -1,6 +1,7 @@
 import type { Transaction } from '@/shared/types';
 import { AMOUNT_TOO_LARGE, formatMinor, NBSP, overRecordLimit } from '@/shared/lib/money';
 import { pluralRu } from '@/shared/lib/plural';
+import { capitalized, lowerFirst, namesTitle } from '@/shared/lib/text';
 import type { QueuedRecord, QueuedRecordInput } from '../model/outbox';
 
 /** A record of a list; one written without a connection carries `pending` until it is sent (FT-129). */
@@ -79,9 +80,6 @@ export function queuedToastDetail(records: readonly QueuedRecordInput[]): string
   return `${records.length} ${pluralRu(records.length, 'запись', 'записи', 'записей')} · отправятся со связью`;
 }
 
-const capitalized = (text: string) => text.charAt(0).toLocaleUpperCase('ru-RU') + text.slice(1);
-const lowerFirst = (text: string) => text.charAt(0).toLocaleLowerCase('ru-RU') + text.slice(1);
-
 /**
  * Why the server refused a record the outbox sent: over the limit (#422 — one kept before the device refused such
  * amounts) in the words of its refusal (#558); anything else is a check it did not pass, and writing it again may do.
@@ -93,12 +91,13 @@ function refusedReason(record: QueuedRecordInput): string {
 /**
  * The toast for the records the server refused in one send (#422), as the composer says a phrase it did not write
  * (#558): «Не записал: машина» and «−1 200 000 000 сум — сумма больше 1 000 000 000»; several — the names, and the
- * reason shared by all or the first one's with how many more, so the second line keeps to two lines (#567).
+ * reason shared by all or the first one's with how many more, so the second line keeps to two lines (#567); the
+ * title names the ones that fit its two lines, then how many more (#571, #574).
  */
 export function refusedNotice(records: readonly QueuedRecordInput[]): { title: string; detail: string } | null {
   if (records.length === 0) return null;
   const entries = records.map((record) => ({ name: lowerFirst(record.note || record.categoryName), reason: refusedReason(record) }));
-  const title = `Не записал: ${entries.map((entry) => entry.name).join(', ')}`;
+  const title = namesTitle('Не записал: ', entries.map((entry) => entry.name));
   const [first, ...rest] = entries;
   if (rest.length === 0) return { title, detail: `${signedAmount(records[0])} — ${first.reason}` };
   const shared = rest.every((entry) => entry.reason === first.reason);

@@ -12,6 +12,7 @@ import { toLocalDate } from '@/shared/lib/dates';
 import type { OpenedFromState } from '@/shared/lib/navigation';
 import { overRecordLimit } from '@/shared/lib/money';
 import { isOffline } from '@/shared/lib/offline';
+import { lowerFirst } from '@/shared/lib/text';
 import { showUndoToast } from '@/shared/lib/undo';
 import {
   NO_DOLLAR_ACCOUNT,
@@ -40,9 +41,6 @@ function notify(notice: CaptureNotice): void {
  * nothing was sent at all.
  */
 export type SendOutcome = 'review' | 'on-device' | 'kept' | 'timed-out' | 'skipped';
-
-/** «Машина» as the phrase named it, «машина»: the server's names in «Не записал: …» are lower case too. */
-const lowerFirst = (text: string) => text.charAt(0).toLocaleLowerCase('ru-RU') + text.slice(1);
 
 const timedOut = (error: unknown): boolean =>
   typeof error === 'object' && error !== null && (error as { code?: unknown }).code === REQUEST_TIMEOUT_CODE;

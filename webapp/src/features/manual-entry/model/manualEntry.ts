@@ -20,6 +20,7 @@ import {
   type KeypadState,
 } from '@/shared/lib/money';
 import type { PastelColor } from '@/shared/lib/pastel/categoryColors';
+import { capitalized } from '@/shared/lib/text';
 
 /**
  * Manual entry (FT-113, boards «Ручной ввод» and «Ручной ввод · тёмная»): the amount on the app's own
@@ -167,8 +168,6 @@ function dateLabels(date: LocalDate, today: LocalDate): ManualEntryModel['date']
   const absolute = dayMonth(date);
   return { label, ariaLabel: label === absolute ? `Дата: ${absolute}` : `Дата: ${label.toLocaleLowerCase('ru-RU')}, ${absolute}` };
 }
-
-const capitalized = (text: string) => text.charAt(0).toLocaleUpperCase('ru-RU') + text.slice(1);
 
 export function manualEntryModel(state: ManualEntryState, context: EntryContext): ManualEntryModel {
   const currency = entryCurrency(state, context.accounts);

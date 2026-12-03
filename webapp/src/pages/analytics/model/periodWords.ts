@@ -96,4 +96,4 @@ export function plural(count: number, one: string, few: string, many: string): s
 }
 
 /** The first letter capital: «В те же дни сентября не было». */
-export const capitalize = (value: string) => value.charAt(0).toLocaleUpperCase('ru-RU') + value.slice(1);
+export { capitalized as capitalize } from '@/shared/lib/text';
