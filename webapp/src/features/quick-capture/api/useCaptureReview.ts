@@ -1,5 +1,5 @@
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
-import { deleteTransaction, patchTransaction, restoreTransaction } from '@/entities/transaction';
+import { deleteTransaction, patchTransaction, restoreTransaction, type DeleteOutcome } from '@/entities/transaction';
 import { useUserStore } from '@/entities/user';
 import { useShowHomeAfterSave } from '@/shared/lib/navigation';
 import { dismissUndoGroup, showUndoToast } from '@/shared/lib/undo';
@@ -43,24 +43,20 @@ function isOpenWith(id: string): boolean {
  */
 const REMOVED_TOASTS = 'capture-review-removed';
 
-/** `apiClient` rejects with `{ statusCode }`: a 404 is a record already deleted (a retry after a lost answer). */
-function alreadyGone(reason: unknown): boolean {
-  return typeof reason === 'object' && reason !== null && (reason as { statusCode?: unknown }).statusCode === 404;
-}
-
-/** Deletes the records, each on its own; returns the ids that are still there. */
+/**
+ * Deletes the records, each on its own; returns the ids that are still there. A record the server no longer has
+ * (404, a retry after a lost answer or deleted elsewhere) is deleted as asked: `deleteTransaction` answers `'gone'`.
+ */
 async function deleteRecords(queryClient: QueryClient, userId: string, ids: readonly string[]): Promise<string[]> {
   const results = await Promise.allSettled(ids.map((id) => deleteTransaction(queryClient, { id, userId })));
-  return ids.filter((_, index) => {
-    const result = results[index];
-    return result.status === 'rejected' && !alreadyGone(result.reason);
-  });
+  return ids.filter((_, index) => results[index].status === 'rejected');
 }
 
 /**
  * What the review screen does with the records the capture already saved (FT-114). Every change shows at once
  * and is patched to the saved record; one the server refuses is put back and the screen says so. «×» deletes
- * the record with «Отменить» («Убрано»), which lasts as long as the review. «Сохранить» shows Home with
+ * the record with «Отменить» («Убрано»), which lasts as long as the review; a record already deleted elsewhere
+ * (404) gets «Убрано» without it (#592). «Сохранить» shows Home with
  * «Записано», whose «Отменить» takes back every record of the phrase still on the screen. «Изменить» and
  * «Назад» take them back and return the phrase to the field: before «Сохранить» nothing was meant to be kept.
  */
@@ -102,8 +98,9 @@ export function useCaptureReview(context: ReviewContext) {
     const item = session && findItem(session, id);
     if (!userId || !item || item.removed) return;
     updateReview((latest) => removeItem(latest, id));
+    let outcome: DeleteOutcome;
     try {
-      await deleteTransaction(queryClient, { id, userId });
+      outcome = await deleteTransaction(queryClient, { id, userId });
     } catch {
       updateReview((latest) => restoreItem(latest, id));
       notify(CHANGE_FAILED);
@@ -115,11 +112,16 @@ export function useCaptureReview(context: ReviewContext) {
       kind: 'deleted',
       ...removedToast(item, context),
       group: REMOVED_TOASTS,
-      undo: async () => {
-        if (!isOpenWith(id)) return;
-        await restoreTransaction(queryClient, { id, userId });
-        updateReview((latest) => restoreItem(latest, id));
-      },
+      // Deleted elsewhere (404): removed as asked, but not brought back — it was not deleted here (#592, as #588)
+      ...(outcome === 'deleted'
+        ? {
+            undo: async () => {
+              if (!isOpenWith(id)) return;
+              await restoreTransaction(queryClient, { id, userId });
+              updateReview((latest) => restoreItem(latest, id));
+            },
+          }
+        : {}),
     });
   };
 

@@ -117,6 +117,17 @@ describe('a record deleted elsewhere (404)', () => {
     expect(client.getQueryData(transactionKeys.record('t4'))).toBeUndefined();
   });
 
+  it('a record gone at a delete is not known again by «Отменить» either — it was not deleted here (#592)', async () => {
+    vi.mocked(deleteRecord).mockRejectedValue(GONE);
+    vi.mocked(restoreRecord).mockResolvedValue(undefined);
+    client.setQueryData(transactionKeys.record('t4'), SAVED);
+
+    await expect(deleteTransaction(client, { id: 't4', userId: '900000001' })).resolves.toBe('gone');
+    await restoreTransaction(client, { id: 't4', userId: '900000001' });
+
+    expect(client.getQueryData(transactionKeys.record('t4'))).toBeUndefined();
+  });
+
   it('a delete refused otherwise, or not answered, still fails', async () => {
     vi.mocked(deleteRecord).mockRejectedValueOnce({ statusCode: 400, message: 'Bad id' }).mockRejectedValueOnce({ statusCode: 0, message: 'offline' });
 

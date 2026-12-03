@@ -117,7 +117,6 @@ function deferred() {
 }
 
 const OFFLINE = { message: 'Network Error', statusCode: 0 };
-const NOT_FOUND = { message: 'Transaction not found', statusCode: 404 };
 
 beforeEach(() => {
   queryClient = new QueryClient();
@@ -193,6 +192,19 @@ describe('«×»', () => {
     expect(items()[0].removed).toBe(false);
   });
 
+  it('a record already deleted elsewhere (404) is removed, and its «Убрано» has no «Отменить» (#592)', async () => {
+    vi.mocked(deleteTransaction).mockResolvedValueOnce('gone');
+
+    await mountReview().remove('a');
+
+    expect(items()[0].removed).toBe(true);
+    expect(shownToast()).toMatchObject({ kind: 'deleted', title: 'Убрано' });
+    expect(shownToast()?.undo).toBeUndefined();
+    await useUndoToastStore.getState().undoVisible();
+    expect(restoreTransaction).not.toHaveBeenCalled();
+    expect(items()[0].removed).toBe(true);
+  });
+
   it('shows no «Убрано» when the review ended while the record was being deleted', async () => {
     const deleting = deferred();
     vi.mocked(deleteTransaction).mockReturnValueOnce(deleting.promise.then(() => 'deleted' as const));
@@ -252,7 +264,7 @@ describe('«Сохранить»', () => {
 
   it('counts a record the server no longer has as taken back', async () => {
     mountReview().save();
-    vi.mocked(deleteTransaction).mockRejectedValueOnce(NOT_FOUND);
+    vi.mocked(deleteTransaction).mockResolvedValueOnce('gone');
 
     await useUndoToastStore.getState().undoVisible();
 
@@ -304,7 +316,7 @@ describe('«Изменить» and «Назад»', () => {
   });
 
   it('a record the server no longer has counts as taken back', async () => {
-    vi.mocked(deleteTransaction).mockRejectedValueOnce(NOT_FOUND);
+    vi.mocked(deleteTransaction).mockResolvedValueOnce('gone');
     const leave = vi.fn();
 
     await mountReview().cancel(leave);
