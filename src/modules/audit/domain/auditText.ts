@@ -1,11 +1,9 @@
-import { MONTHS_IN, MONTHS_OF, plural } from '../../../shared/domain/text/russianWords';
+import { MONTHS_IN, MONTHS_OF, NBSP, plural } from '../../../shared/domain/text/russianWords';
 
 /**
  * The words of the spending audit (FT-130): sums, counts, months and days as the boards «Ревизия трат» write them.
  * Numbers are grouped by a non-breaking space and «сум» stays on their line, as `formatMinor` does in the webapp.
  */
-export const NBSP = ' ';
-
 const monthIndex = (date: string) => Number(date.slice(5, 7)) - 1;
 
 /** «732 000 сум» from minor units, rounded to whole сум; never a sign. */

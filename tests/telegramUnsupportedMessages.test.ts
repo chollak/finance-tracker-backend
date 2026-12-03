@@ -25,6 +25,8 @@ jest.mock('../src/delivery/messaging/telegram/utils/fileDownloader', () => ({
 
 const ALLOWED = 111;
 const STRANGER = 222;
+/** Another person on ALLOWED_TELEGRAM_IDS, in their own chat with the bot. */
+const ALLOWED_TOO = 333;
 const UNSUPPORTED_ANSWER = 'Пока понимаю текст и голосовые. Напишите: такси 18к.';
 // What Telegram draws as an emoji picture
 const EMOJI = /\p{Emoji_Presentation}|️/u;
@@ -96,7 +98,7 @@ describe.each([
     const transactionModule = { findByClientId: async () => [] };
 
     stand = new TelegramStand({ id: ALLOWED, first_name: 'Test' });
-    stand.install({ allowed: [ALLOWED] });
+    stand.install({ allowed: [ALLOWED, ALLOWED_TOO] });
     stand.start({ voiceModule, transactionModule, userModule, quickCaptureModule, subscriptionModule: subscription });
   });
 
@@ -140,6 +142,14 @@ describe.each([
     await album(ALLOWED, 'album-2', 2);
 
     expect(replies()).toEqual([{ chat: ALLOWED, text: UNSUPPORTED_ANSWER }, { chat: ALLOWED, text: UNSUPPORTED_ANSWER }]);
+  });
+
+  it('two chats whose albums have the same media_group_id get a line each (#402)', async () => {
+    // An album is known by its chat and its media_group_id (#279): an id met in another chat is another album
+    await album(ALLOWED, 'album-1', 3);
+    await album(ALLOWED_TOO, 'album-1', 2);
+
+    expect(replies()).toEqual([{ chat: ALLOWED, text: UNSUPPORTED_ANSWER }, { chat: ALLOWED_TOO, text: UNSUPPORTED_ANSWER }]);
   });
 
   it('a photo after an album gets its own line', async () => {

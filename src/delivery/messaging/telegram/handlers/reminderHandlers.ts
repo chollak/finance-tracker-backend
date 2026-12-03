@@ -12,6 +12,7 @@ import { BotNotice } from '../formatters/summaryMessage';
 import { appLinks } from '../utils/webAppUrl';
 import { botUserId } from '../utils/userCategories';
 import { sendOrNotSent } from '../utils/notSent';
+import { editUnlessSame } from '../utils/notModified';
 import { ReminderSender } from '../../../../modules/notification/application/remindersNotifier';
 import { createLogger, LogCategory } from '../../../../shared/infrastructure/logging';
 
@@ -49,8 +50,12 @@ function reminders(ctx: BotContext) {
   return notifier;
 }
 
+/** A repeated or stale press asks for what the message already shows: Telegram's «not modified» is no failure (#402). */
 const edit = (ctx: BotContext, notice: BotNotice) =>
-  ctx.editMessageText(notice.text, { parse_mode: 'HTML', reply_markup: { inline_keyboard: notice.keyboard } });
+  editUnlessSame(() => ctx.editMessageText(notice.text, { parse_mode: 'HTML', reply_markup: { inline_keyboard: notice.keyboard } }));
+
+const editKeyboard = (ctx: BotContext, keyboard: BotNotice['keyboard']) =>
+  editUnlessSame(() => ctx.editMessageReplyMarkup({ inline_keyboard: keyboard }));
 
 /**
  * «Позже»: the call says when it comes again — the next day at the chosen time, once — and loses «Позже». With «Звать
@@ -65,7 +70,7 @@ async function handleAuditLater(ctx: BotContext) {
     const answer = await reminders(ctx).answerAuditLater(userId, month);
     if (answer.kind === 'closed') {
       await ctx.answerCbQuery('Эта ревизия уже закрыта').catch(() => undefined);
-      await ctx.editMessageReplyMarkup({ inline_keyboard: formatAuditCall(call, { appUrl, later: 'off' }).keyboard });
+      await editKeyboard(ctx, formatAuditCall(call, { appUrl, later: 'off' }).keyboard);
       return;
     }
     await ctx.answerCbQuery().catch(() => undefined);
@@ -90,7 +95,7 @@ async function handleSubscriptionAnswer(ctx: BotContext) {
     const answered = await reminders(ctx).answerSubscription(await botUserId(ctx), goalId, answer);
     if (!answered) {
       await ctx.answerCbQuery('Этой цели уже нет').catch(() => undefined);
-      await ctx.editMessageReplyMarkup({ inline_keyboard: [] });
+      await editKeyboard(ctx, []);
       return;
     }
     await ctx.answerCbQuery().catch(() => undefined);

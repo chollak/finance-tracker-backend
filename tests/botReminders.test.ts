@@ -23,6 +23,7 @@ import { prototypeRecords } from './helpers/auditPrototype';
 import { TelegramAccess, telegramAccess } from '../src/shared/domain/access/telegramAccess';
 import { DatabaseFile, databaseFileAt, prepareDatabaseOnce } from './helpers/testDatabase';
 import { ApiCall, REFUSAL, SentMessage, StandButton, TelegramStand } from './helpers/telegramStand';
+import { captureLogLines, levelOf, LogCapture } from './helpers/logLines';
 
 /**
  * FT-133 end to end on a real SQLite file (board «Бот · напоминания», BotNotice.md): a goal is told once at 80% of its
@@ -652,6 +653,77 @@ describe('goal, subscription and audit reminders in the bot (FT-133)', () => {
       const closed = await press(call, 'Позже');
       expect(closed.markups.map(edit => edit.markup)).toContainEqual({ inline_keyboard: [] });
       expect(closed.markups[0].call.refusedWith).toMatchObject({ response: REFUSAL.notModified });
+    });
+  });
+
+  /**
+   * A press on a reminder that is already what the press would make it — a double tap, a stale keyboard: Telegram
+   * answers «message is not modified». That is not a failure: nothing goes to the log as an error, and the press is
+   * answered once — a second answer Telegram refuses (#402).
+   */
+  describe('a press that changes nothing (#402)', () => {
+    let logs: LogCapture;
+    beforeEach(() => { logs = captureLogLines(); });
+    afterEach(() => logs.restore());
+
+    const errors = async () => (await logs.lines()).filter(line => levelOf(line) === 'error');
+
+    async function kinopoiskReminder(): Promise<SentMessage> {
+      await auditedOnOctober14();
+      await remindAboutKinopoisk();
+      at('2026-11-02', '10:00');
+      await tick();
+      at('2026-11-02', '10:05');
+      return sent().find(message => message.text.includes('Кинопоиск'))!;
+    }
+
+    it('a subscription button under a goal that is gone, pressed twice', async () => {
+      const reminder = await kinopoiskReminder();
+      await press(reminder, 'Оставить');
+      await press(reminder, 'Отменено');
+
+      const again = await press(reminder, 'Отменено');
+      expect(again.markups.map(edit => edit.call.refusedWith)).toEqual([expect.objectContaining({ response: REFUSAL.notModified })]);
+      expect(again.answers).toEqual(['Этой цели уже нет']);
+      expect(await errors()).toEqual([]);
+    });
+
+    it('«Отменено» pressed twice', async () => {
+      const reminder = await kinopoiskReminder();
+      await press(reminder, 'Отменено');
+
+      const again = await press(reminder, 'Отменено');
+      expect(again.answers).toHaveLength(1);
+      expect(again.texts.map(edit => edit.call.refusedWith)).toEqual([expect.objectContaining({ response: REFUSAL.notModified })]);
+      expect(await errors()).toEqual([]);
+    });
+
+    it('«Позже» pressed twice the same day', async () => {
+      await auditedOnOctober14();
+      at('2026-11-01', '10:00');
+      await tick();
+      const call = sent().find(message => message.text.startsWith('<b>Ревизия'))!;
+      at('2026-11-01', '10:05');
+      await press(call, 'Позже');
+
+      const again = await press(call, 'Позже');
+      expect(again.texts.map(edit => edit.call.refusedWith)).toEqual([expect.objectContaining({ response: REFUSAL.notModified })]);
+      expect(again.answers).toHaveLength(1);
+      expect(await errors()).toEqual([]);
+    });
+
+    it('«Позже» under last month\'s audit, pressed twice', async () => {
+      await auditedOnOctober14();
+      at('2026-11-01', '10:00');
+      await tick();
+      const call = sent().find(message => message.text.startsWith('<b>Ревизия'))!;
+      at('2026-12-01', '08:00');
+      await press(call, 'Позже');
+
+      const again = await press(call, 'Позже');
+      expect(again.markups.map(edit => edit.call.refusedWith)).toEqual([expect.objectContaining({ response: REFUSAL.notModified })]);
+      expect(again.answers).toEqual(['Эта ревизия уже закрыта']);
+      expect(await errors()).toEqual([]);
     });
   });
 

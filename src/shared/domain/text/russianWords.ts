@@ -3,6 +3,9 @@
  * log of notices not sent read them here instead of keeping copies. Months are indexed from 0, January first.
  */
 
+/** The non-breaking space between a number and its groups or its unit: «28 000 сум» never breaks across lines. */
+export const NBSP = '\u00a0';
+
 /** «14 октября», «с начала октября»: the month in the genitive. */
 export const MONTHS_OF = [
   'января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря',

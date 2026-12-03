@@ -29,6 +29,7 @@ import { ItemWithoutAmount } from '../../../../modules/voiceProcessing/domain/pr
 import { isSuspiciouslyLarge } from '../../../../modules/voiceProcessing/domain/largeAmount';
 import { minorOf, toMinor } from '../../../../shared/domain/money/money';
 import { toDateOnly, todayDateOnly } from '../../../../shared/domain/dates/dateOnly';
+import { isNotModified } from './notModified';
 import { createLogger, LogCategory } from '../../../../shared/infrastructure/logging';
 
 const logger = createLogger(LogCategory.TELEGRAM);
@@ -183,10 +184,6 @@ export async function drawRecordMessage(ctx: BotContext, content: RecordMessageC
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
-}
-
-function isNotModified(error: unknown): boolean {
-  return /message is not modified/i.test(errorText(error));
 }
 
 /** The person deleted the message or cleared the chat's history, or Telegram will not edit it any more (#277). */

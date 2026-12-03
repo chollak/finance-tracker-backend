@@ -2,7 +2,8 @@ import { Markup } from 'telegraf';
 import { InlineKeyboardButton } from 'telegraf/types';
 import { ComparedPeriod, DaySummary, MonthSummary } from '../../../../modules/notification/domain/dailySummary';
 import { MONTH_NAMES, MONTHS_IN, MONTHS_OF } from '../../../../shared/domain/text/russianWords';
-import { absoluteDate, amountDigits, amountWithUnit, escapeHtml, NBSP, recordsWord } from './recordMessage';
+import { absoluteDate, amountDigits, amountWithUnit, escapeHtml, recordsWord } from './recordMessage';
+import { NBSP } from '../../../../shared/domain/text/russianWords';
 
 /**
  * Итоги дня и месяца in the chat (FT-124, docs/pastel/components/BotNotice.md, boards «Бот · итоги дня» and
