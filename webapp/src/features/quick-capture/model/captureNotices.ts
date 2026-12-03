@@ -67,11 +67,10 @@ export function withoutAmountNotice(names: readonly string[]): CaptureNotice | n
 }
 
 /**
- * Why the server did not write a record (#299), in the words of its ack (`buildCaptureAck.ts`). `not_saved` alone is
- * worth writing again — only it when the rest of the phrase is written (`partOfPhrase`), else the whole of it would be
- * written twice; when nothing was written, the whole phrase stays in the field and goes again as it is.
+ * Why the server did not write a record (#299), in the words of its ack (`buildCaptureAck.ts`). A reason this build
+ * does not know is said as a refusal.
  */
-function notWrittenReason(item: CapturedNotWritten, partOfPhrase = true): string {
+function notWrittenReason(item: CapturedNotWritten): string {
   switch (item.reason) {
     case 'amount_too_large':
       return AMOUNT_TOO_LARGE;
@@ -79,8 +78,6 @@ function notWrittenReason(item: CapturedNotWritten, partOfPhrase = true): string
       return 'сумма должна быть числом больше нуля';
     case 'no_account':
       return item.currency === 'USD' ? `нет счёта в${NBSP}долларах` : `нет счёта в${NBSP}сумах`;
-    case 'not_saved':
-      return partOfPhrase ? 'не получилось, напишите только это ещё раз' : 'не получилось, напишите ещё раз';
     default:
       return 'запись не прошла проверку';
   }
@@ -106,7 +103,7 @@ export function notWrittenNotice(items: readonly CapturedNotWritten[], withoutAm
   const refused = withName(items);
   if (refused.length === 0) return null;
   const entries = [
-    ...refused.map((item) => ({ name: item.description, reason: notWrittenReason(item, false) })),
+    ...refused.map((item) => ({ name: item.description, reason: notWrittenReason(item) })),
     ...withoutAmount.map((name) => name.trim()).filter(Boolean).map((name) => ({ name, reason: 'без суммы' })),
   ];
   const [first, ...rest] = entries;

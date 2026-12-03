@@ -104,10 +104,10 @@ export interface QuickCaptureResult {
 }
 
 /**
- * Why a record was not written (#299): refused for what it says, or `not_saved` — the write failed and the phrase
- * stayed written in part. A string beside them: a reason this build does not know is said as a refusal.
+ * Why a record was not written (#299): refused for what it says. A string beside them: a reason this build does not
+ * know is said as a refusal.
  */
-export type NotWrittenReason = 'amount_too_large' | 'amount_invalid' | 'no_account' | 'refused' | 'not_saved' | (string & {});
+export type NotWrittenReason = 'amount_too_large' | 'amount_invalid' | 'no_account' | 'refused' | (string & {});
 
 /** «машина» in «кофе 25к, машина 1.2 млрд» (#299): not written, with why. */
 export interface CapturedNotWritten {
