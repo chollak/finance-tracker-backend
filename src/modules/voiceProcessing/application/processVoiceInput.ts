@@ -12,7 +12,8 @@ import { UserCategorySource } from '../domain/categoryPrompt';
 import { analysisContextFor, learnedWordsFor } from './processTextInput';
 import { LearnedCategoryWords } from '../domain/categoryGuess';
 import { ParsedRecordWriter } from './writeParsedRecords';
-import { NoSpeechDetectedError } from '../domain/voiceErrors';
+import { HeardTextTooLongError, NoSpeechDetectedError } from '../domain/voiceErrors';
+import { MAX_CAPTURE_TEXT_LENGTH } from '../domain/captureTextLimit';
 import { todayDateOnly } from '../../../shared/domain/dates/dateOnly';
 import { checkAiAnswer } from './checkAiAnswer';
 
@@ -124,6 +125,13 @@ export class ProcessVoiceInputUseCase {
 
       if (!recognizedText || recognizedText.trim().length === 0) {
         throw new NoSpeechDetectedError();
+      }
+
+      // Longer than the capture path parses (#310): refused whole — the first 2000 characters could stop in the
+      // middle of a spending and lose the rest without a word. Not an answer to «Сумму» either
+      if (recognizedText.length > MAX_CAPTURE_TEXT_LENGTH) {
+        logger.warn('Heard text is longer than the capture path parses; nothing written', { textLength: recognizedText.length });
+        throw new HeardTextTooLongError(recognizedText.length);
       }
 
       if (options.takeHeardText && await options.takeHeardText(recognizedText)) {

@@ -73,6 +73,11 @@ export interface RecordMessageInput {
 }
 
 const NOTE_MAX_LENGTH = 40;
+/**
+ * How much of what was heard the message quotes (#310): a voice of up to 2000 characters is parsed, and its quote with
+ * 20 records went over Telegram's 4096 — refused after the records were written. Longer is cut with «…».
+ */
+const HEARD_MAX_LENGTH = 500;
 
 /** Text inside a message sent with `parse_mode: 'HTML'`: a name or a note with «<» or «&» stays text. */
 export function escapeHtml(text: string): string {
@@ -142,6 +147,12 @@ export function shownNote(record: Pick<RecordView, 'note' | 'categoryName'>): st
 /** What a record is called in the bot's sentences and buttons: its note, else its category. */
 export function recordName(record: Pick<RecordView, 'note' | 'categoryName'>): string {
   return shownNote(record) || record.categoryName;
+}
+
+/** What was heard as quoted: spaces collapsed, cut to HEARD_MAX_LENGTH with «…». */
+function shownHeard(heard: string): string {
+  const text = heard.trim().replace(/\s+/g, ' ');
+  return text.length > HEARD_MAX_LENGTH ? `${text.slice(0, HEARD_MAX_LENGTH - 1).trim()}…` : text;
 }
 
 export function quoted(text: string): string {
@@ -386,7 +397,7 @@ export function formatRecordMessage(input: RecordMessageInput): string {
   lines.push(...notices(records));
 
   // Telegram draws a quote upright; on the boards it is italic
-  if (input.heard && !allCancelled) lines.push({ text: `Расслышал: ${quoted(input.heard)}`, italic: true, quote: true });
+  if (input.heard && !allCancelled) lines.push({ text: `Расслышал: ${quoted(shownHeard(input.heard))}`, italic: true, quote: true });
 
   if (allCancelled) {
     lines.push({ text: records.length > 1 ? 'Отменено — в приложении этих записей нет.' : 'Отменено — в приложении этой записи нет.', gap: true });

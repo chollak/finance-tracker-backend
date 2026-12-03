@@ -1,4 +1,5 @@
-import { ExternalServiceError, StorageError } from '../../../shared/domain/errors/AppError';
+import { ExternalServiceError, StorageError, ValidationError } from '../../../shared/domain/errors/AppError';
+import { MAX_CAPTURE_TEXT_LENGTH } from './captureTextLimit';
 
 /**
  * A voice message in which nothing was heard (FT-123): the bot answers «Не расслышал» with an example phrase.
@@ -7,6 +8,16 @@ import { ExternalServiceError, StorageError } from '../../../shared/domain/error
 export class NoSpeechDetectedError extends ExternalServiceError {
   constructor() {
     super('Voice Transcription', new Error('No speech detected in audio'));
+  }
+}
+
+/**
+ * A voice heard longer than the capture path parses (#310): nothing of it is parsed or written, the bot says so.
+ * A `ValidationError`, as the API answers a text that long. It carries the length only, never the words (#269).
+ */
+export class HeardTextTooLongError extends ValidationError {
+  constructor(readonly heardLength: number) {
+    super(`Heard text is too long (${heardLength} characters, maximum ${MAX_CAPTURE_TEXT_LENGTH})`, 'text');
   }
 }
 

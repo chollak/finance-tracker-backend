@@ -3,6 +3,7 @@ import { QuickCaptureService } from '../../application/quickCaptureService';
 import { CAPTURE_SOURCES, isCaptureSource } from '../../domain/quickCaptureTypes';
 import { parseCapturedAt } from '../../domain/capturedAt';
 import { readPayment } from './paymentRequest';
+import { MAX_CAPTURE_TEXT_LENGTH } from '../../../voiceProcessing/domain/captureTextLimit';
 import { isClientId } from '../../../transaction/domain/clientId';
 import { handleControllerError, handleControllerSuccess } from '../../../../shared/infrastructure/utils/controllerHelpers';
 import { ErrorFactory } from '../../../../shared/domain/errors/AppError';
@@ -10,8 +11,6 @@ import { UserModule } from '../../../user/userModule';
 import { resolveUserIdToUUID } from '../../../../shared/application/helpers/userIdResolver';
 import { allowShortcutCapture, requireShortcutToken } from '../../../../delivery/web/express/middleware/authMiddleware';
 import { aiRateLimiter, standardRateLimiter } from '../../../../delivery/web/express/middleware/rateLimitMiddleware';
-
-const MAX_TEXT_LENGTH = 2000;
 
 /**
  * Mounted at `/quick-capture` inside buildServer, so the public routes are POST /api/quick-capture (a phrase),
@@ -44,8 +43,8 @@ export function createQuickCaptureRouter(
         return handleControllerError(error, res);
       }
 
-      if (text.length > MAX_TEXT_LENGTH) {
-        const error = ErrorFactory.validation(`Text is too long (maximum ${MAX_TEXT_LENGTH} characters)`, 'text');
+      if (text.length > MAX_CAPTURE_TEXT_LENGTH) {
+        const error = ErrorFactory.validation(`Text is too long (maximum ${MAX_CAPTURE_TEXT_LENGTH} characters)`, 'text');
         return handleControllerError(error, res);
       }
 
