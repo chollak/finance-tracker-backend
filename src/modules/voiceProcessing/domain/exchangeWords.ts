@@ -1,5 +1,5 @@
 import { conservativeKeywordPattern } from '../../../shared/domain/semantics/semanticKeywords';
-import { DOLLAR_WORDS, SUM_UNIT } from './textAmounts';
+import { DOLLAR_CURRENCY_WORDS, readTextAmounts, SUM_UNIT } from './textAmounts';
 
 /**
  * Money changed from one currency into another (FT-104), as a phrase says it: a dollar record beside an amount in сум
@@ -10,13 +10,32 @@ import { DOLLAR_WORDS, SUM_UNIT } from './textAmounts';
 
 const MAGNITUDE = '(?:тыс\\.?|тысяч\\p{L}*|к|k|млн|миллион\\p{L}*)';
 const NOT_AFTER_WORD = '(?<![\\p{L}\\p{N}_])';
-// The capture path's dollar words (#534: «купила Долли» bought no dollars), and «валюту»
-const DOLLARS = `(?:\\$|(?:${[...DOLLAR_WORDS, 'валют\\p{L}*'].join('|')})(?![\\p{L}\\p{N}_]))`;
+// The capture path's dollar words (#534: «купила Долли» bought no dollars), and «валюту»; «долларовой картой» is a card,
+// no dollars changed (#546)
+const DOLLARS = `(?:\\$|(?:${[...DOLLAR_CURRENCY_WORDS, 'валют\\p{L}*'].join('|')})(?![\\p{L}\\p{N}_]))`;
 
-// «обмен», «поменял», «по курсу», «курсом», «разменял», «конвертировал», «конвертация» (#525)
+// «обмен», «по курсу», «курсом», «конвертировал», «конвертация» (#525)
 const EXCHANGE_WORDS_PATTERN = conservativeKeywordPattern([
-  'обмен\\p{L}*', 'поменя\\p{L}*', 'по курсу', 'курсом', 'размен\\p{L}*', 'конверт(?:ир|ац)\\p{L}*',
+  'обмен\\p{L}*', 'по курсу', 'курсом', 'конверт(?:ир|ац)\\p{L}*',
 ]);
+
+const CHANGED_VERB = `${NOT_AFTER_WORD}(?:поменя|размен)\\p{L}*`;
+// «поменял 100$», «разменял доллары», «поменял на сумы 100$»: changed money — not «поменял масло 20$ за 2 литра» (#546)
+const CHANGED_MONEY_PATTERN = new RegExp(
+  `${CHANGED_VERB}(?:\\s+(?:на|в))?\\s+(?:\\d|${DOLLARS}|(?:сум|сўм|деньг)\\p{L}*)`,
+  'iu'
+);
+const CHANGED_VERB_PATTERN = new RegExp(CHANGED_VERB, 'iu');
+const DOLLARS_NAMED_PATTERN = new RegExp(`\\$|${NOT_AFTER_WORD}${DOLLARS}`, 'iu');
+
+/**
+ * «поменял сегодня 100$ на 1 280 000 сум», «поменял у менялы доллары на … сум»: the verb, dollars and an amount in сум —
+ * whatever words stand between them (#546). «поменял масло 20$ за 2 литра» writes no сум.
+ */
+function changedDollarsForSum(text: string): boolean {
+  return CHANGED_VERB_PATTERN.test(text) && DOLLARS_NAMED_PATTERN.test(text)
+    && readTextAmounts(text).some(({ sumMarked }) => sumMarked);
+}
 
 // «100$ курс 12500 сум», «курс: 12 500 сум» — a rate is said in сум: «курс» right before a number in сум, not «курсы»,
 // «курс английского» nor «оплатил курс 3 месяца 100$» (#525). «по курсу», «курсом» are in the words above
@@ -31,8 +50,11 @@ const RATE_PER_DOLLAR_PATTERN = new RegExp(
   'iu'
 );
 
-// A rate in сум is thousands: «12800», «12 800», «12.800», «12.8к» — not «по 2 штуки», «по 50$»
-const RATE_NUMBER = `(?:\\d{4,}|\\d{1,3}(?:[\\s.,]\\d{3})+|\\d+(?:[.,]\\d+)?\\s*${MAGNITUDE})(?![\\p{L}\\p{N}_])`;
+// A rate in сум is thousands: «12800», «12 800», «12.800», «12.8к» — not «по 2 штуки», «по 50$»; and a price of something
+// else is no rate: «по 1000 за ночь», «по 1000 штук» (#546) — only «за доллар» may follow it
+const NOT_A_PRICE_OF_ELSE = `(?!\\s*(?:за\\s+(?!(?:1\\s*)?${DOLLARS})|шт(?![\\p{L}])|штук\\p{L}*))`;
+const RATE_NUMBER =
+  `(?:\\d{4,}|\\d{1,3}(?:[\\s.,]\\d{3})+|\\d+(?:[.,]\\d+)?\\s*${MAGNITUDE})(?![\\p{L}\\p{N}_])${NOT_A_PRICE_OF_ELSE}`;
 // «100 долларов по 12800», «100$ по 12 800», «$100 по 12800»: dollars at a rate (#541)
 const DOLLARS_AT_RATE_PATTERN = new RegExp(
   `(?:\\$\\s?\\d[\\d.,]*|\\d[\\d\\s.,]*?\\s*${DOLLARS})\\s+по\\s+${RATE_NUMBER}`,
@@ -51,8 +73,8 @@ const ARROW_PATTERN = /→|->/u;
 /** Whether the phrase says money was changed from one currency into another. */
 export function namesExchange(text: string): boolean {
   return [
-    EXCHANGE_WORDS_PATTERN, RATE_IN_SUM_PATTERN, RATE_PER_DOLLAR_PATTERN, DOLLARS_AT_RATE_PATTERN, DOLLARS_BOUGHT_PATTERN,
+    EXCHANGE_WORDS_PATTERN, CHANGED_MONEY_PATTERN, RATE_IN_SUM_PATTERN, RATE_PER_DOLLAR_PATTERN, DOLLARS_AT_RATE_PATTERN, DOLLARS_BOUGHT_PATTERN,
     ARROW_PATTERN,
   ]
-    .some(pattern => pattern.test(text));
+    .some(pattern => pattern.test(text)) || changedDollarsForSum(text);
 }

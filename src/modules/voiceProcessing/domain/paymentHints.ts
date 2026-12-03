@@ -1,5 +1,5 @@
 import { conservativeKeywordPattern } from '../../../shared/domain/semantics/semanticKeywords';
-import { DOLLAR_WORDS } from './textAmounts';
+import { DOLLAR_CURRENCY_WORDS, DOLLAR_WORDS } from './textAmounts';
 
 /**
  * What the wording says about where the money was (FT-103, money-model «Что меняется в API»):
@@ -11,15 +11,16 @@ export interface PaymentHints {
   kind?: 'cash' | 'card';
 }
 
-// The capture path's one dictionary of currency words (#520)
+// The capture path's one dictionary of currency words (#520): all of them are payment words, taken out of the text
 const USD_WORDS = DOLLAR_WORDS;
 // «кэш», «кэшем», but not «кэшбэк» — that is a category of income, not a way to pay
 const CASH_WORDS = ['нал', 'налом', 'наличн\\p{L}*', 'наличк\\p{L}*', 'к[эе]ш(?:а|ем|ом|у)?', 'naqd\\p{L}*', 'nakd\\p{L}*', 'cash'];
 const CARD_WORDS = [
-  'карт(?:а|ой|е|у|ы|очк\\p{L}*)', 'uzcard', 'узкард\\p{L}*', 'humo', 'хумо', 'card', 'kart(?:a|adan|aga|ada)',
+  'карт(?:а|ой|е|у|ы|очк\\p{L}*)', 'uzcard', 'узкард\\p{L}*', 'humo', 'хумо', 'card', 'kart(?:a|adan|aga|ada|asi|asidan)',
 ];
 
-const USD_PATTERN = new RegExp(`\\$|${conservativeKeywordPattern(USD_WORDS).source}`, 'iu');
+// Only the words that say what the money was in give the currency: «долларовой картой» names a card (#546)
+const USD_PATTERN = new RegExp(`\\$|${conservativeKeywordPattern(DOLLAR_CURRENCY_WORDS).source}`, 'iu');
 const CASH_PATTERN = conservativeKeywordPattern(CASH_WORDS);
 const CARD_PATTERN = conservativeKeywordPattern(CARD_WORDS);
 
