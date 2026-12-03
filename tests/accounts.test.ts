@@ -264,6 +264,29 @@ describe('accounts and balances (FT-101)', () => {
         expect((await as('POST', '/api/accounts', { name: 'Копилка', kind: 'cash', currency: 'UZS', openingDate: '2026-02-30' })).status).toBe(400);
       });
 
+      // #360: a field a new account does not take is refused as PATCH refuses one and as POST /api/categories does (#276)
+      it.each<[string, Record<string, unknown>, string]>([
+        ['hidden at once', { isHidden: true }, 'isHidden cannot be set'],
+        ['its own order', { sortOrder: 5 }, 'sortOrder cannot be set'],
+        ['an owner', { userId: '777' }, 'userId cannot be set'],
+        ['a balance the server counts', { balanceMinor: 100 }, 'balanceMinor cannot be set'],
+        ['two of them', { id: 'my-id', openingAt: '2026-01-01T00:00:00Z' }, 'id, openingAt cannot be set'],
+      ])('refuses a new account with a field it does not take (%s): 400 VALIDATION_ERROR, nothing added', async (_kind, extra, message) => {
+        const answer = await as('POST', '/api/accounts', { name: 'Копилка', kind: 'cash', currency: 'UZS', ...extra });
+
+        expect(answer.status).toBe(400);
+        expect(answer.body.error).toMatchObject({ code: 'VALIDATION_ERROR', message });
+        const names = (await as('GET', '/api/accounts')).body.data.accounts.map((a: { name: string }) => a.name);
+        expect(names).not.toContain('Копилка');
+      });
+
+      it('takes a new account with every field it knows, the opening date too', async () => {
+        const created = await as('POST', '/api/accounts', {
+          name: 'Копилка', kind: 'card', currency: 'UZS', openingBalanceMinor: 0, openingDate: todayDateOnly(),
+        });
+        expect(created.status).toBe(201);
+      });
+
       it('renames and hides, never the last visible account, and changes currency only without operations', async () => {
         const card = (await as('GET', '/api/accounts')).body.data.accounts[0];
         expect((await as('PATCH', `/api/accounts/${card.id}`, { isHidden: true })).status).toBe(400);

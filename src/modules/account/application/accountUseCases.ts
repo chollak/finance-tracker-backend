@@ -45,15 +45,23 @@ export class ListAccountsUseCase {
   }
 }
 
+/** What a new account is sent with; the rest the server sets. */
+const NEW_ACCOUNT_FIELDS = ['name', 'kind', 'currency', 'openingBalanceMinor', 'openingDate'];
+
 export class CreateAccountUseCase {
   constructor(private book: AccountBook, private repository: AccountRepository) {}
 
   /**
    * A new account. «Сколько на нём сейчас» becomes its opening balance on the opening date (today by
-   * default) — it is not income and does not appear in analytics.
+   * default) — it is not income and does not appear in analytics. Any other field is refused, as PATCH refuses
+   * one and as `POST /api/categories` does (#360), not dropped silently.
    */
   async execute(input: { userId: string; body: Record<string, unknown> }): Promise<Result<Account>> {
     const { body } = input;
+    const unknown = Object.keys(body).filter(field => !NEW_ACCOUNT_FIELDS.includes(field));
+    if (unknown.length > 0) {
+      return ResultHelper.failure(new ValidationError(`${unknown.join(', ')} cannot be set`));
+    }
     const name = checkName(body.name);
     if (!name.success) return name;
     if (!isAccountKind(body.kind)) {
