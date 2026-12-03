@@ -76,6 +76,7 @@ struct CaptureView: View {
                     open: open,
                     openSettings: openSettings,
                     sendNow: sendNow,
+                    retry: retry,
                     delete: { deletion in Task { await model.card.delete(deletion) } }
                 )
             }
@@ -145,12 +146,29 @@ struct CaptureView: View {
         Task { await model.sendNow() }
     }
 
+    /// «Отправить ещё раз» of a record that does not go (#610), on the card and in the list alike.
+    private func retry(_ id: UUID) {
+        Task {
+            let footer = await model.retry(id)
+            showFooter(footer, said: footer)
+        }
+    }
+
+    /// «Убрать» of a record that does not go (#610): deleted from the phone as a waiting one, with the same note — the
+    /// server may have written it.
+    private func removeStuck(_ id: UUID) {
+        Task {
+            let note = await model.remove(id)
+            showFooter(note, said: CaptureRow.deleteSpeech(note: note))
+        }
+    }
+
     /// Waiting, sending, refused, «не нашёл операцию»: what is not in «Записи», the card's phrase left out. «Отправить
     /// сейчас» here when the card does not offer it already.
     private func attentionSection(_ rows: [CaptureRow], offersSendNow: Bool) -> some View {
         Section("Требует внимания") {
             ForEach(rows) { row in
-                CaptureRowView(row: row)
+                CaptureRowView(row: row, retry: retry, remove: removeStuck)
                     .swipeActions {
                         if row.canDelete {
                             Button(role: .destructive) {
@@ -266,8 +284,11 @@ enum MicrophoneButtonState {
     }
 }
 
-private struct CaptureRowView: View {
+/// One row of «Требует внимания»; not private for the screenshots of #610.
+struct CaptureRowView: View {
     let row: CaptureRow
+    let retry: (UUID) -> Void
+    let remove: (UUID) -> Void
 
     var body: some View {
         Label {
@@ -280,6 +301,21 @@ private struct CaptureRowView: View {
                     Text(reason)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
+                }
+                if row.canRetry || row.canRemove {
+                    // Borderless: two buttons in one row of a `List`, each its own tap
+                    HStack(spacing: 16) {
+                        if row.canRetry {
+                            Button("Отправить ещё раз") { retry(row.id) }
+                        }
+                        if row.canRemove {
+                            Button("Убрать", role: .destructive) { remove(row.id) }
+                                // Red, as the swipes: the screen's tint would make it white on white in the dark theme
+                                .foregroundStyle(.red)
+                        }
+                    }
+                    .buttonStyle(.borderless)
+                    .padding(.top, 4)
                 }
             }
         } icon: {

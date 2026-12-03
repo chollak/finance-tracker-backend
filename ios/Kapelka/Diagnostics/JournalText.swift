@@ -68,6 +68,8 @@ enum JournalText {
             return capture.reply?.status == .noTransaction ? "отправка: не нашёл операцию" : "отправка: записано"
         case .rejected:
             return "отправка: сервер отказал"
+        case .stuck:
+            return "отправка: не уходит — ошибка сервера"
         case .pending:
             return "отправка: \(waiting(state, configured: configured, now: now))"
         }

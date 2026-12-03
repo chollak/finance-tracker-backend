@@ -60,7 +60,7 @@ struct LastPhraseScreenshotTests {
         window.frame = CGRect(x: 0, y: 0, width: 390, height: 520)
         window.overrideUserInterfaceStyle = style
         let screen = List {
-            LastPhraseSection(phrase: phrase, open: { _ in }, openSettings: {}, sendNow: {}, delete: { _ in })
+            LastPhraseSection(phrase: phrase, open: { _ in }, openSettings: {}, sendNow: {}, retry: { _ in }, delete: { _ in })
         }
         .tint(.primary)
         window.rootViewController = UIHostingController(rootView: screen)
