@@ -3,7 +3,7 @@ import { Check, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { cn } from '@/shared/lib/utils';
 import type { KeypadKey } from '@/shared/lib/money';
 import { pastelBgClass } from '@/shared/lib/pastel/categoryColors';
-import { Button, Keypad, Segmented, SkeletonBlock } from '@/shared/ui/pastel';
+import { Button, Keypad, Segmented } from '@/shared/ui/pastel';
 import type { AmountEntryModel, RecordSheetModel, RecordType, SheetFieldKind } from '../model/recordSheet';
 import type { SaveStatus } from '../api/useRecordEdits';
 
@@ -189,18 +189,6 @@ export function RecordBody({ model, status, deleting, onAmount, onField, onRecal
         </button>
       </div>
     </>
-  );
-}
-
-/** While the record of a link is read, the sheet keeps the board's shape. */
-export function RecordLoading() {
-  return (
-    <div aria-busy="true" className="flex flex-col gap-3">
-      <SkeletonBlock className="h-12" radius="pill" />
-      <SkeletonBlock className="h-[76px]" radius="card" />
-      <SkeletonBlock className="h-56" radius="card" />
-      <span className="sr-only">Загружаем операцию…</span>
-    </div>
   );
 }
 

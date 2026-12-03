@@ -99,12 +99,18 @@ export function createScreenPrefetch(loads: readonly Load[], idle: (run: () => v
   };
 }
 
-// Each load looks its loader up when it runs, so it is the same function the router's `lazy()` calls. First the code of
-// the record sheet (#378): Home itself opens it, from a recent record
-const prefetchScreensAfterHome = createScreenPrefetch([
-  loadRecordSheet,
+/**
+ * What loads after Home, in turn. First the code of the record sheet (#378): Home itself opens it, from a recent record.
+ * Its failure does not end the turn — the sheet tries its piece again on every open, so a failure here breaks nothing
+ * and is no reason to leave the screens without theirs. Each screen's load looks its loader up when it runs, so it is
+ * the same function the router's `lazy()` calls.
+ */
+export const LOADS_AFTER_HOME: readonly Load[] = [
+  () => loadRecordSheet().catch(() => undefined),
   ...SCREENS_AFTER_HOME.map((key) => () => pageLoaders[key]()),
-]);
+];
+
+const prefetchScreensAfterHome = createScreenPrefetch(LOADS_AFTER_HOME);
 
 /** Drawn beside Home: once Home is on screen, the other screens' code loads ahead (#291). Draws nothing. */
 export function PrefetchScreensAfterHome() {

@@ -27,7 +27,8 @@ import {
   type SheetFieldKind,
 } from '../model/recordSheet';
 import { closeRecordSheet, showWholeRecord, type RecordSheetTarget } from '../model/recordSheetStore';
-import { AmountBody, ModeHeader, NoteBody, NoteDone, RecordBody, RecordHeader, RecordLoading, RecordUnavailable } from './RecordSheetView';
+import { AmountBody, ModeHeader, NoteBody, NoteDone, RecordBody, RecordHeader, RecordUnavailable } from './RecordSheetView';
+import { RecordLoading } from './RecordLoading';
 
 const NO_ACCOUNTS: readonly Account[] = [];
 
