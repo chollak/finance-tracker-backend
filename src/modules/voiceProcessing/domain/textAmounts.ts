@@ -25,8 +25,27 @@ const RUSSIAN_DOLLAR_ADJECTIVE_ENDINGS = 'ов(?:ый|ая|ое|ые|ого|ой
 // «долларимни», «dollarlardan», «dollaringiz» (#534)
 const UZBEK_CYRILLIC_DOLLAR_ENDINGS = '(?:лар)?(?:и|им|инг|имиз|ингиз)?(?:га|да|дан|ни|нинг)?';
 const UZBEK_LATIN_DOLLAR_ENDINGS = '(?:lar)?(?:i|im|ing|imiz|ingiz)?(?:ga|da|dan|ni|ning)?';
-// A card or an account: «картой», «карты», «kartadan», «счёта»
-const ACCOUNT_NOUN = '(?:карт\\p{L}*|kart\\p{L}*|сч[её]т\\p{L}*)';
+// The Uzbek endings of «карта», each part optional and in this order: plural, possessive, case — «картадан»,
+// «картасидан», «kartasi», «картамдан», «карталаримдан», «картадаги» (#551). The possessive follows the vowel of
+// «карта» (-си, -м) but the consonant of «-лар» (-и, -им), as in the dollar's endings
+const UZBEK_CYRILLIC_CARD_ENDINGS =
+  '(?:лар(?:и|им|инг|имиз|ингиз)?|си|м|миз|нг|нгиз)?(?:га|да|даги|дан|ни|нинг)?';
+const UZBEK_LATIN_CARD_ENDINGS = '(?:lar(?:i|im|ing|imiz|ingiz)?|si|m|miz|ng|ngiz)?(?:ga|da|dagi|dan|ni|ning)?';
+/**
+ * The word «карта» itself, in its forms only — «картой», «карточкой», «карточного», «картадан», «kartasi», «kartoy» —
+ * so «картошка», «картина», «картон», «karting» are no card.
+ */
+const CARD_NOUN_WORDS = [
+  'карт(?:ы|е|у|ой|ою|ам|ами|ах)', `карта${UZBEK_CYRILLIC_CARD_ENDINGS}`, 'карточ[кн]\\p{L}*',
+  'kart(?:y|e|u|oy|oj|oyu|ami|akh|ax)', `karta${UZBEK_LATIN_CARD_ENDINGS}`, 'kartoch[kn]\\p{L}*',
+];
+/**
+ * A card: the word and the cards' names, «uzcard», «humo». The payment hints read it (#551).
+ */
+export const CARD_WORDS = [...CARD_NOUN_WORDS, 'uzcard', 'узкард\\p{L}*', 'humo', 'хумо', 'card'];
+// A card or an account: «картой», «карты», «kartadan», «счёта». Not a card's name: Humo and Uzcard are сум cards, so
+// «10 доллар humo» is 10 dollars paid by Humo, not a dollar card (#551)
+const ACCOUNT_NOUN = `(?:${[...CARD_NOUN_WORDS, 'сч[её]т\\p{L}*'].join('|')})`;
 // A card or an account right after a word: «… картой», «… kartasi bilan»
 const ACCOUNT_FOLLOWS = `(?![\\p{L}\\p{N}_])(?=\\s+${ACCOUNT_NOUN}(?![\\p{L}\\p{N}_]))`;
 // «dollar kartadan», «доллар карта билан»: the Uzbek way of saying a dollar card, the bare word before the card (#546)
