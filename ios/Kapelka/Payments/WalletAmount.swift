@@ -8,8 +8,8 @@ enum PaymentCurrency: String, CaseIterable, Codable, Sendable {
 
 /// Wallet's amount as text, brought to the strict string of `POST /api/quick-capture/payment` (`docs/QUICK_CAPTURE_API.md`,
 /// «Payments»): digits with a dot and the decimals as Wallet gave them — «28 000,00 UZS» is `"28000.00"` in `UZS`.
-/// Only the text is rewritten, never through `Double`, and nothing is guessed: a format it does not know stays on the
-/// phone.
+/// The text is rewritten as text, never read as a number, and nothing is guessed: a format it does not know stays on
+/// the phone. Wallet's amount as a number (below) comes as a `Double` and is rounded to the cent through `Decimal`.
 enum WalletAmount: Equatable, Sendable {
     enum Problem: Equatable, Sendable {
         /// No digits at all.
@@ -79,6 +79,8 @@ extension WalletAmount {
             guard let fallback else { return .problem(.noCurrency) }
             currency = fallback
         }
+        // Any finite number past `Cents` is above the limit too, not a format it does not know (#401)
+        if number.isFinite, number >= Cents.largest { return .problem(.tooLarge) }
         guard let cents = Cents(number) else { return .problem(.unreadable) }
         if cents.isZero { return .problem(.zero) }
         if cents.value > Cents.maximum { return .problem(.tooLarge) }
@@ -98,6 +100,9 @@ private struct Cents {
     /// The limit of a record, in hundredths.
     static let maximum = UInt(truncating: NSDecimalNumber(decimal: WalletAmount.maximum * 100))
 
+    /// The first number too large to count in hundredths: far above the limit, it fits `UInt` with room to spare.
+    static let largest: Double = 1e15
+
     let value: UInt
 
     var isZero: Bool { value == 0 }
@@ -108,12 +113,15 @@ private struct Cents {
     /// «28 000,00».
     var shown: String { "\(MoneyText.grouped(value / 100)),\(Self.twoDigits(value % 100))" }
 
-    /// `nil` for a negative, NaN, infinite or absurdly large number: it is not a payment, and nothing is guessed.
+    /// `nil` for a negative, NaN, infinite or absurdly large number: it is not a payment, and nothing is guessed. `nil`
+    /// for a vanishingly small one too: `Decimal` has no exponent below -128 and makes such a `Double` NaN, whose
+    /// `uintValue` is an arbitrary amount (#401).
     init?(_ number: Double) {
-        guard number.isFinite, number >= 0, number < 1e15 else { return nil }
+        guard number.isFinite, number >= 0, number < Self.largest else { return nil }
         var hundredths = Decimal(number) * 100
         var rounded = Decimal()
         NSDecimalRound(&rounded, &hundredths, 0, .plain)
+        guard !rounded.isNaN else { return nil }
         value = NSDecimalNumber(decimal: rounded).uintValue
     }
 
