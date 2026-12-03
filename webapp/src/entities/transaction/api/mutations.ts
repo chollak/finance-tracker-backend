@@ -1,6 +1,5 @@
 import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
-import { apiClient } from '@/shared/api';
-import { requestFailure } from '@/shared/api/requestFailure';
+import { apiClient, requestFailure } from '@/shared/api';
 import { API_ENDPOINTS } from '@/shared/lib/constants';
 import type { Transaction, CreateTransactionDTO } from '@/shared/types';
 import { transactionKeys } from './keys';
@@ -51,20 +50,31 @@ function forgetRecordRead(queryClient: QueryClient, id: string, { keep = true } 
   if (query.getObserversCount() === 0) queryClient.removeQueries({ queryKey: transactionKeys.record(id), exact: true });
 }
 
+/** How a delete ended: deleted here, or the server no longer had the record (404, deleted elsewhere). */
+export type DeleteOutcome = 'deleted' | 'gone';
+
 /**
  * Deletes a record — softly on the server (FT-105) — takes it out of the cache it was read into and refreshes what
  * showed it. Not a hook: «Отменить» in a toast runs it after the screen that wrote the record is gone (FT-113).
  *
- * A 404 is done too (#583): the record was deleted elsewhere — another device, the bot — and is gone as asked.
+ * A 404 is done too (#583): the record was deleted elsewhere — another device, the bot — and is gone as asked. It
+ * answers `'gone'` and is forgotten as `forgetGoneRecord` forgets it: it was not deleted here, so nothing offers
+ * «Отменить» for it (#588).
  */
-export async function deleteTransaction(queryClient: QueryClient, { id, userId }: { id: string; userId: string }): Promise<void> {
+export async function deleteTransaction(
+  queryClient: QueryClient,
+  { id, userId }: { id: string; userId: string }
+): Promise<DeleteOutcome> {
   try {
     await deleteRecord(id);
   } catch (error) {
     if (requestFailure(error) !== 'gone') throw error;
+    forgetGoneRecord(queryClient, id, userId);
+    return 'gone';
   }
   forgetRecordRead(queryClient, id);
   refreshAfterRecordsChanged(queryClient, userId);
+  return 'deleted';
 }
 
 /**

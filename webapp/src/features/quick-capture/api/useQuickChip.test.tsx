@@ -58,7 +58,7 @@ const shownToast = () => {
 beforeEach(() => {
   queryClient = new QueryClient();
   mutateAsync.mockReset();
-  vi.mocked(deleteTransaction).mockReset().mockResolvedValue(undefined);
+  vi.mocked(deleteTransaction).mockReset().mockResolvedValue('deleted');
   vi.mocked(useCreateTransaction).mockReturnValue({ mutateAsync, isPending: false } as unknown as ReturnType<typeof useCreateTransaction>);
   useUndoToastStore.getState().clear();
   user.current = { userId: '900000001', userName: 'Шукур' };

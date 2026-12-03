@@ -81,7 +81,7 @@ export function useSaveManualEntry() {
     }
 
     if (id) {
-      announceSaved({ id, record, accountName, remove: (recordId) => deleteTransaction(queryClient, { id: recordId, userId }) });
+      announceSaved({ id, record, accountName, remove: async (recordId) => void (await deleteTransaction(queryClient, { id: recordId, userId })) });
     }
     showHome();
   };

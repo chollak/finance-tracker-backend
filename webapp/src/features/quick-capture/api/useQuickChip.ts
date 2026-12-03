@@ -78,7 +78,7 @@ export function useQuickChip() {
       kind: 'saved',
       title: 'Записано',
       detail: quickChipSavedDetail(record),
-      ...(written ? { undo: () => deleteTransaction(queryClient, { id: written, userId }) } : {}),
+      ...(written ? { undo: async () => void (await deleteTransaction(queryClient, { id: written, userId })) } : {}),
     });
   };
 

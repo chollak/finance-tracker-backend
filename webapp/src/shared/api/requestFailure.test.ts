@@ -27,4 +27,10 @@ describe('requestFailure', () => {
       expect(requestFailure({ statusCode, message: 'x' })).toBe('refused');
     }
   });
+
+  it('a status below 400 in an error: the server answered and will not take it (#588, as the outbox had it)', () => {
+    for (const statusCode of [204, 301, 302, 304]) {
+      expect(requestFailure({ statusCode, message: 'x' })).toBe('refused');
+    }
+  });
 });

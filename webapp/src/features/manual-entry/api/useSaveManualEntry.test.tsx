@@ -91,7 +91,7 @@ beforeEach(() => {
   queryClient = new QueryClient();
   mutateAsync.mockReset();
   navigate.mockReset();
-  vi.mocked(deleteTransaction).mockReset().mockResolvedValue(undefined);
+  vi.mocked(deleteTransaction).mockReset().mockResolvedValue('deleted');
   vi.mocked(useCreateTransaction).mockReturnValue({
     mutateAsync,
     isPending: false,
