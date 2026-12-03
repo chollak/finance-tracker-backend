@@ -71,9 +71,10 @@ export function withoutAmountNotice(names: readonly string[]): CaptureNotice | n
 
 /**
  * Why the server did not write a record (#299), in the words of its ack (`buildCaptureAck.ts`). `not_saved` alone is
- * worth writing again — only it: the rest of the phrase is written, and the whole of it would be written twice.
+ * worth writing again — only it when the rest of the phrase is written (`partOfPhrase`), else the whole of it would be
+ * written twice; when nothing was written, the whole phrase stays in the field and goes again as it is.
  */
-function notWrittenReason(item: CapturedNotWritten): string {
+function notWrittenReason(item: CapturedNotWritten, partOfPhrase = true): string {
   switch (item.reason) {
     case 'amount_too_large':
       return `сумма больше 1${NBSP}000${NBSP}000${NBSP}000`;
@@ -82,7 +83,7 @@ function notWrittenReason(item: CapturedNotWritten): string {
     case 'no_account':
       return item.currency === 'USD' ? `нет счёта в${NBSP}долларах` : `нет счёта в${NBSP}сумах`;
     case 'not_saved':
-      return 'не получилось, напишите только это ещё раз';
+      return partOfPhrase ? 'не получилось, напишите только это ещё раз' : 'не получилось, напишите ещё раз';
     default:
       return 'запись не прошла проверку';
   }
@@ -99,20 +100,20 @@ export function notWrittenLines(items: readonly CapturedNotWritten[]): string[] 
 
 /**
  * The toast for a phrase the server wrote nothing of, some of it refused (#558): the names, and the reason — one for
- * all when they share it, else each its own, the named without an amount too. Null when nothing was refused.
+ * all when they share it. When they differ, the reason of the first only and how many more: the second line of a toast
+ * is one line cut short (Toast.md), and «машина — …; такси — без суммы» would lose the second reason to the ellipsis.
+ * The refused come first, as on the review screen and in the iOS app. Null when nothing was refused.
  */
 export function notWrittenNotice(items: readonly CapturedNotWritten[], withoutAmount: readonly string[]): CaptureNotice | null {
   const refused = withName(items);
   if (refused.length === 0) return null;
   const entries = [
-    ...refused.map((item) => ({ name: item.description, reason: notWrittenReason(item) })),
+    ...refused.map((item) => ({ name: item.description, reason: notWrittenReason(item, false) })),
     ...withoutAmount.map((name) => name.trim()).filter(Boolean).map((name) => ({ name, reason: 'без суммы' })),
   ];
-  const reasons = new Set(entries.map((entry) => entry.reason));
-  const detail =
-    reasons.size === 1
-      ? capitalized(entries[0].reason)
-      : capitalized(entries.map((entry) => `${entry.name} — ${entry.reason}`).join('; '));
+  const [first, ...rest] = entries;
+  const shared = rest.every((entry) => entry.reason === first.reason);
+  const detail = shared ? capitalized(first.reason) : `${capitalized(first.name)} — ${first.reason}; ещё${NBSP}${rest.length}`;
   return { title: `Не записал: ${entries.map((entry) => entry.name).join(', ')}`, detail };
 }
 

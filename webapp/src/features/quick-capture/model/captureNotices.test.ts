@@ -111,10 +111,26 @@ describe('what the server did not write', () => {
     ).toEqual({ title: 'Не записал: машина, дом', detail: `Сумма больше ${BILLION}` });
   });
 
-  it('gives each its reason when they differ, the named without an amount too', () => {
+  it('names all when the reasons differ, the reason of the first only: the second line of a toast is one, cut short', () => {
     expect(notWrittenNotice([{ description: 'машина', reason: 'amount_too_large' }], ['такси'])).toEqual({
       title: 'Не записал: машина, такси',
-      detail: `Машина — сумма больше ${BILLION}; такси — без суммы`,
+      detail: `Машина — сумма больше ${BILLION}; ещё\u00a01`,
+    });
+    expect(
+      notWrittenNotice(
+        [
+          { description: 'машина', reason: 'amount_too_large' },
+          { description: 'наушники', reason: 'no_account', currency: 'USD' },
+        ],
+        ['такси']
+      )
+    ).toEqual({ title: 'Не записал: машина, наушники, такси', detail: `Машина — сумма больше ${BILLION}; ещё\u00a02` });
+  });
+
+  it('asks for the whole phrase again when nothing of it was saved: it stays in the field', () => {
+    expect(notWrittenNotice([{ description: 'хлеб', reason: 'not_saved' }], [])).toEqual({
+      title: 'Не записал: хлеб',
+      detail: 'Не получилось, напишите ещё раз',
     });
   });
 

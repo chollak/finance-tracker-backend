@@ -154,7 +154,8 @@ export function CaptureReviewView({ model, busy = false, onEdit, onSave, ...on }
             Изменить
           </Button>
         </div>
-        {[model.withoutAmount, ...model.notWritten, model.footnote]
+        {/* The refused first, as on the iOS card (#558): a refusal weighs more than a missing amount */}
+        {[...model.notWritten, model.withoutAmount, model.footnote]
           .filter((line): line is string => !!line)
           .map((line, index) => (
             // Two records of one name may be refused alike: the place, not the words, tells the lines apart

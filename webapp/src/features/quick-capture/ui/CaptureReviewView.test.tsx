@@ -132,6 +132,13 @@ describe('the review screen', () => {
     expect(view()).not.toContain('Не записал');
   });
 
+  it('puts the refused before the named without an amount, as the iOS card does (#558)', () => {
+    const html = view({ ...SESSION, withoutAmount: ['такси'], notWritten: [{ description: 'машина', reason: 'amount_too_large' }] });
+
+    expect(html.indexOf('Не записал: машина')).toBeGreaterThan(-1);
+    expect(html.indexOf('Не записал: машина')).toBeLessThan(html.indexOf('Без суммы, не записал: такси'));
+  });
+
   it('says after a lost answer that it cannot know what else was in the phrase (#558)', () => {
     expect(view({ ...SESSION, lostDetails: true })).toMatch(
       /<p role="status"[^>]*>Первый ответ потерялся — не знаю, всё ли из фразы записано<\/p>/
