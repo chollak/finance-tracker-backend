@@ -200,7 +200,7 @@ describe('a point as a thousands separator (FT-206)', () => {
     expect(assumptions).not.toContainEqual(expect.objectContaining({ kind: 'thousands' }));
   });
 
-  it.each(['RU', 'EN'] as const)('the %s prompt tells the AI the rule', language => {
+  it.each(['RU'] as const)('the %s prompt tells the AI the rule', language => {
     const prompt = OPENAI_PROMPTS[language].USER_ANALYZE_TRANSACTIONS('');
 
     expect(prompt).toContain('«25.000» = 25000');

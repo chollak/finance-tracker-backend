@@ -131,7 +131,7 @@ describe('a comma after a zero head (FT-224)', () => {
     expect(writtenRecords(create)).toEqual([{ amount: 0.5, currency: 'USD' }, { amount: 25_000, currency: 'UZS' }]);
   });
 
-  it.each(['RU', 'EN'] as const)('the %s prompt says a zero head is no thousands group', language => {
+  it.each(['RU'] as const)('the %s prompt says a zero head is no thousands group', language => {
     const prompt = OPENAI_PROMPTS[language].USER_ANALYZE_TRANSACTIONS('');
 
     expect(prompt).toContain('«0.250» = 0.25');

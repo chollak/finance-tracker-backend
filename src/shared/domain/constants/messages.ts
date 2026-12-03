@@ -18,9 +18,11 @@ export const SUCCESS_MESSAGES = {
   TRANSACTION_DELETED: 'Transaction deleted successfully',
 } as const;
 
-// Enhanced OpenAI prompts with intelligent categorization for Russian-speaking users
+/** The parser's prompts. Russian only (#308): the English set was never used and asked for a JSON array. */
 export const OPENAI_PROMPTS = {
   RU: {
+    /** The language of the speech Whisper hears. */
+    LANGUAGE: 'ru',
     /** The language the weekday in `SYSTEM_FINANCIAL_ASSISTANT` is written in. */
     LOCALE: 'ru-RU',
 
@@ -129,94 +131,4 @@ ${categoryPrompt}`,
 
     TRANSCRIPTION_PROMPT: 'финансовые транзакции, покупки, расходы, доходы, долги, одолжил, занял'
   },
-  
-  EN: {
-    LOCALE: 'en-US',
-
-    SYSTEM_FINANCIAL_ASSISTANT: (today: string, weekday: string, week: string) =>
-      `You are an expert financial assistant. Today is ${today}, ${weekday}. The last 7 days: ${week}.
-      Main currency: Uzbek Sum (UZS).
-
-      IMPORTANT RULES:
-      - Always return response in JSON array format
-      - Analyze context for accurate categorization
-      - Identify merchants/vendors and normalize them
-      - Use common sense for categories
-      - Add confidence in analysis (confidence: 0.1-1.0)
-      - Record amounts as is, don't convert currencies
-      - IMPORTANT: In the category field write a category name exactly as it appears in the list below`,
-
-    /** `categoryPrompt` lists the user's visible categories (FT-099, buildCategoryPrompt). */
-    USER_ANALYZE_TRANSACTIONS: (categoryPrompt: string) =>
-      `Analyze the text and extract ALL financial transactions. IMPORTANT: Process multiple transactions in a single message!
-
-      EXAMPLES OF MULTIPLE TRANSACTIONS:
-      • "Spent $50 on food at McDonald's and $15 on taxi" → 2 transactions
-      • "Gas station $100, bought bread $5, received salary $2000" → 3 transactions
-      • "Yesterday: dinner $40, today: coffee $8" → 2 transactions with different dates
-
-${categoryPrompt}
-
-      CRITICAL: In the "category" field, return only a name from the category list; if none fits, "Другое".
-      Debts, loans and installments are ordinary expenses in "Другое".
-
-      RECORD NAME: "description" is what was bought or paid for, in the words of the text, short, without
-      amount, currency or payment method: «кофе 25к налом» → "description": "кофе",
-      «подписка 9.99$» → "description": "подписка"
-
-      RESPONSE FORMAT:
-      [{"amount": number, "category": "category name from the list", "type": "income" | "expense",
-        "semanticType": "expense" | "income" | "own_transfer" | "saving_deposit" | "debt" | "reimbursement" | "cash_withdrawal" | "group_payment",
-        "needsReview": true | false,
-        "date": "YYYY-MM-DD", "merchant": "normalized name", "confidence": number, "description": "brief description"}]
-
-      SEMANTIC TYPE RULES (required field, meaning of the transaction):
-      - "expense" — a regular purchase/spend
-      - "income" — regular income (salary, gift)
-      - "own_transfer" — transfer between the user's own accounts/cards
-      - "saving_deposit" — money moved into savings
-      - "debt" — repaying a debt that was already recorded
-      - "reimbursement" — money returned/refunded to the user
-      - "cash_withdrawal" — cash withdrawal from ATM/bank
-      - "group_payment" — paying for a group, to be split later
-      - If unsure, use "expense" for spending or "income" for income and set "needsReview": true
-
-      NEEDSREVIEW RULES:
-      - "needsReview": false — when the meaning of the transaction is confidently clear
-      - "needsReview": true — when the transaction is ambiguous (could be own_transfer/saving_deposit/debt/cash_withdrawal/group_payment) but the text doesn't clearly indicate which
-      - Do NOT invent a semanticType "unknown": ambiguity is expressed only through needsReview
-
-      DATE RULES:
-      - "yesterday" = yesterday's date from today
-      - "day before yesterday" = day before yesterday from today
-      - "on Monday", "on Saturday" = the latest such weekday, today included
-      - "on the 25th" = the latest 25th, today included: before the 25th of this month it is last month's
-      - Every record has already happened: its date is never after today
-      - "last week" = approximately 7 days ago
-      - If no date specified, use today
-
-      AMOUNT RULES:
-      - Record numbers as is (50000, 100, 25.5)
-      - A point or a comma before exactly three digits separates thousands: «25.000» = 25000, «1.500» = 1500,
-        «150,000» = 150000; before one or two digits it is a fraction: «4.50» = 4.5, «28 000,00» = 28000
-      - After a zero a point or a comma is a fraction, not thousands: «0.250» = 0.25, «0,500» = 0.5
-      - Look for numbers with any currencies (sum, сўм, UZS, $, €, rub)
-      - DON'T CONVERT currencies - record original amount
-      - If amount not clearly specified, confidence = 0.3
-      - If a spend or an income is named without an amount ("taxi" in "coffee 25k, taxi"), return it as its own
-        item with "amount": null — do not invent an amount or take a neighbour's`,
-
-    SYSTEM_MERCHANT_CATEGORY:
-      `You help keep track of spending. A card payment is already recorded: its amount, currency, date and account are known.
-      Choose one expense category by the name of the shop or service from the bank payment.
-      Answer in JSON: { "category": "the category name exactly as in the list" }.
-      If the shop is unknown or no category fits, answer "Другое". Determine nothing else.`,
-
-    USER_MERCHANT_CATEGORY: (categoryPrompt: string) =>
-      `Choose the category for the payment at the shop in the next message.
-
-${categoryPrompt}`,
-
-    TRANSCRIPTION_PROMPT: 'financial transactions, purchases, expenses, income'
-  }
 } as const;

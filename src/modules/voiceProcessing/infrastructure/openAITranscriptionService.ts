@@ -88,10 +88,8 @@ export class OpenAITranscriptionService implements TranscriptionService {
           model: AppConfig.WHISPER_MODEL,
           file: fileStream,
           response_format: 'json',
-          language: AppConfig.DEFAULT_LANGUAGE,
-          prompt:
-            OPENAI_PROMPTS[AppConfig.DEFAULT_LANGUAGE.toUpperCase() as keyof typeof OPENAI_PROMPTS]
-              .TRANSCRIPTION_PROMPT,
+          language: OPENAI_PROMPTS.RU.LANGUAGE,
+          prompt: OPENAI_PROMPTS.RU.TRANSCRIPTION_PROMPT,
         },
         // No retry (FT-145): the file goes up as a stream, which cannot be sent a second time
         { maxRetries: 0 }
@@ -116,8 +114,7 @@ export class OpenAITranscriptionService implements TranscriptionService {
     try {
       // The user's day, not the UTC one: before 05:00 in Tashkent that is still yesterday (FT-175)
       const today = context.today ?? todayDateOnly();
-      const language = AppConfig.DEFAULT_LANGUAGE.toUpperCase() as keyof typeof OPENAI_PROMPTS;
-      const prompts = OPENAI_PROMPTS[language];
+      const prompts = OPENAI_PROMPTS.RU;
 
       // The user's own categories (FT-099), then learned patterns shown in the user's names
       const enhancedUserPrompt = await transactionLearning.getEnhancedPrompts(
@@ -163,7 +160,7 @@ export class OpenAITranscriptionService implements TranscriptionService {
    */
   async categoryOfMerchant(merchant: string, context: AnalysisContext = {}): Promise<string> {
     try {
-      const prompts = OPENAI_PROMPTS[AppConfig.DEFAULT_LANGUAGE.toUpperCase() as keyof typeof OPENAI_PROMPTS];
+      const prompts = OPENAI_PROMPTS.RU;
       const userPrompt = await transactionLearning.getEnhancedPrompts(
         prompts.USER_MERCHANT_CATEGORY(buildExpenseCategoryPrompt(context.categories)),
         context.presetNames
