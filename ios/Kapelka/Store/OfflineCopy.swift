@@ -128,8 +128,9 @@ struct OfflineCopy: Sendable {
     /// note holds the server's values of its records — and the server numbers Home showed instead of its own (#521).
     /// Those of `account`, the one now signed in, stay.
     func accountChanged(to account: String?) async {
-        // The server numbers Home showed are of the copy just erased: another account's cursor may come to equal them
-        numbers.setServerCursor(nil)
+        // The server numbers Home showed are of the copy just erased. A check still running may write them again: tied
+        // to that account, they never count for another's copy (#528)
+        numbers.setServerNumbers(nil)
         await queue.dropSessionOperations(keeping: account)
     }
 

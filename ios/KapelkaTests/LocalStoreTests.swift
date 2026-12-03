@@ -138,6 +138,38 @@ struct LocalStoreTests {
         #expect(try await harness.store.record("rec-1")?.deletedAt == "2026-12-02T10:00:00.000Z")
     }
 
+    @Test("ответ на запись не из копии, тот же ответ и удаление без строк копию не меняют: сверка идёт (#528)")
+    func answerWithoutChange() async throws {
+        let harness = try StoreHarness()
+        try await harness.seeded()
+        let before = await harness.store.revision
+
+        try await harness.store.putAnswer(CopyFixtures.record("rec-missing", seq: 0, categoryId: CopyFixtures.cafe))
+        try await harness.store.putAnswer(CopyFixtures.record("rec-1", seq: 0))
+        try await harness.store.markDeleted("rec-missing", at: "2026-12-02T10:00:00.000Z")
+
+        #expect(await harness.store.revision == before)
+        #expect(try await harness.store.asSynced() != nil)
+        #expect(try await harness.store.record("rec-missing") == nil)
+    }
+
+    @Test("ответ, который меняет строку, и первое удаление двигают revision; второе удаление — нет (#528)")
+    func answerWithChange() async throws {
+        let harness = try StoreHarness()
+        try await harness.seeded()
+        let before = await harness.store.revision
+
+        try await harness.store.putAnswer(CopyFixtures.record("rec-1", seq: 0, categoryId: CopyFixtures.cafe))
+        #expect(await harness.store.revision == before + 1)
+
+        try await harness.store.markDeleted("rec-1", at: "2026-12-02T10:00:00.000Z")
+        #expect(await harness.store.revision == before + 2)
+
+        try await harness.store.markDeleted("rec-1", at: "2026-12-03T10:00:00.000Z")
+        #expect(await harness.store.revision == before + 2)
+        #expect(try await harness.store.record("rec-1")?.deletedAt == "2026-12-02T10:00:00.000Z")
+    }
+
     @Test("полная загрузка занимает место копии целиком")
     func adopt() async throws {
         let harness = try StoreHarness()

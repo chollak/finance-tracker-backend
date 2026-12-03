@@ -164,6 +164,7 @@ actor LocalStore {
     func asSynced() throws(StoreError) -> SyncedCopy? {
         guard let syncedRevision, syncedRevision == revision else { return nil }
         return SyncedCopy(
+            owner: try meta().owner,
             checks: try checks(), accounts: try accounts(), records: try records(), moves: try moves(),
             usdRate: try usdRate()
         )
@@ -251,22 +252,28 @@ actor LocalStore {
     }
 
     /// The server's answer to an edit or «Вернуть» (раздел 3): the copy shows it at once, before the next page. The row
-    /// keeps its number: the page that brings the change writes it whole.
+    /// keeps its number: the page that brings the change writes it whole. A record not in the copy, or one the answer
+    /// leaves as it is, is no change: the check after the last page still counts this copy (#528).
     func putAnswer(_ record: CopyRecord) throws(StoreError) {
         let database = try database()
-        try database.transaction { () throws(StoreError) in
-            guard let existing = try self.record(record.id) else { return }
+        let written = try database.transaction { () throws(StoreError) -> Bool in
+            guard let existing = try self.record(record.id) else { return false }
             var fresh = record
             fresh.seq = existing.seq
+            guard fresh != existing else { return false }
             try insert(fresh, into: database)
+            return true
         }
-        changed()
+        if written { changed() }
     }
 
-    /// The server deleted the record (`DELETE` answered, or 404 «уже удалена»): it is deleted in the copy at once.
+    /// The server deleted the record (`DELETE` answered, or 404 «уже удалена»): it is deleted in the copy at once. A
+    /// record not in the copy, or deleted already, is no change (#528).
     func markDeleted(_ id: String, at moment: String) throws(StoreError) {
-        try database().run("UPDATE records SET deleted_at = COALESCE(deleted_at, ?) WHERE id = ?", [.text(moment), .text(id)])
-        changed()
+        let touched = try database().update(
+            "UPDATE records SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL", [.text(moment), .text(id)]
+        )
+        if touched > 0 { changed() }
     }
 
     /// The copy of `other` — a full load (раздел 2, `reset`; раздел 5) — takes the place of this one in one transaction:

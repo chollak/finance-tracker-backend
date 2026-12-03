@@ -113,6 +113,8 @@ extension CopyAccount {
 
 /// The copy as the last synchronisation left it (`LocalStore.asSynced`): what the check counts against its `checks`.
 struct SyncedCopy: Sendable {
+    /// The account the copy is of (`meta.owner`): the server numbers the check finds are of it (#528).
+    let owner: String?
     let checks: JSONValue?
     let accounts: [CopyAccount]
     let records: [CopyRecord]

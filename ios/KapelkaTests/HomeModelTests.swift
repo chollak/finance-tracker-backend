@@ -47,6 +47,40 @@ struct HomeModelTests {
         #expect(after.expense.value == "\(Self.minus)30\(Self.nbsp)000")
     }
 
+    /// The server counted «Карта» as 20 000 сум of expenses, the copy as 25 000.
+    private static let differentChecks = JSONValue.object([
+        "cursor": .number(10),
+        "accounts": .array([.object(["id": .string(CopyFixtures.card), "balanceMinor": .number(-2_000_000)])]),
+        "totalMinor": .number(-2_000_000),
+        "month": .object([
+            "from": .string("2026-12-01"), "to": .string("2026-12-31"), "incomeMinor": .number(0),
+            "expenseMinor": .number(2_000_000), "needsReviewCount": .number(0),
+        ]),
+    ])
+
+    @Test(
+        "числа сервера — только для копии того аккаунта, для которого их нашла сверка; курсор другого не действует (#528)",
+        arguments: [CopyFixtures.owner, CopyFixtures.otherOwner]
+    )
+    func serverNumbersOfAccount(_ counted: String) async throws {
+        let harness = try OfflineHarness()
+        try await harness.seeded()
+        try await harness.store.apply(
+            SyncPage(epoch: "epoch-1", cursor: 10, checks: Self.differentChecks), owner: CopyFixtures.owner,
+            generation: harness.store.generation, at: Date()
+        )
+        let home = Self.home(harness, memory: MemoryBalanceCheck(serverNumbers: ServerNumbers(owner: counted, cursor: 10)))
+
+        await home.reload()
+
+        guard case let .ready(summary) = home.state else {
+            Issue.record("главная не прочиталась: \(home.state)")
+            return
+        }
+        let shown = counted == CopyFixtures.owner ? "20" : "25"
+        #expect(summary.card.amount == "\(Self.minus)\(shown)\(Self.nbsp)000")
+    }
+
     @Test("фраза в очереди — строкой «1 в очереди», суммы те же")
     func queuedPhrase() async throws {
         let harness = try OfflineHarness()
