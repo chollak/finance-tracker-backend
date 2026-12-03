@@ -1,5 +1,6 @@
 import { randomUUID } from 'crypto';
 import { Result, ResultHelper } from '../../../shared/domain/types/Result';
+import { isFieldsObject } from '../../../shared/domain/types/fieldsObject';
 import { ConflictError, NotFoundError, ValidationError, StorageError } from '../../../shared/domain/errors/AppError';
 import { getLogger, LogCategory } from '../../../shared/application/logging';
 import { isMinorInteger } from '../../../shared/domain/money/money';
@@ -58,6 +59,10 @@ export class CreateAccountUseCase {
    */
   async execute(input: { userId: string; body: Record<string, unknown> }): Promise<Result<Account>> {
     const { body } = input;
+    // An array has keys too («0»): it is not an object of fields (#612)
+    if (!isFieldsObject(body)) {
+      return ResultHelper.failure(new ValidationError('Send an object { name, kind, currency }'));
+    }
     const unknown = Object.keys(body).filter(field => !NEW_ACCOUNT_FIELDS.includes(field));
     if (unknown.length > 0) {
       return ResultHelper.failure(new ValidationError(`${unknown.join(', ')} cannot be set`));
@@ -118,7 +123,7 @@ export class UpdateAccountUseCase {
    * goes with the currency change, never on its own — a balance that is off is set right by an adjustment.
    */
   async execute(input: { userId: string; accountId: string; body: Record<string, unknown> }): Promise<Result<Account>> {
-    const fields = Object.keys(input.body);
+    const fields = isFieldsObject(input.body) ? Object.keys(input.body) : [];
     const unknown = fields.filter(field => !EDITABLE.includes(field));
     if (fields.length === 0 || unknown.length > 0) {
       return ResultHelper.failure(new ValidationError(

@@ -359,6 +359,18 @@ describe('categories in the database (FT-099)', () => {
         expect(names).not.toContain('Спорт');
       });
 
+      // #612: an array body is not an object of fields — not «0 cannot be set»
+      it('refuses an array body on POST and PATCH with what to send', async () => {
+        const created = await as('POST', '/api/categories', [{ type: 'expense', name: 'Спорт', color: 'sky' }]);
+        expect(created.status).toBe(400);
+        expect(created.body.error).toMatchObject({ code: 'VALIDATION_ERROR', message: 'Send an object { type, name, color }' });
+
+        const cafe = (await as('GET', '/api/categories?type=expense')).body.data.find((c: { name: string }) => c.name === 'Кафе');
+        const patched = await as('PATCH', `/api/categories/${cafe.id}`, [{ name: 'Рестораны' }]);
+        expect(patched.status).toBe(400);
+        expect(patched.body.error).toMatchObject({ code: 'VALIDATION_ERROR', message: 'Send name, color or isHidden' });
+      });
+
       it('renames, recolours and hides; «Другое» is never hidden; another user\'s category is not found', async () => {
         const list = (await as('GET', '/api/categories?type=expense')).body.data;
         const cafe = list.find((c: { name: string }) => c.name === 'Кафе');

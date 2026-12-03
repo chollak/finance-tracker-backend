@@ -450,6 +450,33 @@ describe('a message Telegram sends again after a restart (FT-167)', () => {
       expect(undoReplies()).toEqual([expect.stringContaining('Такси')]);
     });
 
+    // #421, #612: the reply went out and its number is kept; the stop came while the confirmation was redrawn
+    it('/undo killed once its reply went out: the repeat sends no second one and redraws the confirmation', async () => {
+      await deliver({ message_id: 10, text: 'кофе 25 тысяч' });
+      await deliver({ message_id: 11, text: 'такси 30 тысяч' });
+      const taxiConfirmation = lastBotMessage();
+      const log = runningLog();
+      const save = log.save.bind(log);
+      const reached = new Promise<void>(resolve => {
+        jest.spyOn(log, 'save').mockImplementation(async (message, change) => {
+          const saved = await save(message, change);
+          // The number of the reply is kept: the next redraw is where the process is killed
+          if (change.state?.undoMessageId !== undefined) void stand.hang('editMessageText').then(resolve);
+          return saved;
+        });
+      });
+      await deliverUntilKilled({ reached }, { message_id: 12, text: '/undo' });
+      expect(undoReplies()).toHaveLength(1);
+      expect(stand.labelsOf(taxiConfirmation).flat()).not.toContain('Вернуть');
+
+      await restart();
+      await deliver({ message_id: 12, text: '/undo' });
+
+      expect(undoReplies()).toHaveLength(1);
+      expect(stand.labelsOf(taxiConfirmation).flat()).toContain('Вернуть');
+      expect(await live()).toEqual(['кофе']);
+    });
+
     // #318: /undo that closed a question with nothing written cancelled no record — nor does its repeat
     describe('/undo of a question with nothing written (#318)', () => {
       const noAmount = { description: 'такси', category: 'Транспорт', type: 'expense', date: today };
@@ -557,6 +584,21 @@ describe('a message Telegram sends again after a restart (FT-167)', () => {
         await deliver({ message_id: 12, text: '/undo' });
 
         expect(notWritten()).toEqual(['Не записал «Такси».']);
+        expect(stand.textOf(question)).toBe('«Такси» — пропустил.');
+        expect(stand.labelsOf(question)).toEqual([]);
+        expect(await live()).toEqual(['кофе']);
+      });
+
+      // #612: the reply «Не записал …» refused by Telegram — the question is still redrawn closed, not left with its button
+      it('its reply refused: the question is redrawn closed all the same', async () => {
+        await deliver({ message_id: 10, text: 'кофе 25 тысяч' });
+        await deliver({ message_id: 11, text: 'такси' });
+        const question = lastBotMessage();
+        stand.refuse('sendMessage', new Error('network'), { times: 1 });
+
+        await deliver({ message_id: 12, text: '/undo' });
+
+        expect(notWritten()).toHaveLength(0);
         expect(stand.textOf(question)).toBe('«Такси» — пропустил.');
         expect(stand.labelsOf(question)).toEqual([]);
         expect(await live()).toEqual(['кофе']);

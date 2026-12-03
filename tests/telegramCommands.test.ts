@@ -402,6 +402,20 @@ describe('bot commands (FT-124)', () => {
     expect(telegram.setMyCommands).toHaveBeenCalledWith(BOT_COMMANDS);
   });
 
+  // #421, #612: Telegraf compares a string trigger case by case; a command's name in any case is that command
+  it.each([
+    ['/Today', '/today'],
+    ['/MONTH', '/month'],
+    ['/Start', '/start'],
+  ])('%s answers as %s', async (written, command) => {
+    await record('2026-10-14', 'Продукты', 600_000);
+
+    const answers = await send(written);
+
+    expect(answers.map(answer => answer.text)).not.toContain(RU.commands.unknown);
+    expect(answers).toEqual(await send(command));
+  });
+
   it('a menu Telegram refuses does not stop the bot', async () => {
     await expect(setCommandMenu({ setMyCommands: jest.fn().mockRejectedValue(new Error('network')) } as any)).resolves.toBeUndefined();
     await expect(setCommandMenu({} as any)).resolves.toBeUndefined();
