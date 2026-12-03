@@ -91,12 +91,14 @@ describe('a variable of the shell or CI does not decide a test (#406)', () => {
     ['`=` and a run of spaces', `a = ${' '.repeat(160_000)}`],
     ['names with types, `=` and a run of spaces', `${'a: '.repeat(60)}= ${' '.repeat(160_000)}`],
   ])('reads a long line in linear time: %s', (_name, text) => {
-    // The line is built in the table above, before the clock starts: only the search is timed
+    // The line is built in the table above, before the clock starts: only the search is timed. A quadratic
+    // pattern takes seconds to tens of seconds here; a linear one, tens of ms locally and under 100 ms on a
+    // loaded CI runner — 1 s keeps the two apart without failing on a slow machine
     const started = performance.now();
 
     keysReadIn(text);
 
-    expect(performance.now() - started).toBeLessThan(50);
+    expect(performance.now() - started).toBeLessThan(1000);
   });
 
   it('every variable the application reads is cleared before each test file, or named as kept', () => {
