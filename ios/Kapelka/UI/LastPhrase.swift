@@ -30,6 +30,8 @@ struct LastPhrase: Equatable, Sendable {
             case notFound
             /// 400.
             case refused
+            /// «Не уходит» (#610): Kapelka failed on it five times running.
+            case stuck
         }
 
         /// Under «Записал, проверь»: why the server is unsure, as far as the phone knows.
@@ -58,6 +60,8 @@ struct LastPhrase: Equatable, Sendable {
         case fromPhone(UUID)
         /// Written: `DELETE` of each live record of the phrase, «Удалено N · Вернуть» on the bar (FT-221).
         case onServer([RecordsNotice.Item])
+        /// «Не уходит» (#610): «Убрать» — it goes from the phone as a waiting one does.
+        case stuck(UUID)
     }
 
     /// What the card's own «Удалить» could not do, said under the phrase while it still waits.
@@ -101,6 +105,8 @@ struct LastPhrase: Equatable, Sendable {
     /// «Отправить сейчас»: it waits for a network or the server, or went before with no reason kept, and a try now may
     /// go.
     let offersSendNow: Bool
+    /// «Отправить ещё раз»: the phrase does not go (#610); the tap makes it wait again.
+    let offersRetry: Bool
 
     /// What changes when the phrase moves on — a new phrase, «Отправляю…» → «Записал»: then the screen brings the card
     /// into sight over the keyboard (review of PR #171).
@@ -159,8 +165,20 @@ struct LastPhrase: Equatable, Sendable {
             return LastPhrase(id: capture.clientId, heard: heard(capture.text), lines: [line])
         case .sent:
             return written(capture, context)
+        case .stuck:
+            let line = Line(id: "way", kind: .stuck, text: stuckText, explanation: nil, record: nil)
+            return LastPhrase(
+                id: capture.clientId,
+                heard: heard(capture.text),
+                lines: [line],
+                deletion: .stuck(capture.clientId),
+                offersRetry: true
+            )
         }
     }
+
+    /// «Не уходит — сервер 5 раз подряд ответил ошибкой».
+    static let stuckText = "Не уходит — сервер \(CaptureQueue.internalErrorLimit) раз подряд ответил ошибкой"
 
     // MARK: On the phone
 
@@ -328,7 +346,8 @@ struct LastPhrase: Equatable, Sendable {
         note: String? = nil,
         deletion: Deletion? = nil,
         opensSettings: Bool = false,
-        offersSendNow: Bool = false
+        offersSendNow: Bool = false,
+        offersRetry: Bool = false
     ) {
         self.id = id
         self.heard = heard
@@ -338,5 +357,6 @@ struct LastPhrase: Equatable, Sendable {
         self.deletion = deletion
         self.opensSettings = opensSettings
         self.offersSendNow = offersSendNow
+        self.offersRetry = offersRetry
     }
 }

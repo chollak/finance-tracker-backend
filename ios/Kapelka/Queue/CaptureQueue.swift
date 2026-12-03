@@ -8,6 +8,8 @@ import os
 actor CaptureQueue {
     /// Sent and refused records kept for the list on the main screen (FT-178). Pending ones are never dropped.
     static let keptFinished = 50
+    /// Kapelka's own `500 INTERNAL_ERROR` answers to one record, running, after which it is «Не уходит» (#610).
+    static let internalErrorLimit = 5
 
     private static let logger = Logger(subsystem: "kapelka", category: "queue")
 
@@ -132,12 +134,14 @@ actor CaptureQueue {
     /// Deletes a waiting record, so it is never sent: the record as it left, with whether the server may have written
     /// it already (FT-256); `nil` when it does not wait any more. One whose request is out right now is not deleted: a
     /// timeout or a lost connection does not say whether the server wrote it, and the phone must not hide a record that
-    /// may exist.
+    /// may exist. «Убрать» of one that does not go (#610) is this too.
     func remove(_ clientId: UUID) throws -> Capture? {
         guard loadIfNeeded() else { throw QueueError.unavailable }
         guard
             current.sendingId != clientId,
-            let index = current.captures.firstIndex(where: { $0.clientId == clientId && $0.state == .pending })
+            let index = current.captures.firstIndex(where: {
+                $0.clientId == clientId && ($0.state == .pending || $0.state == .stuck)
+            })
         else { return nil }
         var next = current
         let removed = next.captures.remove(at: index)
@@ -148,6 +152,21 @@ actor CaptureQueue {
         try store.save(next)
         publish(next)
         return removed
+    }
+
+    /// «Отправить ещё раз» (#610): a record that does not go waits again, its count from zero, in its old place — the
+    /// oldest goes first. `false` for any other record. The caller sends the queue.
+    func retry(_ clientId: UUID) throws -> Bool {
+        guard loadIfNeeded() else { throw QueueError.unavailable }
+        guard let index = current.captures.firstIndex(where: { $0.clientId == clientId && $0.state == .stuck }) else {
+            return false
+        }
+        var next = current
+        next.captures[index].state = .pending
+        next.captures[index].internalErrors = 0
+        try store.save(next)
+        publish(next)
+        return true
     }
 
     /// «Убрать» (FT-220): takes a record the server refused or found no operation in off the phone. Neither wrote
@@ -323,7 +342,8 @@ actor CaptureQueue {
     /// before. A `retryLater` — a 5xx or a 429 among them — stops the pass, so nothing in it is cut short after one.
     private static func isAnswer(_ outcome: SendOutcome) -> Bool {
         switch outcome {
-        case .sent, .rejected, .tokenRefused: true
+        // A 500 of Kapelka: the PC is up. Below the limit the pass stops on it all the same (`apply`)
+        case .sent, .rejected, .tokenRefused, .internalError: true
         case .retryLater, .notConfigured: false
         }
     }
@@ -502,6 +522,21 @@ actor CaptureQueue {
             next.notBefore = after.map { now().addingTimeInterval($0) }
             next.wait = wait
             goOn = false
+        case .internalError:
+            capture.attempts += 1
+            capture.internalErrors += 1
+            // The server may fail after the write; the same `clientId` makes the next try safe
+            capture.mayBeOnServer = true
+            next.notBefore = nil
+            if capture.internalErrors >= Self.internalErrorLimit {
+                // «Не уходит»: the records after it go on in this pass. The server answered, so no reason to keep
+                capture.state = .stuck
+                next.wait = nil
+                goOn = true
+            } else {
+                next.wait = .noAnswer
+                goOn = false
+            }
         case .tokenRefused:
             capture.attempts += 1
             next.tokenRefused = true
@@ -515,7 +550,8 @@ actor CaptureQueue {
     }
 
     private static func trimmed(_ state: QueueState) -> QueueState {
-        let finished = state.captures.filter { $0.state != .pending }
+        // Only the server's final answers: one that does not go is not done with — it may still be sent or taken off
+        let finished = state.captures.filter { $0.state == .sent || $0.state == .rejected }
         guard finished.count > keptFinished else { return state }
         let dropped = Set(finished.prefix(finished.count - keptFinished).map(\.clientId))
         var next = state

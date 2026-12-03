@@ -113,6 +113,17 @@ final class AppModel {
         }
     }
 
+    /// «Отправить ещё раз» of a record that does not go (#610): it waits again and the queue sends; `nil` or what to tell.
+    func retry(_ id: UUID) async -> String? {
+        do {
+            guard try await services.queue.retry(id) else { return nil }
+        } catch {
+            return "Не отправилось: \(error.localizedDescription)"
+        }
+        Task { [queue = services.queue] in await queue.flush() }
+        return nil
+    }
+
     /// «Убрать» a row the server wrote nothing for; `nil` or what to tell.
     func dismiss(_ id: UUID) async -> String? {
         do {
