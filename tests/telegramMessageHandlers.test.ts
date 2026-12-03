@@ -295,7 +295,9 @@ describe('Telegram message handlers', () => {
         expect(replyText(reply)).toBe(`«Машина» — сумма больше 1${NB}000${NB}000${NB}000, не записал.`);
       });
 
-      it('a phrase saved in part: confirms what is written, names what is not and asks to send only that again', async () => {
+      // #608: a phrase is written by one statement, so `not_saved` is no longer sent; one from an older server is read
+      // as a refusal — never «Записал не всё… отправьте заново только это» (#609)
+      it('`not_saved` from an older server: confirms what is written and names the rest as not written', async () => {
         const partly: QuickCaptureResult = {
           ...captureResult([captured()]),
           notWritten: [{ description: 'кофе', reason: 'not_saved' }, { description: 'хлеб', reason: 'not_saved' }],
@@ -308,7 +310,7 @@ describe('Telegram message handlers', () => {
         expect(reply).toHaveBeenCalledTimes(2);
         expect(replyText(reply, 0)).toContain(`<b>Расход ${MINUS}18${NB}000${NB}сум</b>`);
         expect(replyText(reply, 1)).toBe(
-          'Записал не всё. Не получилось записать: «Кофе», «Хлеб».\nОтправьте заново только это — остальное уже записано.'
+          '«Кофе» — запись не прошла проверку, не записал.\n«Хлеб» — запись не прошла проверку, не записал.'
         );
         expect(replyText(reply, 1)).not.toMatch(EMOJI);
         expect(replyText(reply, 1)).not.toContain('Такси');
