@@ -80,7 +80,7 @@ export function HomeSkeletonView({ slow, onRetry, onOffline }: HomeSkeletonViewP
               <span className="flex h-12 items-center">
                 <SkeletonBlock radius="tile" className="h-11 w-[220px] max-w-full bg-hero-track" />
               </span>
-              <span className="-mb-1.5 flex h-touch items-center justify-between gap-3">
+              <span className="-mb-1.5 flex min-h-touch items-center justify-between gap-3">
                 <SkeletonBlock className="h-3.5 w-[132px] bg-hero-track" />
                 <SkeletonBlock className="h-3.5 w-[96px] bg-hero-track" />
               </span>

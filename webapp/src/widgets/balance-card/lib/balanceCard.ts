@@ -70,10 +70,7 @@ export function balanceCardModel(
 ): BalanceCardModel {
   const accounts = visibleAccounts(overview.accounts);
   const currency = shownCurrency(display);
-  const totalMoney: Money = {
-    minor: currency === 'USD' ? totalInUsdMinor(accounts, display.rateMinor!) : overview.totalMinor,
-    currency,
-  };
+  const totalMoney = cardTotal(overview, accounts, currency, display.rateMinor);
   const main = defaultRecordAccount(overview.accounts, defaultAccountId) ?? accounts[0] ?? null;
   const large = main ? accountMoney(main, currency, display.rateMinor) : totalMoney;
   const totalShown = accounts.length > 1;
@@ -96,18 +93,32 @@ export function balanceCardModel(
       value: formatMinor(account.balanceMinor, account.currency),
     })),
     // In dollars the dollar accounts are counted as they are, so nothing is left out
-    missingRateNote: totalShown && overview.missingRate && currency === 'UZS' ? 'Доллары не вошли в итог: курса пока нет' : null,
+    missingRateNote: totalShown && totalMoney.currency === 'UZS' && overview.missingRate ? 'Доллары не вошли в итог: курса пока нет' : null,
   };
 }
 
 /**
- * The large amount never wraps: a long one gets a smaller size (`balance` 46px → `balance-sm` 38px → 30px).
- * Up to 11 signs («974 300 000») fit beside «сум» on a 390px screen at 46px.
+ * The total under the large amount. In dollars — `totalInUsdMinor`; in сум — `totalMinor` of the server. Only
+ * dollar accounts and no rate (#409): the server's сум total is 0 with every account left out of it, so the
+ * card totals them in dollars as they are — nothing to convert, nothing left out.
+ */
+function cardTotal(overview: AccountsOverview, accounts: readonly Account[], currency: Currency, rateMinor: number | null): Money {
+  if (currency === 'USD') return { minor: totalInUsdMinor(accounts, rateMinor!), currency };
+  const dollarsOnly = overview.missingRate && accounts.every((account) => account.currency === 'USD');
+  if (dollarsOnly) return { minor: accounts.reduce((total, account) => total + account.balanceMinor, 0), currency: 'USD' };
+  return { minor: overview.totalMinor, currency };
+}
+
+/**
+ * The large amount never wraps: a long one gets a smaller size — `balance` 46px, `balance-sm` 38px, 30px, 26px.
+ * The amount, 8px and the unit fit in the card's 318px at 390px (measured, #409): at 46px up to 11 signs
+ * («974 300 000», 298px), at 38px up to 14 (303px), at 30px up to 18 (307px). «USD» is 6px wider than «сум».
  */
 export function balanceAmountClass(amount: string): string {
   if (amount.length <= 11) return 'type-balance';
-  if (amount.length <= 15) return 'type-balance-sm';
-  return 'text-[30px] leading-[1.05] font-bold tracking-[-1px] tabular-nums';
+  if (amount.length <= 14) return 'type-balance-sm';
+  if (amount.length <= 18) return 'text-[30px] leading-[1.05] font-bold tracking-[-1px] tabular-nums';
+  return 'text-[26px] leading-[1.05] font-bold tracking-[-0.8px] tabular-nums';
 }
 
 export type SpendShare =
