@@ -46,8 +46,9 @@
 Клиенты читают обе: webapp — `readServerError` (`webapp/src/shared/api/readServerError.ts`), iOS — `ServerError`
 (`ios/Kapelka/Queue/ServerError.swift`). Один `code` бывает в обеих формах — `403 ACCESS_NOT_ALLOWED`, `404 NOT_FOUND` и
 `500 INTERNAL_ERROR` (строки таблицы ниже). Общий обработчик (`errorHandler`) отвечает плоско и ошибке с кодом
-(`AppError`) — её `code` и статусом, но обработчики маршрутов ловят свои ошибки сами (`handleControllerError`), поэтому
-ошибку с кодом клиент видит вложенной.
+(`AppError`) — её `code`, статусом и её `context` рядом (`{ success: false, error, code, context, timestamp }`): `404
+NOT_FOUND` из него несёт тот же `context.resource`, что вложенная (#612). Но обработчики маршрутов ловят свои ошибки сами
+(`handleControllerError`), поэтому ошибку с кодом клиент видит вложенной.
 
 **Что не найдено — `context.resource` (#359).** Вложенная `404 NOT_FOUND` несёт `error.context.resource` — ключ для
 программы, не для показа:
@@ -675,7 +676,8 @@ Shortcut не открывает — `401`, как без входа.
 `POST /api/accounts` — `{ name, kind: "cash"|"card", currency: "UZS"|"USD", openingBalanceMinor?, openingDate? }`
 → `201`. «Сколько на нём сейчас» — начальный остаток на дату открытия (по умолчанию сегодня), не доход. Другое
 поле в теле — `400 VALIDATION_ERROR` «isHidden cannot be set», счёт не создаётся (#360: раньше лишнее молча
-отбрасывалось; так же, как у `POST /api/categories`).
+отбрасывалось; так же, как у `POST /api/categories`). Тело-массив — `400` «Send an object { name, kind, currency }»,
+у `PATCH` — «Send name, kind, currency, isHidden or openingBalanceMinor» (#612).
 
 `PATCH /api/accounts/:id` — любое из `{ name, kind, currency, isHidden }`. С новой валютой можно прислать
 `openingBalanceMinor` — остаток, введённый заново в этой валюте (FT-118, «Изменить» на экране счёта: «Валюта
@@ -827,6 +829,7 @@ matches»). Чужой счёт — `404`. Денег на счёте серве
 
 `POST /api/categories` — `{ type, name, color }` → `201`. Своя категория встаёт перед «Другое». Другое поле в теле —
 `400 VALIDATION_ERROR` «isHidden cannot be set», категория не создаётся (#276: раньше лишнее молча отбрасывалось).
+Тело-массив — `400` «Send an object { type, name, color }», у `PATCH` — «Send name, color or isHidden» (#612).
 
 `PATCH /api/categories/:id` — любое из `{ name, color, isHidden }`. Тип не меняется: другое поле — `400 VALIDATION_ERROR`
 «type cannot be changed».
