@@ -1,3 +1,5 @@
+import { CLEARED_ENV_KEYS } from './clearedEnvKeys';
+
 /**
  * Runs before every test file.
  *
@@ -7,13 +9,14 @@
  * of the loader takes the real one back with `jest.unmock` (`tests/loggerEnvironment.test.ts`). The guard:
  * `tests/envFileStaysOutOfJest.test.ts`.
  *
- * What a shell or CI exports still reaches the tests, so the values that change who is let in stay pinned: an empty
- * ALLOWED_TELEGRAM_IDS keeps a list from closing access in tests that sign in as test users; tests of the list set it
- * themselves (FT-153). The same for the iPhone Shortcut (FT-155): a capture token and owner would bind every Shortcut
- * test to that owner. Tests of the Shortcut set them themselves.
+ * Nor does the shell or CI decide (#406): ENABLE_TELEGRAM_POLLING=false exported there failed the same 22 tests, and
+ * NODE_ENV=production hundreds. So NODE_ENV is `test` and every other variable the application reads is removed —
+ * a test that needs one sets it itself. TEST_LOGS stays: it only shows the log lines. The list is kept whole by
+ * `tests/shellEnvStaysOutOfJest.test.ts`.
  */
 jest.mock('../../src/shared/infrastructure/config/loadEnvironment', () => ({}));
 
-process.env.ALLOWED_TELEGRAM_IDS = '';
-process.env.SHORTCUT_CAPTURE_TOKEN = '';
-process.env.SHORTCUT_CAPTURE_OWNER = '';
+process.env.NODE_ENV = 'test';
+for (const key of CLEARED_ENV_KEYS) {
+  delete process.env[key];
+}

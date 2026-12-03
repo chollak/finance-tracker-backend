@@ -3,8 +3,8 @@ describe('startTelegramBot', () => {
 
   beforeEach(() => {
     jest.resetModules();
-    // Pinned: a value in a local .env.local must not change the backoff the tests count on
-    process.env = { ...originalEnv, TG_BOT_API_KEY: 'test-token', TELEGRAM_POLLING_MAX_RETRIES: '5', TELEGRAM_POLLING_RETRY_BASE_MS: '5000' };
+    // The backoff the tests count on is the default 5 × 5000 ms: tests/setup/env.ts clears TELEGRAM_POLLING_* (#406)
+    process.env = { ...originalEnv, TG_BOT_API_KEY: 'test-token' };
   });
 
   afterEach(() => {

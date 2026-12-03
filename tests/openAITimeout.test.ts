@@ -18,10 +18,10 @@ function hangingFetch() {
   );
 }
 
-/** Both values set here, so a developer's `.env.local` never decides the test. */
+/** Without OPENAI_MAX_RETRIES the default of one retry: tests/setup/env.ts clears both variables first (#406). */
 function loadService(env: Record<string, string>) {
   const saved = { ...process.env };
-  Object.assign(process.env, { OPENAI_MAX_RETRIES: '1', ...env });
+  Object.assign(process.env, env);
   let loaded: typeof import('../src/modules/voiceProcessing/infrastructure/openAITranscriptionService');
   jest.isolateModules(() => {
     loaded = require('../src/modules/voiceProcessing/infrastructure/openAITranscriptionService');
@@ -65,7 +65,7 @@ describe('OpenAI timeout and retries (FT-145)', () => {
   });
 
   it.each([
-    // Empty, not missing: dotenv does not fill a key that is set, so a developer's `.env.local` stays out
+    [{}, 20_000, 1],
     [{ OPENAI_TIMEOUT_MS: '', OPENAI_MAX_RETRIES: '' }, 20_000, 1],
     [{ OPENAI_TIMEOUT_MS: 'abc', OPENAI_MAX_RETRIES: '-1' }, 20_000, 1],
     [{ OPENAI_TIMEOUT_MS: '0', OPENAI_MAX_RETRIES: '1.5' }, 20_000, 1],

@@ -42,13 +42,61 @@ describe('Jest does not read the env file (#393)', () => {
     expect(process.env.LOG_LEVEL).toBeUndefined();
   });
 
-  it('the file is not even looked for', () => {
-    const exists = jest.spyOn(fs, 'existsSync');
+  // Every way of looking for or reading a file by name, sync or not: dotenv reads through `fs.readFileSync` too, so a
+  // loader that drops `existsSync` or calls `dotenv.config` straight away is caught as well (#406)
+  const FILE_CALLS = [
+    'existsSync', 'statSync', 'lstatSync', 'accessSync', 'readFileSync', 'openSync', 'createReadStream',
+    'exists', 'stat', 'lstat', 'access', 'readFile', 'open',
+  ] as const;
 
-    loadAppConfigAndLogger();
+  const envFilesTouched = (run: () => void): string[] => {
+    const spies = [
+      ...FILE_CALLS.map((name) => jest.spyOn(fs as unknown as Record<string, (...args: unknown[]) => unknown>, name)),
+      ...(['access', 'stat', 'lstat', 'readFile', 'open'] as const).map((name) =>
+        jest.spyOn(fs.promises as unknown as Record<string, (...args: unknown[]) => unknown>, name)),
+    ];
 
-    const lookedFor = exists.mock.calls.map(([file]) => path.basename(String(file)));
-    expect(lookedFor).not.toContain('.env.local');
-    expect(lookedFor).not.toContain('.env');
+    run();
+
+    return spies
+      .flatMap((spy) => spy.mock.calls.map(([file]) => path.basename(String(file))))
+      .filter((name) => name === '.env' || name === '.env.local');
+  };
+
+  it('the file is neither looked for nor read, in any way', () => {
+    fs.writeFileSync(path.join(dir, '.env.local'), 'MARKER_393=from-file\n');
+    fs.writeFileSync(path.join(dir, '.env'), 'MARKER_393=from-file\n');
+
+    expect(envFilesTouched(loadAppConfigAndLogger)).toEqual([]);
+  });
+
+  describe('the guard itself sees', () => {
+    beforeEach(() => {
+      fs.writeFileSync(path.join(dir, '.env.local'), 'MARKER_393=from-file\n');
+    });
+
+    it('the real loader', () => {
+      const touched = envFilesTouched(() => {
+        jest.isolateModules(() => {
+          jest.requireActual('../src/shared/infrastructure/config/loadEnvironment');
+        });
+      });
+
+      expect(touched).toContain('.env.local');
+    });
+
+    it('dotenv.config called without looking for the file first', () => {
+      const touched = envFilesTouched(() => {
+        jest.isolateModules(() => {
+          require('dotenv').config({ path: path.join(dir, '.env.local') });
+        });
+      });
+
+      expect(touched).toContain('.env.local');
+    });
+
+    it('the file read straight away', () => {
+      expect(envFilesTouched(() => fs.readFileSync(path.join(dir, '.env.local'), 'utf8'))).toContain('.env.local');
+    });
   });
 });
