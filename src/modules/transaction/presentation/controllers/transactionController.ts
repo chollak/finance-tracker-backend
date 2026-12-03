@@ -10,7 +10,7 @@ import { UpdateTransactionWithLearningUseCase } from '../../application/updateTr
 import { Transaction } from '../../domain/transactionEntity';
 import { TransactionValidator } from '../../../../shared/application/validation/transactionValidator';
 import { handleControllerError, handleControllerSuccess, getStringParam } from '../../../../shared/infrastructure/utils/controllerHelpers';
-import { ErrorFactory } from '../../../../shared/domain/errors/AppError';
+import { ErrorFactory, NotFoundError } from '../../../../shared/domain/errors/AppError';
 import { SUCCESS_MESSAGES } from '../../../../shared/domain/constants/messages';
 import { SubscriptionModule } from '../../../subscription/subscriptionModule';
 import { UserModule } from '../../../user/userModule';
@@ -55,8 +55,18 @@ async function verifyTransactionOwnershipWithResult(
     });
     return { success: true, transaction: result.data };
   } catch (error) {
+    // Someone else's record that `GET` does not find — deleted or archived — is `404` here too, as `GET` answers it
+    // (#578): `403` would tell the id exists. Someone else's record `GET` finds stays `403` on every route
+    if (isHiddenFromReaders(result.data)) {
+      return { success: false, error: new NotFoundError('Transaction', transactionId) };
+    }
     return { success: false, error: error as Error };
   }
+}
+
+/** A record `GET /:id` does not find: deleted (FT-105) or archived before #273 (#353). */
+function isHiddenFromReaders(transaction: Transaction): boolean {
+  return Boolean(transaction.deletedAt) || Boolean(transaction.isArchived);
 }
 
 export function createTransactionRouter(
