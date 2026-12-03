@@ -46,9 +46,7 @@ export interface UserSession {
 /**
  * Pending action types for multi-step flows
  */
-export type PendingAction =
-  | { type: 'awaiting_category'; amount: number }
-  | { type: 'awaiting_amount'; category: string };
+export type PendingAction = { type: 'awaiting_amount'; category: string };
 
 /**
  * Extended bot context with modules and session

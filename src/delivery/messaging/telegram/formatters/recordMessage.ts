@@ -1,7 +1,7 @@
 import { TransactionSemanticType } from '../../../../modules/transaction/domain/transactionSemanticType';
 import { RecordMessageMode, RecordMessageState } from '../../../../modules/botMessage/domain/botMessage';
 import { ItemWithoutAmount } from '../../../../modules/voiceProcessing/domain/processedTransaction';
-import { MONTHS_OF, plural } from '../../../../shared/domain/text/russianWords';
+import { MONTHS_OF, NBSP, plural } from '../../../../shared/domain/text/russianWords';
 import { cutText } from '../../../../shared/domain/text/cutText';
 
 /**
@@ -13,7 +13,6 @@ import { cutText } from '../../../../shared/domain/text/cutText';
  *   Наличные · 14 октября         ← account and an absolute date
  */
 
-export const NBSP = ' ';
 export const MINUS = '−';
 
 export interface RecordView {

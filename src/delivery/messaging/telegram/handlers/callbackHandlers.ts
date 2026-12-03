@@ -13,9 +13,6 @@ const logger = createLogger(LogCategory.TELEGRAM);
 export function registerCallbackHandlers(bot: Telegraf<BotContext>) {
   // Quick add category selection
   bot.action(/^quickadd:(.+)$/, handleQuickAdd);
-
-  // Back button (generic)
-  bot.action('back', handleBack);
 }
 
 /**
@@ -65,17 +62,5 @@ async function handleQuickAdd(ctx: BotContext) {
   } catch (error) {
     logger.error('Quick add callback error', error as Error);
     await answerPress(ctx, RU.errors.generic);
-  }
-}
-
-/**
- * Handle back button
- */
-async function handleBack(ctx: BotContext) {
-  try {
-    await ctx.answerCbQuery();
-    await ctx.deleteMessage();
-  } catch (error) {
-    // Ignore errors when deleting message
   }
 }
