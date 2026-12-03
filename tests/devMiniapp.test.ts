@@ -10,7 +10,7 @@ import path from 'path';
  */
 const {
   envFileFor, findCloudflared, isPortListening, isTunnelGone, retryDelayMs, createTunnelSupervisor, tunnelUrlFrom, openTunnel,
-  telegramCall,
+  telegramCall, menuUrl,
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 } = require('../scripts/dev-miniapp.js');
 
@@ -116,6 +116,17 @@ describe('the address of a new quick tunnel', () => {
 
   it('is not known yet while only the first lines of the box have come', () => {
     expect(tunnelUrlFrom([...STARTING, ...CREATED.slice(0, 2)].join('\n'))).toBeNull();
+  });
+});
+
+/**
+ * The address of the menu button: the Mini App knows its user from Telegram's initData, so the address names no one —
+ * no `?userId=<Telegram id>` in the menu, as in the bot's links (#402).
+ */
+describe('the address of the menu button', () => {
+  it('is the tunnel\'s address and the page, without parameters', () => {
+    expect(menuUrl('https://kerry-wait-activated-pro.trycloudflare.com/')).toBe('https://kerry-wait-activated-pro.trycloudflare.com/');
+    expect(menuUrl('https://kerry-wait-activated-pro.trycloudflare.com', '/audit')).toBe('https://kerry-wait-activated-pro.trycloudflare.com/audit');
   });
 });
 

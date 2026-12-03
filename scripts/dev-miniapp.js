@@ -116,10 +116,9 @@ function normalizeBaseUrl(url) {
   return parsed.origin + parsed.pathname.replace(/\/$/, '');
 }
 
-function urlForChat(baseUrl, chatId, menuPath = '/') {
-  const url = new URL(menuPath, normalizeBaseUrl(baseUrl));
-  if (chatId) url.searchParams.set('userId', String(chatId));
-  return url.toString();
+/** The Mini App's address for the menu button: the app knows its user from initData, the address names no one (#402). */
+function menuUrl(baseUrl, menuPath = '/') {
+  return new URL(menuPath, normalizeBaseUrl(baseUrl)).toString();
 }
 
 function requestJson(url, { method = 'GET', body = null, timeoutMs = 15000 } = {}) {
@@ -174,7 +173,7 @@ async function getMenu(token, chatId) {
 }
 
 async function setMenu(token, chatId, baseUrl, text, menuPath = '/') {
-  const appUrl = urlForChat(baseUrl, chatId, menuPath);
+  const appUrl = menuUrl(baseUrl, menuPath);
   const menuButton = {
     type: 'web_app',
     text,
@@ -508,7 +507,7 @@ async function commandRun({ flags }) {
   }
 
   const healthUrl = `${normalizeBaseUrl(flags.url)}/health`;
-  const appUrl = urlForChat(flags.url, chatId);
+  const appUrl = menuUrl(flags.url);
   const status = await probe(appUrl);
   console.log(`Mini App URL: ${appUrl}`);
   console.log(`Public app probe: HTTP ${status}`);
@@ -545,5 +544,5 @@ if (require.main === module) {
 
 module.exports = {
   envFileFor, findCloudflared, isPortListening, isTunnelGone, retryDelayMs, createTunnelSupervisor, tunnelUrlFrom, openTunnel,
-  telegramCall,
+  telegramCall, menuUrl,
 };
