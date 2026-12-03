@@ -32,6 +32,7 @@ import {
   type Currency,
 } from '@/shared/lib/money';
 import { showUndoToast } from '@/shared/lib/undo';
+import { notWrittenNotice } from '@/features/quick-capture';
 import { relativeDayLabel, toLocalDate } from '@/shared/lib/dates';
 
 /** Labels about 30% longer, the way Uzbek ones will be. */
@@ -43,7 +44,13 @@ const LONG: Record<string, string> = {
   'Кафе': 'Кафе и рестораны',
   'Продукты': 'Продукты и рынок',
   'Сумма должна быть числом больше нуля': 'Сумма должна быть числом больше нуля, напишите её цифрами',
+  'машина': 'машина для дачи',
+  'наушники': 'беспроводные наушники',
+  'холодильник': 'холодильник на кухню',
 };
+
+/** Five names the server refused (#571): the toast's title names the ones that fit two lines, then «и ещё N». */
+const REFUSED_NAMES = ['машина', 'наушники', 'холодильник', 'стиральная машина', 'велосипед'];
 
 const CATEGORIES: { name: string; color: PastelColor }[] = [
   { name: 'Продукты', color: 'peach' },
@@ -145,7 +152,7 @@ function Panel({ theme, long }: { theme: 'light' | 'dark'; long: boolean }) {
         </Button>
         <Button
           variant="text"
-          onClick={() => showUndoToast({ kind: 'deleted', title: 'Удалено', detail: `Кафе · ${formatMinor(-14_500_000, 'UZS')}`, undo: () => {} })}
+          onClick={() => showUndoToast({ kind: 'deleted', title: 'Удалено', detail: `${t('Кафе')} · ${formatMinor(-14_500_000, 'UZS')}`, undo: () => {} })}
         >
           Удалить операцию
         </Button>
@@ -155,6 +162,16 @@ function Panel({ theme, long }: { theme: 'light' | 'dark'; long: boolean }) {
           onClick={() => showUndoToast({ kind: 'info', title: 'Не записал: машина', detail: t('Сумма должна быть числом больше нуля') })}
         >
           Не записал
+        </Button>
+        <Button
+          variant="text"
+          onClick={() => {
+            const refused = REFUSED_NAMES.map((name) => ({ description: t(name), reason: 'amount_too_large' }));
+            const notice = notWrittenNotice(refused, []);
+            if (notice) showUndoToast({ kind: 'info', ...notice });
+          }}
+        >
+          Не записал пять
         </Button>
       </Block>
 

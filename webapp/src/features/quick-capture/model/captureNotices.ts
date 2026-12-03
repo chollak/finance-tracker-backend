@@ -46,6 +46,27 @@ function named(names: readonly string[]): string | null {
   return shown.length > 0 ? shown.join(', ') : null;
 }
 
+/**
+ * How many characters a toast's title holds in its two lines (Toast.md, #571): about 35 a line at 14px/800 in the
+ * 390px column, less what a word that does not fit the end of a line leaves empty.
+ */
+export const TOAST_TITLE_BUDGET = 50;
+
+/**
+ * «Не записал: машина, наушники и ещё 3» — the names that fit the title's two lines, then how many more, so none is
+ * lost to the ellipsis without a word. One name at least, however long: the toast cuts that one (#571).
+ */
+function namesTitle(prefix: string, names: readonly string[]): string {
+  const all = `${prefix}${names.join(', ')}`;
+  if (all.length <= TOAST_TITLE_BUDGET) return all;
+  const more = (count: number) => ` и${NBSP}ещё${NBSP}${count}`;
+  let shown = 1;
+  while (shown < names.length - 1 && `${prefix}${names.slice(0, shown + 1).join(', ')}${more(names.length - shown - 1)}`.length <= TOAST_TITLE_BUDGET) {
+    shown += 1;
+  }
+  return `${prefix}${names.slice(0, shown).join(', ')}${more(names.length - shown)}`;
+}
+
 function capitalized(text: string): string {
   return text.charAt(0).toLocaleUpperCase('ru-RU') + text.slice(1);
 }
@@ -65,8 +86,8 @@ export function withoutAmountLine(names: readonly string[]): string | null {
 
 /** The same as a toast, for a phrase that named nothing else: the text stays in the field to add the amount. */
 export function withoutAmountNotice(names: readonly string[]): CaptureNotice | null {
-  const list = named(names);
-  return list ? { title: `Без суммы, не записал: ${list}`, detail: `Напишите ${WITH_AMOUNT}` } : null;
+  const shown = names.map((name) => name.trim()).filter(Boolean);
+  return shown.length > 0 ? { title: namesTitle('Без суммы, не записал: ', shown), detail: `Напишите ${WITH_AMOUNT}` } : null;
 }
 
 /**
@@ -101,7 +122,8 @@ export function notWrittenLines(items: readonly CapturedNotWritten[]): string[] 
 /**
  * The toast for a phrase the server wrote nothing of, some of it refused (#558): the names, and the reason — one for
  * all when they share it. When they differ, the reason of the first only and how many more: the second line of a toast
- * holds two lines at most (Toast.md, #567), and a reason per name would lose the later ones to the ellipsis.
+ * holds two lines at most (Toast.md, #567), and a reason per name would lose the later ones to the ellipsis. The
+ * title holds two lines too: the names that fit, then «и ещё N» (#571).
  * The refused come first, as on the review screen and in the iOS app. Null when nothing was refused.
  */
 export function notWrittenNotice(items: readonly CapturedNotWritten[], withoutAmount: readonly string[]): CaptureNotice | null {
@@ -114,7 +136,7 @@ export function notWrittenNotice(items: readonly CapturedNotWritten[], withoutAm
   const [first, ...rest] = entries;
   const shared = rest.every((entry) => entry.reason === first.reason);
   const detail = shared ? capitalized(first.reason) : `${capitalized(first.name)} — ${first.reason}; ещё${NBSP}${rest.length}`;
-  return { title: `Не записал: ${entries.map((entry) => entry.name).join(', ')}`, detail };
+  return { title: namesTitle('Не записал: ', entries.map((entry) => entry.name)), detail };
 }
 
 /**

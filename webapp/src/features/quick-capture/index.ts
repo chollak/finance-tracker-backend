@@ -22,6 +22,7 @@ export {
   type ReviewSession,
 } from './model/captureReview';
 
+export { notWrittenNotice } from './model/captureNotices';
 export { toCaptureFeedback } from './model/toCaptureFeedback';
 export type { CaptureFeedback, CaptureFeedbackTone } from './model/toCaptureFeedback';
 export {

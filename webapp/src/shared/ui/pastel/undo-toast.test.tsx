@@ -45,4 +45,11 @@ describe('UndoToast', () => {
     const detail = renderWith('Супермаркетгипермаркетмакромаркет · −145 000 сум');
     expect(detail?.className).toContain('[overflow-wrap:anywhere]');
   });
+
+  it('keeps the title to two lines too, a word too long for the line broken (#571)', () => {
+    renderWith('Сумма больше 1 000 000 000');
+    const title = [...container.querySelectorAll('span')].find((span) => span.textContent === 'Не записал: машина');
+    expect(title?.className).toContain('line-clamp-2');
+    expect(title?.className).toContain('[overflow-wrap:anywhere]');
+  });
 });
