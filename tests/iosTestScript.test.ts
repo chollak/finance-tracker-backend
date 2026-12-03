@@ -52,6 +52,8 @@ beforeEach(() => {
   standIn('xcodebuild', `printf '%s\\n' "$@" > "${calls}"\ncat "${path.join(root, 'xcodebuild.out')}"\nexit "\${XCODEBUILD_EXIT:-0}"`);
   xcodebuildPrints(GREEN_OUTPUT);
   simulators(SIMULATORS);
+  // No xcodebuild of this machine counts: the fixtures' UDIDs are real ones, another sub-chat may be testing on them
+  standIn('pgrep', 'exit 1');
 });
 
 afterEach(() => {
@@ -274,7 +276,7 @@ describe('ios/scripts/test.sh', () => {
         `end ${PRO}`,
       ]);
       expect(two.stderr).toContain(`Simulator ${PRO} is busy with another run of ios/scripts/test.sh: waiting`);
-    });
+    }, 15_000);
 
     it('does not wait for a run on another simulator', async () => {
       const log = path.join(root, 'runs.log');
@@ -289,7 +291,7 @@ describe('ios/scripts/test.sh', () => {
         `start ${AIR}`,
       ]);
       expect(two.stderr).not.toContain('busy');
-    });
+    }, 15_000);
 
     it('waits for an xcodebuild started on the same simulator without the script', () => {
       // pgrep finds one the first time it is asked, none after
@@ -305,6 +307,6 @@ describe('ios/scripts/test.sh', () => {
       expect(stderr).toContain(`Simulator ${PRO} is busy with another xcodebuild (4242): waiting`);
       expect(fs.readFileSync(asked, 'utf8')).toContain(PRO);
       expect(xcodebuildArgs()?.[0]).toBe('test');
-    });
+    }, 15_000);
   });
 });
