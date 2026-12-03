@@ -14,6 +14,7 @@ import { downloadVoiceFile, cleanupFile } from '../src/delivery/messaging/telegr
 import { CaptureNotSavedError, HeardTextTooLongError, NoSpeechDetectedError } from '../src/modules/voiceProcessing/domain/voiceErrors';
 import { MAX_CAPTURE_TEXT_LENGTH } from '../src/modules/voiceProcessing/domain/captureTextLimit';
 import { ExternalServiceError, ValidationError } from '../src/shared/domain/errors/AppError';
+import { winstonLogger } from '../src/shared/infrastructure/logging';
 
 // The voice path must not touch the filesystem or Telegram's CDN in tests; transcription itself
 // stays mocked at the use-case level, so no OpenAI call is ever made.
@@ -692,6 +693,25 @@ describe('Telegram message handlers', () => {
         + 'Скажите частями — несколькими голосовыми покороче.'
       );
       expect(incrementUsageExecute).not.toHaveBeenCalled();
+    });
+
+    // #559: an expected refusal — the use case already logged it as a warning; no second line, and no error
+    it('logs no error for a voice heard longer than the API takes', async () => {
+      const error = jest.spyOn(winstonLogger, 'error').mockImplementation(() => winstonLogger);
+      const warn = jest.spyOn(winstonLogger, 'warn').mockImplementation(() => winstonLogger);
+      const { ctx } = createVoiceContext();
+      (ctx as any).modules.voiceModule.getProcessVoiceInputUseCase = () => ({
+        execute: jest.fn().mockRejectedValue(new HeardTextTooLongError(MAX_CAPTURE_TEXT_LENGTH + 500)),
+      });
+
+      try {
+        await createVoiceMessageHandler()(ctx as any);
+        expect(error).not.toHaveBeenCalled();
+        expect(warn).not.toHaveBeenCalled();
+      } finally {
+        error.mockRestore();
+        warn.mockRestore();
+      }
     });
 
     it('says in plain words that the AI could not read the voice, never the technical error', async () => {
