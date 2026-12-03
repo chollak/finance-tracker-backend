@@ -114,7 +114,7 @@ and the analytics screen reads `/api/analytics` since FT-120. Removed: `POST /ap
 `GET /api/transactions/user/:userId` is left (`tests/legacyUserIdRoutes.test.ts`).
 
 The `isArchived` column and the reads' filter stay: a record archived before stays hidden everywhere — Home, History
-and its search, totals, balances, analytics, the export, the bot's summaries, by its id `404` — `GET`, `PUT`, `DELETE` and `POST …/restore` (#353), deleted or not (decision Д7,
+and its search, totals, balances, analytics, the export, the bot's summaries, by its id `404` — `GET`, `PUT`, `DELETE` and `POST …/restore` (#353), deleted or not, someone else's too (#578) (decision Д7,
 `tests/archivedRecords.test.ts`). Nothing sets `isArchived` any more; bringing such records back is a change of real
 data.
 
@@ -480,7 +480,7 @@ The one resolver helper; fail-closed since #315 (see the section of 2026-11-18 a
 | Transaction history, totals, frequent | `GET /api/transactions` (FT-107), `/totals`, `/frequent` | `requireAuth` (`GET /` also the app token from FT-218 to #464) | signed-in user (`createCurrentUserMiddleware`) | none — no userId taken | strict |
 | Transaction create | `POST /api/transactions` | `requireAuth` | signed-in user (`createResolveCurrentUserMiddleware`) | `verifyOwnership` on a body/query userId, before resolution (FT-162) | strict |
 | Transaction user-scoped list — removed in #289 | `GET /api/transactions/user/:userId` (the old analytics and the archive's two went in #273) | — (`404`) | — | — | — |
-| Transaction by-id CRUD | `/api/transactions/:id`, `POST …/restore` (the archive's three went in #273) | `requireAuth`; delete, restore, edit `requireAuthOrAppToken` from FT-218 to #464; `optionalAuth` until #271 | controller/helper | `verifyResourceOwnership` | strict |
+| Transaction by-id CRUD | `/api/transactions/:id`, `POST …/restore` (the archive's three went in #273) | `requireAuth`; delete, restore, edit `requireAuthOrAppToken` from FT-218 to #464; `optionalAuth` until #271 | controller/helper | `verifyResourceOwnership`: someone else's `403`; on restore someone else's deleted or archived `404`, as `GET` (#578) | strict |
 | Voice text-input and upload — removed in #221 | `/api/voice/text-input`, `/api/voice/voice-input` | — (`404`) | — | — | — |
 | Quick capture | `POST /api/quick-capture`, `/payment` | `allowShortcutCapture`: `requireAuth` + `writeAsSignedInUser`, or the Shortcut token (FT-155) | controller resolver | signed-in user or `SHORTCUT_CAPTURE_OWNER` | strict |
 | Budgets — removed in #264 | `/api/budgets/users/:userId/...`, `/api/budgets/:budgetId...` | — (`404`) | — | — | — |

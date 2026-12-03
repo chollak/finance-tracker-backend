@@ -215,6 +215,43 @@ describe('Transaction API route boundaries', () => {
     });
   });
 
+  describe('someone else’s deleted or archived record (#578)', () => {
+    /** As the repository answers: a deleted or archived record is found only with `includeDeleted`. */
+    function storedAs(record: Record<string, unknown>) {
+      (mocks.getByIdUseCase.execute as jest.Mock).mockImplementation(async (id: string, options?: { includeDeleted?: boolean }) => (
+        options?.includeDeleted
+          ? { success: true, data: record }
+          : { success: false, error: new NotFoundError('Transaction', id) }));
+    }
+
+    it.each([
+      ['deleted', { ...SOMEONE_ELSES_RECORD, deletedAt: new Date('2026-12-01T10:00:00Z') }],
+      ['archived', { ...SOMEONE_ELSES_RECORD, isArchived: true }],
+      ['archived and deleted', { ...SOMEONE_ELSES_RECORD, isArchived: true, deletedAt: new Date('2026-12-01T10:00:00Z') }],
+    ])('%s: restore answers as GET does — 404 NOT_FOUND, nothing is brought back', async (_state, record) => {
+      storedAs(record);
+
+      const read = await call('GET', '/api/transactions/tx-1', SIGNED_IN);
+      const restore = await call('POST', '/api/transactions/tx-1/restore', SIGNED_IN);
+
+      // The same answer but its moment: an error's `timestamp` is when it was made
+      const answer = ({ status, body }: typeof read) => [status, body.success, body.error.code, body.error.message];
+      expect(answer(read)).toEqual([404, false, 'NOT_FOUND', 'Transaction not found: tx-1']);
+      expect(answer(restore)).toEqual(answer(read));
+      expect(mocks.restoreUseCase.execute).not.toHaveBeenCalled();
+    });
+
+    it('the user’s own deleted record is still brought back', async () => {
+      storedAs({ ...OWN_RECORD, deletedAt: new Date('2026-12-01T10:00:00Z') });
+      (mocks.restoreUseCase.execute as jest.Mock).mockResolvedValue({ success: true, data: OWN_RECORD });
+
+      const restore = await call('POST', '/api/transactions/tx-1/restore', SIGNED_IN);
+
+      expect(restore.status).toBe(200);
+      expect(mocks.restoreUseCase.execute).toHaveBeenCalledWith({ id: 'tx-1' });
+    });
+  });
+
   it('a record left with a guest_ owner by the old guest mode is nobody’s: 403 for a signed-in user', async () => {
     (mocks.getByIdUseCase.execute as jest.Mock).mockResolvedValue({
       success: true,
