@@ -1,21 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
- * #378: Dexie is about a quarter of the code the app started with, and Home's first paint does not need it — online the
- * app opens on the server's answers. So the device's storage loads Dexie on its first use, in its own piece, and the
- * start does not wait for it. A piece that does not load (a broken install) leaves the storage in memory, as a browser
- * without IndexedDB has it.
+ * #378, the review of #607: the outbox is the path of a record written without a connection, so Dexie is a part of the
+ * app itself, never a piece loaded later. A piece that did not load would leave a record in memory only, under the
+ * toast «Записано на этом устройстве», and lose it with the app. These tests keep Dexie static: it is loaded with the
+ * storage module, and a record goes straight into IndexedDB's outbox, without a lazy layer before it.
  */
 
 type Row = Record<string, unknown>;
 
 /** The rows each table keeps, by its key field. */
-const dexie = { loaded: false, fail: false, rows: new Map<string, Map<string, Row>>() };
+const dexie = { loaded: false, rows: new Map<string, Map<string, Row>>() };
 
 /** A Dexie of tables in memory; a fresh module for each test, so each test sees whether it was loaded. */
 function fakeDexie() {
   dexie.loaded = true;
-  if (dexie.fail) throw new TypeError('Failed to fetch dynamically imported module: /assets/dexieStorage-x.js');
   class Table {
     private readonly rows = new Map<string, Row>();
     private readonly key: string;
@@ -58,7 +57,6 @@ const row = (clientId: string) => ({ clientId, userId: 'u1', createdAt: 1, body:
 beforeEach(() => {
   vi.resetModules();
   dexie.loaded = false;
-  dexie.fail = false;
   dexie.rows.clear();
   vi.doMock('dexie', fakeDexie);
   vi.stubGlobal('indexedDB', {});
@@ -69,30 +67,18 @@ afterEach(() => {
 });
 
 describe('the device storage', () => {
-  it('does not load Dexie with the app, nor when it is first named', async () => {
-    const { offlineStorage } = await import('./storage');
-
-    offlineStorage();
-
-    expect(dexie.loaded).toBe(false);
-  });
-
-  it('loads Dexie on its first use and keeps the rows there', async () => {
-    const { offlineStorage } = await import('./storage');
-
-    await offlineStorage().putOutbox([row('a')]);
+  it('loads Dexie with its module, not on first use', async () => {
+    await import('./storage');
 
     expect(dexie.loaded).toBe(true);
-    expect([...(dexie.rows.get('clientId')?.keys() ?? [])]).toEqual(['a']);
-    expect((await offlineStorage().listOutbox('u1')).map((item) => item.clientId)).toEqual(['a']);
   });
 
-  it('keeps the rows in memory for the session when Dexie does not load', async () => {
-    dexie.fail = true;
+  it('writes a record of the outbox into IndexedDB at once', async () => {
     const { offlineStorage } = await import('./storage');
 
     await offlineStorage().putOutbox([row('a')]);
 
+    expect([...(dexie.rows.get('clientId')?.keys() ?? [])]).toEqual(['a']);
     expect((await offlineStorage().listOutbox('u1')).map((item) => item.clientId)).toEqual(['a']);
   });
 });
