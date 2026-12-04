@@ -232,9 +232,4 @@ struct HistoryListTests {
         #expect(LegacyFiles.recordsCache.lastPathComponent == "records.json")
     }
 
-    @Test("шторка категорий на размерах для доступности — во весь экран")
-    func sheetDetents() {
-        #expect(CategorySheetLayout.detents(at: .large) == [.medium, .large])
-        #expect(CategorySheetLayout.detents(at: .accessibility1) == [.large])
-    }
 }

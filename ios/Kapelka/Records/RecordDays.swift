@@ -125,6 +125,11 @@ enum RecordDays {
         return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
     }
 
+    /// «Сегодня, 14 октября», «Понедельник, 12 октября» for a day `YYYY-MM-DD`: the record card's date (#653).
+    static func title(ofDay day: String, now: Date, calendar: Calendar) -> String {
+        DayTitles(now: now, calendar: calendar).title(of: day)
+    }
+
     /// The row's title: the note, else the merchant, else the category.
     static func title(of record: Record) -> String {
         note(of: record) ?? (record.category.isEmpty ? nil : record.category) ?? "Без заметки"

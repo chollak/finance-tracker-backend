@@ -32,8 +32,11 @@ struct HomeView: View {
             openSettings: openSettings,
             openRecords: openRecords,
             openCapture: openCapture,
-            openStatement: openStatement
+            openStatement: openStatement,
+            records: model.records
         )
+        .sheet(item: model.records.cardBinding(.home)) { RecordCardSheet(card: $0) }
+        .recordsNoticeBar(model.records)
         .task { await home.watch() }
         .task(id: model.queueState) { await home.queueChanged(model.queueState) }
     }
@@ -48,6 +51,8 @@ struct HomeScreen: View {
     let openCapture: () -> Void
     /// «Сверка по выписке» (#628): over the tabs; none in the screenshots of the boards of Home.
     var openStatement: (() -> Void)?
+    /// A tap on a record opens its card (#653); none in the screenshots — then it opens «Записи».
+    var records: RecordsList?
 
     var body: some View {
         NavigationStack {
@@ -88,7 +93,7 @@ struct HomeScreen: View {
                 if let queued = summary.queued {
                     HomeQueueLine(text: queued, action: openCapture)
                 }
-                HomeRecent(days: summary.days, openRecords: openRecords)
+                HomeRecent(days: summary.days, openRecords: openRecords, records: records)
             }
         }
     }

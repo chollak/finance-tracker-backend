@@ -29,7 +29,7 @@ struct SessionEndedHistoryTests {
         #expect(RecordsTab.content(isSignedIn: false, hasCopy: list.hasCopy) == .signedOutCopy)
         #expect(RecordsTab.signInNote == "Войдите снова, чтобы правки ушли")
 
-        try await list.setCategory(CopyFixtures.cafe, of: "rec-1")
+        try await list.update("rec-1", [.categoryId: .string(CopyFixtures.cafe)])
         await harness.queue.flush()
         #expect(await harness.edits.requests.isEmpty)
         #expect(await harness.queue.state().operations.count == 1)
@@ -61,7 +61,7 @@ struct SessionEndedHistoryTests {
         harness.settings.signIn(nil, account: nil)
         let list = harness.makeList()
         await list.reload()
-        try await list.setCategory(CopyFixtures.cafe, of: "rec-1")
+        try await list.update("rec-1", [.categoryId: .string(CopyFixtures.cafe)])
         let phrase = try await harness.queue.add("такси 18к")
         let payment = try await harness.queue.addPayment(
             PaymentInput(amount: "28\u{00A0}000,00\u{00A0}UZS", merchant: "Shop", card: "TBC Uzbekistan")

@@ -39,7 +39,7 @@ struct HistoryNotesTests {
         let (harness, list) = try await seeded(edits: [Self.conflict])
         defer { withExtendedLifetime(harness) {} }
 
-        try await list.setCategory(CopyFixtures.cafe, of: "rec-1")
+        try await list.update("rec-1", [.categoryId: .string(CopyFixtures.cafe)])
         await harness.queue.flush()
         await list.queueChanged()
 
@@ -56,7 +56,7 @@ struct HistoryNotesTests {
     func showAndRetry() async throws {
         let (harness, list) = try await seeded(edits: [Self.conflict, Self.offline])
         defer { withExtendedLifetime(harness) {} }
-        try await list.setCategory(CopyFixtures.cafe, of: "rec-1")
+        try await list.update("rec-1", [.categoryId: .string(CopyFixtures.cafe)])
         await harness.queue.flush()
         await list.queueChanged()
         let note = try #require(list.notes.first)
@@ -80,7 +80,7 @@ struct HistoryNotesTests {
     func dismiss() async throws {
         let (harness, list) = try await seeded(edits: [Self.conflict])
         defer { withExtendedLifetime(harness) {} }
-        try await list.setCategory(CopyFixtures.cafe, of: "rec-1")
+        try await list.update("rec-1", [.categoryId: .string(CopyFixtures.cafe)])
         await harness.queue.flush()
         await list.queueChanged()
 
@@ -102,7 +102,7 @@ struct HistoryNotesTests {
         let (harness, list) = try await seeded(edits: [reply])
         defer { withExtendedLifetime(harness) {} }
 
-        try await list.setCategory(CopyFixtures.cafe, of: "rec-1")
+        try await list.update("rec-1", [.categoryId: .string(CopyFixtures.cafe)])
         await harness.queue.flush()
         await list.queueChanged()
 
