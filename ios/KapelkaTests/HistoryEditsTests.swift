@@ -133,7 +133,7 @@ struct HistoryEditsTests {
         let (harness, list) = try await seeded(edits: [Self.offline], feedback: feedback)
         defer { withExtendedLifetime(harness) {} }
 
-        try await list.setCategory(CopyFixtures.cafe, of: "rec-1")
+        try await list.update("rec-1", [.categoryId: .string(CopyFixtures.cafe)])
 
         #expect(list.record(id: "rec-1")?.category == "Кафе")
         #expect(list.days.flatMap(\.rows).first { $0.id == "rec-1" }?.details == "Кафе · Карта")
@@ -150,7 +150,7 @@ struct HistoryEditsTests {
         let (harness, list) = try await seeded(edits: [OperationReply.gone])
         defer { withExtendedLifetime(harness) {} }
 
-        try await list.setCategory(CopyFixtures.cafe, of: "rec-1")
+        try await list.update("rec-1", [.categoryId: .string(CopyFixtures.cafe)])
         #expect(list.record(id: "rec-1")?.category == "Кафе")
         await harness.queue.flush()
         await list.queueChanged()

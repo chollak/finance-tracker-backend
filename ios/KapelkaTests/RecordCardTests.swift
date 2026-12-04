@@ -242,6 +242,50 @@ struct RecordCardTests {
         #expect(card.place == .records)
     }
 
+    @Test("свайп «Категория»: выбор — сразу одна правка, карточка закрыта, «Готово» не нужно")
+    func swipeCategorySavesAtOnce() async throws {
+        let (harness, list) = try await seeded()
+        defer { withExtendedLifetime(harness) {} }
+        let card = try card(list, step: .category)
+        #expect(card.savesCategoryAtOnce)
+
+        await card.chooseCategoryAndSave(CopyFixtures.cafe)
+
+        #expect(list.card == nil)
+        #expect(list.record(id: "rec-1")?.categoryId == CopyFixtures.cafe)
+        guard case let .edit(edit)? = await harness.queue.state().operations.first?.action else {
+            Issue.record("not an edit")
+            return
+        }
+        #expect(edit.changes == [.categoryId: .string(CopyFixtures.cafe)])
+    }
+
+    @Test("карточка по нажатию или с правками — выбор категории ждёт «Готово»")
+    func categoryWaitsForDone() async throws {
+        let (harness, list) = try await seeded()
+        defer { withExtendedLifetime(harness) {} }
+        #expect(!(try card(list)).savesCategoryAtOnce)
+        let swiped = try card(list, step: .category)
+        swiped.setAmount(3_000_000)
+        #expect(!swiped.savesCategoryAtOnce)
+    }
+
+    @Test("отклик — на выбор пользователя; тип, вернувшийся сам, его не даёт")
+    func choicesForHaptics() async throws {
+        let (harness, list) = try await seeded()
+        defer { withExtendedLifetime(harness) {} }
+        let card = try card(list)
+
+        card.chooseType(.income)
+        #expect(card.choices == 1)
+        card.cancelTypeChange()
+        #expect(card.choices == 1)
+        card.setNote("кофе")
+        #expect(card.choices == 1)
+        card.setNote("латте")
+        #expect(card.choices == 2)
+    }
+
     @Test("контекстное меню: категория сразу в очередь, без карточки")
     func menuCategory() async throws {
         let (harness, list) = try await seeded()

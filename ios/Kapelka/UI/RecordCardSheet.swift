@@ -21,7 +21,7 @@ struct RecordCardSheet: View {
         .presentationDetents(RecordCardLayout.detents(at: typeSize), selection: $detent)
         .presentationDragIndicator(.visible)
         .interactiveDismissDisabled(card.isChanged)
-        .sensoryFeedback(.selection, trigger: card.draft)
+        .sensoryFeedback(.selection, trigger: card.choices)
         .onAppear {
             if let step = card.firstStep, path.isEmpty {
                 path = [step]
@@ -107,6 +107,7 @@ private struct RecordCardForm: View {
                     Task { await card.delete() }
                 } label: {
                     Label("Удалить операцию", systemImage: "trash")
+                        .foregroundStyle(.red)
                         .frame(maxWidth: .infinity)
                 }
                 .tint(.red)
@@ -115,7 +116,7 @@ private struct RecordCardForm: View {
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
         .background(PastelColor.background.color.ignoresSafeArea())
-        .navigationTitle(card.record.type == .income ? "Доход" : "Расход")
+        .navigationTitle(card.draft.type == .income ? "Доход" : "Расход")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {

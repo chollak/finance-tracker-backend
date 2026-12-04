@@ -53,6 +53,9 @@ final class RecordCard: Identifiable {
     /// Why the record has «!» (FT-254); `nil` without it.
     private(set) var review: RecordReview?
 
+    /// Counts the user's own choices: the card's light haptic follows them, not a type brought back by itself.
+    private(set) var choices = 0
+
     private let list: RecordsList
     private let original: Draft
 
@@ -141,6 +144,7 @@ final class RecordCard: Identifiable {
     /// «Расход / Доход»: the other type clears the category, chosen next; the record's own type brings it back.
     func chooseType(_ kind: Record.Kind) {
         guard kind != draft.type else { return }
+        choices += 1
         draft.type = kind
         draft.categoryId = kind == original.type ? original.categoryId : nil
     }
@@ -153,7 +157,18 @@ final class RecordCard: Identifiable {
     }
 
     func chooseCategory(_ categoryId: String) {
+        choices += 1
         draft.categoryId = categoryId
+    }
+
+    /// The card a leading swipe «Категория» opened, nothing else changed yet: a category is the whole edit — saved at
+    /// once and the card closes, as «Категория» of the context menu (`ios/UX.md`: 1–2 taps).
+    var savesCategoryAtOnce: Bool { firstStep == .category && !isChanged }
+
+    /// A category from the swipe: one edit and the card closes; otherwise it waits for «Готово».
+    func chooseCategoryAndSave(_ categoryId: String) async {
+        chooseCategory(categoryId)
+        await save()
     }
 
     /// Another account: its currency, the number kept, the converted amount offered.
@@ -165,6 +180,7 @@ final class RecordCard: Identifiable {
             move: draft.amountMinor, from: draft.currency, to: account.currency, offered: recalculation,
             usdRateMinor: usdRateMinor
         )
+        choices += 1
         draft.accountId = accountId
         draft.currency = account.currency
     }
@@ -172,6 +188,7 @@ final class RecordCard: Identifiable {
     /// «Пересчитать»: the converted amount becomes the draft's — not one over the server's limit.
     func applyRecalculation() {
         guard let recalculation, recalculation.amountMinor <= AmountEntry.maxMinor else { return }
+        choices += 1
         draft.amountMinor = recalculation.amountMinor
         self.recalculation = nil
     }
@@ -181,6 +198,7 @@ final class RecordCard: Identifiable {
     func setAmount(_ minor: Int) -> Bool {
         guard minor > 0, minor <= AmountEntry.maxMinor else { return false }
         if minor != draft.amountMinor {
+            choices += 1
             draft.amountMinor = minor
             recalculation = nil
         }
@@ -189,16 +207,23 @@ final class RecordCard: Identifiable {
 
     func setDate(_ date: Date) {
         let parts = list.calendar.dateComponents([.year, .month, .day], from: date)
-        draft.day = String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+        let day = String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+        guard day != draft.day else { return }
+        choices += 1
+        draft.day = day
     }
 
     /// The note, trimmed; it may be cleared.
     func setNote(_ text: String) {
-        draft.note = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let note = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard note != draft.note else { return }
+        choices += 1
+        draft.note = note
     }
 
     /// «Да, верно» (FT-254): «!» goes with «Готово».
     func confirmReview() {
+        choices += 1
         draft.needsReview = false
     }
 

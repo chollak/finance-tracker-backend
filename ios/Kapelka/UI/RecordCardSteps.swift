@@ -99,6 +99,12 @@ private struct RecordAmountStep: View {
             }
         }
         .onAppear { focused = true }
+        // «Назад» keeps what was typed in the draft, as «Готово» does; an amount over the limit is not taken
+        .onDisappear {
+            if let minor {
+                card.setAmount(minor)
+            }
+        }
     }
 }
 
@@ -113,8 +119,13 @@ private struct RecordCategoryStep: View {
             ForEach(card.categories) { category in
                 let chosen = category.id == card.draft.categoryId
                 Button {
-                    card.chooseCategory(category.id)
-                    back()
+                    if card.savesCategoryAtOnce {
+                        // Not tied to the screen: the card closes itself once the copy took it
+                        Task { await card.chooseCategoryAndSave(category.id) }
+                    } else {
+                        card.chooseCategory(category.id)
+                        back()
+                    }
                 } label: {
                     HStack(spacing: 12) {
                         Circle()
@@ -274,6 +285,8 @@ private struct RecordNoteStep: View {
             text = card.draft.note
             focused = true
         }
+        // «Назад» keeps what was typed in the draft, as «Готово» does
+        .onDisappear { card.setNote(text) }
     }
 
     private func done() {

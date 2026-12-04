@@ -454,12 +454,6 @@ final class RecordsList {
         try await edit(id, changes)
     }
 
-    /// The sheet's choice, shown at once and sent by the queue. Only `categoryId` changes, so «проверить» stays as the
-    /// server keeps it, as in the Mini App.
-    func setCategory(_ categoryId: String, of id: String) async throws(RecordsFailure) {
-        try await edit(id, [.categoryId: .string(categoryId)])
-    }
-
     // MARK: «!» (FT-254)
 
     /// Why the record has «!»: the general phrase, and the queue's guesses under it while the record is as written.
