@@ -4,7 +4,7 @@ import { Category } from '../src/modules/category/domain/category';
 import { Transaction } from '../src/modules/transaction/domain/transactionEntity';
 import { StatementOperation } from '../src/modules/statementImport/domain/statementOperation';
 import { reviewStatement, ReviewData } from '../src/modules/statementImport/domain/reviewStatement';
-import { MATCH_WINDOW } from '../src/modules/statementImport/domain/operationMatching';
+import { assignClosest, Edge, MATCH_WINDOW } from '../src/modules/statementImport/domain/operationMatching';
 import { merchantKey } from '../src/modules/voiceProcessing/domain/lessonWords';
 
 /**
@@ -188,6 +188,16 @@ describe('reviewStatement (#625)', () => {
       expect(review.already.map(item => [item.operation.externalId, item.match.by])).toEqual([[noon.externalId, 'time']]);
     });
 
+    it('the matching itself puts every match by time before any by day, whatever the gaps (#636)', () => {
+      // Through the window a match by day written after the purchase is always farther than one by time (over 3 hours
+      // against 3 at most), so only the order itself shows the rule: a farther match by time wins a closer one by day
+      const edges: Edge[] = [
+        { operation: 0, candidate: 'r1', closeness: { by: 'day', gapMs: 30 * 60 * 1000 } },
+        { operation: 1, candidate: 'r1', closeness: { by: 'time', gapMs: 2 * 60 * 60 * 1000 } },
+      ];
+      expect([...assignClosest(edges).keys()]).toEqual([1]);
+    });
+
     it('by day, a record written after the purchase before one written before it', () => {
       // Coffee at 09:00 and at 19:00, one record in the bot at 14:30: the morning's, though the evening is closer
       const morning = op({ occurredAt: '2026-11-21T09:00:00+05:00' });
@@ -256,6 +266,8 @@ describe('reviewStatement (#625)', () => {
         { kind: 'move', id: 'm1', source: null, by: 'time' },
       ]);
       expect(review.transfer).toEqual([]);
+      // One move, though two rows found it: counted once, its amount where the transfers keep theirs (#636)
+      expect(review.summary.already).toEqual({ count: 1, rows: 2, debitMinor: 50000000, creditMinor: 0, sources: [] });
     });
   });
 
@@ -513,6 +525,8 @@ describe('reviewStatement (#625)', () => {
           expect(viaCopy).toEqual([bank[1], copy]);
           expect(review.new.map(item => item.operation)).toEqual([bank[0], bank[2]]);
           expect(review.skip).toEqual([]);
+          // «Записаны раньше» counts the purchase once, not the bank row and its copy apart (#636)
+          expect(review.summary.already).toEqual({ count: 1, rows: 2, debitMinor: 2000000, creditMinor: 0, sources: [] });
         });
 
         it('an operation in the ledger is already there whatever its state', () => {
@@ -563,7 +577,7 @@ describe('reviewStatement (#625)', () => {
       operations: 5,
       from: '2026-11-18',
       to: '2026-12-02',
-      already: { count: 1, debitMinor: 18640000, creditMinor: 0, sources: ['telegram'] },
+      already: { count: 1, rows: 1, debitMinor: 18640000, creditMinor: 0, sources: ['telegram'] },
       new: { count: 1, debitMinor: 0, creditMinor: 1000000 },
       transfer: { count: 1, debitMinor: 20000000, creditMinor: 0 },
       ask: { count: 1, debitMinor: 4000000, creditMinor: 0 },
