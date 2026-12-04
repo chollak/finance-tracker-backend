@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import os
 
 /// Recognised lines of a receipt as rows (#629). A receipt writes a label on the left and its value on the right; Vision
 /// and PDFKit give them as separate lines and in columns — every label first, then every value — so the server could not
@@ -10,9 +11,12 @@ import Foundation
 /// lines' angle weighted by their length (`estimate`) is within a few degrees of the photo's — not closer: a short
 /// line's angle is off by several degrees. So within `window` of it the tilt is the angle at which the lines make the
 /// fewest rows: there every value sits next to its label. An angle off by one row's spacing pairs each label with the
-/// next row's value and leaves the first and the last alone — one row more, so it loses. When two separate ranges of
-/// angles make equally few rows, or the tilt is over `maxTilt`, it cannot be told: the lines go one per row in the order
-/// read, without tabs — the server then finds no pairs and says so, rather than taking a neighbour's value.
+/// next row's value and leaves the first and the last alone — one row more, so it loses. Lines whose own angle is under
+/// `straightBelow` are straight with no search: at a small turn either way two pieces of different rows can glue
+/// together and make fewer rows than the right angle. When two separate ranges of angles make equally few rows, the
+/// one nearest the lines' own angle wins. Only when that angle is over `maxTilt` the tilt cannot be told: the lines go
+/// one per row in the order read, without tabs — the server then finds no pairs and says so, rather than taking a
+/// neighbour's value.
 enum ReceiptRows {
     /// One recognised line in normalised coordinates of the upright image: the origin at the bottom left. `corners` —
     /// the four corners of its text as Vision gives them, turned with the line on a tilted photo; `box` holds them all.
@@ -43,6 +47,14 @@ enum ReceiptRows {
     /// The step of the angles tried, in degrees: well under the range one row's pairs hold together (about ±1° on a
     /// phone's screenshot or photo).
     static let tiltStep: CGFloat = 0.25
+    /// Lines whose own angle is under this, in degrees, are taken as straight: a screenshot, or a photo too close to
+    /// level for the search to tell better.
+    static let straightBelow: CGFloat = 1
+    /// How many of the rows above a line it is tried against: rows are made top to bottom, so a line meets only the
+    /// last few — the search stays linear in the lines on a long statement's screenshot.
+    static let nearRows = 16
+
+    private static let logger = Logger(subsystem: "kapelka", category: "receipt-rows")
 
     /// The text of the lines as rows. `aspect` is the image's width over its height: a slope in the normalised
     /// coordinates is a different angle on a tall receipt and on a wide one. `straight` — a PDF's own text, never tilted:
@@ -65,8 +77,16 @@ enum ReceiptRows {
     /// The tilt of the photo in degrees (positive — rising to the right), `nil` when it cannot be told.
     static func tilt(of lines: [Line], aspect: CGFloat = 1) -> CGFloat? {
         guard !lines.isEmpty else { return 0 }
-        let center = (estimate(of: lines, aspect: aspect) / tiltStep).rounded()
+        let estimate = estimate(of: lines, aspect: aspect)
+        // A straight screenshot: no search — a small turn either way can glue two pieces of different rows into one and
+        // make fewer rows than 0° does
+        guard abs(estimate) >= straightBelow else { return 0 }
+        guard abs(estimate) <= maxTilt else {
+            logger.info("Tilt not straightened: the lines' angle is over \(Int(maxTilt), privacy: .public)°")
+            return nil
+        }
         let steps = Int((window / tiltStep).rounded())
+        let center = (estimate / tiltStep).rounded()
         let angles = (-steps...steps).map { (center + CGFloat($0)) * tiltStep }
         let counts = angles.map { grouped(lines, tilt: $0, aspect: aspect).count }
         guard let fewest = counts.min() else { return 0 }
@@ -79,9 +99,15 @@ enum ReceiptRows {
                 runs.append(index...index)
             }
         }
-        guard runs.count == 1, let run = runs.first else { return nil }
-        let tilt = (angles[run.lowerBound] + angles[run.upperBound]) / 2
-        return abs(tilt) <= maxTilt ? tilt : nil
+        // Of equally few rows on two sides, the run nearest the lines' own angle
+        let distance = { (run: ClosedRange<Int>) in
+            run.map { abs(angles[$0] - estimate) }.min() ?? .greatestFiniteMagnitude
+        }
+        guard let run = runs.min(by: { distance($0) < distance($1) }) else { return 0 }
+        if runs.count > 1 {
+            logger.info("Tilt search tie: \(runs.count, privacy: .public) runs, took the one nearest the lines' angle")
+        }
+        return (angles[run.lowerBound] + angles[run.upperBound]) / 2
     }
 
     /// The lines' own angle in degrees, in the image's pixels: the median of their baselines and tops, each weighted by
@@ -111,7 +137,7 @@ enum ReceiptRows {
         let slope = tan(tilt * .pi / 180) * aspect
         var rows: [Row] = []
         for band in lines.map({ Band(line: $0, slope: slope) }).sorted(by: { $0.mid > $1.mid }) {
-            let best = rows.indices
+            let best = rows.indices.suffix(nearRows)
                 .filter { !rows[$0].covers(band) }
                 .map { (index: $0, share: rows[$0].share(with: band)) }
                 .max { $0.share < $1.share }

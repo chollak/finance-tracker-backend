@@ -159,6 +159,80 @@ struct ReceiptRowsTests {
         }
     }
 
+    /// A straight screenshot whose footer holds two pairs of pieces a bit apart in height — one a little above, one a
+    /// little below its neighbour: at 0° each is two rows, at a small turn either way one of them is one row. The search
+    /// for the fewest rows finds two equal minima on both sides of 0° — the geometry of a real straight screenshot.
+    private func straightWithMergingFooter(degrees: CGFloat = 0) -> (lines: [ReceiptRows.Line], aspect: CGFloat) {
+        let layout = Layout(aspect: 1320.0 / 2868.0)
+        var lines = layout.lines(degrees: 0)
+        let height = layout.lineHeight
+        // Pieces far apart across the width, 0.6 of a line height apart vertically: shared 0.4 — two rows at 0°;
+        // a turn of 0.75° moves the right piece by about 0.3 of a line height against the left one
+        let footer: [(String, CGFloat, CGFloat)] = [("Чек №1", 0.05, 0.25), ("*0455", 0.8, 0.25 - 0.6 * height),
+                                                     ("Спасибо", 0.05, 0.2), ("Демо", 0.8, 0.2 + 0.6 * height)]
+        lines += footer.map { line($0.0, x: $0.1, y: $0.2, width: 0.15, height: height) }
+        guard degrees != 0 else { return (lines, layout.aspect) }
+        let center = CGPoint(x: layout.aspect / 2, y: 0.5)
+        let angle = degrees * .pi / 180
+        let turned = lines.map { line -> ReceiptRows.Line in
+            let corners = line.corners.map { point -> CGPoint in
+                let dx = point.x * layout.aspect - center.x, dy = point.y - center.y
+                return CGPoint(x: (center.x + dx * cos(angle) - dy * sin(angle)) / layout.aspect,
+                               y: center.y + dx * sin(angle) + dy * cos(angle))
+            }
+            let xs = corners.map(\.x), ys = corners.map(\.y)
+            let box = CGRect(x: xs.min()!, y: ys.min()!, width: xs.max()! - xs.min()!, height: ys.max()! - ys.min()!)
+            return ReceiptRows.Line(text: line.text, box: box, corners: corners)
+        }
+        return (turned, layout.aspect)
+    }
+
+    @Test("ровный скриншот: малый поворот склеивает две строки в один ряд с обеих сторон — всё равно 0° и пары свои")
+    func straightScreenshotStaysStraight() throws {
+        let (lines, aspect) = straightWithMergingFooter()
+        #expect(ReceiptRows.tilt(of: lines, aspect: aspect) == 0)
+        let text = ReceiptRows.text(lines, aspect: aspect)
+        #expect(text.hasPrefix(Layout.expected + "\n"))
+        #expect(text.hasSuffix("Чек №1\n*0455\nДемо\nСпасибо"))
+    }
+
+    @Test("наклонённый снимок с двумя равными минимумами: берётся ближний к оценке, табы не теряются")
+    func tieTakesTheNearest() throws {
+        let (lines, aspect) = straightWithMergingFooter(degrees: 4)
+        let tilt = try #require(ReceiptRows.tilt(of: lines, aspect: aspect))
+        #expect(abs(tilt - 4) <= ReceiptRows.window)
+        // The receipt's pairs hold; the footer's two pieces may be glued at the angle taken — they are no label and value
+        let text = ReceiptRows.text(lines, aspect: aspect)
+        for row in Layout.rows {
+            #expect(text.contains("\(row.0)\t\(row.1)"))
+        }
+    }
+
+    @Test("длинный текст — тысячи строк — делится на ряды быстро: поиск наклона не квадратичен")
+    func manyLinesAreFast() {
+        // 2000 rows — 4000 lines — tilted 2°: the search runs; each piece's corners rise with the tilt
+        let height: CGFloat = 0.0002, aspect: CGFloat = 0.5
+        let rise = tan(2 * CGFloat.pi / 180) * aspect
+        func tilted(_ text: String, x: CGFloat, y: CGFloat) -> ReceiptRows.Line {
+            let width: CGFloat = 0.2
+            let corners = [CGPoint(x: x, y: y + rise * x), CGPoint(x: x + width, y: y + rise * (x + width)),
+                           CGPoint(x: x, y: y + height + rise * x), CGPoint(x: x + width, y: y + height + rise * (x + width))]
+            let ys = corners.map(\.y)
+            return ReceiptRows.Line(text: text, box: CGRect(x: x, y: ys.min()!, width: width, height: ys.max()! - ys.min()!),
+                                    corners: corners)
+        }
+        let lines = (0..<2000).flatMap { index -> [ReceiptRows.Line] in
+            let y = 0.9 - CGFloat(index) * height * 1.6
+            return [tilted("Подпись \(index)", x: 0.05, y: y), tilted("\(index) сум", x: 0.7, y: y)]
+        }
+        let clock = ContinuousClock()
+        var text = ""
+        let elapsed = clock.measure { text = ReceiptRows.text(lines, aspect: aspect) }
+        #expect(elapsed < .seconds(3), "\(elapsed)")
+        #expect(text.split(separator: "\n").count == 2000)
+        #expect(text.hasPrefix("Подпись 0\t0 сум\nПодпись 1\t1 сум"))
+    }
+
     @Test("угол строк — медиана по длине: одна длинная строка весит больше двух коротких")
     func estimateWeightsLength() {
         func turned(_ text: String, x: CGFloat, width: CGFloat, degrees: CGFloat) -> ReceiptRows.Line {

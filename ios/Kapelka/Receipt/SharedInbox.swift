@@ -31,18 +31,20 @@ struct SharedInbox: Sendable {
         }
     }
 
-    /// At a launch: every copy older than `grace` — one shared before a sign-in that never came, or left by a run that
-    /// ended while reading it.
-    func sweep(grace: TimeInterval = launchGrace, now: Date = Date()) {
-        let keys: [URLResourceKey] = [.contentModificationDateKey, .creationDateKey]
+    /// At a launch: every copy that came into the folder more than `grace` ago — one shared before a sign-in that never
+    /// came, or left by a run that ended while reading it. The time it came in, not its own dates: a copy keeps the
+    /// creation and change dates of the file it was copied from, so a week-old PDF opened just now would look old. A
+    /// copy whose time of coming in is unknown stays.
+    func sweep(grace: TimeInterval = launchGrace, now: Date = Date(), added: (URL) -> Date? = Self.addedDate) {
+        let keys: [URLResourceKey] = [.addedToDirectoryDateKey]
         guard let files = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: keys)
         else { return }
-        let old = files.filter { file in
-            let values = try? file.resourceValues(forKeys: Set(keys))
-            let date = [values?.creationDate, values?.contentModificationDate].compactMap { $0 }.max() ?? .distantPast
-            return now.timeIntervalSince(date) >= grace
-        }
-        remove(old)
+        remove(files.filter { file in added(file).map { now.timeIntervalSince($0) >= grace } ?? false })
+    }
+
+    /// When the file came into its folder, as the file system keeps it.
+    static func addedDate(of file: URL) -> Date? {
+        try? file.resourceValues(forKeys: [.addedToDirectoryDateKey]).addedToDirectoryDate
     }
 
     private static func path(of url: URL) -> String {

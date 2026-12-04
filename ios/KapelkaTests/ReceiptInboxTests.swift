@@ -106,23 +106,42 @@ struct ReceiptInboxTests {
     @Test("при запуске уходят старые копии, свежую (iOS кладёт её перед запуском) — нет; чужая папка не трогается")
     func sweep() throws {
         let folder = try Folder()
-        let old = try folder.shared("old.pdf")
         let fresh = try folder.shared("fresh.pdf")
         let picked = try folder.outside("old.pdf")
-        let hourAgo = Date().addingTimeInterval(-3600)
-        for url in [old, picked] {
-            try FileManager.default.setAttributes([.modificationDate: hourAgo, .creationDate: hourAgo],
-                                                  ofItemAtPath: url.path(percentEncoded: false))
-        }
         folder.inbox.sweep()
-        #expect(!Self.exists(old))
         #expect(Self.exists(fresh))
-        #expect(Self.exists(picked))
-        // Everything goes a grace later
+        // Everything in the folder goes a grace later; a file elsewhere never
         folder.inbox.sweep(now: Date().addingTimeInterval(SharedInbox.launchGrace + 1))
         #expect(!Self.exists(fresh))
+        #expect(Self.exists(picked))
         // No folder yet — nothing to do
         SharedInbox(directory: folder.root.appending(path: "none")).sweep()
+    }
+
+    @Test("старый файл, только что скопированный в Inbox (даты копия берёт у исходного), при запуске остаётся")
+    func sweepKeepsAnOldFileJustCopied() throws {
+        let folder = try Folder()
+        let original = try folder.outside("week-old.pdf")
+        let weekAgo = Date().addingTimeInterval(-7 * 24 * 3600)
+        try FileManager.default.setAttributes([.modificationDate: weekAgo, .creationDate: weekAgo],
+                                              ofItemAtPath: original.path(percentEncoded: false))
+        let copy = folder.inbox.directory.appending(path: "week-old.pdf")
+        try FileManager.default.copyItem(at: original, to: copy)
+        let values = try copy.resourceValues(forKeys: [.creationDateKey])
+        #expect(try #require(values.creationDate) < Date().addingTimeInterval(-3600))
+        folder.inbox.sweep()
+        #expect(Self.exists(copy))
+    }
+
+    @Test("время попадания в папку неизвестно — файл при запуске не трогается")
+    func sweepKeepsWithoutAddedDate() throws {
+        let folder = try Folder()
+        let copy = try folder.shared("unknown.pdf")
+        folder.inbox.sweep(now: Date().addingTimeInterval(SharedInbox.launchGrace + 1), added: { _ in nil })
+        #expect(Self.exists(copy))
+        folder.inbox.sweep(now: Date().addingTimeInterval(SharedInbox.launchGrace + 1),
+                           added: { _ in Date().addingTimeInterval(-3600) })
+        #expect(!Self.exists(copy))
     }
 
     @Test("копия — только файл прямо в папке Inbox приложения")
