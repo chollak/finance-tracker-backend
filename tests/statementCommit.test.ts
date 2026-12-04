@@ -4,6 +4,7 @@ import { StatementImportModule, commitSourcesFrom } from '../src/modules/stateme
 import { CommitStatementUseCase } from '../src/modules/statementImport/application/commitStatement';
 import { createStatementRoutes } from '../src/modules/statementImport/presentation/statementController';
 import { statementClientId } from '../src/modules/statementImport/domain/statementCommit';
+import { reviewStatement } from '../src/modules/statementImport/domain/reviewStatement';
 import { UserModule } from '../src/modules/user/userModule';
 import { SqliteUserRepository } from '../src/modules/user/infrastructure/persistence/SqliteUserRepository';
 import { SqliteUserSettingsRepository } from '../src/modules/user/infrastructure/persistence/SqliteUserSettingsRepository';
@@ -212,6 +213,34 @@ describe('statement commit (#626)', () => {
     // The other operation of the pair is now known as written too
     const ledger = await module.getImportLedger().findImported('user-1', ['payme:aaaaaaaaaaaaaaaaaaaa:1']);
     expect(ledger.get('payme:aaaaaaaaaaaaaaaaaaaa:1')).toEqual({ kind: 'move', targetId: first.data.moves[0].id });
+  });
+
+  it('a pair of own cards a тийин apart (#643) is one move of the debit\'s amount, and both operations are linked to it', async () => {
+    const tbc = await card();
+    const humo = await account('Humo', 'card');
+    const debit = {
+      source: 'payme' as const, externalId: 'payme:aaaaaaaaaaaaaaaaaaaa:1', cardLast4: '0937', occurredAt: '2026-11-11T10:00:00+05:00',
+      amountMinor: sum(500000) + 7, currency: 'UZS', direction: 'debit' as const, kind: 'own_transfer' as const, merchant: '',
+      pending: false, status: 'completed' as const, statusLabel: '',
+    };
+    const credit = { ...debit, source: 'tbc' as const, externalId: 'tbc:4000000003', cardLast4: '4821', direction: 'credit' as const, amountMinor: sum(500000) + 6, occurredAt: '2026-11-11T10:01:00+05:00' };
+    const review = reviewStatement(
+      { operations: [credit, debit], cards: [{ cardLast4: '0937', accountId: tbc.id }, { cardLast4: '4821', accountId: humo.id }] },
+      { accounts: await accounts.getBook().listForUser('user-1'), records: [], moves: [], categories: [], learnedMerchants: new Map(), links: new Map() }
+    );
+    expect(review.ask).toEqual([]);
+    const [transfer] = review.transfer;
+
+    const result = await commit.execute({
+      userId: 'user-1',
+      body: { moves: [{ externalIds: transfer.operations.map(operation => operation.externalId), fromAccountId: transfer.fromAccountId, toAccountId: transfer.toAccountId, amountMinor: transfer.amountMinor, occurredAt: transfer.occurredAt }] },
+    });
+
+    if (!result.success) throw result.error;
+    const [written] = await records.moveRepository.findByUserId('user-1');
+    expect([written.fromAccountId, written.toAccountId, written.fromAmountMinor, written.toAmountMinor]).toEqual([tbc.id, humo.id, sum(500000) + 7, sum(500000) + 7]);
+    const ledger = await module.getImportLedger().findImported('user-1', [debit.externalId, credit.externalId]);
+    expect([...ledger.values()]).toEqual([{ kind: 'move', targetId: written.id }, { kind: 'move', targetId: written.id }]);
   });
 
   it('a failure in the middle writes nothing: no record, no move, no link', async () => {
