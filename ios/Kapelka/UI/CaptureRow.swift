@@ -14,12 +14,13 @@ struct CaptureRow: Identifiable, Equatable {
         /// «Не уходит» (#610): Kapelka failed on it `CaptureQueue.internalErrorLimit` times.
         case stuck
 
+        /// Plain signs: the circle around them is `CaptureSign`'s (#652).
         var systemImage: String {
             switch self {
             case .waiting: "clock"
-            case .sending: "arrow.up.circle"
-            case .notFound: "questionmark.circle"
-            case .error: "xmark.circle"
+            case .sending: "arrow.up"
+            case .notFound: "questionmark"
+            case .error: "xmark"
             case .stuck: "exclamationmark.triangle"
             }
         }
@@ -138,20 +139,37 @@ private struct TimeOfInput {
     init(now: Date, calendar: Calendar) {
         self.now = now
         self.calendar = calendar
-        clock = Self.formatter(template: "HH:mm", calendar: calendar)
-        day = Self.formatter(template: "d MMM HH:mm", calendar: calendar)
+        clock = Self.formatters.formatter(template: "HH:mm", calendar: calendar)
+        day = Self.formatters.formatter(template: "d MMM HH:mm", calendar: calendar)
     }
 
     func shown(_ date: Date) -> String {
         calendar.isDate(date, inSameDayAs: now) ? clock.string(from: date) : day.string(from: date)
     }
 
-    private static func formatter(template: String, calendar: Calendar) -> DateFormatter {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "ru_RU")
-        formatter.calendar = calendar
-        formatter.timeZone = calendar.timeZone
-        formatter.setLocalizedDateFormatFromTemplate(template)
-        return formatter
+    /// Made once per template and calendar (#652): the rows are worked out on every change of the queue, and a
+    /// `DateFormatter` with a template is slow to make.
+    private static let formatters = DateFormatters()
+}
+
+/// `DateFormatter`s by template and calendar, kept: `DateFormatter` is safe to share across threads since iOS 7.
+private final class DateFormatters: @unchecked Sendable {
+    private let lock = NSLock()
+    private var made: [String: DateFormatter] = [:]
+
+    func formatter(template: String, calendar: Calendar) -> DateFormatter {
+        let key = "\(template)|\(calendar.identifier)|\(calendar.timeZone.identifier)"
+        return lock.withLock {
+            if let formatter = made[key] {
+                return formatter
+            }
+            let formatter = DateFormatter()
+            formatter.locale = Locale(identifier: "ru_RU")
+            formatter.calendar = calendar
+            formatter.timeZone = calendar.timeZone
+            formatter.setLocalizedDateFormatFromTemplate(template)
+            made[key] = formatter
+            return formatter
+        }
     }
 }
