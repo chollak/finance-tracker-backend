@@ -54,7 +54,9 @@ final class AppModel {
         // Another session — or none: «Записи» of the one before leave the screen (#467)
         auth = AuthSession(client: services.signIn, sessionChanged: { records.forget() })
         queueState = QueueState()
-        isConfigured = services.settings.configuration() != nil
+        // Keychain before the first frame — only these two items (#659): which tab opens and whether it asks for the
+        // sign-in depend on them, and a guess would flash the wrong screen
+        isConfigured = services.settings.isConfigured
         Task { [weak self, ends = services.sessionEnds.stream] in
             for await _ in ends {
                 self?.auth.ended()
@@ -143,17 +145,45 @@ final class AppModel {
         await services.queue.flush()
     }
 
-    /// Keychain and the queue file open only after the first unlock: a launch before it is caught up here. The journal
-    /// marks the runs left without an end and keeps the newest of each command (#241, #243) — not while a command runs.
+    /// Keychain and the queue file open only after the first unlock: a launch before it is caught up here — only then
+    /// (#659): a saved address and token, or a session, change after the launch only through this app, which tells the
+    /// model itself. The journal marks the runs left without an end and keeps the newest of each command (#241, #243) —
+    /// not while a command runs.
     func appBecameActive() async {
-        isConfigured = services.settings.configuration() != nil
+        if !isConfigured {
+            isConfigured = services.settings.isConfigured
+        }
         auth.appBecameActive()
         // Not awaited: the queue does not wait for the sign-in's answer
         Task { [auth] in await auth.learnAccount() }
         Task { [journal = services.journal] in await journal.tidy() }
         await services.queue.flush()
-        // The copy comes up to the server when the app comes on screen (#481): at most once in 10 s by itself
+        // The copy comes up to the server when the app comes on screen (#481): at most once in 10 s by itself. The
+        // refresh of «Записи» the return started (`screenChanged`) is that synchronisation: one run, one read of the
+        // copy. Back from Control Center or a system alert «Записи» never left the screen, nothing was started — the
+        // synchronisation goes from here, as before #659
+        guard recordsRefresh == nil else { return }
         Task { [sync = services.copy.sync] in await sync.sync() }
+    }
+
+    /// The refresh of «Записи» `screenChanged` started, until it is over.
+    @ObservationIgnored private var recordsRefresh: Task<Void, Never>?
+
+    /// The one trigger of the refresh when the screen changes (#659): «Записи» just opened, or the app came back to
+    /// them from the background — their refresh brings the copy up to the server, and `appBecameActive` starts no
+    /// synchronisation of its own while it runs. Off «Записи» nothing is asked here. The refresh started, for a test.
+    @discardableResult
+    func screenChanged(recordsOnScreen onScreen: Bool) -> Task<Void, Never>? {
+        guard records.setOnScreen(onScreen) else { return nil }
+        let run = records.startRefresh()
+        recordsRefresh = run
+        Task { [weak self] in
+            await run.value
+            if self?.recordsRefresh == run {
+                self?.recordsRefresh = nil
+            }
+        }
+        return run
     }
 
     /// «Записать трату» taken by the screen: the first press listens, a press while listening ends the phrase. Their
@@ -229,7 +259,7 @@ final class AppModel {
         try services.settings.save(address: address, token: token)
         // Checked above, so it does not throw here
         try? services.cards.save(cards, removing: removedCards)
-        isConfigured = services.settings.configuration() != nil
+        isConfigured = services.settings.isConfigured
         await services.queue.settingsChanged()
         // The token's notification goes, and a new refusal is news again (FT-253)
         await services.feedback.settingsChanged()

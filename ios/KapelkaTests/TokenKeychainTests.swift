@@ -85,6 +85,37 @@ final class SettingsStoreTests {
         #expect(try makeStore().configuration()?.signatureExpires == nil)
     }
 
+    @Test("срок подписи читается, когда спросили, а не при создании настроек (#659)")
+    func signatureReadWhenAsked() throws {
+        let reads = CallCount()
+        let store = SettingsStore(
+            defaults: try #require(UserDefaults(suiteName: suite)),
+            tokens: tokens,
+            signatureExpires: Self.read(into: reads)
+        )
+        try store.save(address: "kapelka-pc.example-tailnet.ts.net", token: TestSettings.token)
+
+        #expect(store.isConfigured)
+        #expect(reads.value == 0)
+        _ = store.configuration()
+        #expect(reads.value == 1)
+    }
+
+    @Test("«настроено» — адрес и токен; без одного из них — нет (#659)")
+    func configuredNeedsBoth() throws {
+        let store = try makeStore()
+        #expect(!store.isConfigured)
+        try tokens.save(TestSettings.token)
+        #expect(!store.isConfigured)
+        try store.save(address: "kapelka-pc.example-tailnet.ts.net", token: "")
+        #expect(store.isConfigured)
+    }
+
+    private static func read(into reads: CallCount) -> Date? {
+        reads.add()
+        return nil
+    }
+
     @Test("пустое поле токена оставляет сохранённый")
     func emptyTokenKeepsSaved() throws {
         let store = try makeStore()

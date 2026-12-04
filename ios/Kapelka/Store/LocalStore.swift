@@ -40,8 +40,9 @@ actor LocalStore {
 
     // MARK: - Watching
 
-    /// Yields after every change of the copy — a page, the records of a phrase, an edit's answer, an erase. Each call
-    /// is its own stream, so «Записи» and the main screen can both watch.
+    /// Yields after every change of the copy — a synchronisation that brought something (once, after its last page or
+    /// where it stopped, #659), the records of a phrase, an edit's answer, an erase. Each call is its own stream, so
+    /// «Записи» and the main screen can both watch.
     func changes() -> AsyncStream<Void> {
         let (stream, continuation) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
         let id = UUID()
@@ -61,16 +62,27 @@ actor LocalStore {
         wake()
     }
 
-    /// The numbers the screens show changed, not the copy: the check switched between the phone's numbers and the
-    /// server's (#500). Home reads again at once, not with the next change of the copy.
-    func numbersChanged() {
+    /// Pages written that the screens have not been woken for yet (#659): a synchronisation of many pages wakes them
+    /// once, after its last page — or when it stops short (`settle`).
+    private var unannounced = false
+
+    /// The synchronisation is over, whole or cut short: the screens hear of the pages it wrote, once.
+    func settle() {
+        guard unannounced else { return }
         wake()
     }
 
     private func wake() {
+        unannounced = false
         for continuation in watchers.values {
             continuation.yield()
         }
+    }
+
+    /// The numbers the screens show changed, not the copy: the check switched between the phone's numbers and the
+    /// server's (#500). Home reads again at once, not with the next change of the copy.
+    func numbersChanged() {
+        wake()
     }
 
     // MARK: - Reading
@@ -189,9 +201,10 @@ actor LocalStore {
         guard expected == generation else { return false }
         let untouched = asked.map { $0 == revision } ?? true
         let database = try database()
-        try database.transaction { () throws(StoreError) in
+        let news = try database.transaction { () throws(StoreError) -> Bool in
             let current = try meta()
             if let existing = current.owner, existing != owner { throw .otherOwner }
+            let news = try brings(page, over: current, owner: owner)
             try write(page, to: database)
             // A page with more after it keeps the time and the checks of the last whole synchronisation
             let syncedAt: SQLValue = page.hasMore
@@ -203,10 +216,33 @@ actor LocalStore {
                 "UPDATE meta SET cursor = ?, epoch = ?, owner = ?, synced_at = ?, checks = ? WHERE id = 1",
                 [.int(page.cursor), .text(page.epoch), .text(owner), syncedAt, checks]
             )
+            return news || checks != kept
         }
-        changed()
-        if !page.hasMore, untouched { syncedRevision = revision }
+        // Only what the screens show changes them: a synchronisation that brought nothing reads nothing again
+        if news {
+            revision += 1
+            unannounced = true
+        }
+        if !page.hasMore {
+            settle()
+            if untouched { syncedRevision = revision }
+        }
         return true
+    }
+
+    /// The page changes the copy: a row, a tombstone, other settings or rate, the first answer of the server or of
+    /// this account. The settings and the rate come whole with every page: the same text is no news.
+    private func brings(_ page: SyncPage, over current: CopyMeta, owner: String) throws(StoreError) -> Bool {
+        if !page.transactions.isEmpty || !page.accounts.isEmpty || !page.moves.isEmpty || !page.categories.isEmpty
+            || !page.deleted.isEmpty || current.epoch != page.epoch || current.owner != owner {
+            return true
+        }
+        let row = try database().query(
+            "SELECT (SELECT json FROM settings WHERE id = 1), (SELECT json FROM usd_rate WHERE id = 1)"
+        ).first ?? []
+        let stored = (settings: row.first?.text, usdRate: row.last?.text)
+        return page.settings.map { $0.text != stored.settings } ?? false
+            || page.usdRate.map { $0.text != stored.usdRate } ?? false
     }
 
     /// «Выйти» and another account (раздел 1): no row of the user stays, nor the cursor, the `epoch` and the owner.
@@ -224,6 +260,13 @@ actor LocalStore {
             try database.run(
                 "UPDATE meta SET cursor = 0, epoch = NULL, owner = NULL, synced_at = NULL, checks = NULL WHERE id = 1"
             )
+        }
+        // The rows removed still lie in the log's older frames: they go into the file, overwritten, and the log is cut
+        // The rows are gone either way: a checkpoint that fails is logged, and the screens still hear of the erase
+        do {
+            try database.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        } catch {
+            Self.logger.error("Erase: the log not cut, \(String(describing: error), privacy: .public)")
         }
         changed()
         return generation
@@ -405,6 +448,12 @@ actor LocalStore {
         try StoreFile.prepareFolder(fileURL.deletingLastPathComponent())
         let opened = try SQLiteConnection(fileURL: fileURL)
         try opened.execute("PRAGMA secure_delete = ON")
+        // WAL (#659): a page's commit is one append, not a journal written and synced beside the file. Safe here: one
+        // connection in one process — the screen, the background refresh and the commands share it — and the file is
+        // not in a shared container, where a lock kept while suspended gets the app killed. `NORMAL` may lose the last
+        // page at a power cut, never break the file: that page comes again from the cursor. `erase` empties the log.
+        try opened.execute("PRAGMA journal_mode = WAL")
+        try opened.execute("PRAGMA synchronous = NORMAL")
         let version = try opened.query("PRAGMA user_version").first?.first?.int ?? 0
         if version != StoreSchema.version {
             // Another schema: only a copy of the server — emptied and loaded again
@@ -412,9 +461,19 @@ actor LocalStore {
             try opened.execute("PRAGMA user_version = \(StoreSchema.version)")
         }
         try opened.execute(StoreSchema.create)
+        // The log holds the rows of the pages until a checkpoint and stays on the disk while the file is open: it is kept
+        // out of the backups as the file is. Each opening: SQLite removes it at a clean close and makes it anew
         StoreFile.excludeFromBackup(fileURL)
+        for suffix in ["-wal", "-shm"] {
+            StoreFile.excludeFromBackup(URL(filePath: fileURL.path(percentEncoded: false) + suffix))
+        }
         connection = opened
         return opened
+    }
+
+    /// How many statements the connection keeps prepared (#659): the tests see that pages reuse them.
+    func preparedStatements() throws(StoreError) -> Int {
+        try database().preparedCount
     }
 
     /// The file is closed and removed: a staging copy of a full load after it is adopted or abandoned.

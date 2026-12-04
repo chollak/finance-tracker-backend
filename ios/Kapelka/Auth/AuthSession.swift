@@ -18,6 +18,10 @@ final class AuthSession {
     /// of another account must not stay on screen. A session the server closed keeps them (#499).
     private let sessionChanged: @MainActor () -> Void
 
+    /// Whose the session is was found in Keychain: the app coming on screen does not read it again (#659). It changes
+    /// only with a sign-in or its end, which reset this.
+    @ObservationIgnored private var accountKnown = false
+
     init(client: SignInClient, sessionChanged: @escaping @MainActor () -> Void = {}) {
         self.client = client
         self.sessionChanged = sessionChanged
@@ -26,6 +30,7 @@ final class AuthSession {
 
     func signedIn(_ user: SessionUser) {
         sessionChanged()
+        accountKnown = false
         self.user = user
         isSignedIn = true
         endedByServer = false
@@ -37,6 +42,7 @@ final class AuthSession {
     /// same account, read without a session (#499); a sign-in of another account erases it and tells them.
     func ended() {
         guard client.session == nil else { return }
+        accountKnown = false
         user = nil
         isSignedIn = false
         endedByServer = true
@@ -47,6 +53,7 @@ final class AuthSession {
     /// to go with.
     func signOut() async {
         let left = await client.leave()
+        accountKnown = false
         sessionChanged()
         await client.close(left)
         user = nil
@@ -69,7 +76,11 @@ final class AuthSession {
     /// A session opened before #467 does not know whose it is, and without that the copy of «Записи» is not kept: the
     /// app asks the server once it is active (#475), not only when the settings open.
     func learnAccount() async {
-        guard isSignedIn, client.account == nil else { return }
+        guard isSignedIn, !accountKnown else { return }
+        guard client.account == nil else {
+            accountKnown = true
+            return
+        }
         await loadUser()
     }
 

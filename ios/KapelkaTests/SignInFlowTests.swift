@@ -262,6 +262,22 @@ final class SignInFlowTests {
         #expect(await signedOut.transport.requests.isEmpty)
     }
 
+    @Test("известный аккаунт не читается из Keychain при каждом приходе приложения (#659)")
+    func knownAccountReadOnce() async throws {
+        let harness = SignInHarness(service: Self.service)
+        try harness.keychain.save(SignInReply.sessionSecret, as: .session)
+        try harness.keychain.saveAccount("597843119")
+        let session = AuthSession(client: harness.client)
+        await session.learnAccount()
+
+        // Gone behind the app's back: had it been read again, the server would be asked whose the session is
+        try harness.keychain.deleteAll()
+        try harness.keychain.save(SignInReply.sessionSecret, as: .session)
+        await session.learnAccount()
+
+        #expect(await harness.transport.requests.isEmpty)
+    }
+
     @Test("вошёл — на экране ничего от прошлого входа (#467)")
     func signInForgetsTheListBefore() {
         let harness = SignInHarness(service: Self.service)

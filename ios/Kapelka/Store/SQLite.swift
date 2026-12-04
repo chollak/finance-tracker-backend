@@ -26,6 +26,10 @@ private let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
 /// holds it, so every statement runs on one executor.
 final class SQLiteConnection {
     private var handle: OpaquePointer?
+    /// Each statement is prepared once and used again (#659): a page of 500 records is 500 runs of one `INSERT`, and
+    /// parsing it each time cost more than the write. The texts are the store's own, a few dozen at most; a statement is
+    /// reset after every run, so none keeps a read open between them.
+    private var statements: [String: OpaquePointer] = [:]
 
     /// Opens or creates the file. `completeUntilFirstUserAuthentication`, as the folder: the background refresh writes
     /// the copy while the phone is locked (`ios-offline-sync.md`, «Защита файла»).
@@ -45,6 +49,9 @@ final class SQLiteConnection {
     }
 
     deinit {
+        for statement in statements.values {
+            sqlite3_finalize(statement)
+        }
         sqlite3_close_v2(handle)
     }
 
@@ -66,10 +73,11 @@ final class SQLiteConnection {
 
     /// Every row of `sql`, each as its columns in order.
     func query(_ sql: String, _ values: [SQLValue] = []) throws(StoreError) -> [[SQLValue]] {
-        var statement: OpaquePointer?
-        let prepared = sqlite3_prepare_v2(handle, sql, -1, &statement, nil)
-        guard prepared == SQLITE_OK, let statement else { throw failure(prepared) }
-        defer { sqlite3_finalize(statement) }
+        let statement = try prepared(sql)
+        defer {
+            sqlite3_reset(statement)
+            sqlite3_clear_bindings(statement)
+        }
         for (index, value) in values.enumerated() {
             let position = Int32(index + 1)
             let bound: Int32 = switch value {
@@ -100,6 +108,21 @@ final class SQLiteConnection {
             try? execute("ROLLBACK")
             throw error
         }
+    }
+
+    /// How many statements are kept prepared: one per text.
+    var preparedCount: Int { statements.count }
+
+    private func prepared(_ sql: String) throws(StoreError) -> OpaquePointer {
+        if let statement = statements[sql] { return statement }
+        var statement: OpaquePointer?
+        let code = sqlite3_prepare_v3(handle, sql, -1, UInt32(SQLITE_PREPARE_PERSISTENT), &statement, nil)
+        guard code == SQLITE_OK, let statement else {
+            sqlite3_finalize(statement)
+            throw failure(code)
+        }
+        statements[sql] = statement
+        return statement
     }
 
     private static func column(_ statement: OpaquePointer, _ index: Int32) -> SQLValue {

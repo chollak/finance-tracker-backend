@@ -39,6 +39,17 @@ actor FakeSyncServer: HTTPTransport {
         rows.append(Row(user: user, seq: counter, entity: "transaction", json: Self.object(stamped)))
     }
 
+    /// New records of the user, each with the next number: a history of tens of thousands without `put`'s search for
+    /// an older row of the same id (#659).
+    func putNew(_ records: [CopyRecord], user: String = CopyFixtures.owner) {
+        for record in records {
+            counter += 1
+            var stamped = record
+            stamped.seq = counter
+            rows.append(Row(user: user, seq: counter, entity: "transaction", json: Self.object(stamped)))
+        }
+    }
+
     func putAccount(
         _ id: String = CopyFixtures.card, name: String = "Карта", currency: String = "UZS", user: String = CopyFixtures.owner
     ) {
