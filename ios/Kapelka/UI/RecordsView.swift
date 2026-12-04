@@ -109,15 +109,7 @@ struct RecordsView: View {
                 ForEach(list.days) { day in
                     Section {
                         ForEach(day.rows) { row in
-                            recordRow(row)
-                                .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
-                                .listRowSeparator(.hidden)
-                                // The tapped row lights for a second, as a pressed row does
-                                .listRowBackground(
-                                    (row.id == list.highlighted ? PastelColor.track : PastelColor.card).color
-                                )
-                                // The highlight is a colour only: VoiceOver comes to the row (#285)
-                                .accessibilityFocused($focusedRecord, equals: row.id)
+                            RecordsRowView(row: row, list: list, focus: $focusedRecord)
                         }
                     } header: {
                         DayHeader(day: day)
@@ -130,7 +122,6 @@ struct RecordsView: View {
         // Pastel's grey under the days' cards (`bg`), in both themes
         .scrollContentBackground(.hidden)
         .background(PastelColor.background.color.ignoresSafeArea())
-        .animation(.easeOut(duration: 0.4), value: list.highlighted)
     }
 
     /// Once per request: to the record, or to the top when it is not in the history. VoiceOver follows to the record.
@@ -152,36 +143,6 @@ struct RecordsView: View {
             try? await Task.sleep(for: Self.focusDelay)
             focusedRecord = row
         }
-    }
-
-    private func recordRow(_ row: RecordRow) -> some View {
-        Button {
-            list.openCard(for: row.id)
-        } label: {
-            RecordLineView(line: row.line)
-        }
-        // In a button the name and the amount keep their own colours, not the tint
-        .buttonStyle(.plain)
-        // «!» opens the same card, with why and «Да, верно» over the fields (FT-254)
-        .accessibilityHint(row.needsReview ? "Почему «проверить» и изменить запись" : "Изменить запись")
-        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-            Button(role: .destructive) {
-                Task { await list.delete(row.id) }
-            } label: {
-                Label("Удалить", systemImage: "trash")
-            }
-            // The screen's black-or-white tint would make it white on white in the dark theme
-            .tint(.red)
-        }
-        .swipeActions(edge: .leading, allowsFullSwipe: true) {
-            Button {
-                list.openCard(for: row.id, step: .category)
-            } label: {
-                Label("Категория", systemImage: "tag")
-            }
-            .tint(.indigo)
-        }
-        .contextMenu { RecordRowMenu(list: list, id: row.id) }
     }
 
     @ViewBuilder
@@ -242,6 +203,55 @@ struct RecordsView: View {
                 .buttonStyle(.pastelSecondary)
             }
         }
+    }
+}
+
+/// A row of «Записи»: the record's line, its swipes and menu. A view of its own (#658): the highlight after a scroll is
+/// read here, so lighting one row draws the rows on screen again, not the whole list.
+private struct RecordsRowView: View {
+    let row: RecordRow
+    let list: RecordsList
+    /// The row VoiceOver reads after a scroll (#285).
+    let focus: AccessibilityFocusState<String?>.Binding
+
+    var body: some View {
+        let lit = list.highlighted == row.id
+        Button {
+            list.openCard(for: row.id)
+        } label: {
+            RecordLineView(line: row.line)
+        }
+        // In a button the name and the amount keep their own colours, not the tint
+        .buttonStyle(.plain)
+        // «!» opens the same card, with why and «Да, верно» over the fields (FT-254)
+        .accessibilityHint(row.needsReview ? "Почему «проверить» и изменить запись" : "Изменить запись")
+        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+            Button(role: .destructive) {
+                Task { await list.delete(row.id) }
+            } label: {
+                Label("Удалить", systemImage: "trash")
+            }
+            // The screen's black-or-white tint would make it white on white in the dark theme
+            .tint(.red)
+        }
+        .swipeActions(edge: .leading, allowsFullSwipe: true) {
+            Button {
+                list.openCard(for: row.id, step: .category)
+            } label: {
+                Label("Категория", systemImage: "tag")
+            }
+            .tint(.indigo)
+        }
+        .contextMenu { RecordRowMenu(list: list, id: row.id) }
+        .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+        .listRowSeparator(.hidden)
+        // The tapped row lights for a second, as a pressed row does
+        .listRowBackground(
+            (lit ? PastelColor.track : PastelColor.card).color
+                .animation(.easeOut(duration: 0.4), value: lit)
+        )
+        // The highlight is a colour only: VoiceOver comes to the row (#285)
+        .accessibilityFocused(focus, equals: row.id)
     }
 }
 

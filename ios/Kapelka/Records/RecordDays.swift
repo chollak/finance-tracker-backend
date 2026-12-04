@@ -42,6 +42,13 @@ struct RecordDay: Identifiable, Equatable, Sendable {
     }
 }
 
+/// A record of the history with its day `YYYY-MM-DD` and its row.
+struct DayItem: Sendable {
+    let record: Record
+    let day: String
+    let row: RecordRow
+}
+
 /// The history by day, in the server's order — newest first. Pages are joined before grouping, so a day the next page
 /// goes on stays one section.
 enum RecordDays {
@@ -56,24 +63,42 @@ enum RecordDays {
         lastDayComplete: Bool,
         usdRateMinor: Int?
     ) -> [RecordDay] {
+        grouped(
+            records.map { item(for: $0, accountNames: accountNames, calendar: calendar) },
+            now: now, calendar: calendar, lastDayComplete: lastDayComplete, usdRateMinor: usdRateMinor
+        )
+    }
+
+    /// A record with its day and its row, worked out once when the copy is read (#658): a search only picks them.
+    static func item(for record: Record, accountNames: [String: String], calendar: Calendar) -> DayItem {
+        DayItem(record: record, day: day(of: record, calendar: calendar), row: row(for: record, accountNames: accountNames))
+    }
+
+    /// The items by day in their order, each day with its net.
+    static func grouped(
+        _ items: [DayItem],
+        now: Date,
+        calendar: Calendar,
+        lastDayComplete: Bool,
+        usdRateMinor: Int?
+    ) -> [RecordDay] {
         let titles = DayTitles(now: now, calendar: calendar)
         var order: [String] = []
-        var recordsOfDay: [String: [Record]] = [:]
-        for record in records {
-            let day = day(of: record, calendar: calendar)
-            if recordsOfDay[day] == nil {
-                order.append(day)
+        var itemsOfDay: [String: [DayItem]] = [:]
+        for item in items {
+            if itemsOfDay[item.day] == nil {
+                order.append(item.day)
             }
-            recordsOfDay[day, default: []].append(record)
+            itemsOfDay[item.day, default: []].append(item)
         }
         return order.enumerated().map { index, day in
-            let ofDay = recordsOfDay[day] ?? []
+            let ofDay = itemsOfDay[day] ?? []
             let complete = index < order.count - 1 || lastDayComplete
             return RecordDay(
                 id: day,
                 title: titles.title(of: day),
-                total: complete ? total(of: ofDay, usdRateMinor: usdRateMinor) : nil,
-                rows: ofDay.map { row(for: $0, accountNames: accountNames) }
+                total: complete ? total(of: ofDay.map(\.record), usdRateMinor: usdRateMinor) : nil,
+                rows: ofDay.map(\.row)
             )
         }
     }

@@ -92,7 +92,7 @@ struct HomeBalanceCard: View {
 
     private var accountList: some View {
         VStack(alignment: .leading, spacing: 8) {
-            ForEach(Array(card.accounts.enumerated()), id: \.offset) { _, account in
+            ForEach(card.accounts) { account in
                 HStack(spacing: 12) {
                     Text(account.label)
                         .foregroundStyle(PastelColor.onPrimaryMuted.color)

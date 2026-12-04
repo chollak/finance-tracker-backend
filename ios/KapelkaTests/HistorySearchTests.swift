@@ -46,10 +46,13 @@ struct HistorySearchTests {
         defer { withExtendedLifetime(harness) {} }
 
         list.query.text = "такси"
+        await list.searchSettled()
         #expect(list.days.flatMap(\.rows).map(\.id) == ["taxi-cash", "taxi-card", "airport"])
         list.query.text = "елки"
+        await list.searchSettled()
         #expect(list.days.flatMap(\.rows).map(\.id) == ["lunch"])
         list.query.text = "транспорт наличные"
+        await list.searchSettled()
         #expect(list.days.flatMap(\.rows).map(\.id) == ["taxi-cash", "airport"])
     }
 
@@ -59,8 +62,10 @@ struct HistorySearchTests {
         defer { withExtendedLifetime(harness) {} }
 
         list.query.text = "24 000"
+        await list.searchSettled()
         #expect(list.days.flatMap(\.rows).map(\.id) == ["taxi-cash"])
         list.query.text = "такси 8"
+        await list.searchSettled()
         #expect(list.days.flatMap(\.rows).map(\.id) == ["airport"])
     }
 
@@ -73,12 +78,14 @@ struct HistorySearchTests {
 
         list.query.text = "такси"
         list.query.accountId = Self.cash
+        await list.searchSettled()
 
         #expect(list.days.flatMap(\.rows).map(\.id) == ["taxi-cash", "airport"])
         #expect(list.summary == "2 записи · −109\u{00A0}000\u{00A0}сум")
         #expect(list.screen == .list)
 
         list.resetQuery()
+        await list.searchSettled()
         #expect(list.days.flatMap(\.rows).count == 5)
         #expect(list.summary == nil)
     }
@@ -89,6 +96,7 @@ struct HistorySearchTests {
         defer { withExtendedLifetime(harness) {} }
 
         list.query.categoryId = CopyFixtures.food
+        await list.searchSettled()
         #expect(list.chosenCategory == "Продукты")
         #expect(list.days.flatMap(\.rows).map(\.id) == ["market"])
         #expect(list.categoryGroups.map(\.title) == ["Расходы", "Доходы"])
@@ -103,6 +111,7 @@ struct HistorySearchTests {
         list.query.text = "такси"
         list.query.accountId = CopyFixtures.card
         list.query.categoryId = CopyFixtures.food
+        await list.searchSettled()
 
         #expect(list.screen == .nothingFound(
             "Ничего нет по запросу «такси», в категории «Продукты», на счёте «Карта». Попробуйте другое слово или снимите фильтр."
