@@ -18,11 +18,12 @@ struct StatementReviewScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            StatementHeader(title: "Проверьте выписку", subtitle: subtitle, back: flow.back)
+            StatementHeader(title: flow.isReceiptOnly ? "Проверьте чек" : "Проверьте выписку", subtitle: subtitle, back: flow.back)
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    if !review.new.isEmpty { newSection }
-                    if !review.ask.isEmpty { askSection }
+                    if !flow.activePayments.isEmpty { paymentsSection }
+                    if !visibleNew.isEmpty { newSection }
+                    if !visibleAsk.isEmpty { askSection }
                     if !review.transfer.isEmpty { transferSection }
                     if !review.already.isEmpty || !review.skip.isEmpty { leftOutSection }
                 }
@@ -49,8 +50,17 @@ struct StatementReviewScreen: View {
         return parts.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
+    /// Rows a payment of the queue stands for are in «Оплата Apple Pay», not here (#629).
+    private var visibleNew: [StatementReview.New] {
+        review.new.filter { !flow.covered.contains($0.operation.externalId) }
+    }
+
+    private var visibleAsk: [StatementReview.Ask] {
+        review.ask.filter { !flow.covered.contains($0.operation.externalId) }
+    }
+
     @ViewBuilder private var bottom: some View {
-        let count = flow.body.count
+        let count = flow.actionCount
         let note = flow.problem ?? (flow.unanswered > 0 ? "\(flow.unanswered) без ответа пока не запишу"
             : count == 0 ? "Записывать нечего: всё уже есть в Kapelka или пропущено" : nil)
         if count == 0 {
@@ -83,19 +93,19 @@ struct StatementReviewScreen: View {
             caption: [StatementText.operations(group.count), StatementText.sums(debit: group.debitMinor, credit: group.creditMinor),
                       "категория угадана"].compactMap { $0 }.joined(separator: " · ")
         )
-        let shown = allNew ? review.new : Array(review.new.prefix(Self.shownNew))
+        let shown = allNew ? visibleNew : Array(visibleNew.prefix(Self.shownNew))
         StatementCard {
             ForEach(Array(shown.enumerated()), id: \.element.operation.id) { index, item in
                 if index > 0 { StatementDivider() }
                 newRow(item)
             }
-            if !allNew, review.new.count > Self.shownNew {
+            if !allNew, visibleNew.count > Self.shownNew {
                 StatementDivider()
                 Button {
                     allNew = true
                 } label: {
                     HStack(spacing: 6) {
-                        Text("Ещё \(review.new.count - Self.shownNew)")
+                        Text("Ещё \(visibleNew.count - Self.shownNew)")
                         Image(systemName: "chevron.down").font(.caption.weight(.bold))
                     }
                     .font(.subheadline.weight(.bold))
@@ -131,6 +141,42 @@ struct StatementReviewScreen: View {
         .accessibilityHint("Сменить категорию")
     }
 
+    // MARK: - Apple Pay payments of a receipt (#629)
+
+    @ViewBuilder private var paymentsSection: some View {
+        StatementGroupHeading(title: "Оплата Apple Pay", caption: "уже на телефоне — второй записи не будет")
+        StatementCard {
+            ForEach(Array(flow.activePayments.enumerated()), id: \.element.externalId) { index, item in
+                if index > 0 { StatementDivider() }
+                paymentRow(externalId: item.externalId, payment: item.payment)
+            }
+        }
+    }
+
+    private func paymentRow(externalId: String, payment: ReceiptPayment) -> some View {
+        let operation = flow.operation(externalId)
+        let merchant = payment.capture.payment?.merchant ?? "Оплата Apple Pay"
+        let time = payment.capture.capturedAt.formatted(date: .omitted, time: .shortened)
+        let caption = switch payment {
+        case .zeroAmount: "\(time) · Wallet передал 0 — допишу сумму чека"
+        case .waiting: "\(time) · ждёт отправки — запишется сама"
+        }
+        return StatementRow(mark: .symbol("creditcard"), title: merchant, caption: caption) {
+            VStack(alignment: .trailing, spacing: 2) {
+                if let operation {
+                    StatementAmount(text: StatementText.signed(operation), isIncome: false)
+                }
+                Button("Другая") {
+                    flow.notThisPayment(externalId)
+                }
+                .font(.footnote.weight(.bold))
+                .foregroundStyle(PastelColor.muted.color)
+                .frame(minHeight: 44)
+                .accessibilityLabel("Это другая оплата")
+            }
+        }
+    }
+
     // MARK: - Questions
 
     @ViewBuilder private var askSection: some View {
@@ -142,7 +188,7 @@ struct StatementReviewScreen: View {
         )
         .padding(.top, 8)
         StatementCard {
-            ForEach(Array(review.ask.enumerated()), id: \.element.operation.id) { index, item in
+            ForEach(Array(visibleAsk.enumerated()), id: \.element.operation.id) { index, item in
                 if index > 0 { StatementDivider() }
                 askRow(item)
             }

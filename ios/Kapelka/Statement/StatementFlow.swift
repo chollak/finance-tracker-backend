@@ -29,9 +29,27 @@ struct StatementBook: Equatable, Sendable {
     }
 }
 
+/// What the receipts of the flow need of the phone (#629): their text, and the Apple Pay payments of the queue the review
+/// cannot see. The app wires the queue; the tests and the statements alone take none.
+struct ReceiptQueue: Sendable {
+    /// The payment of the queue a receipt's purchase is, on the account the review gave its card.
+    var match: @Sendable (_ operation: StatementOperation, _ accountId: String?) async -> ReceiptPayment? = { _, _ in nil }
+    /// Puts the receipt's amount into the payment Wallet gave without one, and sends the queue; `false` — it is not
+    /// such a payment any more.
+    var fill: @Sendable (_ clientId: UUID, _ amountMinor: Int) async -> Bool = { _, _ in false }
+    var readFile: @Sendable (URL) async throws -> String = { url in try await ReceiptReader.text(of: url) }
+    var readPicture: @Sendable (Data) async throws -> String = { data in try await ReceiptReader.text(ofImage: data) }
+}
+
 /// «Сверка по выписке» on the phone (#628): the files and the account of each card → `parse` and `review` → the answers →
 /// `commit` → «Готово». Only with the server at hand: nothing waits in the queue. What is written comes to the copy on
 /// the phone by the usual synchronisation (#480), started right after the commit.
+///
+/// A bank's receipt (#629) is a statement of one operation and takes the same steps: the phone reads its text
+/// (`ReceiptReader`), `POST /api/statements/receipt` gives the operations, the same `review` and `commit` write them. A
+/// receipt's card may be a stranger's (the recipient of a transfer): «Не моя» leaves its operations out. A purchase that
+/// is an Apple Pay payment of the queue (`ReceiptPayment`) is not written again: a payment without an amount gets it,
+/// a waiting one goes by itself.
 @MainActor
 @Observable
 final class StatementFlow {
@@ -51,6 +69,10 @@ final class StatementFlow {
         let id: UUID
         let name: String
         var state: State
+        /// A bank's receipt: its text as the phone read it, sent again by «Повторить» — no file is kept (#629).
+        var receiptText: String? = nil
+
+        var isReceipt: Bool { receiptText != nil }
     }
 
     /// A card the files name, with the number of its rows and the files it came from.
@@ -68,12 +90,25 @@ final class StatementFlow {
         let committed: StatementCommitted
         /// Operations the server had taken otherwise before (409): left out of this commit.
         let takenOtherwise: Int
+        /// Apple Pay payments a receipt gave the amount to (#629): they go with the queue.
+        var filled: [Capture] = []
+        /// Receipt operations that are payments waiting in the queue: not written again.
+        var waiting = 0
     }
 
     private(set) var step: Step = .files
     private(set) var files: [File] = []
     /// Card's last four digits → account id.
     private(set) var choices: [String: String] = [:]
+    /// Cards of a receipt that are not the user's (#629): the recipient of a transfer. Their operations stay out.
+    private(set) var notMine: Set<String> = []
+    /// The Apple Pay payment of the queue each receipt operation is, by `externalId`, found after the review.
+    private(set) var payments: [String: ReceiptPayment] = [:]
+    /// «Это другая оплата»: the operation is written as the review says.
+    private(set) var otherPayments: Set<String> = []
+    /// Payments of the queue already given a receipt's amount by «Записать», by `externalId`: not filled twice when
+    /// «Записать» is pressed again.
+    private(set) var filledPayments: [String: Capture] = [:]
     private(set) var book = StatementBook()
     private(set) var review: StatementReview?
     private(set) var decisions = StatementDecisions()
@@ -86,17 +121,23 @@ final class StatementFlow {
     private let memory: StatementCardMemory
     private let loadBook: @Sendable () async -> StatementBook
     private let synced: @Sendable () async -> Void
+    private let receipts: ReceiptQueue
+    private let inbox: SharedInbox
 
     init(
         client: StatementClient,
         memory: StatementCardMemory,
         loadBook: @escaping @Sendable () async -> StatementBook,
-        synced: @escaping @Sendable () async -> Void
+        synced: @escaping @Sendable () async -> Void,
+        receipts: ReceiptQueue = ReceiptQueue(),
+        inbox: SharedInbox = .app
     ) {
         self.client = client
         self.memory = memory
         self.loadBook = loadBook
         self.synced = synced
+        self.receipts = receipts
+        self.inbox = inbox
     }
 
     // MARK: - Files and cards
@@ -130,22 +171,48 @@ final class StatementFlow {
         return cards
     }
 
+    /// The operations that go to the review: those of a card «Не моя» stay out.
+    var reviewOperations: [StatementOperation] {
+        operations.filter { operation in operation.cardLast4.map { !notMine.contains($0) } ?? true }
+    }
+
     /// The first card still without an account: «Выберите счёт для карты ····7710».
     var cardWithoutAccount: String? {
-        cards.first { choices[$0.last4] == nil }?.last4
+        cards.first { choices[$0.last4] == nil && !notMine.contains($0.last4) }?.last4
     }
 
     var isReading: Bool {
         files.contains { $0.state == .reading }
     }
 
-    var canReview: Bool {
-        !operations.isEmpty && !isReading && cardWithoutAccount == nil && !isBusy
+    /// Every file is a bank's receipt (#629): the screens say «Чек», not «Выписка».
+    var isReceiptOnly: Bool {
+        !files.isEmpty && files.allSatisfy(\.isReceipt)
     }
 
-    /// Reads each file and sends it to `parse`, one after another; a file not read stays in the list with its reason.
+    var canReview: Bool {
+        !reviewOperations.isEmpty && !isReading && cardWithoutAccount == nil && !isBusy
+    }
+
+    /// A shared file can join this flow: after «Готово» there is no screen of files, so it starts a new one.
+    var takesFiles: Bool {
+        step != .done
+    }
+
+    /// Reads each file and sends it to `parse` — a receipt (PDF, picture) to `receipt` — one after another; a file not
+    /// read stays in the list with its reason. A copy «Открыть в Kapelka» put into the app's Inbox goes once read or
+    /// not: its names and cards are not kept (#629).
     func add(_ urls: [URL]) async {
         for url in urls {
+            defer { inbox.remove([url]) }
+            if ReceiptReader.isReceipt(url) {
+                await addReceipt(name: url.lastPathComponent) { [receipts] in
+                    let scoped = url.startAccessingSecurityScopedResource()
+                    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                    return try await receipts.readFile(url)
+                }
+                continue
+            }
             let file = File(id: UUID(), name: url.lastPathComponent, state: .reading)
             files.append(file)
             let state: File.State
@@ -163,6 +230,69 @@ final class StatementFlow {
         problem = nil
     }
 
+    /// A receipt's picture from «Фото» (#629); `nil` — «Фото» did not give it, and the row says so.
+    func addPicture(_ data: Data?, name: String) async {
+        if let data {
+            await addReceipt(name: name) { [receipts] in try await receipts.readPicture(data) }
+        } else {
+            files.append(File(id: UUID(), name: name, state: .failed(Self.photoNotLoaded), receiptText: ""))
+        }
+        rememberedChoices()
+        problem = nil
+    }
+
+    static let photoNotLoaded = "Не открыл фото — выберите его ещё раз"
+    static let paymentChanged = "Оплата Apple Pay изменилась, пока шла сверка: операция чека снова в списке — проверьте её"
+
+
+    /// The receipt's text read on the phone, then `POST /api/statements/receipt`. The text is kept for «Повторить»: without
+    /// a connection the receipt stays on the screen, nothing is lost.
+    private func addReceipt(name: String, read: @Sendable () async throws -> String) async {
+        let file = File(id: UUID(), name: name, state: .reading, receiptText: "")
+        files.append(file)
+        let text: String
+        do {
+            text = try await read()
+        } catch {
+            let message = (error as? ReceiptReadFailure)?.message ?? ReceiptReadFailure.unreadable.message
+            update(file.id) { $0.state = .failed(message) }
+            return
+        }
+        update(file.id) { $0.receiptText = text }
+        await sendReceipt(file.id, text: text, name: name)
+    }
+
+    private func sendReceipt(_ id: UUID, text: String, name: String) async {
+        let state: File.State
+        do {
+            state = .read(try await client.receipt(text: text, fileName: name))
+        } catch {
+            state = .failed(error.receiptMessage)
+        }
+        update(id) { $0.state = state }
+    }
+
+    /// The receipt's text sent again: a receipt that did not go for want of a connection.
+    func retry(_ id: UUID) async {
+        guard let file = files.first(where: { $0.id == id }), let text = file.receiptText, !text.isEmpty,
+              case .failed = file.state
+        else { return }
+        update(id) { $0.state = .reading }
+        await sendReceipt(id, text: text, name: file.name)
+        rememberedChoices()
+    }
+
+    /// The file can go again: a receipt whose text was read and did not reach the server.
+    func canRetry(_ file: File) -> Bool {
+        guard case .failed = file.state, let text = file.receiptText else { return false }
+        return !text.isEmpty
+    }
+
+    private func update(_ id: UUID, _ change: (inout File) -> Void) {
+        guard let index = files.firstIndex(where: { $0.id == id }) else { return }
+        change(&files[index])
+    }
+
     func remove(_ id: UUID) {
         files.removeAll { $0.id == id }
         problem = nil
@@ -171,8 +301,24 @@ final class StatementFlow {
     /// The account of a card, remembered for the next statement.
     func choose(_ accountId: String, for card: String) {
         choices[card] = accountId
+        notMine.remove(card)
         memory.remember([card: accountId])
         problem = nil
+    }
+
+    /// «Не моя»: a receipt's card of someone else — a transfer's recipient (#629). Not remembered: the next receipt asks again.
+    func markNotMine(_ card: String) {
+        choices[card] = nil
+        notMine.insert(card)
+        problem = nil
+    }
+
+    /// A card a receipt names: it can be «Не моя»; a statement's card is always the user's.
+    func isReceiptCard(_ card: String) -> Bool {
+        files.contains { file in
+            guard file.isReceipt, case let .read(parsed) = file.state else { return false }
+            return parsed.operations.contains { $0.cardLast4 == card }
+        }
     }
 
     private func rememberedChoices() {
@@ -194,10 +340,14 @@ final class StatementFlow {
         isBusy = true
         problem = nil
         defer { isBusy = false }
-        let present = Set(cards.map(\.last4))
+        let present = Set(cards.map(\.last4)).subtracting(notMine)
         do {
-            review = try await client.review(operations: operations, cards: choices.filter { present.contains($0.key) })
+            let review = try await client.review(operations: reviewOperations, cards: choices.filter { present.contains($0.key) })
+            self.review = review
             decisions = StatementDecisions()
+            payments = await paymentsOf(review)
+            otherPayments = []
+            filledPayments = [:]
             step = .review
         } catch {
             problem = error.message
@@ -231,12 +381,58 @@ final class StatementFlow {
     }
 
     var body: StatementCommitBody {
-        review.map { StatementCommitPlan.body($0, decisions) } ?? StatementCommitBody()
+        guard let review else { return StatementCommitBody() }
+        return covered.reduce(StatementCommitPlan.body(review, decisions)) { body, externalId in body.removing(externalId) }
     }
 
     /// Questions without an answer: not written this time.
     var unanswered: Int {
-        (review?.ask ?? []).filter { decisions.answers[$0.operation.externalId] == nil }.count
+        (review?.ask ?? []).filter {
+            decisions.answers[$0.operation.externalId] == nil && !covered.contains($0.operation.externalId)
+        }.count
+    }
+
+    // MARK: - Apple Pay payments of a receipt (#629)
+
+    /// The payments the user did not call «другая».
+    var activePayments: [(externalId: String, payment: ReceiptPayment)] {
+        payments.filter { !otherPayments.contains($0.key) }.sorted { $0.key < $1.key }.map { ($0.key, $0.value) }
+    }
+
+    /// Operations a payment of the queue stands for: not written by the commit.
+    var covered: Set<String> {
+        Set(activePayments.map(\.externalId))
+    }
+
+    /// What «Записать» does: items of the commit and payments still to be given their amount.
+    var actionCount: Int {
+        body.count + activePayments.filter { item in
+            guard case .zeroAmount = item.payment else { return false }
+            return filledPayments[item.externalId] == nil
+        }.count
+    }
+
+    /// «Это другая оплата»: the operation is written as the review says.
+    func notThisPayment(_ externalId: String) {
+        otherPayments.insert(externalId)
+    }
+
+    /// The operation of a receipt by its id: for the rows of the payments.
+    func operation(_ externalId: String) -> StatementOperation? {
+        operations.first { $0.externalId == externalId }
+    }
+
+    /// The receipt's new and asked purchases that are payments of the queue. One payment answers one operation.
+    private func paymentsOf(_ review: StatementReview) async -> [String: ReceiptPayment] {
+        let candidates = review.new.map { ($0.operation, Optional($0.accountId)) } + review.ask.map { ($0.operation, $0.accountId) }
+        var found: [String: ReceiptPayment] = [:]
+        for (operation, accountId) in candidates where operation.source == "receipt" {
+            guard let payment = await receipts.match(operation, accountId),
+                  !found.values.contains(where: { $0.capture.clientId == payment.capture.clientId })
+            else { continue }
+            found[operation.externalId] = payment
+        }
+        return found
     }
 
     // MARK: - Commit
@@ -244,11 +440,13 @@ final class StatementFlow {
     /// Writes what was accepted, in parts of at most 2000. An operation the server says was taken otherwise before (409)
     /// leaves the part, and the part goes again: it is already counted as it was taken then.
     func commit() async {
-        let body = body
-        guard !body.isEmpty, !isBusy else { return }
+        guard actionCount > 0, !isBusy else { return }
         isBusy = true
         problem = nil
         defer { isBusy = false }
+        guard await filledPaymentsOrChanged() else { return }
+        let filled = activePayments.compactMap { filledPayments[$0.externalId] }
+        let waiting = activePayments.filter { if case .waiting = $0.payment { true } else { false } }.count
         var committed = StatementCommitted()
         var takenOtherwise = 0
         for var part in StatementCommitPlan.chunks(body) {
@@ -271,9 +469,30 @@ final class StatementFlow {
                 }
             }
         }
-        done = Done(committed: committed, takenOtherwise: takenOtherwise)
+        done = Done(committed: committed, takenOtherwise: takenOtherwise, filled: filled, waiting: waiting)
         step = .done
         let synced = synced
         Task { await synced() }
+    }
+
+    /// Gives each payment without an amount the receipt's, once. A payment that is not such any more — sent or deleted
+    /// while the review was open — leaves the payments: its operation is back in the list as the review says, and the
+    /// commit waits for the user to look at it (`false`), rather than losing it silently.
+    private func filledPaymentsOrChanged() async -> Bool {
+        var changed: [String] = []
+        for (externalId, payment) in activePayments where filledPayments[externalId] == nil {
+            guard case let .zeroAmount(capture) = payment, let operation = operation(externalId) else { continue }
+            if await receipts.fill(capture.clientId, operation.amountMinor) {
+                filledPayments[externalId] = capture
+            } else {
+                changed.append(externalId)
+            }
+        }
+        guard changed.isEmpty else {
+            otherPayments.formUnion(changed)
+            problem = Self.paymentChanged
+            return false
+        }
+        return true
     }
 }

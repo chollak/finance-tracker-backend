@@ -167,6 +167,63 @@ struct StatementScreenshotTests {
         }
     }
 
+    /// A bank's receipt shared to Kapelka (#629): a transfer to someone's card, and a purchase that is an Apple Pay
+    /// payment Wallet gave without an amount.
+    @Test("чек банка: карта «Не моя», оплата Apple Pay с суммой 0, готово — светлая и тёмная")
+    func receiptScreens() async throws {
+        let folder = try #require(screenshotsFolder)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let settings = TestSettings()
+        let suite = "receipt-shots-\(UUID().uuidString)"
+        let memory = StatementCardMemory(defaults: UserDefaults(suiteName: suite)!)
+        memory.remember(["4821": "card"])
+        let debit = Self.op("receipt:alif:1", "Пётр П.", 80_000_000, source: "receipt", kind: "card_transfer", at: "2026-12-03T18:40:00+05:00")
+        let credit = Self.op("receipt:alif:1:to", "Иван И.", 80_000_000, card: "3333", source: "receipt", credit: true,
+                             kind: "card_transfer", at: "2026-12-03T18:40:00+05:00")
+        let purchase = Self.op("receipt:uzum:1", "DEMO SERVICE TASHKENT", 250_000, source: "receipt", at: "2026-12-03T09:15:04+05:00")
+        let zero = Capture(clientId: UUID(), text: "", capturedAt: Date(timeIntervalSince1970: 1_796_271_310), timeZoneIdentifier: "Asia/Tashkent",
+                           payment: Payment(walletAmount: "0,00 UZS", amount: nil, currency: nil, merchant: "DEMO SERVICE", card: "Visa"))
+        let review = B.review(
+            new: [B.newItem(purchase, category: B.category("other", "Другое", color: "mist"))],
+            ask: [B.askItem(debit, reason: "card_transfer")],
+            summary: #"{"operations":2,"from":"2026-12-03","to":"2026-12-03","new":{"count":1,"debitMinor":250000,"creditMinor":0},"ask":{"count":1,"debitMinor":80000000,"creditMinor":0}}"#
+        )
+        let flow = StatementFlow(
+            client: StatementClient(configuration: { settings.recordsAccess }, transport: FakeTransport([
+                .http(200, body: B.parsed(source: "receipt", [debit, credit])),
+                .http(200, body: B.parsed(source: "receipt", [purchase])),
+                .http(200, body: review),
+            ])),
+            memory: memory, loadBook: { Self.book }, synced: {},
+            receipts: ReceiptQueue(
+                match: { operation, _ in operation.kind == "purchase" ? .zeroAmount(zero) : nil },
+                readFile: { _ in "text" }
+            )
+        )
+        await flow.load()
+        let urls = ["Alif.jpg", "446613******4821_03.12.2026_09.15.04_uzum.pdf"].map { FileManager.default.temporaryDirectory.appending(path: $0) }
+        for url in urls { try Data("x".utf8).write(to: url) }
+        await flow.add(urls)
+        flow.markNotMine("3333")
+        let files = AnyView(StatementFilesScreen(flow: flow, close: {}))
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            try await shot(files, style: style, height: 844, to: folder.appending(path: "ReceiptFiles\(style == .dark ? "Dark" : "").png"))
+        }
+        await flow.startReview()
+        let reviewed = try #require(flow.review)
+        let done = StatementFlow.Done(committed: StatementCommitted(), takenOtherwise: 0, filled: [zero])
+        let screens: [(String, AnyView)] = [
+            ("ReceiptReview", AnyView(StatementReviewScreen(flow: flow, review: reviewed, close: {}))),
+            ("ReceiptDone", AnyView(StatementDoneScreen(done: done, subtitle: "Чек банка · 3 дек", firstDay: "2026-12-03", book: Self.book,
+                                                        accountPage: { _ in nil }, close: {}))),
+        ]
+        for (name, view) in screens {
+            for style in [UIUserInterfaceStyle.light, .dark] {
+                try await shot(view, style: style, height: 844, to: folder.appending(path: "\(name)\(style == .dark ? "Dark" : "").png"))
+            }
+        }
+    }
+
     private func shot(_ view: AnyView, style: UIUserInterfaceStyle, height: CGFloat, to file: URL) async throws {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)

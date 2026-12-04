@@ -10,6 +10,8 @@ struct RootView: View {
     @State private var showsSignIn = false
     /// «Сверка по выписке» over the tabs (#628): a new flow each time it opens.
     @State private var statement: StatementFlow?
+    /// Receipts and statements shared to Kapelka («Открыть в Kapelka», #629) before the sign-in: opened once signed in.
+    @State private var sharedFiles: [URL] = []
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -54,6 +56,30 @@ struct RootView: View {
             AccessibilityNotification.Announcement(notice.text).post()
         }
         .modifier(LastPhraseAnnouncements(model: model))
+        // «Поделиться» → «Kapelka» in a bank's app: the file is a copy in the app's Inbox (#629)
+        .onOpenURL { url in
+            guard url.isFileURL else { return }
+            sharedFiles.append(url)
+            openSharedFiles()
+        }
+        .onChange(of: model.auth.isSignedIn) { openSharedFiles() }
+    }
+
+    /// The shared files in «Сверка по выписке» over Home — the flow open already takes them as more files, one at «Готово»
+    /// gives way to a new one. Without the sign-in they wait: Home asks for it. The flow removes each copy once read;
+    /// without a flow to read them they go at once, and a sign-in that never comes leaves them to the next launch's sweep.
+    private func openSharedFiles() {
+        guard !sharedFiles.isEmpty else { return }
+        navigation.tab = .home
+        guard model.auth.isSignedIn else { return }
+        let urls = sharedFiles
+        sharedFiles = []
+        guard let flow = statement.flatMap({ $0.takesFiles ? $0 : nil }) ?? model.makeStatementFlow() else {
+            SharedInbox.app.remove(urls)
+            return
+        }
+        statement = flow
+        Task { await flow.add(urls) }
     }
 
     /// «Главная» counts from the copy, which comes with the session of the sign-in through the bot (#482).

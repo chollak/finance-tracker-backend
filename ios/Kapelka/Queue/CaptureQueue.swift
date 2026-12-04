@@ -184,6 +184,38 @@ actor CaptureQueue {
         return true
     }
 
+    /// A bank's receipt gives the amount Wallet did not (#629): the payment «Не отправлено · Wallet передал сумму 0»
+    /// waits again with it, in сум, in its old place and with its `clientId` — one payment, sent as any. `nil` for
+    /// any other record (`ReceiptPayments.isZero`). The caller sends the queue.
+    func fillAmount(_ clientId: UUID, amountMinor: Int) throws -> Capture? {
+        guard loadIfNeeded() else { throw QueueError.unavailable }
+        guard amountMinor > 0,
+              let index = current.captures.firstIndex(where: { $0.clientId == clientId && ReceiptPayments.isZero($0) }),
+              let old = current.captures[index].payment
+        else { return nil }
+        let contract = "\(amountMinor / 100).\(String(format: "%02d", amountMinor % 100))"
+        let payment = Payment(
+            walletAmount: WalletAmount.text(number: Double(amountMinor) / 100, code: "UZS"),
+            amount: contract,
+            currency: "UZS",
+            merchant: old.merchant,
+            card: old.card
+        )
+        let previous = current.captures[index]
+        let filled = Capture(
+            clientId: previous.clientId,
+            text: previous.text,
+            capturedAt: previous.capturedAt,
+            timeZoneIdentifier: previous.timeZoneIdentifier,
+            payment: payment
+        )
+        var next = current
+        next.captures[index] = filled
+        try store.save(next)
+        publish(next)
+        return filled
+    }
+
     /// Puts an edit, a deletion or «Вернуть» of a record of the copy in the queue (раздел 3). One right after another of
     /// the same record, neither sent, becomes one: two edits merge, and an edit that puts back what the first saw, or a
     /// deletion and «Вернуть», take each other off. `false` — nothing waits for the record now.
