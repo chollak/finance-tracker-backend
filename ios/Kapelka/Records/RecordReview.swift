@@ -12,8 +12,6 @@ struct RecordReview: Equatable, Sendable {
     /// First in the sheet, always, whatever the answer: why the server flagged it is not kept on the phone.
     static let unsureText = "Сервер не был уверен — проверьте сумму, категорию и счёт"
     static let assumedTitle = "Что я предположил"
-    /// Under the phrase: the sheet changes the category only (decision 2026-10-31).
-    static let editedElsewhere = "Сумма и счёт правятся в Mini App"
 
     /// The guesses only while the record is as the server wrote it — the same category, account, amount and currency
     /// as the kept answer: changed since, they may be stale, and the answer is a snapshot of that moment. None for a

@@ -133,7 +133,7 @@ struct HistoryEditsTests {
         let (harness, list) = try await seeded(edits: [Self.offline], feedback: feedback)
         defer { withExtendedLifetime(harness) {} }
 
-        try await list.setCategory(CopyFixtures.cafe, of: "rec-1")
+        try await list.update("rec-1", [.categoryId: .string(CopyFixtures.cafe)])
 
         #expect(list.record(id: "rec-1")?.category == "Кафе")
         #expect(list.days.flatMap(\.rows).first { $0.id == "rec-1" }?.details == "Кафе · Карта")
@@ -150,7 +150,7 @@ struct HistoryEditsTests {
         let (harness, list) = try await seeded(edits: [OperationReply.gone])
         defer { withExtendedLifetime(harness) {} }
 
-        try await list.setCategory(CopyFixtures.cafe, of: "rec-1")
+        try await list.update("rec-1", [.categoryId: .string(CopyFixtures.cafe)])
         #expect(list.record(id: "rec-1")?.category == "Кафе")
         await harness.queue.flush()
         await list.queueChanged()
@@ -167,7 +167,7 @@ struct HistoryEditsTests {
         defer { withExtendedLifetime(harness) {} }
         #expect(list.days.first?.rows.first?.needsReview == true)
 
-        try await list.confirm("rec-1")
+        try await list.update("rec-1", [.needsReview: .bool(false)])
         #expect(list.days.first?.rows.first?.needsReview == false)
 
         await harness.queue.flush()
@@ -175,76 +175,6 @@ struct HistoryEditsTests {
         #expect(body["needsReview"] as? Bool == false)
         let expected = try #require(body["expected"] as? [String: Any])
         #expect(Set(expected.keys) == ["categoryId", "needsReview", "type"])
-    }
-
-    // MARK: The sheet
-
-    @Test("шторка: видимые категории типа записи из копии; выбор сохраняет и закрывает; та же — без правки")
-    func picker() async throws {
-        let (harness, list) = try await seeded()
-        defer { withExtendedLifetime(harness) {} }
-        list.openPicker(for: "rec-1")
-        let picker = try #require(list.picker)
-
-        await picker.load()
-        guard case let .loaded(choices) = picker.choices else {
-            Issue.record("not loaded")
-            return
-        }
-        #expect(choices.visible.map(\.name) == ["Кафе", "Продукты"])
-        #expect(await picker.choose(CopyFixtures.food))
-        #expect(list.picker == nil)
-        #expect(await harness.queue.state().operations.isEmpty)
-
-        list.openPicker(for: "rec-1")
-        #expect(await list.picker?.choose(CopyFixtures.cafe) == true)
-        #expect(list.picker == nil)
-        #expect(list.record(id: "rec-1")?.categoryId == CopyFixtures.cafe)
-    }
-
-    @Test("скрытая текущая категория — отдельной строкой с галочкой; другие скрытые и чужого типа — нет")
-    func hiddenCurrentApart() async throws {
-        let harness = try OfflineHarness()
-        defer { withExtendedLifetime(harness) {} }
-        await harness.server.putCategory("cat-gifts", name: "Подарки", isHidden: true)
-        await harness.server.putCategory("cat-pets", name: "Питомцы", isHidden: true)
-        try await harness.seeded([CopyFixtures.record("rec-1", seq: 0, categoryId: "cat-gifts")])
-        let list = harness.makeList()
-        await list.reload()
-        list.openPicker(for: "rec-1")
-        let picker = try #require(list.picker)
-
-        await picker.load()
-
-        guard case let .loaded(choices) = picker.choices else {
-            Issue.record("not loaded")
-            return
-        }
-        #expect(picker.currentId == "cat-gifts")
-        #expect(choices.hiddenCurrent?.id == "cat-gifts")
-        #expect(choices.hiddenCurrent?.name == "Подарки")
-        #expect(!choices.visible.map(\.id).contains("cat-gifts"))
-        #expect(!choices.visible.map(\.id).contains("cat-pets"))
-        #expect(!choices.visible.map(\.id).contains(CopyFixtures.salary))
-    }
-
-    @Test("ответ по шторке одной записи закрывает только её, а не открытую с тех пор шторку другой")
-    func answerClosesItsOwnSheet() async throws {
-        let (harness, list) = try await seeded()
-        defer { withExtendedLifetime(harness) {} }
-        list.openPicker(for: "rec-1")
-        let first = try #require(list.picker)
-        list.openPicker(for: "rec-2")
-        let second = try #require(list.picker)
-
-        #expect(await first.choose(CopyFixtures.cafe))
-
-        #expect(list.picker === second)
-        #expect(list.record(id: "rec-1")?.categoryId == CopyFixtures.cafe)
-        first.close()
-        #expect(list.picker === second)
-        second.close()
-        #expect(list.picker == nil)
     }
 
     // MARK: No copy yet
@@ -279,20 +209,6 @@ struct HistoryEditsTests {
         await list.delete([RecordsNotice.Item(id: "rec-1", title: "хлеб")])
 
         #expect(list.notice?.message == "Сервер не принял запрос")
-    }
-
-    @Test("«!»: общая фраза; «Да, верно» в шторке снимает его")
-    func reviewInSheet() async throws {
-        let (harness, list) = try await seeded(records: [CopyFixtures.record("rec-1", seq: 0, needsReview: true)])
-        defer { withExtendedLifetime(harness) {} }
-        list.openPicker(for: "rec-1")
-        let picker = try #require(list.picker)
-        #expect(picker.needsReview)
-
-        await picker.load()
-        #expect(picker.review == RecordReview(assumed: []))
-        #expect(await picker.confirm())
-        #expect(list.record(id: "rec-1")?.needsReview == false)
     }
 
     @Test("«Вернуть» сработало — «успех»; удаление — без отклика")

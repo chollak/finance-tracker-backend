@@ -3,7 +3,7 @@ import SwiftUI
 /// The tab «Записи» (FT-220; since #483 the copy on the phone): the whole history by day, standard iOS components with
 /// Pastel's chips. The search field and the chips narrow it (boards «История · «такси» + Наличные», «История · ничего
 /// не найдено»). Pull to refresh. A swipe deletes, with «Вернуть» on the bar at the bottom for 5 s; a tap opens the
-/// sheet of categories (FT-221). FT-254: the line over the list says how fresh it is, each day's header has its total,
+/// record card (#653; a leading swipe — its categories, a long press — a menu). FT-254: the line over the list says how fresh it is, each day's header has its total,
 /// a tap on «Записал: …» scrolls to its record and lights it. Notes about edits the server did not take as asked sit
 /// over the days. #499: the days are Pastel's cards on the grey of the screen, a row is `RecordLineView` — the system
 /// `List` stays under them for the swipe and VoiceOver. Without a session (the server closed it) the history is the
@@ -42,7 +42,7 @@ struct RecordsView: View {
                 placement: .navigationBarDrawer(displayMode: .always),
                 prompt: "Такси, кафе, 25 000…"
             )
-            .sheet(item: $list.picker) { CategorySheet(picker: $0) }
+            .sheet(item: list.cardBinding(.records)) { RecordCardSheet(card: $0) }
             .navigationTitle("Записи")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -156,14 +156,14 @@ struct RecordsView: View {
 
     private func recordRow(_ row: RecordRow) -> some View {
         Button {
-            list.openPicker(for: row.id)
+            list.openCard(for: row.id)
         } label: {
             RecordLineView(line: row.line)
         }
         // In a button the name and the amount keep their own colours, not the tint
         .buttonStyle(.plain)
-        // «!» opens the same sheet, with why and «Да, верно» over the categories (FT-254)
-        .accessibilityHint(row.needsReview ? "Почему «проверить» и сменить категорию" : "Сменить категорию")
+        // «!» opens the same card, with why and «Да, верно» over the fields (FT-254)
+        .accessibilityHint(row.needsReview ? "Почему «проверить» и изменить запись" : "Изменить запись")
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
             Button(role: .destructive) {
                 Task { await list.delete(row.id) }
@@ -173,6 +173,15 @@ struct RecordsView: View {
             // The screen's black-or-white tint would make it white on white in the dark theme
             .tint(.red)
         }
+        .swipeActions(edge: .leading, allowsFullSwipe: true) {
+            Button {
+                list.openCard(for: row.id, step: .category)
+            } label: {
+                Label("Категория", systemImage: "tag")
+            }
+            .tint(.indigo)
+        }
+        .contextMenu { RecordRowMenu(list: list, id: row.id) }
     }
 
     @ViewBuilder

@@ -118,6 +118,5 @@ struct RecordReviewTests {
     func texts() {
         #expect(RecordReview.unsureText == "Сервер не был уверен — проверьте сумму, категорию и счёт")
         #expect(RecordReview.assumedTitle == "Что я предположил")
-        #expect(RecordReview.editedElsewhere == "Сумма и счёт правятся в Mini App")
     }
 }

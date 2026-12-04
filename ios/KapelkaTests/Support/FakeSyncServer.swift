@@ -50,9 +50,11 @@ actor FakeSyncServer: HTTPTransport {
         }
     }
 
-    func putAccount(_ id: String = CopyFixtures.card, name: String = "Карта", user: String = CopyFixtures.owner) {
+    func putAccount(
+        _ id: String = CopyFixtures.card, name: String = "Карта", currency: String = "UZS", user: String = CopyFixtures.owner
+    ) {
         counter += 1
-        let account = CopyFixtures.account(id, seq: counter, name: name)
+        let account = CopyFixtures.account(id, seq: counter, name: name, currency: currency)
         rows.append(Row(user: user, seq: counter, entity: "account", json: Self.object(account)))
     }
 
