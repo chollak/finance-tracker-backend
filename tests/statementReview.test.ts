@@ -1,0 +1,429 @@
+import { Account } from '../src/modules/account/domain/account';
+import { AccountMove } from '../src/modules/account/domain/accountMove';
+import { Category } from '../src/modules/category/domain/category';
+import { Transaction } from '../src/modules/transaction/domain/transactionEntity';
+import { StatementOperation } from '../src/modules/statementImport/domain/statementOperation';
+import { reviewStatement, ReviewData } from '../src/modules/statementImport/domain/reviewStatement';
+import { MATCH_WINDOW } from '../src/modules/statementImport/domain/operationMatching';
+import { merchantKey } from '../src/modules/voiceProcessing/domain/lessonWords';
+
+/**
+ * #625: the review of a statement — what is already in Kapelka, what is new, what is a move between the user's own
+ * accounts, what to ask and what to leave out. A pure function over the user's data; nothing is written.
+ */
+
+const USER = 'user-1';
+const CARDS = [{ cardLast4: '4821', accountId: 'a-tbc' }, { cardLast4: '0937', accountId: 'a-uz' }];
+
+const account = (id: string, name: string, extra: Partial<Account> = {}): Account => ({
+  id, userId: USER, name, kind: 'card', currency: 'UZS', openingBalanceMinor: 0, openingDate: '2026-01-01', openingAt: null,
+  isHidden: false, sortOrder: 0, ...extra,
+});
+
+const ACCOUNTS: Account[] = [
+  account('a-tbc', 'Карта TBC'),
+  account('a-uz', 'Uzcard'),
+  account('a-cash', 'Наличные', { kind: 'cash' }),
+  account('a-dep', 'Вклад'),
+];
+
+const category = (id: string, type: 'expense' | 'income', name: string, presetKey: string | null, extra: Partial<Category> = {}): Category => ({
+  id, userId: USER, type, name, color: 'mist', isHidden: false, isOther: false, sortOrder: 0, presetKey, ...extra,
+});
+
+const CATEGORIES: Category[] = [
+  category('c-groceries', 'expense', 'Продукты', 'groceries'),
+  category('c-cafe', 'expense', 'Кафе', 'cafe'),
+  category('c-transport', 'expense', 'Транспорт', 'transport'),
+  category('c-hidden', 'expense', 'Старое', null, { isHidden: true }),
+  category('c-other', 'expense', 'Другое', 'other', { isOther: true }),
+  category('c-cashback', 'income', 'Кэшбэк', 'cashback'),
+  category('c-interest', 'income', 'Проценты', 'interest'),
+  category('c-refund', 'income', 'Возврат', 'refund'),
+  category('c-other-income', 'income', 'Другое', 'other-income', { isOther: true }),
+];
+
+let opCounter = 0;
+const op = (extra: Partial<StatementOperation> = {}): StatementOperation => {
+  opCounter += 1;
+  const status = extra.status ?? 'completed';
+  return {
+    source: 'tbc', externalId: `tbc:${4000000000 + opCounter}`, cardLast4: '4821', occurredAt: '2026-11-21T10:00:00+05:00',
+    amountMinor: 18640000, currency: 'UZS', direction: 'debit', kind: 'purchase', merchant: 'KORZINKA CHILONZOR',
+    pending: status === 'pending', status, statusLabel: '', ...extra,
+  };
+};
+
+/** A record; `createdAt` is a moment in Tashkent time for readability. */
+const record = (id: string, extra: Partial<Transaction> = {}): Transaction => ({
+  id, userId: USER, accountId: 'a-tbc', amount: 186400, amountMinor: 18640000, currency: 'UZS', type: 'expense', date: '2026-11-21',
+  createdAt: new Date('2026-11-21T10:01:00+05:00').toISOString(), source: 'apple_pay', merchant: 'KORZINKA', category: 'Продукты',
+  categoryId: 'c-groceries', description: 'KORZINKA', ...extra,
+});
+
+const move = (id: string, extra: Partial<AccountMove> = {}): AccountMove => ({
+  id, userId: USER, kind: 'transfer', fromAccountId: 'a-tbc', toAccountId: 'a-uz', fromAmountMinor: 50000000, toAmountMinor: 50000000,
+  dealRateMinor: null, cbuRateMinor: null, date: '2026-11-26', note: null, createdAt: new Date('2026-11-26T10:30:00+05:00'),
+  deletedAt: null, ...extra,
+});
+
+/** KORZINKA is a shop a correction taught: a purchase there is new without a question. */
+const LEARNED = new Map([[merchantKey('KORZINKA CHILONZOR'), 'groceries']]);
+
+const data = (extra: Partial<ReviewData> = {}): ReviewData => ({
+  accounts: ACCOUNTS, records: [], moves: [], categories: CATEGORIES, learnedMerchants: LEARNED, links: new Map(), ...extra,
+});
+
+const at = (iso: string) => new Date(iso).toISOString();
+
+describe('reviewStatement (#625)', () => {
+  describe('already in Kapelka', () => {
+    it('finds the Apple Pay record of the same account and amount written within minutes', () => {
+      const payment = op();
+      const review = reviewStatement({ operations: [payment], cards: CARDS }, data({ records: [record('r1')] }));
+      expect(review.already).toEqual([
+        { operation: payment, accountId: 'a-tbc', match: { kind: 'record', id: 'r1', source: 'apple_pay', by: 'time' } },
+      ]);
+      expect(review.new).toEqual([]);
+    });
+
+    it('finds a record of the same day written hours later (the bot in the evening) by its day', () => {
+      const review = reviewStatement(
+        { operations: [op()], cards: CARDS },
+        data({ records: [record('r1', { source: 'telegram', createdAt: at('2026-11-21T21:40:00+05:00') })] })
+      );
+      expect(review.already[0].match).toEqual({ kind: 'record', id: 'r1', source: 'telegram', by: 'day' });
+    });
+
+    it('does not take a record of another account, amount or direction', () => {
+      const review = reviewStatement(
+        { operations: [op()], cards: CARDS },
+        data({
+          records: [
+            record('r-account', { accountId: 'a-uz' }),
+            record('r-amount', { amountMinor: 18640100 }),
+            record('r-income', { type: 'income' }),
+          ],
+        })
+      );
+      expect(review.already).toEqual([]);
+      expect(review.new).toHaveLength(1);
+    });
+
+    describe('the edges of the time window', () => {
+      // A purchase at 23:00; the record written after midnight is dated the next day
+      const late = () => op({ occurredAt: '2026-11-21T23:00:00+05:00' });
+      const nextDay = (createdAt: string) => record('r1', { date: '2026-11-22', createdAt: at(createdAt) });
+
+      it('takes a record of the next day written up to three hours after', () => {
+        expect(MATCH_WINDOW.afterMs).toBe(3 * 60 * 60 * 1000);
+        const review = reviewStatement({ operations: [late()], cards: CARDS }, data({ records: [nextDay('2026-11-22T02:00:00+05:00')] }));
+        expect(review.already[0]?.match.by).toBe('time');
+      });
+
+      it('not a second later', () => {
+        const review = reviewStatement({ operations: [late()], cards: CARDS }, data({ records: [nextDay('2026-11-22T02:00:01+05:00')] }));
+        expect(review.already).toEqual([]);
+        expect(review.new).toHaveLength(1);
+      });
+
+      // A purchase at 00:10 by the bank; the phone's record of the day before, written fifteen minutes earlier
+      const early = () => op({ occurredAt: '2026-11-22T00:10:00+05:00' });
+      const dayBefore = (createdAt: string) => record('r1', { date: '2026-11-21', createdAt: at(createdAt) });
+
+      it('takes a record of the day before written up to fifteen minutes before', () => {
+        expect(MATCH_WINDOW.beforeMs).toBe(15 * 60 * 1000);
+        const review = reviewStatement({ operations: [early()], cards: CARDS }, data({ records: [dayBefore('2026-11-21T23:55:00+05:00')] }));
+        expect(review.already[0]?.match.by).toBe('time');
+      });
+
+      it('not a second earlier', () => {
+        const review = reviewStatement({ operations: [early()], cards: CARDS }, data({ records: [dayBefore('2026-11-21T23:54:59+05:00')] }));
+        expect(review.already).toEqual([]);
+      });
+
+      it('never a record two days away, whenever it was written', () => {
+        const review = reviewStatement(
+          { operations: [op()], cards: CARDS },
+          data({ records: [record('r1', { date: '2026-11-19', createdAt: at('2026-11-21T10:01:00+05:00') })] })
+        );
+        expect(review.already).toEqual([]);
+      });
+    });
+
+    it('two equal purchases in a row each find their own record', () => {
+      const first = op({ occurredAt: '2026-11-21T10:00:00+05:00' });
+      const second = op({ occurredAt: '2026-11-21T10:05:00+05:00' });
+      const records = [
+        record('r-second', { createdAt: at('2026-11-21T10:05:20+05:00') }),
+        record('r-first', { createdAt: at('2026-11-21T10:00:20+05:00') }),
+      ];
+      const review = reviewStatement({ operations: [first, second], cards: CARDS }, data({ records }));
+      expect(review.already.map(item => [item.operation.externalId, item.match.id])).toEqual([
+        [first.externalId, 'r-first'],
+        [second.externalId, 'r-second'],
+      ]);
+    });
+
+    it('two equal purchases and one record: the closer one is already there, the other is new', () => {
+      const first = op({ occurredAt: '2026-11-21T10:00:00+05:00' });
+      const second = op({ occurredAt: '2026-11-21T10:05:00+05:00' });
+      const review = reviewStatement(
+        { operations: [first, second], cards: CARDS },
+        data({ records: [record('r1', { createdAt: at('2026-11-21T10:05:20+05:00') })] })
+      );
+      expect(review.already.map(item => item.operation.externalId)).toEqual([second.externalId]);
+      expect(review.new.map(item => item.operation.externalId)).toEqual([first.externalId]);
+    });
+
+    it('matches a purchase in dollars by its dollar amount when the record kept dollars', () => {
+      const dollars = op({ amountMinor: 5800000, originalAmount: 4.5, originalCurrency: 'USD' });
+      const review = reviewStatement(
+        { operations: [dollars], cards: CARDS },
+        data({ records: [record('r1', { currency: 'USD', amountMinor: 450 })] })
+      );
+      expect(review.already[0]?.match.id).toBe('r1');
+    });
+
+    it('takes an operation written by an earlier load of the statement by its id, and its record closes nothing else', () => {
+      const loaded = op();
+      const another = op();
+      const review = reviewStatement(
+        { operations: [loaded, another], cards: CARDS },
+        data({ records: [record('r1')], links: new Map([[loaded.externalId, { kind: 'record', id: 'r1' }]]) })
+      );
+      expect(review.already).toEqual([
+        { operation: loaded, accountId: 'a-tbc', match: { kind: 'record', id: 'r1', source: 'apple_pay', by: 'external_id' } },
+      ]);
+      expect(review.new.map(item => item.operation.externalId)).toEqual([another.externalId]);
+    });
+
+    it('takes a transfer by card number the bot wrote as an expense', () => {
+      const transfer = op({ kind: 'card_transfer', merchant: 'ALISHER K', amountMinor: 50000000 });
+      const review = reviewStatement(
+        { operations: [transfer], cards: CARDS },
+        data({ records: [record('r1', { amountMinor: 50000000, source: 'telegram', createdAt: at('2026-11-21T12:00:00+05:00') })] })
+      );
+      expect(review.already[0]?.match).toMatchObject({ kind: 'record', id: 'r1' });
+    });
+
+    it('takes both rows of a pair of own cards as the move already written', () => {
+      const out = op({ kind: 'own_transfer', occurredAt: '2026-11-26T10:02:00+05:00', amountMinor: 50000000 });
+      const into = op({ kind: 'own_transfer', cardLast4: '0937', direction: 'credit', occurredAt: '2026-11-26T10:02:00+05:00', amountMinor: 50000000 });
+      const review = reviewStatement({ operations: [out, into], cards: CARDS }, data({ moves: [move('m1')] }));
+      expect(review.already.map(item => item.match)).toEqual([
+        { kind: 'move', id: 'm1', source: null, by: 'time' },
+        { kind: 'move', id: 'm1', source: null, by: 'time' },
+      ]);
+      expect(review.transfer).toEqual([]);
+    });
+  });
+
+  describe('new', () => {
+    it('guesses the category a correction taught for this merchant, surely', () => {
+      const review = reviewStatement(
+        { operations: [op()], cards: CARDS },
+        data()
+      );
+      expect(review.new).toEqual([
+        {
+          operation: expect.objectContaining({ merchant: 'KORZINKA CHILONZOR' }),
+          accountId: 'a-tbc',
+          type: 'expense',
+          category: { id: 'c-groceries', name: 'Продукты', color: 'mist', by: 'lesson', sure: true },
+        },
+      ]);
+    });
+
+    it('else the category of the user\'s earlier records at the merchant: sure after two, a guess after one', () => {
+      const evos = op({ merchant: 'EVOS MUSTAQILLIK', amountMinor: 6400000 });
+      const earlier = (id: string, date: string) =>
+        record(id, { merchant: 'Evos Mustaqillik', categoryId: 'c-cafe', amountMinor: 5000000, date, createdAt: at(`${date}T12:00:00+05:00`) });
+
+      const once = reviewStatement({ operations: [evos], cards: CARDS }, data({ records: [earlier('r1', '2026-10-01')] }));
+      expect(once.new[0].category).toMatchObject({ id: 'c-cafe', by: 'history', sure: false });
+
+      const twice = reviewStatement({ operations: [evos], cards: CARDS }, data({ records: [earlier('r1', '2026-10-01'), earlier('r2', '2026-10-05')] }));
+      expect(twice.new[0].category).toMatchObject({ id: 'c-cafe', by: 'history', sure: true });
+    });
+
+    it('learns from the records this very statement found: the same merchant of the bank', () => {
+      // The Apple Pay record names the shop its own way; the bank row found it, so the bank's name now points at its category
+      const found = op({ merchant: 'EVOS MUSTAQILLIK 12', amountMinor: 6400000 });
+      const another = op({ merchant: 'EVOS MUSTAQILLIK 12', amountMinor: 3000000, occurredAt: '2026-11-22T13:00:00+05:00' });
+      const review = reviewStatement(
+        { operations: [found, another], cards: CARDS },
+        data({ records: [record('r1', { merchant: 'EVOS', amountMinor: 6400000, categoryId: 'c-cafe' })] })
+      );
+      expect(review.already).toHaveLength(1);
+      expect(review.new[0].category).toMatchObject({ id: 'c-cafe', by: 'history', sure: false });
+    });
+
+    it('does not guess a hidden category', () => {
+      const review = reviewStatement(
+        { operations: [op({ merchant: 'OLD SHOP' })], cards: CARDS },
+        data({ records: [record('r1', { merchant: 'OLD SHOP', categoryId: 'c-hidden', date: '2026-10-01', createdAt: at('2026-10-01T10:00:00Z') })] })
+      );
+      expect(review.ask).toEqual([expect.objectContaining({ reason: 'no_category', category: null })]);
+    });
+
+    it('cashback and interest are income in their own categories', () => {
+      const cashback = op({ kind: 'cashback', direction: 'credit', merchant: '', amountMinor: 1250000 });
+      const interest = op({ kind: 'interest', direction: 'credit', merchant: '', amountMinor: 300000 });
+      const review = reviewStatement({ operations: [cashback, interest], cards: CARDS }, data());
+      expect(review.new.map(item => [item.type, item.category.id, item.category.by, item.category.sure])).toEqual([
+        ['income', 'c-cashback', 'kind', true],
+        ['income', 'c-interest', 'kind', true],
+      ]);
+    });
+
+    it('money back for a purchase is income, «Возврат?» as a guess', () => {
+      const refund = op({ direction: 'credit', merchant: 'TEXNOMART' });
+      const review = reviewStatement({ operations: [refund], cards: CARDS }, data());
+      expect(review.new[0]).toMatchObject({ type: 'income', category: { id: 'c-refund', by: 'kind', sure: false } });
+    });
+  });
+
+  describe('moves between the user\'s accounts', () => {
+    it('pairs a debit of one card with a credit of another for the same amount within minutes', () => {
+      const out = op({ kind: 'card_transfer', occurredAt: '2026-11-26T10:02:00+05:00', amountMinor: 50000000, merchant: 'SAPAEV S' });
+      const into = op({ kind: 'card_transfer', cardLast4: '0937', direction: 'credit', occurredAt: '2026-11-26T10:03:00+05:00', amountMinor: 50000000 });
+      const review = reviewStatement({ operations: [into, out], cards: CARDS }, data());
+      expect(review.transfer).toEqual([
+        {
+          operations: [out, into], fromAccountId: 'a-tbc', toAccountId: 'a-uz', amountMinor: 50000000, currency: 'UZS',
+          occurredAt: out.occurredAt, reason: 'pair',
+        },
+      ]);
+      expect(review.ask).toEqual([]);
+    });
+
+    it('does not pair rows further apart than the pairing window, nor on the same account', () => {
+      const out = op({ kind: 'card_transfer', occurredAt: '2026-11-26T10:00:00+05:00', amountMinor: 50000000 });
+      const late = op({ kind: 'card_transfer', cardLast4: '0937', direction: 'credit', occurredAt: '2026-11-26T10:10:01+05:00', amountMinor: 50000000 });
+      const sameCard = op({ kind: 'card_transfer', direction: 'credit', occurredAt: '2026-11-26T10:01:00+05:00', amountMinor: 50000000 });
+      const review = reviewStatement({ operations: [out, late, sameCard], cards: CARDS }, data());
+      expect(MATCH_WINDOW.pairMs).toBe(10 * 60 * 1000);
+      expect(review.transfer).toEqual([]);
+      expect(review.ask.map(item => item.reason)).toEqual(['card_transfer', 'card_transfer', 'card_transfer']);
+    });
+
+    it('a cash withdrawal moves the money to the cash account', () => {
+      const withdrawal = op({ kind: 'cash_withdrawal', amountMinor: 100000000, merchant: 'ATM' });
+      const review = reviewStatement({ operations: [withdrawal], cards: CARDS }, data());
+      expect(review.transfer).toEqual([
+        expect.objectContaining({ fromAccountId: 'a-tbc', toAccountId: 'a-cash', reason: 'cash_withdrawal', operations: [withdrawal] }),
+      ]);
+    });
+
+    it('without one cash account a withdrawal is a question', () => {
+      const withdrawal = op({ kind: 'cash_withdrawal' });
+      const none = reviewStatement({ operations: [withdrawal], cards: CARDS }, data({ accounts: ACCOUNTS.filter(a => a.kind !== 'cash') }));
+      expect(none.ask).toEqual([expect.objectContaining({ reason: 'no_counterpart' })]);
+      const two = reviewStatement(
+        { operations: [withdrawal], cards: CARDS },
+        data({ accounts: [...ACCOUNTS, account('a-cash2', 'Сейф', { kind: 'cash' })] })
+      );
+      expect(two.ask).toEqual([expect.objectContaining({ reason: 'no_counterpart' })]);
+    });
+
+    it('money from the deposit comes from the deposit account', () => {
+      const fromDeposit = op({ kind: 'deposit_transfer', direction: 'credit', amountMinor: 40000000 });
+      const review = reviewStatement({ operations: [fromDeposit], cards: CARDS }, data());
+      expect(review.transfer).toEqual([
+        expect.objectContaining({ fromAccountId: 'a-dep', toAccountId: 'a-tbc', reason: 'deposit' }),
+      ]);
+    });
+
+    it('an own transfer without its pair asks for the other account', () => {
+      const review = reviewStatement({ operations: [op({ kind: 'own_transfer' })], cards: CARDS }, data());
+      expect(review.ask).toEqual([expect.objectContaining({ reason: 'no_counterpart' })]);
+    });
+  });
+
+  describe('questions', () => {
+    it('a transfer by card number: a spending or a move?', () => {
+      const review = reviewStatement({ operations: [op({ kind: 'card_transfer', merchant: '' })], cards: CARDS }, data());
+      expect(review.ask).toEqual([expect.objectContaining({ reason: 'card_transfer', accountId: 'a-tbc' })]);
+    });
+
+    it('a purchase whose category is not guessed', () => {
+      const review = reviewStatement({ operations: [op({ merchant: 'OOO ALFA TRADE' })], cards: CARDS }, data());
+      expect(review.ask).toEqual([expect.objectContaining({ reason: 'no_category', category: null })]);
+    });
+
+    it('a card without an account, and a row without a card', () => {
+      const review = reviewStatement({ operations: [op({ cardLast4: '7710' }), op({ cardLast4: null })], cards: CARDS }, data());
+      expect(review.ask.map(item => [item.reason, item.accountId])).toEqual([['no_account', null], ['no_account', null]]);
+    });
+
+    it('a row of a kind the parser did not name', () => {
+      const review = reviewStatement({ operations: [op({ kind: 'other', direction: 'credit' })], cards: CARDS }, data());
+      expect(review.ask).toEqual([expect.objectContaining({ reason: 'unknown_kind' })]);
+    });
+
+    it('a card mapped to a dollar account', () => {
+      const review = reviewStatement(
+        { operations: [op()], cards: [{ cardLast4: '4821', accountId: 'a-usd' }] },
+        data({ accounts: [...ACCOUNTS, account('a-usd', 'Доллары', { currency: 'USD' })] })
+      );
+      expect(review.ask).toEqual([expect.objectContaining({ reason: 'currency', accountId: 'a-usd' })]);
+    });
+  });
+
+  describe('left out', () => {
+    it('«Ожидается» and a row the bank declined', () => {
+      const pending = op({ status: 'pending', statusLabel: 'Ожидается' });
+      const declined = op({ status: 'other', statusLabel: 'Отклонено' });
+      const review = reviewStatement({ operations: [pending, declined], cards: CARDS }, data({ records: [record('r1')] }));
+      expect(review.skip).toEqual([
+        { operation: pending, reason: 'pending' },
+        { operation: declined, reason: 'not_completed' },
+      ]);
+      expect(review.already).toEqual([]);
+    });
+
+    it('Payme rows of a card whose bank statement is loaded too, not of the other cards', () => {
+      const bank = op();
+      const copy = op({ source: 'payme', externalId: 'payme:0123456789abcdef0123:1', occurredAt: '2026-11-22T00:00:00+05:00' });
+      const uzcard = op({ source: 'payme', externalId: 'payme:0123456789abcdef9999:1', cardLast4: '0937', merchant: 'YANDEX GO', amountMinor: 2750000 });
+      const review = reviewStatement(
+        { operations: [bank, copy, uzcard], cards: CARDS },
+        data({ learnedMerchants: new Map([[merchantKey('YANDEX GO'), 'transport'], [merchantKey('KORZINKA CHILONZOR'), 'groceries']]) })
+      );
+      expect(review.skip).toEqual([{ operation: copy, reason: 'bank_statement_copy' }]);
+      expect(review.new.map(item => item.operation.externalId)).toEqual([bank.externalId, uzcard.externalId]);
+    });
+
+    it('the same operation sent twice', () => {
+      const once = op();
+      const review = reviewStatement({ operations: [once, { ...once }], cards: CARDS }, data({ records: [record('r1')] }));
+      expect(review.already).toHaveLength(1);
+      expect(review.skip).toEqual([{ operation: once, reason: 'duplicate' }]);
+    });
+  });
+
+  it('sums every group for the headings of the screen', () => {
+    const operations = [
+      op({ occurredAt: '2026-11-18T09:00:00+05:00' }),
+      op({ merchant: 'OOO ALFA TRADE', amountMinor: 4000000, occurredAt: '2026-11-28T09:00:00+05:00' }),
+      op({ kind: 'cashback', direction: 'credit', merchant: '', amountMinor: 1000000, occurredAt: '2026-12-02T09:00:00+05:00' }),
+      op({ kind: 'cash_withdrawal', amountMinor: 20000000 }),
+      op({ status: 'pending', amountMinor: 700000 }),
+    ];
+    const review = reviewStatement(
+      { operations, cards: CARDS },
+      data({ records: [record('r1', { date: '2026-11-18', createdAt: at('2026-11-18T09:01:00+05:00'), source: 'telegram' })] })
+    );
+    expect(review.summary).toEqual({
+      operations: 5,
+      from: '2026-11-18',
+      to: '2026-12-02',
+      already: { count: 1, debitMinor: 18640000, creditMinor: 0, sources: ['telegram'] },
+      new: { count: 1, debitMinor: 0, creditMinor: 1000000 },
+      transfer: { count: 1, debitMinor: 20000000, creditMinor: 0 },
+      ask: { count: 1, debitMinor: 4000000, creditMinor: 0 },
+      skip: { count: 1, debitMinor: 700000, creditMinor: 0 },
+    });
+  });
+});

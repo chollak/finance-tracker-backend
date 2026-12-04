@@ -1,0 +1,288 @@
+import { Account } from '../../account/domain/account';
+import { AccountMove } from '../../account/domain/accountMove';
+import { Category } from '../../category/domain/category';
+import { RecordSource } from '../../transaction/domain/recordSource';
+import { Transaction } from '../../transaction/domain/transactionEntity';
+import { addToHistory, guessCategory, MerchantHistory, RecordType } from './categoryGuessing';
+import { assignClosest, closenessOf, Edge, MATCH_WINDOW, OperationMoment } from './operationMatching';
+import { StatementLink } from './reviewSources';
+import { StatementOperation, StatementOperationKind } from './statementOperation';
+import {
+  AlreadyItem, AskItem, AskReason, CategoryGuess, GroupSummary, MatchedBy, NewItem, SkipItem, SkipReason, StatementReview,
+  StatementReviewRequest, TransferItem, TransferReason,
+} from './statementReview';
+
+/** The user's data the review reads (`StatementReviewSources`), and what earlier commits wrote (#626). */
+export interface ReviewData {
+  accounts: readonly Account[];
+  records: readonly Transaction[];
+  moves: readonly AccountMove[];
+  categories: readonly Category[];
+  learnedMerchants: ReadonlyMap<string, string>;
+  links: ReadonlyMap<string, StatementLink>;
+}
+
+/** Rows that may be a move between accounts: found among moves before records. */
+const MOVE_LIKE: ReadonlySet<StatementOperationKind> = new Set(['own_transfer', 'deposit_transfer', 'cash_withdrawal', 'card_transfer', 'other']);
+/** Rows that may be one half of a transfer between two cards of the statement. */
+const PAIRABLE: ReadonlySet<StatementOperationKind> = new Set(['own_transfer', 'card_transfer', 'other']);
+/** An account named so is where deposit transfers go. */
+const DEPOSIT_NAME = /вклад|депозит|deposit/i;
+
+type Decision =
+  | { group: 'already'; accountId: string | null; match: AlreadyItem['match'] }
+  | { group: 'skip'; reason: SkipReason }
+  | { group: 'transfer'; transfer: TransferItem }
+  | { group: 'new'; accountId: string; type: RecordType; category: CategoryGuess }
+  | { group: 'ask'; accountId: string | null; reason: AskReason; category: CategoryGuess | null };
+
+interface Row {
+  index: number;
+  operation: StatementOperation;
+  moment: OperationMoment;
+  account: Account | null;
+}
+
+/**
+ * Puts every operation of the statement into one group (#625, statement-import.md «Сопоставление»): left out first,
+ * then what an earlier commit wrote, then moves and records already in Kapelka, then pairs of own cards, then what is
+ * left — new with a guessed category, a move to a known account, or a question. Groups keep the order of the input.
+ */
+export function reviewStatement(request: StatementReviewRequest, data: ReviewData): StatementReview {
+  const decisions = new Map<number, Decision>();
+  const accountsById = new Map(data.accounts.map(account => [account.id, account]));
+  const accountOfCard = new Map(request.cards.map(card => [card.cardLast4, accountsById.get(card.accountId) ?? null]));
+  const rows: Row[] = request.operations.map((operation, index) => ({
+    index,
+    operation,
+    moment: { day: operation.occurredAt.slice(0, 10), ms: Date.parse(operation.occurredAt) },
+    account: operation.cardLast4 ? accountOfCard.get(operation.cardLast4) ?? null : null,
+  }));
+
+  leaveOut(rows, decisions);
+  const used = takeLinked(rows, decisions, data);
+  for (const row of open(rows, decisions)) {
+    if (!row.account) decisions.set(row.index, { group: 'ask', accountId: null, reason: 'no_account', category: null });
+    else if (row.account.currency !== row.operation.currency) {
+      decisions.set(row.index, { group: 'ask', accountId: row.account.id, reason: 'currency', category: null });
+    }
+  }
+  matchMoves(open(rows, decisions), decisions, data.moves, used);
+  const history = matchRecords(open(rows, decisions), decisions, data.records, used);
+  pairTransfers(open(rows, decisions), decisions);
+  const context = { categories: data.categories, learnedMerchants: data.learnedMerchants, history };
+  for (const row of open(rows, decisions)) decisions.set(row.index, decide(row, data.accounts, context));
+
+  return collect(rows, decisions);
+}
+
+const open = (rows: readonly Row[], decisions: Map<number, Decision>) => rows.filter(row => !decisions.has(row.index));
+
+/** Not posted, declined, a Payme copy of a card whose bank statement is loaded, an operation sent twice. */
+function leaveOut(rows: readonly Row[], decisions: Map<number, Decision>): void {
+  const bankCards = new Set(rows.filter(row => row.operation.source === 'tbc').map(row => row.operation.cardLast4));
+  const seen = new Set<string>();
+  for (const { index, operation } of rows) {
+    const reason: SkipReason | null = seen.has(operation.externalId) ? 'duplicate'
+      : operation.source === 'payme' && operation.cardLast4 !== null && bankCards.has(operation.cardLast4) ? 'bank_statement_copy'
+      : operation.status === 'pending' ? 'pending'
+      : operation.status === 'other' ? 'not_completed'
+      : null;
+    seen.add(operation.externalId);
+    if (reason) decisions.set(index, { group: 'skip', reason });
+  }
+}
+
+/** What records and moves are taken: by an earlier commit or by an operation of this statement. */
+interface Used {
+  records: Set<string>;
+  moves: Set<string>;
+}
+
+/** Operations an earlier commit of the statement wrote (#626): already there, and what they wrote closes nothing else. */
+function takeLinked(rows: readonly Row[], decisions: Map<number, Decision>, data: ReviewData): Used {
+  const used: Used = { records: new Set(), moves: new Set() };
+  const sources = new Map(data.records.map(record => [record.id, record.source ?? null]));
+  for (const link of data.links.values()) (link.kind === 'record' ? used.records : used.moves).add(link.id);
+  for (const row of open(rows, decisions)) {
+    const link = data.links.get(row.operation.externalId);
+    if (!link) continue;
+    const source = link.kind === 'record' ? sources.get(link.id) ?? null : null;
+    decisions.set(row.index, {
+      group: 'already', accountId: row.account?.id ?? null, match: { kind: link.kind, id: link.id, source, by: 'external_id' },
+    });
+  }
+  return used;
+}
+
+const by = (closeness: { by: MatchedBy }) => closeness.by;
+
+/** Transfers, withdrawals and deposit moves the user already wrote as a move: each side of a move closes one row. */
+function matchMoves(rows: readonly Row[], decisions: Map<number, Decision>, moves: readonly AccountMove[], used: Used): void {
+  const live = moves.filter(move => move.kind !== 'adjustment' && !move.deletedAt && !used.moves.has(move.id));
+  const edges: Edge[] = [];
+  for (const row of rows) {
+    if (!MOVE_LIKE.has(row.operation.kind)) continue;
+    for (const move of live) {
+      const debit = row.operation.direction === 'debit';
+      const accountId = debit ? move.fromAccountId : move.toAccountId;
+      const amount = debit ? move.fromAmountMinor : move.toAmountMinor;
+      if (accountId !== row.account?.id || amount !== row.operation.amountMinor) continue;
+      const closeness = closenessOf(row.moment, { date: move.date, createdAt: new Date(move.createdAt).toISOString() });
+      if (closeness) edges.push({ operation: row.index, candidate: `${move.id}:${debit ? 'from' : 'to'}`, closeness });
+    }
+  }
+  for (const [index, edge] of assignClosest(edges)) {
+    const row = rows.find(candidate => candidate.index === index)!;
+    const id = edge.candidate.slice(0, edge.candidate.lastIndexOf(':'));
+    decisions.set(index, { group: 'already', accountId: row.account?.id ?? null, match: { kind: 'move', id, source: null, by: by(edge.closeness) } });
+  }
+}
+
+/** The amount of the record is the operation's: in сум, or in dollars when the record kept the purchase's dollars. */
+function sameAmount(operation: StatementOperation, record: Transaction): boolean {
+  const currency = record.currency ?? 'UZS';
+  if (currency === operation.currency) return record.amountMinor === operation.amountMinor;
+  return operation.originalCurrency === currency && operation.originalAmount !== undefined
+    && record.amountMinor === Math.round(operation.originalAmount * 100);
+}
+
+const typeOf = (operation: StatementOperation): RecordType => (operation.direction === 'debit' ? 'expense' : 'income');
+
+/**
+ * Records already written for the operations — the same account, direction and amount, close in time — and the history
+ * of categories by merchant for the guess: the user's records, plus each row found here under the bank's own name.
+ */
+function matchRecords(rows: readonly Row[], decisions: Map<number, Decision>, records: readonly Transaction[], used: Used): MerchantHistory {
+  const edges: Edge[] = [];
+  for (const row of rows) {
+    for (const record of records) {
+      if (!record.id || used.records.has(record.id) || record.accountId !== row.account?.id) continue;
+      if (record.type !== typeOf(row.operation) || !sameAmount(row.operation, record)) continue;
+      const closeness = closenessOf(row.moment, { date: record.date, createdAt: record.createdAt ?? null });
+      if (closeness) edges.push({ operation: row.index, candidate: record.id, closeness });
+    }
+  }
+  const byId = new Map(records.map(record => [record.id, record]));
+  const history: MerchantHistory = new Map();
+  for (const record of records) addToHistory(history, record.merchant, record.type, record.categoryId);
+  for (const [index, edge] of assignClosest(edges)) {
+    const row = rows.find(candidate => candidate.index === index)!;
+    const record = byId.get(edge.candidate)!;
+    decisions.set(index, {
+      group: 'already', accountId: row.account?.id ?? null,
+      match: { kind: 'record', id: edge.candidate, source: record.source ?? null, by: by(edge.closeness) },
+    });
+    if (merchantDiffers(row.operation.merchant, record.merchant)) addToHistory(history, row.operation.merchant, record.type, record.categoryId);
+  }
+  return history;
+}
+
+const merchantDiffers = (a: string, b: string | undefined) => a.trim().toLowerCase() !== (b ?? '').trim().toLowerCase();
+
+/** A debit of one card and a credit of another for the same amount within minutes: one transfer between them. */
+function pairTransfers(rows: readonly Row[], decisions: Map<number, Decision>): void {
+  const pairable = rows.filter(row => PAIRABLE.has(row.operation.kind) && row.account);
+  const credits = pairable.filter(row => row.operation.direction === 'credit');
+  const edges: Edge[] = [];
+  for (const debit of pairable.filter(row => row.operation.direction === 'debit')) {
+    for (const credit of credits) {
+      const gapMs = Math.abs(credit.moment.ms - debit.moment.ms);
+      if (credit.account!.id === debit.account!.id || credit.operation.amountMinor !== debit.operation.amountMinor) continue;
+      if (credit.operation.currency !== debit.operation.currency || gapMs > MATCH_WINDOW.pairMs) continue;
+      edges.push({ operation: debit.index, candidate: String(credit.index), closeness: { by: 'time', gapMs } });
+    }
+  }
+  for (const [index, edge] of assignClosest(edges)) {
+    const debit = rows.find(row => row.index === index)!;
+    const credit = rows.find(row => row.index === Number(edge.candidate))!;
+    const transfer = transferOf([debit.operation, credit.operation], debit.account!.id, credit.account!.id, 'pair');
+    decisions.set(debit.index, { group: 'transfer', transfer });
+    decisions.set(credit.index, { group: 'transfer', transfer });
+  }
+}
+
+function transferOf(operations: StatementOperation[], fromAccountId: string, toAccountId: string, reason: TransferReason): TransferItem {
+  const [first] = operations;
+  return { operations, fromAccountId, toAccountId, amountMinor: first.amountMinor, currency: first.currency, occurredAt: first.occurredAt, reason };
+}
+
+/** The one visible account of the currency that fits; null when there is none or more than one. */
+function onlyAccount(accounts: readonly Account[], except: Account, fits: (account: Account) => boolean): Account | null {
+  const found = accounts.filter(account => !account.isHidden && account.id !== except.id && account.currency === except.currency && fits(account));
+  return found.length === 1 ? found[0] : null;
+}
+
+/** What is left of a row once nothing in Kapelka is it and no other row pairs it. */
+function decide(row: Row, accounts: readonly Account[], context: Parameters<typeof guessCategory>[1]): Decision {
+  const { operation } = row;
+  const account = row.account!;
+  const ask = (reason: AskReason, category: CategoryGuess | null = null): Decision => ({ group: 'ask', accountId: account.id, reason, category });
+  const debit = operation.direction === 'debit';
+
+  if (operation.kind === 'cash_withdrawal' && debit) {
+    const cash = onlyAccount(accounts, account, candidate => candidate.kind === 'cash');
+    return cash ? { group: 'transfer', transfer: transferOf([operation], account.id, cash.id, 'cash_withdrawal') } : ask('no_counterpart');
+  }
+  if (operation.kind === 'deposit_transfer') {
+    const deposit = onlyAccount(accounts, account, candidate => DEPOSIT_NAME.test(candidate.name));
+    if (!deposit) return ask('no_counterpart');
+    const [from, to] = debit ? [account.id, deposit.id] : [deposit.id, account.id];
+    return { group: 'transfer', transfer: transferOf([operation], from, to, 'deposit') };
+  }
+  if (operation.kind === 'own_transfer') return ask('no_counterpart');
+  const type = typeOf(operation);
+  if (operation.kind === 'card_transfer') return ask('card_transfer', guessCategory({ merchant: operation.merchant, type, kind: operation.kind }, context));
+  const fits = operation.kind === 'purchase' || (!debit && (operation.kind === 'cashback' || operation.kind === 'interest'));
+  if (!fits) return ask('unknown_kind');
+  const category = guessCategory({ merchant: operation.merchant, type, kind: operation.kind }, context);
+  return category ? { group: 'new', accountId: account.id, type, category } : ask('no_category');
+}
+
+function collect(rows: readonly Row[], decisions: Map<number, Decision>): StatementReview {
+  const review: Omit<StatementReview, 'summary'> = { already: [], new: [], transfer: [], ask: [], skip: [] };
+  const sums = { already: emptySum(), new: emptySum(), transfer: emptySum(), ask: emptySum(), skip: emptySum() };
+  const sources: RecordSource[] = [];
+  const listed = new Set<TransferItem>();
+  for (const { index, operation } of rows) {
+    const decision = decisions.get(index)!;
+    if (decision.group === 'transfer') {
+      // A pair is one move, listed where its first row is
+      if (listed.has(decision.transfer)) continue;
+      listed.add(decision.transfer);
+      review.transfer.push(decision.transfer);
+      sums.transfer = { ...sums.transfer, count: sums.transfer.count + 1, debitMinor: sums.transfer.debitMinor + decision.transfer.amountMinor };
+      continue;
+    }
+    sums[decision.group] = addRow(sums[decision.group], operation);
+    if (decision.group === 'already') {
+      review.already.push({ operation, accountId: decision.accountId, match: decision.match });
+      if (decision.match.source && !sources.includes(decision.match.source)) sources.push(decision.match.source);
+    } else if (decision.group === 'skip') review.skip.push({ operation, reason: decision.reason } satisfies SkipItem);
+    else if (decision.group === 'new') {
+      review.new.push({ operation, accountId: decision.accountId, type: decision.type, category: decision.category } satisfies NewItem);
+    } else review.ask.push({ operation, accountId: decision.accountId, reason: decision.reason, category: decision.category } satisfies AskItem);
+  }
+  const days = rows.map(row => row.moment.day).sort();
+  return {
+    ...review,
+    summary: {
+      operations: rows.length,
+      from: days[0] ?? null,
+      to: days[days.length - 1] ?? null,
+      already: { ...sums.already, sources },
+      new: sums.new,
+      transfer: sums.transfer,
+      ask: sums.ask,
+      skip: sums.skip,
+    },
+  };
+}
+
+const emptySum = (): GroupSummary => ({ count: 0, debitMinor: 0, creditMinor: 0 });
+
+function addRow(sum: GroupSummary, operation: StatementOperation): GroupSummary {
+  return operation.direction === 'debit'
+    ? { ...sum, count: sum.count + 1, debitMinor: sum.debitMinor + operation.amountMinor }
+    : { ...sum, count: sum.count + 1, creditMinor: sum.creditMinor + operation.amountMinor };
+}
