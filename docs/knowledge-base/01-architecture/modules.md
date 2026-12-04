@@ -23,7 +23,7 @@ graph TD
     AuM[AuthModule<br/>Web login through the bot]
     AuD[AuditModule<br/>Spending audit + goals]
     SyM[SyncModule<br/>iOS copy: GET /api/sync]
-    SIM[StatementImportModule<br/>TBC / Payme statements → operations,<br/>review against the records]
+    SIM[StatementImportModule<br/>TBC / Payme statements → operations,<br/>review against the records, commit of the accepted]
 
     VM -->|depends on| TM
     VM -.->|frozen capture path, until #266| DeM
@@ -49,6 +49,8 @@ graph TD
     SyM -.->|before the snapshot: «Карта»| AM
     SyM -.->|before the snapshot: starter categories| CM
     SIM -.->|review: records, moves, accounts, categories| TM
+    SIM -.->|prepare a record: StatementCommitSources| TM
+    SIM -.->|accounts + balances: StatementCommitSources| AM
 
     style TM fill:#4CAF50,stroke:#2E7D32,color:#fff
     style DeM fill:#BDBDBD,stroke:#757575,color:#000,stroke-dasharray: 5 5
@@ -76,7 +78,7 @@ graph TD
 | **AuthModule** | Вход в браузере через бота (FT-128, Д4): одноразовая ссылка `t.me/<bot>?start=login_<token>` на 5 минут, «Подтвердить» / «Это не я» в боте, сессия браузера — httpOnly-cookie; `login_tokens` | Независимый; имена для `GET /api/auth/session` — из UserModule в контроллере; сессию читает `webSessionMiddleware` в Express | `authModule.ts` |
 | **AuditModule** | Ревизия трат и цели (FT-130 правила, FT-131 хранение): ревизия прошлого месяца открывается при первом запросе и хранит кандидатов с решениями (`audits`), «Готово» делает цели (`goals`) — лимит с дня ревизии, сравнение с теми же днями прошлого месяца, подписки «Уже отменено» / «Напомнить»; неразобранное приходит в следующую ревизию | TransactionModule (записи, первая запись, курс через сервис итогов FT-103) и CategoryModule через порт `AuditSources` (подключается в `createModules()`) | `auditModule.ts` |
 | **SyncModule** | Копия iOS без связи (#480): `GET /api/sync` — изменения после курсора телефона по номерам изменений (`sync_seq` от триггеров), одним снимком через соединение только для чтения, `checks` остатков и месяца, `reset`; уборка надгробий старше 90 дней при старте | AccountModule и CategoryModule до снимка (порт `SyncSources`: «Карта» и стартовые категории), внутри снимка — свои экземпляры репозиториев счетов, записей, настроек и курса над `SyncReadDataSource` | `syncModule.ts` |
-| **StatementImportModule** | Выписки банка (#449): `POST /api/statements/parse` — выписка TBC или выгрузка Payme (xlsx в теле, до 5 МБ) в один список операций `StatementOperation` с устойчивым `externalId` и предупреждения о нечитаемых строках (#624); в базу ничего не пишет. `POST /api/statements/review` — сопоставление операций с записями и перемещениями пользователя: уже есть, новые с угаданной категорией, перемещения, вопросы, пропущенные (#625); тоже только чтение. Запись (#626) — следующий шаг | Разбор — независимый (свой разбор zip + XML, без зависимостей); сверка читает счета, записи, перемещения, категории и выученные магазины через порт `StatementReviewSources` (`setReviewSources` в `createModules()`) | `statementImportModule.ts` |
+| **StatementImportModule** | Выписки банка (#449): `POST /api/statements/parse` — выписка TBC или выгрузка Payme (xlsx в теле, до 5 МБ) в один список операций `StatementOperation` с устойчивым `externalId` и предупреждения о нечитаемых строках (#624); разбор в базу ничего не пишет. `POST /api/statements/review` (#625) — сопоставление операций с записями и перемещениями пользователя: уже есть, новые с угаданной категорией, перемещения, вопросы, пропущенные; только чтение. `POST /api/statements/commit` (#626) — принятое одним действием и один раз: записи (`source: statement`), перемещения и `statement_imports`; порт `StatementImportLedger` — «уже записано?» для сверки | Разбор — независимый; сверка читает счета, записи, перемещения, категории и выученные магазины через порт `StatementReviewSources` (`setReviewSources` в `createModules()`) и журнал `StatementImportLedger`; запись — TransactionModule (`prepare`) и AccountModule (счета, остатки) через порт `StatementCommitSources` (`commitSourcesFrom` в `createModules()`) | `statementImportModule.ts` |
 | **ExportModule** | «Скачать все записи» (FT-126): CSV всех неудалённых записей и перемещений — скачивание в браузере (`GET /api/export`) или файл в чат с ботом (`POST /api/export/chat`, `sendDocument`) | TransactionModule и AccountModule через порт `ExportSources` (подключается в `createModules()`); Bot API — по токену бота | `exportModule.ts` |
 
 ---
@@ -599,10 +601,17 @@ Apple Pay или задним числом придёт оплата между 
   этом маршруте; пользователь не создаётся и не ищется — база не меняется.
 - Сверка (#625): `reviewStatement.ts` (домен) раскладывает операции по группам, `operationMatching.ts` — окно времени и
   выбор ближайшей записи, `categoryGuessing.ts` — категория новой траты, `reviewRequest.ts` — проверка тела,
-  `reviewSources.ts` — порты `StatementReviewSources` и `StatementLinks` (что записала прошлая загрузка; реализацию даёт
-  #626, до неё — ничего). `ReviewStatementUseCase` проверяет, что счета карт — пользователя (иначе `404`), в лог — только
+  `reviewSources.ts` — порт `StatementReviewSources`; что записала прошлая загрузка, сверка читает из журнала
+  `StatementImportLedger` (#626, `getImportLedger()`). `ReviewStatementUseCase` проверяет, что счета карт — пользователя (иначе `404`), в лог — только
   размеры групп. `statementReviewController.ts` — `POST /api/statements/review`: вход до чтения тела, JSON до 2 МБ только
-  на этом маршруте (общий разбор JSON в `expressServer.ts` пропускает этот путь).
+  на этом маршруте (общий разбор JSON в `expressServer.ts` пропускает этот путь, как и `/commit`).
+- Запись (#626): `statementCommit.ts` — тело `commit` и `clientId` записи `stmt-…`; `statementLedger.ts` — порт
+  `StatementImportLedger.findImported(userId, externalIds)` (`SqliteStatementImportLedger`, соединение приложения);
+  `statementCommitStore.ts` — порты `StatementCommitStore` и `StatementCommitSources`; `CommitStatementUseCase` проверяет
+  всё до записи; `SqliteStatementCommitStore` пишет в одной транзакции SQLite на своём соединении
+  (`createWriteDataSource`, открывается при первой записи). `POST /api/statements/commit` — вход, затем свой JSON до 2 МБ
+  (общий парсер API пропускает этот путь), затем пользователь; операция, записанная раньше иначе, — `409`
+  (`statementCommitErrors.ts`); записи и перемещения хранят момент банка как `createdAt` (правило дня открытия, FT-163).
 
 ---
 

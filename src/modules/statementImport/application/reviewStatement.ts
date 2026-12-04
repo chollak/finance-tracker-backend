@@ -3,7 +3,8 @@ import { AppError, NotFoundError } from '../../../shared/domain/errors/AppError'
 import { errorFields, getLogger, LogCategory } from '../../../shared/application/logging';
 import { parseReviewRequest } from '../domain/reviewRequest';
 import { reviewStatement } from '../domain/reviewStatement';
-import { NO_STATEMENT_LINKS, StatementLinks, StatementReviewSources } from '../domain/reviewSources';
+import { StatementReviewSources } from '../domain/reviewSources';
+import { StatementImportLedger } from '../domain/statementLedger';
 import { StatementReview } from '../domain/statementReview';
 
 const logger = getLogger(LogCategory.TRANSACTION);
@@ -14,7 +15,7 @@ const logger = getLogger(LogCategory.TRANSACTION);
  * on every route of accounts. The log gets counts of the groups — never amounts, shops or cards (#269).
  */
 export class ReviewStatementUseCase {
-  constructor(private sources: StatementReviewSources, private links: StatementLinks = NO_STATEMENT_LINKS) {}
+  constructor(private sources: StatementReviewSources, private ledger: StatementImportLedger) {}
 
   async execute(input: { userId: string; body: unknown }): Promise<Result<StatementReview, AppError>> {
     const request = parseReviewRequest(input.body);
@@ -29,7 +30,7 @@ export class ReviewStatementUseCase {
       this.sources.moves(input.userId),
       this.sources.categories(input.userId),
       this.learnedMerchants(),
-      this.links.linksOf(input.userId, request.operations.map(operation => operation.externalId)),
+      this.ledger.findImported(input.userId, request.operations.map(operation => operation.externalId)),
     ]);
     const review = reviewStatement(request, { accounts, records, moves, categories, learnedMerchants, links });
     const { summary } = review;

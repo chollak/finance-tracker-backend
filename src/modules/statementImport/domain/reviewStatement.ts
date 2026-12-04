@@ -7,21 +7,21 @@ import { merchantKey } from '../../voiceProcessing/domain/lessonWords';
 import { addDaysToDateOnly } from '../../../shared/domain/dates/dateOnly';
 import { addToHistory, guessCategory, MerchantHistory, RecordType } from './categoryGuessing';
 import { assignClosest, closenessOf, Edge, MATCH_WINDOW, OperationMoment } from './operationMatching';
-import { StatementLink } from './reviewSources';
+import { ImportedTarget } from './statementLedger';
 import { StatementOperation, StatementOperationKind } from './statementOperation';
 import {
   AlreadyItem, AskItem, AskReason, CategoryGuess, GroupSummary, MatchedBy, NewItem, SkipItem, SkipReason, StatementReview,
   StatementReviewRequest, TransferItem, TransferReason,
 } from './statementReview';
 
-/** The user's data the review reads (`StatementReviewSources`), and what earlier commits wrote (#626). */
+/** The user's data the review reads (`StatementReviewSources`), and what earlier commits wrote (#626, the ledger). */
 export interface ReviewData {
   accounts: readonly Account[];
   records: readonly Transaction[];
   moves: readonly AccountMove[];
   categories: readonly Category[];
   learnedMerchants: ReadonlyMap<string, string>;
-  links: ReadonlyMap<string, StatementLink>;
+  links: ReadonlyMap<string, ImportedTarget>;
 }
 
 /** Rows that may be a move between accounts: found among moves before records. */
@@ -167,13 +167,14 @@ interface Used {
 function takeLinked(rows: readonly Row[], decisions: Map<number, Decision>, data: ReviewData): Used {
   const used: Used = { records: new Set(), moves: new Set() };
   const sources = new Map(data.records.map(record => [record.id, record.source ?? null]));
-  for (const link of data.links.values()) (link.kind === 'record' ? used.records : used.moves).add(link.id);
+  for (const link of data.links.values()) (link.kind === 'record' ? used.records : used.moves).add(link.targetId);
   for (const row of open(rows, decisions)) {
     const link = data.links.get(row.operation.externalId);
     if (!link) continue;
-    const source = link.kind === 'record' ? sources.get(link.id) ?? null : null;
+    // A record deleted since is still written by the ledger: already, with no source to name
+    const source = link.kind === 'record' ? sources.get(link.targetId) ?? null : null;
     decisions.set(row.index, {
-      group: 'already', accountId: row.account?.id ?? null, match: { kind: link.kind, id: link.id, source, by: 'external_id' },
+      group: 'already', accountId: row.account?.id ?? null, match: { kind: link.kind, id: link.targetId, source, by: 'external_id' },
     });
   }
   return used;

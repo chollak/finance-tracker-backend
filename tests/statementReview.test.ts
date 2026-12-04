@@ -230,7 +230,7 @@ describe('reviewStatement (#625)', () => {
       const another = op();
       const review = reviewStatement(
         { operations: [loaded, another], cards: CARDS },
-        data({ records: [record('r1')], links: new Map([[loaded.externalId, { kind: 'record', id: 'r1' }]]) })
+        data({ records: [record('r1')], links: new Map([[loaded.externalId, { kind: 'record', targetId: 'r1' }]]) })
       );
       expect(review.already).toEqual([
         { operation: loaded, accountId: 'a-tbc', match: { kind: 'record', id: 'r1', source: 'apple_pay', by: 'external_id' } },

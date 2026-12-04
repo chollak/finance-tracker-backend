@@ -47,6 +47,8 @@ describe('POST /api/statements/review (#625)', () => {
   beforeAll(async () => {
     const module = StatementImportModule.create();
     module.setReviewSources(sources);
+    // No database here: nothing was written by an earlier commit (#626)
+    jest.spyOn(module.getImportLedger(), 'findImported').mockResolvedValue(new Map());
     server = await startTestServer({ '/statements': createStatementRoutes(module, userModule) });
   });
 
