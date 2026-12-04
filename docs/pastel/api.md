@@ -923,7 +923,7 @@ FT-149, тоже остаётся в настройке: записи в сум�
 `POST /api/statements/parse` — тело — сам файл xlsx (`application/octet-stream` или тип xlsx), до 5 МБ только на этом
 маршруте. Выписка TBC или выгрузка Payme узнаётся по содержимому; ответ — `{ source, operations, warnings }`, в базу
 ничего не пишется. Без входа — `401` (токен Shortcut не вход), больше 5 МБ — `413`, файл не прочитан — `400
-STATEMENT_UNREADABLE` с `context.reason`. Поля операции, форматы и нормализация —
+STATEMENT_UNREADABLE` с `context.reason` (`not_xlsx`, `too_large`, `unknown_format`, `no_header`). Поля операции, форматы и нормализация —
 [`statement-import.md`](../knowledge-base/07-data-flow/statement-import.md).
 
 ## Вход в браузере через бота (FT-128)

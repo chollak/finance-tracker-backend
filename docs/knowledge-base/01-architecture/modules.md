@@ -591,8 +591,9 @@ Apple Pay или задним числом придёт оплата между 
   ячейкам, и порт `WorkbookReader`; `tbcStatement.ts`, `paymeStatement.ts` — разбор листов; `parseStatementWorkbook.ts` —
   формат по содержимому; `operationIds.ts` — `externalId`; `statementCells.ts` — суммы, время, колонки, карта.
 - `ParseStatementUseCase` — читает, узнаёт, разбирает; в лог — только счётчики (#269).
-- `XlsxWorkbookReader` (`zipArchive.ts`, `spreadsheetXml.ts`) — xlsx без библиотек: zip через `zlib`, XML регулярными
-  выражениями по нужным элементам; распаковка одной части ограничена 50 МБ.
+- `XlsxWorkbookReader` (`zipArchive.ts`, `spreadsheetXml.ts`) — xlsx без библиотек: zip через `zlib`, XML — поиском
+  элементов вперёд за линейное время; распаковка — 50 МБ на весь файл, каждая часть один раз; листы читаются лениво
+  (разбирается только узнанный); не больше 500 000 ячеек и колонки не дальше `XFD`.
 - `statementController.ts` — `POST /api/statements/parse`: `requireAuth` до чтения тела, `express.raw` до 5 МБ только на
   этом маршруте; пользователь не создаётся и не ищется — база не меняется.
 
