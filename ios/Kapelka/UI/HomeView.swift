@@ -1,14 +1,14 @@
 import SwiftUI
 
 /// The tab «Главная» (#482) after the board «Главная» of the Mini App: the balance card, the month's tiles, what waits in
-/// the queue and the newest records — all from the copy on the phone, so it shows without a connection too. No composer
-/// at the bottom: on the phone that is the tab «Записать» and the Action Button.
+/// the queue and the newest records — all from the copy on the phone, so it shows without a connection too.
+/// The field «Записать…» is over the tab bar, on every tab (#655, `CaptureAccessory`).
 struct HomeView: View {
     let model: AppModel
     let openSettings: () -> Void
     /// «Все» and a record: the tab «Записи».
     let openRecords: () -> Void
-    /// The queue's line: the tab «Записать», where the queue is.
+    /// The queue's line: the capture sheet, where the queue is.
     let openCapture: () -> Void
     /// «Сверка по выписке» (#628).
     var openStatement: (() -> Void)?
@@ -188,6 +188,6 @@ struct HomeQueueLine: View {
             .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         }
         .buttonStyle(.plain)
-        .accessibilityHint("Открыть вкладку «Записать»")
+        .accessibilityHint("Открыть запись")
     }
 }

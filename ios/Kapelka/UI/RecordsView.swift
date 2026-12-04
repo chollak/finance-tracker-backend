@@ -161,7 +161,7 @@ struct RecordsView: View {
             ContentUnavailableView(
                 "Записей пока нет",
                 systemImage: "tray",
-                description: Text("Скажите или напишите трату во вкладке «Записать»")
+                description: Text("Скажите или напишите трату в поле «Записать…» внизу")
             )
         case let .nothingFound(text):
             ContentUnavailableView {

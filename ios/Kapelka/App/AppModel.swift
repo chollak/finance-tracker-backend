@@ -10,8 +10,10 @@ final class AppModel {
     let voice: VoiceCapture
     /// The tab «Записи» (FT-220).
     let records: RecordsList
-    /// The card «Последняя фраза» on «Записать» (FT-252).
+    /// The card «Последняя фраза» on the capture sheet (FT-252).
     let card: LastPhraseCard
+    /// The quick chips over the field of the capture sheet (#655), counted from the copy.
+    let quickChips: QuickChipsModel
     /// The sign-in through the bot (#454): «Записи» need it, «Записать» does not.
     let auth: AuthSession
     /// The journal's runs of «Записать трату», which go on with the phrase (#241).
@@ -51,6 +53,8 @@ final class AppModel {
             accounts: { [copy = services.copy] in await copy.recordAccounts() }
         )
         self.records = records
+        let quickChips = QuickChipsModel(copy: services.copy)
+        self.quickChips = quickChips
         // Another session — or none: «Записи» of the one before leave the screen (#467)
         auth = AuthSession(client: services.signIn, sessionChanged: { records.forget() })
         queueState = QueueState()
@@ -66,11 +70,14 @@ final class AppModel {
         // the server closed shows without a session (#499)
         Task { await records.watch() }
         Task { await records.reload() }
+        // Ready before the sheet opens, and counted again with each change of the copy
+        Task { await quickChips.watch() }
         Task { [weak self, updates = services.queue.updates] in
             var previous: QueueState?
             for await state in updates {
                 // An operation added or answered, a note: the history lays them over the copy
-                if previous?.operations != state.operations || previous?.notes != state.notes {
+                if previous?.operations != state.operations || previous?.notes != state.notes
+                    || previous.map({ ReadyRecordsOverlay.waiting($0.captures) }) != ReadyRecordsOverlay.waiting(state.captures) {
                     Task { await self?.records.queueChanged() }
                 }
                 previous = state
@@ -104,6 +111,23 @@ final class AppModel {
     /// The phrase is on disk when this returns; sending goes on by itself.
     func add(_ text: String) async throws {
         try await Self.write(text, to: services.queue)
+    }
+
+    /// A quick chip (#655): the expense goes into the queue as a ready record and shows at once — in the balances and
+    /// «Записи» (`ReadyRecordsOverlay`) and on the bar «Записано» with «Отменить»; the queue sends it with a connection.
+    /// `false` — it could not be kept on the phone: nothing is written, the error haptic and the bar say so.
+    func writeChip(_ chip: QuickChip) async -> Bool {
+        do {
+            let capture = try await services.queue.addRecord(chip.record)
+            records.written(capture)
+            services.feedback.happened(.editSaved)
+            Task { [queue = services.queue] in await queue.flush() }
+            return true
+        } catch {
+            records.notWritten("Не сохранилось на телефоне: \(error.localizedDescription)")
+            services.feedback.happened(.editFailed)
+            return false
+        }
     }
 
     /// A waiting record goes, never sent; `nil` or what to tell.

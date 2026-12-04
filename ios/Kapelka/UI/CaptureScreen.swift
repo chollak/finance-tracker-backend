@@ -4,8 +4,8 @@ import SwiftUI
 /// the microphone hears in large type at the top (board «Голосовой ввод»), the card of the last phrase and the rows of
 /// «Требует внимания» as Pastel's cards — the system `List` stays under them for the swipes, VoiceOver and the scroll to
 /// the card's end. At the bottom, over the tab bar, the composer of the board «Главная»: a pill field with its send
-/// button and the round microphone. The screen does not rely on being a tab: its title and «Закрыть» are parameters, so
-/// the same screen opens in a sheet from the field over the tabs (#655).
+/// button and the round microphone, with the quick chips over it (#655). The screen is the capture sheet over the tabs
+/// (#655): it opens from the field «Записать…» with the keyboard, from the microphone and the Action Button listening.
 struct CaptureScreen<Bar: View>: View {
     let voice: CaptureVoice
     let phrase: LastPhrase?
@@ -16,10 +16,18 @@ struct CaptureScreen<Bar: View>: View {
     let title: String
     /// «Закрыть» in the toolbar: set when the screen is a sheet.
     let close: (() -> Void)?
+    /// The quick chips over the field (#655): a tap writes the expense at once.
+    let chips: [QuickChip]
+    /// The field takes the keyboard when the screen shows: the sheet opened from the field «Записать…».
+    let focusesField: Bool
     @ViewBuilder let bar: () -> Bar
 
     @State private var text: String
     @State private var footer: String?
+    /// The end of the card now: the scroll after `scrollDelay` goes to it, not to where the card ended when it moved
+    /// (review of PR #661).
+    @State private var phraseEnd: String?
+    @State private var scrolls = 0
     /// Grows with each typed phrase the phone could not keep: the error haptic. A kept one plays through the queue's
     /// own haptics (FT-251), as voice does.
     @State private var failures = 0
@@ -38,6 +46,8 @@ struct CaptureScreen<Bar: View>: View {
         actions: CaptureActions,
         title: String = "Записать",
         close: (() -> Void)? = nil,
+        chips: [QuickChip] = [],
+        focusesField: Bool = false,
         text: String = "",
         footer: String? = nil,
         @ViewBuilder bar: @escaping () -> Bar
@@ -49,6 +59,8 @@ struct CaptureScreen<Bar: View>: View {
         self.actions = actions
         self.title = title
         self.close = close
+        self.chips = chips
+        self.focusesField = focusesField
         self.bar = bar
         _text = State(initialValue: text)
         _footer = State(initialValue: footer)
@@ -61,43 +73,22 @@ struct CaptureScreen<Bar: View>: View {
                     // Typed with Return, the field keeps the keyboard up, and the card under it would hide behind
                     // it: as the phrase moves on — new, «Отправляю…», «Записал» — its end comes into sight over the
                     // keyboard (review of PR #171). Voice or no keyboard — the list stays where it is.
-                    .onChange(of: phrase?.progress) {
-                        // Checked after a moment: Return takes the focus off the field, and `save()` gives it back only
-                        // once the phrase is on the phone — right when the card changes. By then the list has also laid
-                        // the new rows out; in the same update the row was not there yet
-                        Task {
-                            try? await Task.sleep(for: Self.scrollDelay)
-                            guard fieldFocused, let phrase else { return }
-                            withAnimation(.smooth) {
-                                proxy.scrollTo(LastPhraseSection.end(of: phrase), anchor: .bottom)
-                            }
+                    .onChange(of: phrase.map { LastPhraseSection.end(of: $0) }, initial: true) { _, end in phraseEnd = end }
+                    .onChange(of: phrase?.progress) { scrolls += 1 }
+                    // Checked after a moment: Return takes the focus off the field, and `save()` gives it back only
+                    // once the phrase is on the phone — right when the card changes. By then the list has also laid
+                    // the new rows out; in the same update the row was not there yet. A newer change starts the wait
+                    // again, and the end is read when it is over
+                    .task(id: scrolls) {
+                        guard scrolls > 0 else { return }
+                        try? await Task.sleep(for: Self.scrollDelay)
+                        guard !Task.isCancelled, fieldFocused, let end = phraseEnd else { return }
+                        withAnimation(.smooth) {
+                            proxy.scrollTo(end, anchor: .bottom)
                         }
                     }
             }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                VStack(spacing: 8) {
-                    bar()
-                    if let footer {
-                        Text(footer)
-                            .font(.footnote.weight(.medium))
-                            .foregroundStyle(PastelColor.muted.color)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 24)
-                    }
-                    CaptureComposer(
-                        text: $text,
-                        focused: $fieldFocused,
-                        voice: voice,
-                        save: save,
-                        toggleVoice: {
-                            fieldFocused = false
-                            actions.toggleVoice()
-                        }
-                    )
-                }
-                .padding(.top, 8)
-                .background(PastelColor.background.color)
-            }
+            .captureBottomBar { bottom }
             .navigationTitle(title)
             .sensoryFeedback(.error, trigger: failures)
             .toolbar {
@@ -109,6 +100,10 @@ struct CaptureScreen<Bar: View>: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     SettingsButton(action: actions.openSettings)
                 }
+            }
+            .task {
+                // The sheet opened from the field: the keyboard comes up with it
+                if focusesField { fieldFocused = true }
             }
             // The Action Button starts the microphone from any tab: the keyboard gives way to it
             .onChange(of: voice.phase) {
@@ -127,13 +122,42 @@ struct CaptureScreen<Bar: View>: View {
         }
     }
 
+    /// Over the field: the bar of «Записи», what a swipe or the field could not do, the chips, the composer.
+    private var bottom: some View {
+        VStack(spacing: 8) {
+            bar()
+            if let footer {
+                Text(footer)
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(PastelColor.muted.color)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 24)
+            }
+            if !chips.isEmpty {
+                QuickChipsRow(chips: chips, write: actions.writeChip)
+            }
+            CaptureComposer(
+                text: $text,
+                focused: $fieldFocused,
+                voice: voice,
+                save: save,
+                toggleVoice: {
+                    fieldFocused = false
+                    actions.toggleVoice()
+                }
+            )
+        }
+        .padding(.top, 8)
+    }
+
     private var list: some View {
         List {
             Section {
                 CaptureVoiceHeader(voice: voice, cancel: actions.cancelVoice)
                     .listRowBackground(Color.clear)
-                    // In line with the large title and the sections' headers
-                    .listRowInsets(EdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 4))
+                    // The text of the cards and the sections' headers starts at the row's margin: the prompt too
+                    // (review of PR #661 — with 4 pt it stood 16 pt left of them)
+                    .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
             }
             if let problem = voice.problem {
                 Section {
@@ -267,6 +291,22 @@ struct CaptureScreen<Bar: View>: View {
                 // VoiceOver hears the words over the field, as after a swipe (#346, #543): the footer alone is not
                 // read out, and the field still holds the phrase
                 showFooter(problem, said: problem)
+            }
+        }
+    }
+}
+
+extension View {
+    /// The field at the bottom of the sheet: on iOS 26 a bar the list scrolls under with the system's edge effect — no
+    /// opaque band of its own that would cut a card with a straight line (review of PR #661); before it, the screen's
+    /// grey under the field.
+    @ViewBuilder
+    func captureBottomBar(@ViewBuilder _ content: () -> some View) -> some View {
+        if #available(iOS 26.0, *) {
+            safeAreaBar(edge: .bottom, spacing: 0, content: content)
+        } else {
+            safeAreaInset(edge: .bottom, spacing: 0) {
+                content().background(PastelColor.background.color)
             }
         }
     }
