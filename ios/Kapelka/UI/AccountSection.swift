@@ -8,7 +8,7 @@ struct AccountSection: View {
     let auth: AuthSession
     /// A copy of the records is on the phone (`RecordsList.hasCopy`).
     let hasCopy: Bool
-    /// Erases the copy and the session's operations (`RecordsList.eraseCopy`), once `EraseCopySheet` is confirmed.
+    /// Erases the copy and the session's operations (`RecordsList.eraseCopy`), once `EraseCopyDialog` is confirmed.
     let eraseCopy: () async -> Void
 
     @State private var signingOut = false
@@ -42,6 +42,13 @@ struct AccountSection: View {
                         confirmsErase = true
                     }
                     .disabled(erasing)
+                    // The system's dialog from the button: not a sheet over the settings sheet (#654, `ios/UX.md`)
+                    .confirmationDialog(EraseCopyDialog.title, isPresented: $confirmsErase, titleVisibility: .visible) {
+                        Button(EraseCopyDialog.confirm, role: .destructive, action: erase)
+                        Button(EraseCopyDialog.dismiss, role: .cancel) {}
+                    } message: {
+                        Text(EraseCopyDialog.message)
+                    }
                 }
             }
         } header: {
@@ -50,12 +57,9 @@ struct AccountSection: View {
             Text(footer)
         }
         .task(id: auth.isSignedIn) { await auth.loadUser() }
-        .sheet(isPresented: $confirmsErase) {
-            EraseCopySheet(erase: erase, cancel: { confirmsErase = false })
-        }
     }
 
-    /// The sheet closes at once; the button stays off while the copy is erased.
+    /// The dialog closes at once; the button stays off while the copy is erased.
     private func erase() {
         confirmsErase = false
         erasing = true
