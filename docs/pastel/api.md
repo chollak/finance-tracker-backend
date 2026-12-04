@@ -926,6 +926,12 @@ FT-149, тоже остаётся в настройке: записи в сум�
 STATEMENT_UNREADABLE` с `context.reason` (`not_xlsx`, `too_large`, `unknown_format`, `no_header`). Поля операции, форматы и нормализация —
 [`statement-import.md`](../knowledge-base/07-data-flow/statement-import.md).
 
+`POST /api/statements/review` (#625) — тело JSON `{ operations, cards: [{ cardLast4, accountId }] }`: операции разобранных
+файлов, как их отдал `/parse`, и счёт, выбранный для каждой карты; до 2 МБ и 5000 операций только на этом маршруте. Ответ —
+группы `already`, `new`, `transfer`, `ask`, `skip` и `summary` с числом и суммами каждой; в базу ничего не пишется. Чужой
+счёт в `cards` — `404 NOT_FOUND` (`resource: account`), неверное поле — `400 VALIDATION_ERROR` с `field`, без входа — `401`.
+Правила сопоставления — [`statement-import.md`](../knowledge-base/07-data-flow/statement-import.md), «Сверка».
+
 ## Вход в браузере через бота (FT-128)
 
 Решение Д4: гостевого режима нет, в браузере входят тем же аккаунтом Telegram. Пароля нет: страница получает
