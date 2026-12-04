@@ -1,4 +1,7 @@
 import { DataSource } from 'typeorm';
+import { ResultHelper } from '../../shared/domain/types/Result';
+import { CreateTransactionUseCase } from '../transaction/application/createTransaction';
+import { AccountBook } from '../account/application/accountBook';
 import { AppDataSource, createWriteDataSource } from '../../shared/infrastructure/database/database.config';
 import { CommitStatementUseCase } from './application/commitStatement';
 import { ParseStatementUseCase } from './application/parseStatement';
@@ -8,6 +11,21 @@ import { WorkbookReader } from './domain/workbook';
 import { SqliteStatementCommitStore } from './infrastructure/SqliteStatementCommitStore';
 import { SqliteStatementImportLedger } from './infrastructure/SqliteStatementImportLedger';
 import { XlsxWorkbookReader } from './infrastructure/xlsxWorkbookReader';
+
+/**
+ * What the commit reads, from the modules it reads it of: a record is prepared as every writer's is, and accounts and
+ * balances are the account book's (`createModules()` wires it; tests wire their own data source the same way).
+ */
+export function commitSourcesFrom(createTransaction: CreateTransactionUseCase, book: AccountBook): StatementCommitSources {
+  return {
+    prepareRecord: async record => {
+      const prepared = await createTransaction.prepare(record);
+      return prepared.success ? ResultHelper.success(prepared.data.transaction) : prepared;
+    },
+    accounts: userId => book.listForUser(userId),
+    balances: async userId => (await book.summary(userId)).accounts,
+  };
+}
 
 /**
  * Bank statements (#449): a TBC card statement or a Payme export read into one list of operations (#624), and what the

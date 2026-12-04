@@ -13,11 +13,10 @@ import { FxModule } from './modules/fx/fxModule';
 import { BotMessageModule } from './modules/botMessage/botMessageModule';
 import { NotificationModule } from './modules/notification/notificationModule';
 import { ExportModule } from './modules/export/exportModule';
-import { StatementImportModule } from './modules/statementImport/statementImportModule';
+import { StatementImportModule, commitSourcesFrom } from './modules/statementImport/statementImportModule';
 import { AuthModule } from './modules/auth/authModule';
 import { AuditModule } from './modules/audit/auditModule';
 import { SyncModule } from './modules/sync/syncModule';
-import { ResultHelper } from './shared/domain/types/Result';
 import { transactionLearning } from './shared/application/learning/transactionLearning';
 
 export function createModules() {
@@ -101,15 +100,9 @@ export function createModules() {
 
   // Bank statements: a TBC statement or a Payme export read into operations (#624); what the user accepted of one,
   // checked as every record and move is and written once (#626)
-  const createTransaction = transactionModule.getCreateTransactionUseCase();
-  const statementImportModule = StatementImportModule.create({
-    prepareRecord: async record => {
-      const prepared = await createTransaction.prepare(record);
-      return prepared.success ? ResultHelper.success(prepared.data.transaction) : prepared;
-    },
-    accounts: userId => accountModule.getBook().listForUser(userId),
-    balances: async userId => (await accountModule.getBook().summary(userId)).accounts,
-  });
+  const statementImportModule = StatementImportModule.create(
+    commitSourcesFrom(transactionModule.getCreateTransactionUseCase(), accountModule.getBook())
+  );
 
   return {
     categoryModule,
