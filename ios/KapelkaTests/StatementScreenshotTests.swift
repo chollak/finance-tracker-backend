@@ -150,6 +150,11 @@ struct StatementScreenshotTests {
                 book: Self.book, done: { _ in }, close: {}))),
             ("StatementQuestionIncome", 844, AnyView(StatementQuestionSheet(
                 question: .ask(incomeAsk, answer: .move(otherAccountId: "cash")), book: Self.book, done: { _ in }, close: {}))),
+            // #643: «Не записывать» chosen, «Снять ответ» under «Готово»; a new row with the same choice
+            ("StatementQuestionSkip", 844, AnyView(StatementQuestionSheet(
+                question: .ask(transferAsk, answer: .skip), book: Self.book, done: { _ in }, close: {}))),
+            ("StatementQuestionNew", 844, AnyView(StatementQuestionSheet(
+                question: .new(review.new[1], categoryId: nil, skipped: false), book: Self.book, done: { _ in }, close: {}))),
             ("StatementDone", 844, AnyView(StatementDoneScreen(
                 done: done, subtitle: "Выписка TBC и Payme · 18 ноя – 2 дек", firstDay: "2026-11-18", book: Self.book,
                 accountPage: { _ in URL(string: "https://example.invalid") }, close: {}))),

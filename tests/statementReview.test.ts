@@ -4,7 +4,7 @@ import { Category } from '../src/modules/category/domain/category';
 import { Transaction } from '../src/modules/transaction/domain/transactionEntity';
 import { StatementOperation } from '../src/modules/statementImport/domain/statementOperation';
 import { reviewStatement, ReviewData } from '../src/modules/statementImport/domain/reviewStatement';
-import { assignClosest, Edge, MATCH_WINDOW } from '../src/modules/statementImport/domain/operationMatching';
+import { assignClosest, Edge, MATCH_AMOUNT_TOLERANCE_MINOR, MATCH_WINDOW } from '../src/modules/statementImport/domain/operationMatching';
 import { merchantKey } from '../src/modules/voiceProcessing/domain/lessonWords';
 
 /**
@@ -371,6 +371,67 @@ describe('reviewStatement (#625)', () => {
       expect(review.ask.map(item => item.reason)).toEqual(['card_transfer', 'card_transfer', 'card_transfer']);
     });
 
+    describe('amounts a little apart (#643): the two banks round a transfer differently', () => {
+      const out = (amountMinor: number, time = '10:02') =>
+        op({ kind: 'card_transfer', occurredAt: `2026-11-26T${time}:00+05:00`, amountMinor });
+      const into = (amountMinor: number, time = '10:03') =>
+        op({ source: 'payme', externalId: `payme:0123456789abcdef0123:${amountMinor}${time.replace(':', '')}`, kind: 'own_transfer', cardLast4: '0937', direction: 'credit', occurredAt: `2026-11-26T${time}:00+05:00`, amountMinor });
+
+      it('pairs rows one тийин apart into one move of the debit\'s amount', () => {
+        const debit = out(50000007);
+        const credit = into(50000006);
+        const review = reviewStatement({ operations: [credit, debit], cards: CARDS }, data());
+        expect(review.transfer).toEqual([
+          {
+            operations: [debit, credit], fromAccountId: 'a-tbc', toAccountId: 'a-uz', amountMinor: 50000007, currency: 'UZS',
+            occurredAt: debit.occurredAt, reason: 'pair',
+          },
+        ]);
+        expect(review.ask).toEqual([]);
+        expect(review.summary.transfer).toEqual({ count: 1, debitMinor: 50000007, creditMinor: 0 });
+      });
+
+      it('up to one сум apart, not more', () => {
+        expect(MATCH_AMOUNT_TOLERANCE_MINOR).toBe(100);
+        const pairOf = (debitMinor: number, creditMinor: number) =>
+          reviewStatement({ operations: [out(debitMinor), into(creditMinor)], cards: CARDS }, data()).transfer.length;
+        expect(pairOf(50000000, 50000100)).toBe(1);
+        expect(pairOf(50000100, 50000000)).toBe(1);
+        expect(pairOf(50000000, 50000101)).toBe(0);
+        expect(pairOf(50000200, 50000000)).toBe(0);
+      });
+
+      it('of two credits close in amount, the closer amount, then the closer moment', () => {
+        const debit = out(50000007);
+        const nearInTime = into(50000000, '10:02');
+        const nearInAmount = into(50000006, '10:08');
+        const review = reviewStatement({ operations: [debit, nearInTime, nearInAmount], cards: CARDS }, data());
+        expect(review.transfer.map(item => item.operations)).toEqual([[debit, nearInAmount]]);
+
+        const early = into(50000006, '10:09');
+        const close = into(50000008, '10:03');
+        const tied = reviewStatement({ operations: [debit, early, close], cards: CARDS }, data());
+        expect(tied.transfer.map(item => item.operations)).toEqual([[debit, close]]);
+      });
+
+      it('an exact pair is not taken by a near one', () => {
+        const first = out(50000000, '10:00');
+        const second = out(50000050, '10:01');
+        const exactFirst = into(50000000, '10:01');
+        const exactSecond = into(50000050, '10:00');
+        const review = reviewStatement({ operations: [first, second, exactFirst, exactSecond], cards: CARDS }, data());
+        expect(review.transfer.map(item => item.operations)).toEqual([[first, exactFirst], [second, exactSecond]]);
+      });
+
+      it('a move already written finds the credit a тийин off its amount', () => {
+        const credit = op({ kind: 'own_transfer', cardLast4: '0937', direction: 'credit', occurredAt: '2026-11-26T10:30:00+05:00', amountMinor: 49999999 });
+        const review = reviewStatement({ operations: [credit], cards: CARDS }, data({ moves: [move('m1')] }));
+        expect(review.already.map(item => item.match)).toEqual([{ kind: 'move', id: 'm1', source: null, by: 'time' }]);
+        const far = op({ kind: 'own_transfer', cardLast4: '0937', direction: 'credit', occurredAt: '2026-11-26T10:30:00+05:00', amountMinor: 49999899 });
+        expect(reviewStatement({ operations: [far], cards: CARDS }, data({ moves: [move('m1')] })).already).toEqual([]);
+      });
+    });
+
     it('a cash withdrawal moves the money to the cash account', () => {
       const withdrawal = op({ kind: 'cash_withdrawal', amountMinor: 100000000, merchant: 'ATM' });
       const review = reviewStatement({ operations: [withdrawal], cards: CARDS }, data());
@@ -494,6 +555,20 @@ describe('reviewStatement (#625)', () => {
         ];
         const rows = [payme('2026-11-10', 2000000), payme('2026-11-11', 2000000), payme('2026-11-11', 2000000)];
         expect(groupsOf(rows, bank).sort()).toEqual(['bank_statement_copy', 'bank_statement_copy', 'maybe_bank_copy']);
+      });
+
+      it('is a copy of a bank row up to one сум apart (#643), the closer amount first', () => {
+        expect(groupsOf([payme('2026-11-10', 2000001)])).toEqual(['bank_statement_copy']);
+        expect(groupsOf([payme('2026-11-10', 2000101)])).toEqual(['maybe_bank_copy']);
+        const bank = [
+          op({ occurredAt: '2026-11-10T11:59:00+05:00', amountMinor: 2000050 }),
+          op({ occurredAt: '2026-11-10T09:00:00+05:00', amountMinor: 2000000 }),
+        ];
+        const exact = payme('2026-11-10', 2000000);
+        const review = reviewStatement({ operations: [...bank, exact], cards: CARDS }, data());
+        // The exact bank row is further in time, still it is the copy's: the other bank row stays the card's own
+        expect(review.skip.map(item => item.operation)).toEqual([exact]);
+        expect(review.new.map(item => item.operation)).toEqual(bank);
       });
 
       it('is a copy only of a bank row of the same direction', () => {
