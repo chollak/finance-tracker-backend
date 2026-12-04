@@ -97,8 +97,9 @@ export const RECEIPTS = {
   ].join('\n'),
 
   /**
-   * Payme, a picture as the phone sends its rows: a card's label on a row of its own and the card under it, short
-   * labels with their value on one row after a tab, the receipt number wrapped onto a row of its own.
+   * Payme, a picture as the phone sends its rows: a card's label on a row of its own and the card under it (the
+   * card's brand on its row), short labels with their value on one row after a tab, the receipt number wrapped onto a
+   * row of its own.
    */
   paymeTransferPhoto: [
     'Перевод между картами',
@@ -106,8 +107,7 @@ export const RECEIPTS = {
     'Карта отправителя',
     '**1111 • Иван И.',
     'Карта получателя',
-    '**2222 • Пётр П.',
-    'VISA',
+    '**2222 • Пётр П.\tVISA',
     'Комиссия\t0.00 сум',
     'Сумма перевода\t2 000.00 сум',
     'Итого\t2 000.00 сум',
@@ -133,17 +133,15 @@ export const RECEIPTS = {
   ].join('\n'),
 
   /**
-   * Alif, a picture: the holder's name and the card are two rows on the right, the label between them on the left, so
-   * the name comes a row above the label and the card a row below.
+   * Alif, a picture: the holder's name and the card are two rows on the right, the label on the left beside the card,
+   * so the name comes a row above the label's row.
    */
   alifTransferPhoto: [
     'alif',
     'Иван И.',
-    'Отправитель',
-    'UZCARD**1111',
+    'Отправитель\tUZCARD**1111',
     'Пётр П.',
-    'Получатель',
-    'UZCARD**3333',
+    'Получатель\tUZCARD**3333',
     'Номер транзакции\t123456789012',
     'Дата и время\t05.12.2026 18:40',
     'Сумма\t8 000 сум',

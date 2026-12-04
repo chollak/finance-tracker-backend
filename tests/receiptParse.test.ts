@@ -294,7 +294,8 @@ describe('bank receipts as operations (#629)', () => {
     });
 
     it.each([
-      ['the name a row above the label, the card a row below', RECEIPTS.alifTransferPhoto],
+      ['the name a row above the label and the card beside it', RECEIPTS.alifTransferPhoto],
+      ['the name a row above the label, the card a row below', RECEIPTS.alifTransferPhoto.replace(/\tUZCARD/g, '\nUZCARD')],
       ["the name on the label's row, the card on the next", RECEIPTS.alifTransferNameAboveCard],
     ])('reads Alif with %s as two operations', (_layout, text) => {
       const receipt = parsed(text);
