@@ -166,4 +166,53 @@ export const RECEIPTS = {
     'Сумма\t8 000 сум',
     'Итого\t8 000 сум',
   ].join('\n'),
+
+  /**
+   * TBC, PDF with a text layer, as the phone makes it rows (#648): the sender's and the recipient's blocks side by side —
+   * one row holds both, apart by a tab; the time a row below its label; PDFKit's object mark beside the order's label.
+   */
+  tbcOwnTransfer: [
+    'Квитанция',
+    '№ TBC1234567890UZ',
+    'Детали транзакции',
+    'Сумма транзакции 1500.00 UZS',
+    'Фактическая сумма 1500.00 UZS',
+    'Тип транзакции\tПеревод между своими картами',
+    'Статус Завершено',
+    'Отправитель\tПолучатель',
+    'Имя IVANOV I.\tИмя IVANOV I.',
+    'Карта 860012******1111\tКарта 986010******2222',
+    'Счёт 00000000000000000001\tСчёт',
+    'Банк TBC Bank\tБанк Saderat Bank',
+    'Создание платежного поручения:\t￼',
+    '2026-12-01 10:16:02',
+    'Дата/Время транзакции:',
+    '2026-12-01 10:15:30',
+  ].join('\n'),
+
+  /** The same TBC receipt with every piece on its own line: the sender's block, then the recipient's. */
+  tbcOwnTransferLines: [
+    'Квитанция',
+    '№ TBC1234567890UZ',
+    'Детали транзакции',
+    'Сумма транзакции 1500.00 UZS',
+    'Фактическая сумма 1500.00 UZS',
+    'Тип транзакции',
+    'Перевод между своими картами',
+    'Статус Завершено',
+    'Отправитель',
+    'Имя IVANOV I.',
+    'Карта 860012******1111',
+    'Счёт 00000000000000000001',
+    'Банк TBC Bank',
+    'Получатель',
+    'Имя IVANOV I.',
+    'Карта 986010******2222',
+    'Счёт',
+    'Банк Saderat Bank',
+    'Создание платежного поручения:',
+    '2026-12-01 10:16:02',
+    'Дата/Время транзакции:',
+    '2026-12-01 10:15:30',
+  ].join('\n'),
 };

@@ -44,7 +44,7 @@ enum StatementFailure: Error, Equatable, Sendable {
     var receiptMessage: String {
         switch self {
         case .later(.offline): "Нет связи с сервером — чек остался здесь, «Повторить», когда она будет"
-        case .unreadable("unknown_format"?): "Не узнал чек: Kapelka читает чеки Payme, Uzum и Alif"
+        case .unreadable("unknown_format"?): "Не узнал чек: Kapelka читает чеки TBC, Payme, Uzum и Alif"
         case .unreadable("incomplete"?): "Не прочитал чек целиком: нет суммы, времени или карты — поделитесь PDF или снимком почётче"
         case .unreadable: "Не прочитал этот чек"
         default: message
