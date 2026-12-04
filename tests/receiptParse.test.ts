@@ -1,4 +1,6 @@
 import { parseReceiptText } from '../src/modules/statementImport/domain/receipts/parseReceipt';
+import { receiptDocumentOf } from '../src/modules/statementImport/domain/receipts/receiptDocument';
+import { uzumReceipt } from '../src/modules/statementImport/domain/receipts/uzumReceipt';
 import { amountOfText, cardOfText } from '../src/modules/statementImport/domain/receipts/receiptDocument';
 import { parseReviewRequest } from '../src/modules/statementImport/domain/reviewRequest';
 import { isStatementExternalId, statementClientId } from '../src/modules/statementImport/domain/statementCommit';
@@ -56,13 +58,13 @@ describe('bank receipts as operations (#629)', () => {
   });
 
   describe('Uzum, payment for a service', () => {
-    it('gives a purchase at the time of payment, with the point of service as the merchant', () => {
+    it("gives a purchase at the time of payment, with the supplier's name as the merchant", () => {
       const receipt = parsed(RECEIPTS.uzumPayment, '446613******0455_03.12.2026_09.15.04_uzum.pdf');
       expect(receipt.bank).toBe('uzum');
       expect(receipt.operations).toHaveLength(1);
       expect(receipt.operations[0]).toMatchObject({
         cardLast4: '0455', occurredAt: '2026-12-03T09:15:04+05:00', amountMinor: 250000, direction: 'debit', kind: 'purchase',
-        merchant: 'DEMO SERVICE TASHKENT', status: 'completed',
+        merchant: 'OOO "DEMO SERVICE"', status: 'completed',
       });
       expect(receipt.operations[0].externalId).toMatch(/^receipt:uzum:[0-9a-f]{20}$/);
     });
@@ -259,6 +261,90 @@ describe('bank receipts as operations (#629)', () => {
         const noStamp = alifPaymentTo('Uzum Market').replace('ИСПОЛНЕНО', 'Alif');
         expect(parsed(noStamp).bank).toBe('alif');
       });
+    });
+  });
+
+  describe('rows of a picture, as the phone sends them (second review of PR #642)', () => {
+    it('reads Payme with the card under its label and the receipt number wrapped onto the next row', () => {
+      const receipt = parsed(RECEIPTS.paymeTransferPhoto);
+      expect(receipt.bank).toBe('payme');
+      expect(receipt.operations.map(op => [op.externalId, op.cardLast4, op.direction, op.amountMinor, op.merchant, op.occurredAt, op.statusLabel])).toEqual([
+        ['receipt:payme:3fa9c0d2e1b4a7c5d6e7f809', '1111', 'debit', 200000, 'Пётр П.', '2026-11-12T14:05:33+05:00', 'Перевод отправлен'],
+        ['receipt:payme:3fa9c0d2e1b4a7c5d6e7f809:to', '2222', 'credit', 200000, 'Иван И.', '2026-11-12T14:05:33+05:00', 'Перевод отправлен'],
+      ]);
+    });
+
+    it('gives the picture and the PDF of one Payme receipt one id', () => {
+      const pdf = RECEIPTS.paymeTransfer.replace('3fa9c0d2e1b4a7', '3fa9c0d2e1b4a7c5d6e7f809');
+      expect(parsed(RECEIPTS.paymeTransferPhoto).operations[0].externalId).toBe(parsed(pdf).operations[0].externalId);
+    });
+
+    it('takes no more of the next rows than a Payme number holds', () => {
+      const whole = RECEIPTS.paymeTransferPhoto.replace('3fa9c0d2e1b4a7c5d6e7\nf809', '3fa9c0d2e1b4a7c5d6e7f809\n2026');
+      expect(parsed(whole).operations[0].externalId).toBe('receipt:payme:3fa9c0d2e1b4a7c5d6e7f809');
+    });
+
+    it("reads Uzum with the supplier's name as the merchant, not the number of the point of service", () => {
+      const receipt = parsed(RECEIPTS.uzumPaymentPhoto);
+      expect(receipt.bank).toBe('uzum');
+      expect(receipt.operations).toHaveLength(1);
+      expect(receipt.operations[0]).toMatchObject({
+        cardLast4: '0455', occurredAt: '2026-12-03T09:15:04+05:00', amountMinor: 250000, kind: 'purchase', merchant: 'OOO DEMO SERVIS T',
+      });
+    });
+
+    it.each([
+      ['the name a row above the label, the card a row below', RECEIPTS.alifTransferPhoto],
+      ["the name on the label's row, the card on the next", RECEIPTS.alifTransferNameAboveCard],
+    ])('reads Alif with %s as two operations', (_layout, text) => {
+      const receipt = parsed(text);
+      expect(receipt.bank).toBe('alif');
+      expect(receipt.operations.map(op => [op.externalId, op.cardLast4, op.direction, op.amountMinor, op.merchant, op.occurredAt])).toEqual([
+        ['receipt:alif:123456789012', '1111', 'debit', 800000, 'Пётр П.', '2026-12-05T18:40:00+05:00'],
+        ['receipt:alif:123456789012:to', '3333', 'credit', 800000, 'Иван И.', '2026-12-05T18:40:00+05:00'],
+      ]);
+    });
+
+    it('keeps the pieces of a row apart: a tab is never a group of thousands', () => {
+      expect(amountOfText('8\t000 сум')).toBe(800);
+      expect(receiptDocumentOf('Сумма\t  8 000 сум \t\n\n').lines).toEqual(['Сумма\t8 000 сум']);
+    });
+
+    it.each([
+      ['05.12.2026 8 000', 800000],
+      ['05.12.2026\t8 000 сум', 800000],
+      ['05.12.2026 18:40 8 000 сум', 800000],
+    ])('does not read a date before the amount as the amount: %s', (text, minor) => {
+      expect(amountOfText(text)).toBe(minor);
+    });
+
+    it('reads a date before the amount on the amount row of a receipt', () => {
+      const text = RECEIPTS.alifTransferPhoto.replace('Сумма\t8 000 сум', 'Сумма\t05.12.2026\t8 000 сум');
+      expect(parsed(text).operations[0].amountMinor).toBe(800000);
+    });
+
+    it.each(['8 000.000', '1 234.567 сум', '1.234 567'])('refuses an amount whose groups are split by different marks: %s', text => {
+      expect(amountOfText(text)).toBeNull();
+    });
+
+    it("reads a Payme payment to «Uzum Market» as Payme's though Uzum's rule could read it too", () => {
+      const text = [
+        'Оплата услуг',
+        '12/11/2026, 14:05:33',
+        'Карта отправителя\t**1111 • Иван И.',
+        'Поставщик\tUzum Market',
+        'Сумма платежа\t2 000.00 сум',
+        'Статус\tУспешно',
+        'Платёжная организация\tAO "Payme"',
+        'Номер квитанции\tab12cd',
+      ].join('\n');
+      expect(uzumReceipt.mentions(receiptDocumentOf(text))).toBe(true);
+      expect(uzumReceipt.read(receiptDocumentOf(text))).not.toBe('incomplete');
+      const receipt = parsed(text);
+      expect(receipt.bank).toBe('payme');
+      expect(receipt.operations).toEqual([expect.objectContaining({
+        externalId: 'receipt:payme:ab12cd', kind: 'purchase', cardLast4: '1111', merchant: 'Uzum Market', amountMinor: 200000,
+      })]);
     });
   });
 });
