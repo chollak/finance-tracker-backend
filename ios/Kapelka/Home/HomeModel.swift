@@ -115,7 +115,7 @@ final class HomeModel {
             let now = now()
             // Only those the check found for this account's copy (#528)
             let source = Source(
-                version: version, queued: queued, serverCursor: memory.serverCursor(of: meta.owner),
+                version: version.rows, queued: queued, serverCursor: memory.serverCursor(of: meta.owner),
                 day: Self.day(of: now)
             )
             guard source != counted else { return }

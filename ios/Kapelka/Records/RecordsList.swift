@@ -201,8 +201,16 @@ final class RecordsList {
         let session = session
         let version = await copy.version()
         guard session == self.session else { return }
+        let sameDay = index.today == RecordsIndex.day(of: now(), calendar: calendar)
         // Nothing changed since the last read, and the day is the same: the screen is as it would be
-        if loaded, version == self.version, index.today == RecordsIndex.day(of: now(), calendar: calendar) { return }
+        if loaded, version == self.version, sameDay { return }
+        // A synchronisation without news (#659): only its moment is new — the line over the list, not the rows
+        if loaded, sameDay, let seen = self.version, version.sameRows(as: seen) {
+            self.version = version
+            history.meta = version.meta
+            updateScreen()
+            return
+        }
         let read = await copy.history()
         guard session == self.session else { return }
         let base = loaded ? history : nil
@@ -597,13 +605,15 @@ final class RecordsList {
             return
         }
         let (index, now, calendar, probe, wait) = (index, now(), calendar, probe, wait)
+        // The search before is not needed any more: its wait ends, and its work stops between records
+        searching?.cancel()
         searching = Task {
             if typed {
                 await wait(Self.searchDelay)
                 guard number == searchNumber else { return }
             }
             let found = await OffMain.run(probe) { index.found(filter, now: now, calendar: calendar) }
-            guard number == searchNumber else { return }
+            guard number == searchNumber, let found else { return }
             searches += 1
             searching = nil
             show(found)

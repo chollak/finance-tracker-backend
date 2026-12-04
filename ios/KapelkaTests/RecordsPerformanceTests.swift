@@ -199,6 +199,76 @@ struct RecordsPerformanceTests {
         #expect(home.builds == 2)
     }
 
+    // MARK: The moment of a synchronisation and midnight (PR #667 review)
+
+    /// Tashkent: the harness's clock starts at 14:32 on 2026-10-29 there.
+    private static var tashkent: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = MonthRange.serverZone
+        return calendar
+    }
+
+    @Test("синк без новостей через 10 минут — «Обновлено» с новым временем, список не пересобран")
+    func syncWithoutNewsMovesTheCaption() async throws {
+        let harness = try OfflineHarness()
+        try await harness.seeded([CopyFixtures.record("rec-1", seq: 0, date: "2026-10-29")])
+        let clock = harness.queues.clock
+        let list = harness.makeList(calendar: Self.tashkent)
+        await list.reload()
+        #expect(list.status == .updated(clock.now))
+
+        clock.advance(by: 600)
+        await list.refresh(pulled: true)
+
+        #expect(list.status == .updated(clock.now))
+        #expect(list.builds == 1)
+    }
+
+    @Test("полночь: «Сегодня» в «Записях» становится «Вчера» — без изменений копии и после синка без новостей")
+    func midnightInRecords() async throws {
+        let harness = try OfflineHarness()
+        try await harness.seeded([CopyFixtures.record("rec-1", seq: 0, date: "2026-10-29")])
+        let clock = harness.queues.clock
+        let list = harness.makeList(calendar: Self.tashkent)
+        await list.reload()
+        #expect(list.days.first?.title == "Сегодня, 29 октября")
+
+        // 14:32 → 00:32 the next day; the copy is as it was
+        clock.advance(by: 10 * 3600)
+        await list.reload()
+        #expect(list.days.first?.title == "Вчера, 29 октября")
+        #expect(list.builds == 2)
+
+        // Another midnight, now with a synchronisation that brings nothing but its moment
+        clock.advance(by: 24 * 3600)
+        await list.refresh(pulled: true)
+        #expect(list.days.first?.title == "Четверг, 29 октября")
+        #expect(list.builds == 3)
+    }
+
+    @Test("полночь: «Сегодня» на главной становится «Вчера»")
+    func midnightOnHome() async throws {
+        let harness = try OfflineHarness()
+        try await harness.seeded([CopyFixtures.record("rec-1", seq: 0, date: "2026-10-29")])
+        let clock = harness.queues.clock
+        let home = HomeModel(copy: harness.copy, memory: MemoryBalanceCheck(), now: { clock.now })
+        await home.reload()
+        guard case let .ready(before) = home.state else {
+            Issue.record("главная не прочиталась: \(home.state)")
+            return
+        }
+        #expect(before.days.map(\.title) == ["Сегодня"])
+
+        clock.advance(by: 10 * 3600)
+        await home.reload()
+        guard case let .ready(after) = home.state else {
+            Issue.record("главная не прочиталась: \(home.state)")
+            return
+        }
+        #expect(after.days.map(\.title) == ["Вчера"])
+        #expect(home.builds == 2)
+    }
+
     @Test("последние пять — самые новые, даже когда правка в очереди сдвинула день записи")
     func newestFive() {
         let records = Array((1...8).map { CopyFixtures.record("r\($0)", seq: 0, date: "2026-11-0\($0)") }.reversed())

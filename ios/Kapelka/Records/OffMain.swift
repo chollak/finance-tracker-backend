@@ -9,10 +9,12 @@ enum OffMain {
         _ probe: OffMainProbe? = nil,
         _ work: @escaping @Sendable () -> Value
     ) async -> Value {
-        await Task.detached(priority: .userInitiated) {
+        let task = Task.detached(priority: .userInitiated) {
             probe?.ran(onMain: isMainThread())
             return work()
-        }.value
+        }
+        // A detached task does not share the caller's cancellation: passed on, so the work can stop early
+        return await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
     }
 
     /// Synchronous: `Thread.isMainThread` is not available in an async context.

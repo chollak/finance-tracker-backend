@@ -54,15 +54,22 @@ struct RecordsIndex: Sendable {
     }
 
     /// What a search and the filters leave of the history, by day, with the line «2 записи · −109 000 сум».
-    func found(_ filter: RecordsFilter, now: Date, calendar: Calendar) -> RecordsFound {
+    func found(_ filter: RecordsFilter, now: Date, calendar: Calendar) -> RecordsFound? {
         guard !filter.isEmpty else {
             return RecordsFound(filter: filter, days: allDays, summary: nil)
         }
+        var checked = 0
+        var cancelled = false
         let shown = entries.filter { entry in
-            (filter.accountId == nil || entry.record.accountId == filter.accountId)
+            // A newer search replaced this one: stop between records
+            checked += 1
+            if checked % 1024 == 0, Task.isCancelled { cancelled = true }
+            return !cancelled
+                && (filter.accountId == nil || entry.record.accountId == filter.accountId)
                 && (filter.categoryId == nil || entry.record.categoryId == filter.categoryId)
                 && (filter.search?.matches(searchText: entry.searchText, wholeAmount: entry.wholeAmount) ?? true)
         }
+        guard !cancelled else { return nil }
         return RecordsFound(
             filter: filter,
             days: RecordDays.grouped(
