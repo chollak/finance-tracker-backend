@@ -43,6 +43,13 @@ struct StatementDoneScreen: View {
         done.committed.expense.count + done.committed.income.count + done.committed.moves.count
     }
 
+    /// «Записал 2 операции»; a receipt that only gave an Apple Pay payment its amount (#629) — «Дописал сумму».
+    private var title: String {
+        if count == 0, !done.filled.isEmpty { return "Дописал сумму оплаты" }
+        if count == 0, done.waiting > 0 { return "Уже на телефоне" }
+        return "Записал \(StatementText.operationsToDo(count))"
+    }
+
     private var heading: some View {
         HStack(spacing: 14) {
             Image(systemName: "checkmark")
@@ -52,7 +59,7 @@ struct StatementDoneScreen: View {
                 .background(PastelColor.pastel("mint").color, in: Circle())
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text("Записал \(StatementText.operationsToDo(count))")
+                Text(title)
                     .font(.title2.weight(.heavy))
                     .foregroundStyle(PastelColor.ink.color)
                 Text(subtitle)
@@ -76,6 +83,11 @@ struct StatementDoneScreen: View {
             committed.moves.count > 0
                 ? ("Перемещения", "\(committed.moves.count) · не входят в расходы и доходы",
                    MoneyText.format(minor: committed.moves.amountMinor, currency: "UZS")) : nil,
+            done.filled.isEmpty ? nil
+                : ("Оплата Apple Pay", (done.filled.compactMap { $0.payment?.merchant } + ["сумма из чека, уйдёт с очередью"])
+                    .joined(separator: " · "), ""),
+            done.waiting > 0
+                ? ("Оплата Apple Pay", "уже ждёт отправки — второй записи нет", "") : nil,
             done.takenOtherwise > 0
                 ? ("Уже учтено иначе", "\(StatementText.operations(done.takenOtherwise)) — так, как записали раньше", "") : nil,
         ]

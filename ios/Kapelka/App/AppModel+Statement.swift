@@ -10,7 +10,27 @@ extension AppModel {
             memory: services.statementCards,
             loadBook: { await Self.statementBook(copy) },
             // What was written comes to the copy, and so to Home and «Записи», by the usual synchronisation (#480)
-            synced: { _ = await copy.sync.sync() }
+            synced: { _ = await copy.sync.sync() },
+            receipts: Self.receiptQueue(queue: services.queue, cards: services.cards)
+        )
+    }
+
+    /// The Apple Pay payments of the queue a receipt's purchase may be (#629), and the amount put into one Wallet gave
+    /// without it — then the queue goes, as after any new payment.
+    nonisolated static func receiptQueue(queue: CaptureQueue, cards: CardAccountStore) -> ReceiptQueue {
+        ReceiptQueue(
+            match: { operation, accountId in
+                let captures = await queue.state().captures
+                let walletCards = cards.cards
+                return ReceiptPayments.match(operation, accountId: accountId, in: captures) { card in
+                    walletCards.first { $0.card == card && !$0.isAccountHidden }?.accountId
+                }
+            },
+            fill: { clientId, amountMinor in
+                guard (try? await queue.fillAmount(clientId, amountMinor: amountMinor)) != nil else { return false }
+                Task { await queue.flush() }
+                return true
+            }
         )
     }
 

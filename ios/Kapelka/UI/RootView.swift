@@ -10,6 +10,8 @@ struct RootView: View {
     @State private var showsSignIn = false
     /// «Сверка по выписке» over the tabs (#628): a new flow each time it opens.
     @State private var statement: StatementFlow?
+    /// A receipt or statement shared to Kapelka («Открыть в Kapelka», #629) before the sign-in: opened once signed in.
+    @State private var sharedFile: URL?
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -54,6 +56,27 @@ struct RootView: View {
             AccessibilityNotification.Announcement(notice.text).post()
         }
         .modifier(LastPhraseAnnouncements(model: model))
+        // «Поделиться» → «Kapelka» in a bank's app: the file is a copy in the app's Inbox (#629)
+        .onOpenURL { url in
+            guard url.isFileURL else { return }
+            sharedFile = url
+            openSharedFile()
+        }
+        .onChange(of: model.auth.isSignedIn) { openSharedFile() }
+    }
+
+    /// The shared file in «Сверка по выписке» over Home — the flow open already takes it as one more file. Without the
+    /// sign-in it waits: Home asks for it.
+    private func openSharedFile() {
+        guard let url = sharedFile, model.auth.isSignedIn else {
+            if sharedFile != nil { navigation.tab = .home }
+            return
+        }
+        sharedFile = nil
+        navigation.tab = .home
+        guard let flow = statement ?? model.makeStatementFlow() else { return }
+        statement = flow
+        Task { await flow.add([url]) }
     }
 
     /// «Главная» counts from the copy, which comes with the session of the sign-in through the bot (#482).

@@ -39,6 +39,17 @@ enum StatementFailure: Error, Equatable, Sendable {
         case .refused: "Сервер не принял запрос"
         }
     }
+
+    /// The same failure said of a bank's receipt (#629): what Kapelka reads, and that the receipt stays on the screen.
+    var receiptMessage: String {
+        switch self {
+        case .later(.offline): "Нет связи с сервером — чек остался здесь, «Повторить», когда она будет"
+        case .unreadable("unknown_format"?): "Не узнал чек: Kapelka читает чеки Payme, Uzum и Alif"
+        case .unreadable("incomplete"?): "Не прочитал чек целиком: нет суммы, времени или карты — поделитесь PDF или снимком почётче"
+        case .unreadable: "Не прочитал этот чек"
+        default: message
+        }
+    }
 }
 
 /// `POST /api/statements/parse`, `/review` and `/commit` with the session of the sign-in through the bot (#454), as
@@ -59,6 +70,17 @@ struct StatementClient: Sendable {
     func parse(_ file: Data) async throws(StatementFailure) -> ParsedStatement {
         guard file.count <= Self.fileLimit else { throw .tooLarge }
         return try await call("parse", body: file, type: "application/octet-stream", answer: ParsedStatement.self)
+    }
+
+    /// A bank's receipt (#629): only its text, read on the phone, goes; the answer is operations as of a statement.
+    func receipt(text: String, fileName: String?) async throws(StatementFailure) -> ParsedStatement {
+        try await call("receipt", body: try json(ReceiptBody(text: text, fileName: fileName)), type: "application/json",
+                       answer: ParsedStatement.self)
+    }
+
+    private struct ReceiptBody: Encodable {
+        let text: String
+        let fileName: String?
     }
 
     func review(operations: [StatementOperation], cards: [String: String]) async throws(StatementFailure) -> StatementReview {

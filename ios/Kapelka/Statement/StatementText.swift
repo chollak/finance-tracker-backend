@@ -70,6 +70,7 @@ enum StatementText {
         switch source {
         case "tbc": "Выписка TBC"
         case "payme": "Payme"
+        case "receipt": "Чек банка"
         default: source
         }
     }
@@ -79,6 +80,7 @@ enum StatementText {
         switch source {
         case "tbc": "TBC"
         case "payme": "Payme"
+        case "receipt": "чек"
         default: source
         }
     }

@@ -1,3 +1,4 @@
+import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -9,13 +10,17 @@ struct StatementFilesScreen: View {
     let close: () -> Void
 
     @State private var picking = false
+    @State private var photo: PhotosPickerItem?
 
-    /// The xlsx of TBC and Payme; the system knows the type by its name, older ones by the extension.
-    static let types: [UTType] = [UTType("org.openxmlformats.spreadsheetml.sheet") ?? UTType(filenameExtension: "xlsx") ?? .data]
+    /// The xlsx of TBC and Payme; the system knows the type by its name, older ones by the extension. A bank's receipt
+    /// (#629) — a PDF or a picture.
+    static let types: [UTType] = [UTType("org.openxmlformats.spreadsheetml.sheet") ?? UTType(filenameExtension: "xlsx") ?? .data,
+                                  .pdf, .image]
 
     var body: some View {
         VStack(spacing: 0) {
-            StatementHeader(title: "Сверка по выписке", subtitle: "Шаг 1 из 2 · файлы и счета", back: close)
+            StatementHeader(title: flow.isReceiptOnly ? "Чек банка" : "Сверка по выписке", subtitle: "Шаг 1 из 2 · файлы и счета",
+                            back: close)
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     filesSection
@@ -31,7 +36,7 @@ struct StatementFilesScreen: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             StatementBottom(
                 note: note,
-                title: flow.isBusy ? "Сверяю…" : "Проверить \(StatementText.operationsToDo(flow.operations.count))",
+                title: flow.isBusy ? "Сверяю…" : "Проверить \(StatementText.operationsToDo(flow.reviewOperations.count))",
                 enabled: flow.canReview
             ) {
                 Task { await flow.startReview() }
@@ -41,14 +46,23 @@ struct StatementFilesScreen: View {
             guard case let .success(urls) = result, !urls.isEmpty else { return }
             Task { await flow.add(urls) }
         }
+        .onChange(of: photo) {
+            guard let item = photo else { return }
+            photo = nil
+            Task {
+                guard let data = try? await item.loadTransferable(type: Data.self) else { return }
+                await flow.addPicture(data, name: "Фото чека")
+            }
+        }
     }
 
     private var note: String? {
         if let problem = flow.problem { return problem }
-        if flow.files.isEmpty { return "Добавьте выписку TBC или выгрузку Payme — файл xlsx" }
+        if flow.files.isEmpty { return "Добавьте выписку TBC или выгрузку Payme — файл xlsx, или чек банка — PDF или фото" }
         if flow.isReading { return "Читаю файлы…" }
         if let card = flow.cardWithoutAccount { return "Выберите счёт для карты ····\(card)" }
         if flow.operations.isEmpty { return "В файлах нет операций" }
+        if flow.reviewOperations.isEmpty { return "Все карты — не ваши: записывать нечего" }
         return nil
     }
 
@@ -72,12 +86,27 @@ struct StatementFilesScreen: View {
         }
         .buttonStyle(.pastelSecondary)
         .disabled(flow.isBusy)
+        // A receipt the bank shared as a picture and saved to «Фото» (#629)
+        PhotosPicker(selection: $photo, matching: .images) {
+            Label("Чек из фото", systemImage: "photo")
+                .labelStyle(.titleAndIcon)
+        }
+        .buttonStyle(.pastelSecondary)
+        .disabled(flow.isBusy)
     }
 
     private func fileRow(_ file: StatementFlow.File) -> some View {
-        StatementRow(mark: .symbol("doc.text"), title: file.name, caption: Self.caption(of: file)) {
+        StatementRow(mark: .symbol(file.isReceipt ? "doc.plaintext" : "doc.text"), title: file.name, caption: Self.caption(of: file)) {
             if file.state == .reading {
                 ProgressView()
+            } else if flow.canRetry(file) {
+                Button("Повторить") {
+                    Task { await flow.retry(file.id) }
+                }
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(PastelColor.ink.color)
+                .frame(minHeight: 44)
+                .disabled(flow.isBusy)
             } else {
                 Button {
                     flow.remove(file.id)
@@ -138,6 +167,9 @@ struct StatementFilesScreen: View {
 
     private var cardsFooter: String {
         var text = "Счёт для карты выбирается один раз — дальше подставлю сам."
+        if flow.cards.contains(where: { flow.isReceiptCard($0.last4) }) {
+            text += " Карта получателя перевода чужая — «Не моя карта»: останется трата или перемещение."
+        }
         let both = flow.cards.filter { $0.sources.contains("tbc") && $0.sources.contains("payme") }
         if !both.isEmpty {
             let names = both.map { "····\($0.last4)" }.joined(separator: ", ")
@@ -148,6 +180,7 @@ struct StatementFilesScreen: View {
 
     private func accountMenu(for card: String) -> some View {
         let chosen = flow.choices[card]
+        let notMine = flow.notMine.contains(card)
         return Menu {
             ForEach(flow.book.usable) { balance in
                 Button {
@@ -160,9 +193,22 @@ struct StatementFilesScreen: View {
                     }
                 }
             }
+            // A receipt names the other side's card too: a transfer to someone (#629)
+            if flow.isReceiptCard(card) {
+                Divider()
+                Button {
+                    flow.markNotMine(card)
+                } label: {
+                    if notMine {
+                        Label("Не моя карта", systemImage: "checkmark")
+                    } else {
+                        Text("Не моя карта")
+                    }
+                }
+            }
         } label: {
             HStack(spacing: 4) {
-                Text(chosen.map { flow.book.name(of: $0) } ?? "Выбрать счёт")
+                Text(notMine ? "Не моя" : chosen.map { flow.book.name(of: $0) } ?? "Выбрать счёт")
                     .lineLimit(1)
                 Image(systemName: "chevron.down")
                     .font(.caption.weight(.bold))
@@ -172,7 +218,7 @@ struct StatementFilesScreen: View {
             .padding(.horizontal, 14)
             .frame(minHeight: 44)
             .background {
-                if chosen == nil {
+                if chosen == nil && !notMine {
                     Capsule().strokeBorder(PastelColor.ink.color, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
                 } else {
                     Capsule().fill(PastelColor.track.color)
@@ -182,6 +228,6 @@ struct StatementFilesScreen: View {
         .fixedSize()
         .layoutPriority(1)
         .disabled(flow.isBusy)
-        .accessibilityLabel(chosen.map { "Счёт карты: \(flow.book.name(of: $0))" } ?? "Выбрать счёт для карты")
+        .accessibilityLabel(notMine ? "Карта не ваша" : chosen.map { "Счёт карты: \(flow.book.name(of: $0))" } ?? "Выбрать счёт для карты")
     }
 }
