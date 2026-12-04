@@ -40,13 +40,18 @@ enum MoneyText {
 
     /// `28000` → «28 000», groups by a non-breaking space.
     static func grouped(_ number: UInt) -> String {
-        let digits = Array(String(number))
-        return digits.enumerated().reduce(into: "") { text, pair in
-            let (index, digit) = pair
-            if index > 0 && (digits.count - index) % 3 == 0 {
+        let digits = String(number)
+        let count = digits.utf8.count
+        guard count > 3 else { return digits }
+        // Two amounts a row, for every record of the history (#658): one string, grown once
+        var text = ""
+        text.reserveCapacity(count + count / 3 * 2)
+        for (index, digit) in digits.enumerated() {
+            if index > 0 && (count - index) % 3 == 0 {
                 text += nonBreakingSpace
             }
             text.append(digit)
         }
+        return text
     }
 }

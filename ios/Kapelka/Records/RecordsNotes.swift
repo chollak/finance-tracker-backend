@@ -20,14 +20,16 @@ struct RecordsNoteCard: Equatable, Identifiable, Sendable {
 enum RecordsNotes {
     /// Newest first.
     static func cards(_ history: CopyHistory) -> [RecordsNoteCard] {
+        // Called with each read (#658): nothing over the whole history unless there is a note
+        guard !history.notes.isEmpty else { return [] }
         let categories = Dictionary(history.categories.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let shown = Set(history.records.map(\.id))
         return history.notes.reversed().map { note in
             let record = history.all[note.recordId].map {
                 Record(copy: $0, category: $0.categoryId.flatMap { categories[$0] })
             }
             let title = record.map(RecordDays.title(of:))
-            let isShown = shown.contains(note.recordId)
+            // `all` is the copy as the history reads it: shown when not deleted or archived
+            let isShown = history.all[note.recordId]?.isShownInHistory == true
             switch note.kind {
             case let .conflict(conflicts):
                 return RecordsNoteCard(

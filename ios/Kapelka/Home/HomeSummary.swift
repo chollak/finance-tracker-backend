@@ -26,6 +26,13 @@ struct HomeSummary: Equatable, Sendable {
         let value: String
     }
 
+    /// An account of the card opened: its id keeps the row the same when the balance changes.
+    struct AccountLine: Equatable, Sendable, Identifiable {
+        let id: String
+        let label: String
+        let value: String
+    }
+
     struct Card: Equatable, Sendable {
         /// The account shown large: the default one (`defaultAccountId` while visible and in сум), else the first
         /// visible in сум, else the first visible; «Всего на счетах» without one.
@@ -36,7 +43,7 @@ struct HomeSummary: Equatable, Sendable {
         /// «Всего на 3 счетах» with its amount; only with two visible accounts and more.
         let total: Line?
         /// Each visible account in its own currency, for the card opened.
-        let accounts: [Line]
+        let accounts: [AccountLine]
         /// The dollars are not in the total: no rate yet.
         let missingRateNote: String?
         let share: Share
@@ -155,7 +162,10 @@ extension HomeSummary {
             unit: MoneyText.unit(large.1),
             total: totalShown ? Line(label: label, value: number(summary.totalMinor, unit: large.1 != "UZS")) : nil,
             accounts: visible.map {
-                Line(label: $0.account.name, value: MoneyText.format(minor: $0.balanceMinor, currency: $0.account.currency))
+                AccountLine(
+                    id: $0.id, label: $0.account.name,
+                    value: MoneyText.format(minor: $0.balanceMinor, currency: $0.account.currency)
+                )
             },
             missingRateNote: totalShown && summary.missingRate ? "Доллары не вошли в итог: курса пока нет" : nil,
             share: share(totals, month: month)
@@ -181,9 +191,7 @@ extension HomeSummary {
 
     private static func days(_ records: [CopyRecord], categories: [CopyCategory], now: Date) -> [Day] {
         let byId = Dictionary(categories.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let recent = records.filter { !$0.isDeleted && !$0.isArchived }
-            .sorted { ($0.date.prefix(10), $0.createdAt ?? "") > ($1.date.prefix(10), $1.createdAt ?? "") }
-            .prefix(recentLimit)
+        let recent = newest(records)
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = MonthRange.serverZone
         let titles = HomeDayTitles(now: now, calendar: calendar)
@@ -198,6 +206,25 @@ extension HomeSummary {
             }
         }
         return days
+    }
+
+    /// The `recentLimit` newest by day, then by the moment written, ties in the copy's order — one pass, without
+    /// sorting the whole history (#658). The copy's own order is not enough: a waiting edit may move a record's day.
+    static func newest(_ records: [CopyRecord]) -> [CopyRecord] {
+        var newest: [CopyRecord] = []
+        for record in records where !record.isDeleted && !record.isArchived {
+            if newest.count == recentLimit, let last = newest.last, !isNewer(record, than: last) { continue }
+            let place = newest.firstIndex { isNewer(record, than: $0) } ?? newest.count
+            newest.insert(record, at: place)
+            if newest.count > recentLimit {
+                newest.removeLast()
+            }
+        }
+        return newest
+    }
+
+    private static func isNewer(_ record: CopyRecord, than other: CopyRecord) -> Bool {
+        (record.date.prefix(10), record.createdAt ?? "") > (other.date.prefix(10), other.createdAt ?? "")
     }
 
     private static func row(_ record: CopyRecord, category: CopyCategory?) -> Row {

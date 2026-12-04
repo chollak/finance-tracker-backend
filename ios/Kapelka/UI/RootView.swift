@@ -108,7 +108,9 @@ struct RootView: View {
     /// session the server closed leaves the copy on the phone: the history is read from it, with the sign-in over it
     /// (#499).
     @ViewBuilder private var recordsTab: some View {
-        switch RecordsTab.content(isSignedIn: model.auth.isSignedIn, hasCopy: model.records.hasCopy) {
+        // `hasCopy` only while signed out: the tabs are not drawn again with the copy's reads (#658)
+        let signedIn = model.auth.isSignedIn
+        switch RecordsTab.content(isSignedIn: signedIn, hasCopy: !signedIn && model.records.hasCopy) {
         case .records:
             RecordsView(list: model.records, openSettings: openSettings)
         case .signedOutCopy:

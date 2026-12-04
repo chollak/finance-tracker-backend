@@ -13,22 +13,13 @@ struct HomeView: View {
     /// «Сверка по выписке» (#628).
     var openStatement: (() -> Void)?
 
-    @State private var home: HomeModel
-
-    init(model: AppModel, openSettings: @escaping () -> Void, openRecords: @escaping () -> Void,
-         openCapture: @escaping () -> Void, openStatement: (() -> Void)? = nil) {
-        self.model = model
-        self.openSettings = openSettings
-        self.openRecords = openRecords
-        self.openCapture = openCapture
-        self.openStatement = openStatement
-        _home = State(initialValue: HomeModel(copy: model.services.copy, memory: model.services.balanceCheck))
-    }
+    /// Made once, when the tab first shows (#658): a new view value — the root drawn again — makes no new model.
+    @State private var home: HomeModel? = nil
 
     var body: some View {
         HomeScreen(
-            state: home.state,
-            refresh: { await home.refresh() },
+            state: home?.state ?? .loading,
+            refresh: { await homeModel().refresh() },
             openSettings: openSettings,
             openRecords: openRecords,
             openCapture: openCapture,
@@ -37,8 +28,15 @@ struct HomeView: View {
         )
         .sheet(item: model.records.cardBinding(.home)) { RecordCardSheet(card: $0) }
         .recordsNoticeBar(model.records)
-        .task { await home.watch() }
-        .task(id: model.queueState) { await home.queueChanged(model.queueState) }
+        .task { await homeModel().watch() }
+        .task(id: model.queueState) { await homeModel().queueChanged(model.queueState) }
+    }
+
+    private func homeModel() -> HomeModel {
+        if let home { return home }
+        let made = HomeModel(copy: model.services.copy, memory: model.services.balanceCheck)
+        home = made
+        return made
     }
 }
 

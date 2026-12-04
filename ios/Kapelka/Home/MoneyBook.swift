@@ -78,7 +78,8 @@ struct MoneyBook: Sendable {
     /// From the opening date on; on the opening day with `openingAt` only what was written from that second on — a
     /// moment missing or unreadable is not (the server's `strftime` gives NULL there).
     static func countsInBalance(_ account: CopyAccount, date: String, createdAt: String?) -> Bool {
-        let day = String(date.prefix(10))
+        // A slice, not a new string: it runs for every record of the history (#658)
+        let day = date.prefix(10)
         if day != account.openingDate { return day > account.openingDate }
         guard let openingAt = account.openingAt else { return true }
         guard let written = createdAt.flatMap(ServerMoment.second), let opened = ServerMoment.second(openingAt) else {
@@ -188,7 +189,7 @@ struct MonthRange: Equatable, Sendable {
 
     /// By the record's day — the first ten characters, so records of before FT-100 with a full moment count too.
     func contains(_ date: String) -> Bool {
-        let day = String(date.prefix(10))
+        let day = date.prefix(10)
         return day >= from && day <= to
     }
 }

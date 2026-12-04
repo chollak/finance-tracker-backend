@@ -16,7 +16,27 @@ struct CopyHistory: Equatable, Sendable {
     var usdRateMinor: Int?
 }
 
+/// Which state of the copy a read saw (#658): the copy's own counter of changes and the queue's operations and notes
+/// laid over it. The same version reads the same — «Записи» and Home skip the read and the work after it.
+struct CopyVersion: Equatable, Sendable {
+    let generation: Int
+    let revision: Int
+    let operations: [RecordOperation]
+    let notes: [OperationNote]
+}
+
 extension OfflineCopy {
+    /// Read before the copy itself: a change between the two only makes the next read happen.
+    func version() async -> CopyVersion {
+        let queued = await queue.state()
+        return CopyVersion(
+            generation: await store.generation,
+            revision: await store.revision,
+            operations: queued.operations,
+            notes: queued.notes
+        )
+    }
+
     /// One read of everything the history shows. A copy that cannot be read yet (before the first unlock) is no copy.
     func history() async -> CopyHistory {
         do {

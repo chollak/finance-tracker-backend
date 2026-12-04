@@ -13,6 +13,10 @@ import Observation
 /// or a refusal.
 ///
 /// The search and the filters (#483) narrow the history as the Mini App's do — on the phone.
+///
+/// Without lags (#658, `ios/UX.md` «Без лагов»): the copy is read again only when its version changed, and the list is
+/// built again only when its rows did — once per change, however many signals came for it. Building the rows and each
+/// search run off the main thread (`RecordsIndex`, `OffMain`); typing waits `searchDelay` before it searches.
 @MainActor
 @Observable
 final class RecordsList {
@@ -41,12 +45,16 @@ final class RecordsList {
     private(set) var scroll: RecordsScroll?
     /// The row lit for a second after the scroll.
     private(set) var highlighted: String?
-    /// The search and the filters; a change shows its result at once.
+    /// The search and the filters. Typing shows its result after `searchDelay`, a chip at once; the search runs off
+    /// the main thread.
     var query = RecordsQuery() {
         didSet {
-            if query != oldValue { rebuild() }
+            if query != oldValue { queryChanged(typed: query.text != oldValue.text) }
         }
     }
+    /// The copy holds a first synchronisation: the history can show without a session (#499). Set only when it changes,
+    /// so the tabs are not drawn again with each read.
+    private(set) var hasCopy = false
     /// The chips of the accounts over the list.
     private(set) var accountChips: [AccountChip] = []
     /// The menu of the category filter.
@@ -74,6 +82,22 @@ final class RecordsList {
     private let wait: @Sendable (Duration) async -> Void
 
     private var history = CopyHistory()
+    /// The rows of `history`, worked out off the main thread.
+    @ObservationIgnored private var index = RecordsIndex.empty
+    /// The version the last read saw, while the copy is there: the same version is not read again.
+    @ObservationIgnored private var version: CopyVersion?
+    /// The reads run one after another; calls during one join it with one more pass after it.
+    @ObservationIgnored private var reading: Task<Void, Never>?
+    @ObservationIgnored private var readAgain = false
+    /// The filter `days` show, and the search on its way to them: only the newest one is shown.
+    @ObservationIgnored private var shownFilter = RecordsFilter(RecordsQuery())
+    @ObservationIgnored private var searching: Task<Void, Never>?
+    @ObservationIgnored private var searchNumber = 0
+    /// How many times the rows were built from a read, and how many searches ran (the tests count them).
+    @ObservationIgnored private(set) var builds = 0
+    @ObservationIgnored private(set) var searches = 0
+    /// What the tests see of the work off the main thread.
+    @ObservationIgnored private let probe: OffMainProbe?
     /// The copy was read at least once.
     private var loaded = false
     /// Why the last synchronisation the list asked for did not bring the copy up to the server.
@@ -99,6 +123,8 @@ final class RecordsList {
 
     /// The highlight of a row a tap scrolled to.
     static let highlightTime: Duration = .seconds(1)
+    /// Typing settles for this long before the history is searched (#658).
+    static let searchDelay: Duration = .milliseconds(200)
 
     /// `keepsNotices`: VoiceOver is on — the bar stays until it is closed or another edit starts.
     init(
@@ -108,7 +134,8 @@ final class RecordsList {
         wait: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) },
         keepsNotices: @escaping @MainActor () -> Bool = { false },
         feedback: @escaping @MainActor (FeedbackEvent) -> Void = { _ in },
-        answer: @escaping @Sendable (Record) async -> CapturedRecord? = { _ in nil }
+        answer: @escaping @Sendable (Record) async -> CapturedRecord? = { _ in nil },
+        probe: OffMainProbe? = nil
     ) {
         self.copy = copy
         self.now = now
@@ -117,6 +144,7 @@ final class RecordsList {
         self.feedback = feedback
         self.answer = answer
         self.wait = wait
+        self.probe = probe
     }
 
     /// The line over the list at this moment: «Обновляю…», «Обновлено 5 мин назад», «Нет связи · обновлено в 14:32».
@@ -124,14 +152,9 @@ final class RecordsList {
         RecordsCaption.text(status, now: moment, calendar: calendar)
     }
 
-    /// The copy was read and holds a first synchronisation: the history can show without a session (#499).
-    var hasCopy: Bool {
-        loaded && history.meta.hasCopy
-    }
-
     /// The record behind a row.
     func record(id: String) -> Record? {
-        history.records.first { $0.id == id }
+        index.record(id: id)
     }
 
     /// The chosen category's name for its chip; `nil` — «Категория».
@@ -159,17 +182,52 @@ final class RecordsList {
         await reload()
     }
 
-    /// One read of the copy with the waiting operations over it.
+    /// One read of the copy with the waiting operations over it. When it returns, a read that began after the call
+    /// is on screen. Reads go one at a time: calls during one wait for it and one more pass after it.
     func reload() async {
-        readsStarted += 1
-        let number = readsStarted
+        readAgain = true
+        if let reading {
+            return await reading.value
+        }
+        let run = Task {
+            while readAgain {
+                readAgain = false
+                await readOnce()
+            }
+            reading = nil
+        }
+        reading = run
+        await run.value
+    }
+
+    private func readOnce() async {
         let session = session
+        let version = await copy.version()
+        guard session == self.session else { return }
+        // Nothing changed since the last read, and the day is the same: the screen is as it would be
+        if loaded, version == self.version, index.today == RecordsIndex.day(of: now(), calendar: calendar) { return }
         let read = await copy.history()
-        guard session == self.session, number > readApplied else { return }
-        readApplied = number
+        guard session == self.session else { return }
+        let base = loaded ? history : nil
+        let (now, calendar, probe, today) = (now(), calendar, probe, index.today)
+        let built = await OffMain.run(probe) { () -> RecordsIndex? in
+            guard let base, base.listsTheSame(as: read), today == RecordsIndex.day(of: now, calendar: calendar) else {
+                return RecordsIndex.build(read, now: now, calendar: calendar)
+            }
+            return nil
+        }
+        guard session == self.session else { return }
+        // A copy that could not be read yet (before the first unlock) reads as none: it is read again next time
+        self.version = read.meta.hasCopy ? version : nil
         history = read
         loaded = true
-        rebuild()
+        if let built {
+            index = built
+            builds += 1
+            showQuery(typed: false)
+            await searchSettled()
+        }
+        updateScreen()
     }
 
     /// `true` when the tab just opened in the active app, or the app came back to it: then the screen starts a
@@ -199,7 +257,7 @@ final class RecordsList {
         pullAgain = pullAgain || pulled
         if !pulled, !showsRefreshing {
             showsRefreshing = true
-            rebuild()
+            updateScreen()
         }
         if let refreshing {
             return refreshing
@@ -214,7 +272,7 @@ final class RecordsList {
             // The last check and this run in one turn of the main actor: no call slips in between
             refreshing = nil
             showsRefreshing = false
-            rebuild()
+            updateScreen()
             finishReveal()
         }
         refreshing = run
@@ -236,7 +294,10 @@ final class RecordsList {
         case .skipped: break
         case let .failed(failure): syncProblem = Self.failure(failure)
         }
+        // A synchronisation that brought nothing leaves the version as it was: the read stops at it, the line over the
+        // list still says what the synchronisation did
         await reload()
+        updateScreen()
     }
 
     /// The session ended, or another began (#467): nothing of the account before stays on screen — the next read is
@@ -244,15 +305,17 @@ final class RecordsList {
     func forget() {
         session += 1
         history = CopyHistory()
+        index = .empty
+        version = nil
         loaded = false
         syncProblem = nil
-        query = RecordsQuery()
         revealing = nil
         scroll = nil
         highlighted = nil
         card = nil
         bar.dismiss()
-        rebuild()
+        query = RecordsQuery()
+        showQuery(typed: false)
     }
 
     /// «Стереть записи с телефона» in the settings while signed out (#508): the copy and the session's operations go,
@@ -287,7 +350,8 @@ final class RecordsList {
         revealing = nil
         scrollCount += 1
         let number = scrollCount
-        if record(id: id) != nil, !isShown(id) {
+        // A search still on its way may hide it too: the whole history is shown at once
+        if record(id: id) != nil, searching != nil || !isShown(id) {
             query = RecordsQuery()
         }
         let shown = isShown(id)
@@ -515,33 +579,75 @@ final class RecordsList {
 
     // MARK: Building the screen
 
-    private func rebuild() {
+    /// The query changed: the whole history at once without one, otherwise a search off the main thread — after
+    /// `searchDelay` while typing. A change that searches the same (a space) shows what is shown.
+    private func queryChanged(typed: Bool) {
+        if RecordsFilter(query) == shownFilter, searching == nil {
+            updateScreen()
+            return
+        }
+        showQuery(typed: typed)
+    }
+
+    /// The current query over the current rows: the whole history at once, a search when it ends.
+    private func showQuery(typed: Bool) {
+        searchNumber += 1
+        let number = searchNumber
+        let filter = RecordsFilter(query)
+        guard !filter.isEmpty else {
+            searching = nil
+            show(RecordsFound(filter: filter, days: index.allDays, summary: nil))
+            return
+        }
+        let (index, now, calendar, probe, wait) = (index, now(), calendar, probe, wait)
+        searching = Task {
+            if typed {
+                await wait(Self.searchDelay)
+                guard number == searchNumber else { return }
+            }
+            let found = await OffMain.run(probe) { index.found(filter, now: now, calendar: calendar) }
+            guard number == searchNumber else { return }
+            searches += 1
+            searching = nil
+            show(found)
+        }
+    }
+
+    private func show(_ found: RecordsFound) {
+        shownFilter = found.filter
+        days = found.days
+        summary = found.summary
+        updateScreen()
+    }
+
+    /// The search on its way, if any, has shown its result — or given way to a newer one that has.
+    func searchSettled() async {
+        while let searching {
+            await searching.value
+            if self.searching == searching { return }
+        }
+    }
+
+    /// Everything but the rows: cheap, from the read as it is. A value is set only when it changed, so the screen is
+    /// not drawn again for nothing.
+    private func updateScreen() {
         let names = Dictionary(history.accounts.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
-        let shown = Self.filtered(history.records, by: query, accountNames: names)
-        days = RecordDays.days(
-            shown, accountNames: names, now: now(), calendar: calendar, lastDayComplete: true,
-            usdRateMinor: history.usdRateMinor
-        )
-        accountChips = RecordsFilters.accountChips(history.accounts, chosen: query.accountId)
-        categoryGroups = RecordsFilters.categoryGroups(history.categories)
-        summary = query.isEmpty || shown.isEmpty ? nil : RecordsFilters.summary(shown)
-        notes = RecordsNotes.cards(history)
-        status = Self.status(
+        update(\.hasCopy, loaded && history.meta.hasCopy)
+        update(\.accountChips, RecordsFilters.accountChips(history.accounts, chosen: query.accountId))
+        update(\.categoryGroups, RecordsFilters.categoryGroups(history.categories))
+        update(\.notes, RecordsNotes.cards(history))
+        update(\.status, Self.status(
             refreshing: showsRefreshing,
             problem: syncProblem,
             updatedAt: history.meta.syncedAt,
             hasCopy: history.meta.hasCopy
-        )
-        screen = screenNow(found: !shown.isEmpty, names: names)
+        ))
+        update(\.screen, screenNow(found: !days.isEmpty, names: names))
     }
 
-    static func filtered(_ records: [Record], by query: RecordsQuery, accountNames: [String: String]) -> [Record] {
-        guard !query.isEmpty else { return records }
-        let search = RecordsSearch(query.text)
-        return records.filter { record in
-            (query.accountId == nil || record.accountId == query.accountId)
-                && (query.categoryId == nil || record.categoryId == query.categoryId)
-                && (search?.matches(record, accountName: record.accountId.flatMap { accountNames[$0] }) ?? true)
+    private func update<Value: Equatable>(_ property: ReferenceWritableKeyPath<RecordsList, Value>, _ value: Value) {
+        if self[keyPath: property] != value {
+            self[keyPath: property] = value
         }
     }
 
