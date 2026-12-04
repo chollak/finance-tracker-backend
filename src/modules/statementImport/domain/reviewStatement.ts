@@ -337,7 +337,7 @@ function decide(row: Row, accounts: readonly Account[], context: Parameters<type
 
 function collect(rows: readonly Row[], decisions: Map<number, Decision>): StatementReview {
   const review: Omit<StatementReview, 'summary'> = { already: [], new: [], transfer: [], ask: [], skip: [] };
-  const sums = { already: emptySum(), new: emptySum(), transfer: emptySum(), ask: emptySum(), skip: emptySum() };
+  const sums = { new: emptySum(), transfer: emptySum(), ask: emptySum(), skip: emptySum() };
   const sources: RecordSource[] = [];
   const listed = new Set<TransferItem>();
   for (const { index, operation } of rows) {
@@ -350,11 +350,14 @@ function collect(rows: readonly Row[], decisions: Map<number, Decision>): Statem
       sums.transfer = { ...sums.transfer, count: sums.transfer.count + 1, debitMinor: sums.transfer.debitMinor + decision.transfer.amountMinor };
       continue;
     }
-    sums[decision.group] = addRow(sums[decision.group], operation);
     if (decision.group === 'already') {
+      // Summed by what the rows found, below
       review.already.push({ operation, accountId: decision.accountId, match: decision.match });
       if (decision.match.source && !sources.includes(decision.match.source)) sources.push(decision.match.source);
-    } else if (decision.group === 'skip') review.skip.push({ operation, reason: decision.reason } satisfies SkipItem);
+      continue;
+    }
+    sums[decision.group] = addRow(sums[decision.group], operation);
+    if (decision.group === 'skip') review.skip.push({ operation, reason: decision.reason } satisfies SkipItem);
     else if (decision.group === 'new') {
       review.new.push({ operation, accountId: decision.accountId, type: decision.type, category: decision.category } satisfies NewItem);
     } else review.ask.push({ operation, accountId: decision.accountId, reason: decision.reason, category: decision.category } satisfies AskItem);
@@ -366,13 +369,28 @@ function collect(rows: readonly Row[], decisions: Map<number, Decision>): Statem
       operations: rows.length,
       from: days[0] ?? null,
       to: days[days.length - 1] ?? null,
-      already: { ...sums.already, sources },
+      already: { ...sumTargets(review.already), rows: review.already.length, sources },
       new: sums.new,
       transfer: sums.transfer,
       ask: sums.ask,
       skip: sums.skip,
     },
   };
+}
+
+/**
+ * The records and moves the rows found, each once (#636): a bank row and its Payme copy, or both rows of a pair of own
+ * cards, find one. A target counts by its debit row when one found it — a move's amount, as the transfers keep it —
+ * else by its first row.
+ */
+function sumTargets(items: readonly AlreadyItem[]): GroupSummary {
+  const rowOfTarget = new Map<string, StatementOperation>();
+  for (const { operation, match } of items) {
+    const key = `${match.kind}:${match.id}`;
+    const known = rowOfTarget.get(key);
+    if (!known || (known.direction !== 'debit' && operation.direction === 'debit')) rowOfTarget.set(key, operation);
+  }
+  return [...rowOfTarget.values()].reduce(addRow, emptySum());
 }
 
 const emptySum = (): GroupSummary => ({ count: 0, debitMinor: 0, creditMinor: 0 });

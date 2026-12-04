@@ -129,7 +129,12 @@ export interface StatementReview {
     /** The first and the last day of the operations, YYYY-MM-DD; null without operations. */
     from: string | null;
     to: string | null;
-    already: GroupSummary & { sources: RecordSource[] };
+    /**
+     * `count` and the sums are of the records and moves found, not of rows (#636): a bank row and its Payme copy, or
+     * both rows of a pair of own cards, find one and count once; a move counts in `debitMinor` when a debit found it, as
+     * the transfers do. `rows` — the rows of the group.
+     */
+    already: GroupSummary & { rows: number; sources: RecordSource[] };
     new: GroupSummary;
     /** `count` is of moves, not rows: a pair is one. */
     transfer: GroupSummary;
