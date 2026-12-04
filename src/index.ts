@@ -71,7 +71,11 @@ async function startApplication() {
         // The message being handled finishes before the database closes (FT-167)
         stopBot: () => telegramBot?.stop(BOT_STOP_GRACE_MS) ?? Promise.resolve(),
         closeHttpServer: () => closeHttpServer(server),
-        closeDatabase,
+        // The statement commit's own connection (#626), then the app's two
+        closeDatabase: async () => {
+          await statementImportModule.close();
+          await closeDatabase();
+        },
       },
       // A macrotask before exiting lets the last log lines reach stdout (journald)
       { exit: code => setImmediate(() => process.exit(code)), logger }
