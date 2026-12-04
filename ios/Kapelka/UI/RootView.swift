@@ -133,10 +133,7 @@ struct RootView: View {
             model.commandPressed(runs: navigation.takeListenRuns())
         }
         // Signed out too: the copy on the phone is read without a session (#499); the synchronisation waits for it
-        let recordsOnScreen = navigation.recordsOnScreen(scenePhase: scenePhase)
-        if model.records.setOnScreen(recordsOnScreen) {
-            model.records.startRefresh()
-        }
+        model.screenChanged(recordsOnScreen: navigation.recordsOnScreen(scenePhase: scenePhase))
         if let record {
             model.records.reveal(record)
         }

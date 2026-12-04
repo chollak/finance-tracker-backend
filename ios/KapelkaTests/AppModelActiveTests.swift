@@ -59,12 +59,65 @@ final class AppModelActiveTests {
         #expect(await transport.requests.first?.url?.path() == "/api/accounts")
     }
 
+    @Test("возврат на «Записи» — одна синхронизация: её начинает обновление вкладки, не приход приложения (#659)")
+    func returnToRecordsSyncsOnce() async throws {
+        let server = FakeSyncServer()
+        let signIn = SignInHarness(service: Self.service)
+        let queue = try QueueHarness(settings: TestSettings(configured: false))
+        let journal = try JournalHarness()
+        let model = AppModel(services: try Self.services(signIn: signIn.client, queue: queue, journal: journal, syncServer: server))
+
+        model.screenChanged(recordsOnScreen: true)
+        #expect(await eventually { await server.queries().count == 1 })
+        await model.appBecameActive()
+
+        #expect(await !eventually(timeout: .milliseconds(300)) { await server.queries().count > 1 })
+    }
+
+    @Test("приход приложения не на «Записях» — синхронизирует сам (#481)")
+    func returnElsewhereSyncs() async throws {
+        let server = FakeSyncServer()
+        let signIn = SignInHarness(service: Self.service)
+        let queue = try QueueHarness(settings: TestSettings(configured: false))
+        let journal = try JournalHarness()
+        let model = AppModel(services: try Self.services(signIn: signIn.client, queue: queue, journal: journal, syncServer: server))
+
+        model.screenChanged(recordsOnScreen: false)
+        await model.appBecameActive()
+
+        #expect(await eventually { await server.queries().count == 1 })
+    }
+
+    @Test("Keychain при приходе приложения — только пока адреса и токена не видно: запуск до разблокировки (#659)")
+    func configuredCaughtUpOnce() async throws {
+        let tokens = KeychainTokenStore(service: Self.tokenService)
+        try? tokens.delete()
+        defer { try? tokens.delete() }
+        let signIn = SignInHarness(service: Self.service)
+        let queue = try QueueHarness(settings: TestSettings(configured: false))
+        let journal = try JournalHarness()
+        let services = try Self.services(signIn: signIn.client, queue: queue, journal: journal)
+        let model = AppModel(services: services)
+        #expect(!model.isConfigured)
+
+        try services.settings.save(address: "kapelka-pc.example-tailnet.ts.net", token: TestSettings.token)
+        await model.appBecameActive()
+        #expect(model.isConfigured)
+
+        // Known now: the next activation does not read Keychain again
+        try tokens.delete()
+        await model.appBecameActive()
+        #expect(model.isConfigured)
+    }
+
     /// The app's services over test doubles: no address or token, so the queue sends nothing; the sign-in is the test's.
+    /// `syncServer` — the copy synchronises with it, every call a run of its own (the clock moves past the 10 s).
     private static func services(
         signIn: SignInClient,
         queue harness: QueueHarness,
         journal: JournalHarness,
-        accounts: RecordsClient = RecordsClient(configuration: { nil }, transport: FakeTransport(), signedOut: { _ in })
+        accounts: RecordsClient = RecordsClient(configuration: { nil }, transport: FakeTransport(), signedOut: { _ in }),
+        syncServer: FakeSyncServer? = nil
     ) throws -> AppServices {
         let folder = try TestFolders.make()
         let defaults = try #require(UserDefaults(suiteName: defaultsSuite))
@@ -96,7 +149,20 @@ final class AppModelActiveTests {
             sessionEnds: SessionEnds(),
             copy: {
                 let store = LocalStore(fileURL: folder.appending(path: "store.sqlite"))
-                let sync = CopySync(store: store, client: SyncClient(configuration: { nil }, transport: FakeTransport()))
+                let access = TestSettings()
+                let clock = TestClock()
+                let sync = if let syncServer {
+                    CopySync(
+                        store: store,
+                        client: SyncClient(configuration: { access.recordsAccess }, transport: syncServer),
+                        now: {
+                            clock.advance(by: CopySync.minimumInterval)
+                            return clock.now
+                        }
+                    )
+                } else {
+                    CopySync(store: store, client: SyncClient(configuration: { nil }, transport: FakeTransport()))
+                }
                 return OfflineCopy(store: store, queue: queue, sync: sync, numbers: MemoryBalanceCheck())
             }()
         )

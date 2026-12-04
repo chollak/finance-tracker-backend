@@ -38,9 +38,7 @@ struct AppServices: Sendable {
     static let shared = live()
 
     private static func live() -> AppServices {
-        LegacyFiles.removeRecordsCache()
-        // Receipts and statements shared by an earlier run and never read: their names and cards are not kept (#629)
-        SharedInbox.app.sweep()
+        tidyAfterLaunch()
         let journal = CommandJournal.live()
         let settings = SettingsStore()
         let cards = CardAccountStore()
@@ -142,5 +140,17 @@ struct AppServices: Sendable {
             balanceCheck: balanceCheck,
             statements: StatementClient(configuration: access, transport: transport, signedOut: sessionEnded)
         )
+    }
+
+    /// The file work of a launch, off the main thread (#659): the first frame waits for none of it. The old records page
+    /// and the shared copies go a moment later — nothing reads them; a copy shared just now is younger than
+    /// `SharedInbox.launchGrace` and stays. The signature's date is read here once, before the first request asks.
+    private static func tidyAfterLaunch() {
+        Task.detached(priority: .utility) {
+            LegacyFiles.removeRecordsCache()
+            // Receipts and statements shared by an earlier run and never read: their names and cards are not kept (#629)
+            SharedInbox.app.sweep()
+            _ = AppSignature.current
+        }
     }
 }
