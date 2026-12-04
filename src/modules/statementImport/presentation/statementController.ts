@@ -3,7 +3,7 @@ import { ValidationError } from '../../../shared/domain/errors/AppError';
 import { handleControllerError, handleControllerSuccess } from '../../../shared/infrastructure/utils/controllerHelpers';
 import { requireAuth } from '../../../delivery/web/express/middleware/authMiddleware';
 import { standardRateLimiter } from '../../../delivery/web/express/middleware/rateLimitMiddleware';
-import { createCurrentUserMiddleware, currentUserId } from '../../../delivery/web/express/middleware/currentUserMiddleware';
+import { createResolveCurrentUserMiddleware, currentUserId } from '../../../delivery/web/express/middleware/currentUserMiddleware';
 import { UserModule } from '../../user/userModule';
 import { CommitStatementUseCase } from '../application/commitStatement';
 import { ParseStatementUseCase } from '../application/parseStatement';
@@ -20,6 +20,16 @@ export const STATEMENT_CONTENT_TYPES = [
   'application/octet-stream',
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
 ];
+
+/**
+ * The largest commit body (#626): ~350 bytes an item, up to ~900 with a long merchant and note — 2000 items
+ * (`COMMIT_MAX_ITEMS`) fit. The API's JSON parser leaves this one path to the route (`expressServer.ts`), which reads
+ * it only after sign-in.
+ */
+export const STATEMENT_COMMIT_BODY_LIMIT_BYTES = 2 * 1024 * 1024;
+
+/** The path the API's own JSON parser leaves to the commit's route, as the router of the API sees it. */
+export const STATEMENT_COMMIT_PATH = '/statements/commit';
 
 export class StatementController {
   constructor(private parse: ParseStatementUseCase, private commitUseCase?: CommitStatementUseCase) {}
@@ -68,7 +78,16 @@ export function createStatementRoutes(module: StatementImportModule, userModule?
     express.raw({ type: STATEMENT_CONTENT_TYPES, limit: STATEMENT_BODY_LIMIT_BYTES }),
     controller.parseFile,
   );
-  // The commit writes for the user, so it resolves one (a new user gets «Карта»); a JSON body, the API's 100 KB
-  if (commit && userModule) router.post('/commit', ...createCurrentUserMiddleware(userModule), controller.commit);
+  // The commit writes for the user, so it resolves one (a new user gets «Карта»); its JSON body, up to 2 MB, is read
+  // after sign-in — a stranger's is not
+  if (commit && userModule) {
+    router.post(
+      '/commit',
+      requireAuth,
+      express.json({ limit: STATEMENT_COMMIT_BODY_LIMIT_BYTES }),
+      createResolveCurrentUserMiddleware(userModule),
+      controller.commit,
+    );
+  }
   return router;
 }

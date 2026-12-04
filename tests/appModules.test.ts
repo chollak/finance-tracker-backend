@@ -274,4 +274,33 @@ describe('the app as createModules() assembles it (#294)', () => {
 
     expect(summary.text).toContain(`Потрачено 25${NB}000${NB}сум · 1 запись`);
   });
+
+  it('commits a statement at /api/statements/commit with a body over the JSON limit, once, and only after sign-in (#626)', async () => {
+    const card = await accountNamed('Карта');
+    const cafe = ((await ok('GET', '/categories')) as Array<{ id: string; name: string; type: string }>)
+      .find(category => category.name === 'Кафе' && category.type === 'expense')!;
+    // 600 purchases with long merchants: ~200 KB, twice the API's 100 KB
+    const records = Array.from({ length: 600 }, (_, index) => ({
+      externalId: `tbc:${4000000000 + index}`, type: 'expense', amountMinor: 100, accountId: card.id, categoryId: cafe.id,
+      occurredAt: `${today}T10:00:00+05:00`, merchant: 'M'.repeat(200),
+    }));
+    expect(JSON.stringify({ records }).length).toBeGreaterThan(150 * 1024);
+    try {
+      const first = await ok('POST', '/statements/commit', { records });
+      const again = await ok('POST', '/statements/commit', { records });
+
+      expect(first.written).toEqual({ records: 600, moves: 0 });
+      expect(again.written).toEqual({ records: 0, moves: 0 });
+      expect(first.accounts).toEqual([{ id: card.id, name: 'Карта', currency: 'UZS', balanceMinor: card.balanceMinor - 60000 }]);
+      // Any other path keeps the API's limit
+      expect((await call('POST', '/transactions', { amount: 1, type: 'expense', description: 'M'.repeat(150 * 1024) })).status).toBe(413);
+      // Without sign-in the body is not read
+      const anonymous = await fetch(`${api.baseUrl}/api/statements/commit`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ records }),
+      });
+      expect(anonymous.status).toBe(401);
+    } finally {
+      await modules.statementImportModule.close();
+    }
+  });
 });

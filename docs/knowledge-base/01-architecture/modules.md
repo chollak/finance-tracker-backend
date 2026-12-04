@@ -602,8 +602,9 @@ Apple Pay или задним числом придёт оплата между 
   `StatementImportLedger.findImported(userId, externalIds)` (`SqliteStatementImportLedger`, соединение приложения);
   `statementCommitStore.ts` — порты `StatementCommitStore` и `StatementCommitSources`; `CommitStatementUseCase` проверяет
   всё до записи; `SqliteStatementCommitStore` пишет в одной транзакции SQLite на своём соединении
-  (`createWriteDataSource`, открывается при первой записи). `POST /api/statements/commit` — с
-  `createCurrentUserMiddleware`, JSON до общих 100 КБ.
+  (`createWriteDataSource`, открывается при первой записи). `POST /api/statements/commit` — вход, затем свой JSON до 2 МБ
+  (общий парсер API пропускает этот путь), затем пользователь; операция, записанная раньше иначе, — `409`
+  (`statementCommitErrors.ts`); записи и перемещения хранят момент банка как `createdAt` (правило дня открытия, FT-163).
 
 ---
 
