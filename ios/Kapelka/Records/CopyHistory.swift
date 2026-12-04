@@ -16,7 +16,37 @@ struct CopyHistory: Equatable, Sendable {
     var usdRateMinor: Int?
 }
 
+/// Which state of the copy a read saw (#658): the copy's own counter of changes (an erase bumps it too), the queue's
+/// operations and notes laid over it, and the copy's meta — a synchronisation without news writes its moment there
+/// and leaves the counter (#659). The same version reads the same — «Записи» and Home skip the read and the work after
+/// it.
+struct CopyVersion: Equatable, Sendable {
+    let revision: Int
+    let operations: [RecordOperation]
+    let notes: [OperationNote]
+    let meta: CopyMeta
+
+    /// The same rows: only the meta differs — «Обновлено …» changes, the list does not.
+    func sameRows(as other: CopyVersion) -> Bool {
+        revision == other.revision && operations == other.operations && notes == other.notes
+    }
+
+    /// The version without the meta: what Home counts from — it shows no moment of a synchronisation.
+    var rows: CopyVersion {
+        CopyVersion(revision: revision, operations: operations, notes: notes, meta: CopyMeta())
+    }
+}
+
 extension OfflineCopy {
+    /// Read before the copy itself: a change between the two only makes the next read happen.
+    func version() async -> CopyVersion {
+        let queued = await queue.state()
+        let revision = await store.revision
+        // Unreadable before the first unlock: no meta — the version never matches a read copy's
+        let meta = (try? await store.meta()) ?? CopyMeta()
+        return CopyVersion(revision: revision, operations: queued.operations, notes: queued.notes, meta: meta)
+    }
+
     /// One read of everything the history shows. A copy that cannot be read yet (before the first unlock) is no copy.
     func history() async -> CopyHistory {
         do {

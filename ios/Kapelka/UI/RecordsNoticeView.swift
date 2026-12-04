@@ -5,17 +5,28 @@ extension View {
     /// (FT-252): «Удалить» on the card deletes through the list, and «Вернуть» is where the tap was. VoiceOver hears it
     /// once, from `RootView`.
     func recordsNoticeBar(_ list: RecordsList) -> some View {
-        safeAreaInset(edge: .bottom) {
-            if let notice = list.notice {
-                RecordsNoticeView(
-                    notice: notice,
-                    restore: { Task { await list.restoreDeleted() } },
-                    dismiss: list.dismissNotice
-                )
-                .transition(.move(edge: .bottom).combined(with: .opacity))
+        modifier(RecordsNoticeBarModifier(list: list))
+    }
+}
+
+/// A modifier of its own (#658): the bar's changes draw the modifier again, not the screen under it — the tab's body,
+/// with the whole list, is not worked out again for each «Удалено». The animation is the screen's as before.
+private struct RecordsNoticeBarModifier: ViewModifier {
+    let list: RecordsList
+
+    func body(content: Content) -> some View {
+        content
+            .safeAreaInset(edge: .bottom) {
+                if let notice = list.notice {
+                    RecordsNoticeView(
+                        notice: notice,
+                        restore: { Task { await list.restoreDeleted() } },
+                        dismiss: list.dismissNotice
+                    )
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
             }
-        }
-        .animation(.default, value: list.notice)
+            .animation(.default, value: list.notice)
     }
 }
 

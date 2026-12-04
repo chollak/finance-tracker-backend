@@ -32,25 +32,49 @@ struct RecordsSearch: Equatable, Sendable {
         amountDigits = String(digits)
     }
 
-    /// Text as it is searched (`searchKey`): lower case by Russian rules, «ё» as «е», single spaces.
+    /// Text as it is searched (`searchKey`): lower case by Russian rules, «ё» as «е», single spaces. One pass, no
+    /// regular expressions (#658): it runs for every record each time the copy is read.
     static func key(_ text: String) -> String {
-        text.trimmingCharacters(in: .whitespacesAndNewlines)
-            .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
-            .lowercased(with: Locale(identifier: "ru_RU"))
-            .replacingOccurrences(of: "ё", with: "е")
+        var key = ""
+        var space = false
+        for character in text.lowercased(with: russian) {
+            if character.isWhitespace {
+                space = !key.isEmpty
+                continue
+            }
+            if space {
+                key.append(" ")
+                space = false
+            }
+            key.append(character == "ё" ? "е" : character)
+        }
+        return key
+    }
+
+    private static let russian = Locale(identifier: "ru_RU")
+
+    /// What a record is searched by, worked out once when the copy is read (#658): the keys of the note with the
+    /// merchant, of the category's name and of the account's name, one per line — a word never holds a line break, so
+    /// it is found in one of them, as the server looks in each.
+    static func searchText(of record: Record, accountName: String?) -> String {
+        let note = key([record.description, record.merchant ?? ""].filter { !$0.isEmpty }.joined(separator: " "))
+        return [note, key(record.category), accountName.map(key) ?? ""].joined(separator: "\n")
+    }
+
+    /// The whole сум or dollars the digits must start: minor units are hundredths, and integer division drops them.
+    static func wholeAmount(of record: Record) -> String {
+        String(record.amountMinor / 100)
     }
 
     /// `true` when every word is in the note or merchant, the category's name or the account's name, and the digits
     /// start the amount in whole units.
     func matches(_ record: Record, accountName: String?) -> Bool {
-        let note = Self.key([record.description, record.merchant ?? ""].filter { !$0.isEmpty }.joined(separator: " "))
-        let category = Self.key(record.category)
-        let account = accountName.map(Self.key) ?? ""
-        let allWords = words.allSatisfy { word in
-            note.contains(word) || category.contains(word) || (!account.isEmpty && account.contains(word))
-        }
-        // Whole сум or dollars: minor units are hundredths, and integer division drops them
-        return allWords && (amountDigits.isEmpty || String(record.amountMinor / 100).hasPrefix(amountDigits))
+        matches(searchText: Self.searchText(of: record, accountName: accountName), wholeAmount: Self.wholeAmount(of: record))
+    }
+
+    /// The same over what was worked out when the copy was read.
+    func matches(searchText: String, wholeAmount: String) -> Bool {
+        (amountDigits.isEmpty || wholeAmount.hasPrefix(amountDigits)) && words.allSatisfy { searchText.contains($0) }
     }
 }
 
