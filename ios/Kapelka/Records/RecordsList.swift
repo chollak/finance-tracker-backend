@@ -102,9 +102,6 @@ final class RecordsList {
     private var loaded = false
     /// Why the last synchronisation the list asked for did not bring the copy up to the server.
     private var syncProblem: RecordsFailure?
-    /// Reads of the copy started, and the newest one applied: an older read that ends later is dropped.
-    private var readsStarted = 0
-    private var readApplied = 0
     /// Bumped when the session ends or another begins (`forget`, #467): a read or a synchronisation from before is
     /// dropped.
     private var session = 0
