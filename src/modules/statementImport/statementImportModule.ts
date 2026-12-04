@@ -4,6 +4,7 @@ import { CreateTransactionUseCase } from '../transaction/application/createTrans
 import { AccountBook } from '../account/application/accountBook';
 import { AppDataSource, createWriteDataSource } from '../../shared/infrastructure/database/database.config';
 import { CommitStatementUseCase } from './application/commitStatement';
+import { ParseReceiptUseCase } from './application/parseReceipt';
 import { ParseStatementUseCase } from './application/parseStatement';
 import { ReviewStatementUseCase } from './application/reviewStatement';
 import { StatementReviewSources } from './domain/reviewSources';
@@ -35,6 +36,7 @@ export function commitSourcesFrom(createTransaction: CreateTransactionUseCase, b
  */
 export class StatementImportModule {
   private parseStatement: ParseStatementUseCase;
+  private parseReceipt = new ParseReceiptUseCase();
   private reviewSources?: StatementReviewSources;
   private commitStatement?: CommitStatementUseCase;
   private commitStore?: SqliteStatementCommitStore;
@@ -58,6 +60,11 @@ export class StatementImportModule {
 
   getParseStatementUseCase(): ParseStatementUseCase {
     return this.parseStatement;
+  }
+
+  /** A bank's receipt shared to the iOS app (#629), read from its text into a statement's operations. */
+  getParseReceiptUseCase(): ParseReceiptUseCase {
+    return this.parseReceipt;
   }
 
   /** The review (#625) reads accounts, records, moves, categories and learned merchants; wired by createModules(). */

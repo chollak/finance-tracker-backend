@@ -6,6 +6,7 @@ import { standardRateLimiter } from '../../../delivery/web/express/middleware/ra
 import { createResolveCurrentUserMiddleware, currentUserId } from '../../../delivery/web/express/middleware/currentUserMiddleware';
 import { UserModule } from '../../user/userModule';
 import { CommitStatementUseCase } from '../application/commitStatement';
+import { ParseReceiptUseCase } from '../application/parseReceipt';
 import { ParseStatementUseCase } from '../application/parseStatement';
 import { StatementImportModule } from '../statementImportModule';
 import { createReviewHandlers } from './statementReviewController';
@@ -33,7 +34,22 @@ export const STATEMENT_COMMIT_BODY_LIMIT_BYTES = 2 * 1024 * 1024;
 export const STATEMENT_COMMIT_PATH = '/statements/commit';
 
 export class StatementController {
-  constructor(private parse: ParseStatementUseCase, private commitUseCase?: CommitStatementUseCase) {}
+  constructor(
+    private parse: ParseStatementUseCase,
+    private commitUseCase?: CommitStatementUseCase,
+    private receipt: ParseReceiptUseCase = new ParseReceiptUseCase(),
+  ) {}
+
+  /** POST /api/statements/receipt (#629): the text of a bank's receipt as operations of a statement; nothing is written. */
+  parseReceipt = (req: Request, res: Response): void => {
+    try {
+      const result = this.receipt.execute({ body: req.body });
+      if (!result.success) return handleControllerError(result.error, res);
+      handleControllerSuccess(result.data, res);
+    } catch (error) {
+      handleControllerError(error, res);
+    }
+  };
 
   /** POST /api/statements/commit (#626): what the user accepted, written once; the answer is what it became. */
   commit = async (req: Request, res: Response): Promise<void> => {
@@ -70,7 +86,7 @@ export class StatementController {
  */
 export function createStatementRoutes(module: StatementImportModule, userModule?: UserModule): Router {
   const commit = module.getCommitStatementUseCase();
-  const controller = new StatementController(module.getParseStatementUseCase(), commit);
+  const controller = new StatementController(module.getParseStatementUseCase(), commit, module.getParseReceiptUseCase());
   const router = Router();
   router.use(standardRateLimiter);
   router.post(
@@ -79,6 +95,8 @@ export function createStatementRoutes(module: StatementImportModule, userModule?
     express.raw({ type: STATEMENT_CONTENT_TYPES, limit: STATEMENT_BODY_LIMIT_BYTES }),
     controller.parseFile,
   );
+  // A receipt (#629) is its text, a few KB: the API's JSON parser (100 KB) reads it; like `/parse` it resolves no user
+  router.post('/receipt', requireAuth, express.json({ limit: '100kb' }), controller.parseReceipt);
   // The commit writes for the user, so it resolves one (a new user gets «Карта»); its JSON body, up to 2 MB, is read
   // after sign-in — a stranger's is not
   if (commit && userModule) {

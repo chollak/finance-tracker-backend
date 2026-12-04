@@ -4,9 +4,11 @@ import { AppError, NotFoundError, StorageError, ValidationError } from '../../..
 import { getLogger, LogCategory } from '../../../shared/application/logging';
 import { fromMinor, sumMinor } from '../../../shared/domain/money/money';
 import { Transaction } from '../../transaction/domain/transactionEntity';
-import { STATEMENT_SOURCE } from '../../transaction/domain/recordSource';
+import { RECEIPT_SOURCE, STATEMENT_SOURCE } from '../../transaction/domain/recordSource';
 import { StatementConflictError } from '../domain/statementCommitErrors';
-import { CommitMoveItem, CommitRecordItem, CommitRequest, parseCommitRequest, statementClientId } from '../domain/statementCommit';
+import {
+  CommitMoveItem, CommitRecordItem, CommitRequest, isReceiptExternalId, parseCommitRequest, statementClientId,
+} from '../domain/statementCommit';
 import {
   CommittedItem,
   PlannedMove,
@@ -145,7 +147,8 @@ export class CommitStatementUseCase {
       description: item.note ?? item.merchant ?? '',
       ...(item.merchant && { merchant: item.merchant }),
       needsReview: false,
-      source: STATEMENT_SOURCE,
+      // A receipt shared to the app (#629) is its own source; a statement's row is `statement`
+      source: isReceiptExternalId(item.externalId) ? RECEIPT_SOURCE : STATEMENT_SOURCE,
     };
     const prepared = await this.sources.prepareRecord(record);
     if (!prepared.success) return prepared;

@@ -1,0 +1,97 @@
+/**
+ * Made-up texts of bank receipts (#629), laid out as the phone reads the real ones: PDFKit gives a PDF's lines, Vision
+ * gives a picture's rows. Names, cards, numbers and amounts are invented; real receipts never enter the repository.
+ */
+export const RECEIPTS = {
+  /** Payme, PDF: each label on its line, the value on the next. */
+  paymeTransfer: [
+    'Перевод между картами',
+    '12/11/2026, 14:05:33',
+    'Карта отправителя',
+    '**1111 · Иван И.',
+    'Карта получателя',
+    '**2222 · Пётр П.',
+    'Комиссия',
+    '0.00 сум',
+    'Сумма перевода',
+    '2 000.00 сум',
+    'Итого',
+    '2 000.00 сум',
+    'Статус: Перевод отправлен',
+    'Платёжная организация АО "Payme"',
+    'Номер квитанции',
+    '3fa9c0d2e1b4a7',
+  ].join('\n'),
+
+  /** The same Payme receipt as rows of a screenshot: label and value on one line. */
+  paymeTransferOneLine: [
+    'Перевод между картами',
+    '12/11/2026, 14:05:33',
+    'Карта отправителя **1111 · Иван И.',
+    'Карта получателя **2222 · Пётр П.',
+    'Комиссия 0.00 сум',
+    'Сумма перевода 2 000.00 сум',
+    'Итого 2 000.00 сум',
+    'Статус: Перевод отправлен',
+    'Платёжная организация АО "Payme"',
+    'Номер квитанции 3fa9c0d2e1b4a7',
+  ].join('\n'),
+
+  /** Payme with a fee of 1%: the total is above the amount of the transfer. */
+  paymeTransferWithFee: [
+    'Перевод между картами',
+    '13/11/2026, 09:00:00',
+    'Карта отправителя **1111 · Иван И.',
+    'Карта получателя **4444 · Пётр П.',
+    'Комиссия 100.00 сум',
+    'Сумма перевода 10 000.00 сум',
+    'Итого 10 100.00 сум',
+    'Статус: Перевод отправлен',
+    'Платёжная организация АО "Payme"',
+    'Номер квитанции a1b2c3',
+  ].join('\n'),
+
+  /** Uzum, PDF of a payment for a service: «label: value» lines, the supplier's name first. */
+  uzumPayment: [
+    'Uzum Bank',
+    'OOO "DEMO SERVICE"',
+    'Пункт обслуживания: DEMO SERVICE TASHKENT',
+    'Терминал: 90000001',
+    'Время создания: 03.12.2026 09:15:02',
+    'Время оплаты: 03.12.2026 09:15:04',
+    'Карта: 4466 13** **** 0455',
+    'Стоимость услуги: 2 500.00 сум',
+    'Сумма платежа: 2 500.00 сум',
+  ].join('\n'),
+
+  /** Alif, a picture: Vision's lines, each label above its value, the stamp at the top. */
+  alifTransfer: [
+    'ИСПОЛНЕНО',
+    'Отправитель',
+    'Иван И. UZCARD**1111',
+    'Получатель',
+    'Пётр П. UZCARD**3333',
+    'Номер транзакции',
+    '123456789012',
+    'Дата и время',
+    '05.12.2026 18:40',
+    'Сумма',
+    '8 000 сум',
+    'Комиссия',
+    '0%',
+    'Итого',
+    '8 000 сум',
+  ].join('\n'),
+
+  /** The same Alif receipt with Vision's observations joined into rows by the phone. */
+  alifTransferRows: [
+    'ИСПОЛНЕНО',
+    'Отправитель Иван И. UZCARD**1111',
+    'Получатель Пётр П. UZCARD**3333',
+    'Номер транзакции 123456789012',
+    'Дата и время 05.12.2026 18:40',
+    'Сумма 8 000 сум',
+    'Комиссия 0%',
+    'Итого 8 000 сум',
+  ].join('\n'),
+};

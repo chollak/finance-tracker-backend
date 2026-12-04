@@ -11,6 +11,9 @@ export const APPLE_PAY_SOURCE = 'apple_pay' satisfies RecordSource;
 /** The source of a record written from a bank statement (#626); set by the server, never sent by a client. */
 export const STATEMENT_SOURCE = 'statement' satisfies RecordSource;
 
+/** The source of a record written from a bank's receipt shared to the iOS app (#629); set by the server. */
+export const RECEIPT_SOURCE = 'receipt' satisfies RecordSource;
+
 export function isRecordSource(value: unknown): value is RecordSource {
   return typeof value === 'string' && (RECORD_SOURCES as readonly string[]).includes(value);
 }
