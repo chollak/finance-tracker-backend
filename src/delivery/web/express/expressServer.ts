@@ -42,7 +42,7 @@ export interface MoneyModules {
   auditModule?: AuditModule;
   /** The changes of the iOS app's copy, `GET /api/sync` (#480). */
   syncModule?: SyncModule;
-  /** Bank statements read into operations, `POST /api/statements/parse` (#624). */
+  /** Bank statements: `POST /api/statements/parse` (#624) and `/commit` (#626). */
   statementImportModule?: StatementImportModule;
 }
 import { createSubscriptionRoutes } from './routes/subscriptionRoutes';
@@ -168,9 +168,9 @@ export function buildServer(
     }
   }
 
-  // A bank statement as operations (#624): the file is the body, up to 5 MB on this route only; nothing is written
+  // A bank statement as operations (#624), the file up to 5 MB on this route only; what was accepted of it written (#626)
   if (moneyModules.statementImportModule) {
-    router.use('/statements', createStatementRoutes(moneyModules.statementImportModule));
+    router.use('/statements', createStatementRoutes(moneyModules.statementImportModule, userModule));
   }
 
   // Subscription routes (optional - only if both modules are provided)

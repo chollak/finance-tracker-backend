@@ -17,6 +17,7 @@ import { StatementImportModule } from './modules/statementImport/statementImport
 import { AuthModule } from './modules/auth/authModule';
 import { AuditModule } from './modules/audit/auditModule';
 import { SyncModule } from './modules/sync/syncModule';
+import { ResultHelper } from './shared/domain/types/Result';
 import { transactionLearning } from './shared/application/learning/transactionLearning';
 
 export function createModules() {
@@ -98,8 +99,17 @@ export function createModules() {
   // The iOS app's copy (#480): before its snapshot, the lists that make «Карта» and the starter categories of a new user
   const syncModule = SyncModule.create({ accounts: accountModule.getBook(), categories: categoryModule.getCatalog() });
 
-  // Bank statements (#624): a TBC statement or a Payme export read into operations; nothing is written yet
-  const statementImportModule = StatementImportModule.create();
+  // Bank statements: a TBC statement or a Payme export read into operations (#624); what the user accepted of one,
+  // checked as every record and move is and written once (#626)
+  const createTransaction = transactionModule.getCreateTransactionUseCase();
+  const statementImportModule = StatementImportModule.create({
+    prepareRecord: async record => {
+      const prepared = await createTransaction.prepare(record);
+      return prepared.success ? ResultHelper.success(prepared.data.transaction) : prepared;
+    },
+    accounts: userId => accountModule.getBook().listForUser(userId),
+    balances: async userId => (await accountModule.getBook().summary(userId)).accounts,
+  });
 
   return {
     categoryModule,

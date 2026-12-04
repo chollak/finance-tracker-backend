@@ -33,6 +33,7 @@ export const SOURCES: readonly SourceSpec[] = [
   { key: 'miniapp', label: 'Mini App · фраза или голос', always: true },
   { key: 'manual', label: 'вручную', always: true },
   { key: 'receipt', label: 'чек', always: false },
+  { key: 'statement', label: 'выписка банка', always: false },
   { key: 'none', label: 'без источника', always: false },
 ];
 
@@ -134,6 +135,7 @@ export function sourceKeyOf(row: CaptureRow): string {
     case 'miniapp':
     case 'manual':
     case 'receipt':
+    case 'statement':
       return row.source;
     case null:
       return 'none';

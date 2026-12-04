@@ -1,0 +1,144 @@
+import { DataSource, In } from 'typeorm';
+import { AccountMove as AccountMoveEntity } from '../../../shared/infrastructure/database/entities/AccountMove';
+import { StatementImport } from '../../../shared/infrastructure/database/entities/StatementImport';
+import { Transaction as TransactionEntity } from '../../../shared/infrastructure/database/entities/Transaction';
+import { SqliteTransactionRepository } from '../../transaction/infrastructure/persistence/SqliteTransactionRepository';
+import { CommitOutcome, CommittedItem, PlannedMove, PlannedRecord, StatementCommitStore } from '../domain/statementCommitStore';
+import { ImportedTarget } from '../domain/statementLedger';
+import { chunksOf, findImportedIn } from './SqliteStatementImportLedger';
+
+/** Rows per INSERT: a record takes about 28 parameters, SQLite at most 32 766 in a statement. */
+const INSERT_CHUNK = 500;
+
+/** Promises that run one after another: two commits at once would mix their BEGINs on the one connection. */
+class Queue {
+  private last: Promise<unknown> = Promise.resolve();
+
+  run<T>(task: () => Promise<T>): Promise<T> {
+    const result = this.last.then(task, task);
+    this.last = result.catch(() => undefined);
+    return result;
+  }
+}
+
+interface Link {
+  externalId: string;
+  kind: 'record' | 'move';
+  targetId: string;
+}
+
+/**
+ * The commit of a statement (#626) on a connection of its own (`createWriteDataSource`), opened at the first commit:
+ * `BEGIN IMMEDIATE` there takes SQLite's write lock at once — a second commit, of this process or another, waits for
+ * it (`busy_timeout`) and then sees what the first wrote — and nothing of other requests runs inside it, as it would on
+ * the app's shared connection (FT-106). One commit at a time on it. The records go through the transaction module's
+ * own repository, built over this connection; the change-number triggers (#480) number them as any write.
+ */
+export class SqliteStatementCommitStore implements StatementCommitStore {
+  private queue = new Queue();
+  private connection?: Promise<DataSource>;
+
+  constructor(private openConnection: () => DataSource) {}
+
+  commit(userId: string, plan: { records: PlannedRecord[]; moves: PlannedMove[] }): Promise<CommitOutcome> {
+    return this.queue.run(async () => {
+      const dataSource = await this.dataSource();
+      await dataSource.query('BEGIN IMMEDIATE');
+      try {
+        const outcome = await this.write(dataSource, userId, plan);
+        await dataSource.query('COMMIT');
+        return outcome;
+      } catch (error) {
+        await dataSource.query('ROLLBACK').catch(() => undefined);
+        throw error;
+      }
+    });
+  }
+
+  /** Closes the connection, if a commit opened it. */
+  async close(): Promise<void> {
+    const connection = this.connection;
+    this.connection = undefined;
+    const dataSource = await connection?.catch(() => undefined);
+    if (dataSource?.isInitialized) await dataSource.destroy();
+  }
+
+  private dataSource(): Promise<DataSource> {
+    if (!this.connection) {
+      const dataSource = this.openConnection();
+      this.connection = dataSource.initialize().catch(error => {
+        this.connection = undefined;
+        throw error;
+      });
+    }
+    return this.connection;
+  }
+
+  private async write(dataSource: DataSource, userId: string, plan: { records: PlannedRecord[]; moves: PlannedMove[] }): Promise<CommitOutcome> {
+    const named = [...plan.records.map(record => record.externalId), ...plan.moves.flatMap(move => move.externalIds)];
+    const imported = await findImportedIn(dataSource.getRepository(StatementImport), userId, named);
+    const byClientId = await this.recordsByClientId(dataSource, userId, plan.records.map(record => record.transaction.clientId!));
+    const links: Link[] = [];
+
+    const earlierRecords = plan.records.map((planned): ImportedTarget | undefined => {
+      const linked = imported.get(planned.externalId);
+      if (linked) return linked;
+      const recordId = byClientId.get(planned.transaction.clientId!);
+      if (!recordId) return undefined;
+      // A record found by its clientId alone gets its link now, so the review sees it as written
+      links.push({ externalId: planned.externalId, kind: 'record', targetId: recordId });
+      return { kind: 'record', targetId: recordId };
+    });
+    const newRecords = plan.records.filter((_, index) => !earlierRecords[index]);
+
+    const newMoves: PlannedMove[] = [];
+    const moves: CommittedItem[] = plan.moves.map(planned => {
+      const earlier = planned.externalIds.map(externalId => imported.get(externalId)).find(Boolean);
+      if (earlier) {
+        // The other operation of a pair, not linked yet, goes to what the first became
+        for (const externalId of planned.externalIds) {
+          if (!imported.has(externalId)) links.push({ externalId, ...earlier });
+        }
+        return { externalIds: planned.externalIds, kind: earlier.kind, id: earlier.targetId, repeat: true };
+      }
+      newMoves.push(planned);
+      for (const externalId of planned.externalIds) links.push({ externalId, kind: 'move', targetId: planned.move.id });
+      return { externalIds: planned.externalIds, kind: 'move', id: planned.move.id, repeat: false };
+    });
+
+    const recordIds: string[] = [];
+    const repository = new SqliteTransactionRepository(dataSource);
+    for (const chunk of chunksOf(newRecords.map(planned => planned.transaction), INSERT_CHUNK)) {
+      recordIds.push(...(await repository.createMany(chunk)));
+    }
+    const newRecordIds = new Map(newRecords.map((planned, index) => [planned.externalId, recordIds[index]]));
+    links.push(...newRecords.map(planned => ({ externalId: planned.externalId, kind: 'record' as const, targetId: newRecordIds.get(planned.externalId)! })));
+    const records: CommittedItem[] = plan.records.map((planned, index) => {
+      const earlier = earlierRecords[index];
+      return earlier
+        ? { externalIds: [planned.externalId], kind: earlier.kind, id: earlier.targetId, repeat: true }
+        : { externalIds: [planned.externalId], kind: 'record', id: newRecordIds.get(planned.externalId)!, repeat: false };
+    });
+
+    for (const chunk of chunksOf(newMoves.map(planned => planned.move), INSERT_CHUNK)) {
+      await dataSource.createQueryBuilder().insert().into(AccountMoveEntity).values(chunk).updateEntity(false).execute();
+    }
+    for (const chunk of chunksOf(links.map(link => ({ userId, ...link })), INSERT_CHUNK)) {
+      await dataSource.createQueryBuilder().insert().into(StatementImport).values(chunk).updateEntity(false).execute();
+    }
+    return { records, moves };
+  }
+
+  /** Records of the user with these client ids, deleted ones too: by client id → record id. */
+  private async recordsByClientId(dataSource: DataSource, userId: string, clientIds: string[]): Promise<Map<string, string>> {
+    const found = new Map<string, string>();
+    for (const chunk of chunksOf(clientIds)) {
+      const rows = await dataSource.getRepository(TransactionEntity).find({
+        select: { id: true, clientId: true },
+        where: { userId, clientId: In(chunk) },
+      });
+      for (const row of rows) if (row.clientId) found.set(row.clientId, row.id);
+    }
+    return found;
+  }
+}

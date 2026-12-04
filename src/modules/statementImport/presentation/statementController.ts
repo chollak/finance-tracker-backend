@@ -3,6 +3,9 @@ import { ValidationError } from '../../../shared/domain/errors/AppError';
 import { handleControllerError, handleControllerSuccess } from '../../../shared/infrastructure/utils/controllerHelpers';
 import { requireAuth } from '../../../delivery/web/express/middleware/authMiddleware';
 import { standardRateLimiter } from '../../../delivery/web/express/middleware/rateLimitMiddleware';
+import { createCurrentUserMiddleware, currentUserId } from '../../../delivery/web/express/middleware/currentUserMiddleware';
+import { UserModule } from '../../user/userModule';
+import { CommitStatementUseCase } from '../application/commitStatement';
 import { ParseStatementUseCase } from '../application/parseStatement';
 import { StatementImportModule } from '../statementImportModule';
 
@@ -19,7 +22,18 @@ export const STATEMENT_CONTENT_TYPES = [
 ];
 
 export class StatementController {
-  constructor(private parse: ParseStatementUseCase) {}
+  constructor(private parse: ParseStatementUseCase, private commitUseCase?: CommitStatementUseCase) {}
+
+  /** POST /api/statements/commit (#626): what the user accepted, written once; the answer is what it became. */
+  commit = async (req: Request, res: Response): Promise<void> => {
+    try {
+      const result = await this.commitUseCase!.execute({ userId: currentUserId(req), body: req.body });
+      if (!result.success) return handleControllerError(result.error, res);
+      handleControllerSuccess(result.data, res);
+    } catch (error) {
+      handleControllerError(error, res);
+    }
+  };
 
   /** POST /api/statements/parse: the operations of the file and the rows it could not read; nothing is written. */
   parseFile = (req: Request, res: Response): void => {
@@ -40,10 +54,12 @@ export class StatementController {
 /**
  * Mounted at /api/statements. Signed in as on every other route of the user — initData, the session of the browser or
  * of the iOS app; the Shortcut's token signs in nowhere but quick capture (#464). Sign-in comes before the body: a
- * stranger's 5 MB are not read. The user is not resolved: parsing touches no table, so the database stays as it was.
+ * stranger's 5 MB are not read. Parsing does not resolve the user: it touches no table, so the database stays as it was.
+ * `/commit` (#626) is mounted when the module has what it writes with and `userModule` is given.
  */
-export function createStatementRoutes(module: StatementImportModule): Router {
-  const controller = new StatementController(module.getParseStatementUseCase());
+export function createStatementRoutes(module: StatementImportModule, userModule?: UserModule): Router {
+  const commit = module.getCommitStatementUseCase();
+  const controller = new StatementController(module.getParseStatementUseCase(), commit);
   const router = Router();
   router.use(standardRateLimiter);
   router.post(
@@ -52,5 +68,7 @@ export function createStatementRoutes(module: StatementImportModule): Router {
     express.raw({ type: STATEMENT_CONTENT_TYPES, limit: STATEMENT_BODY_LIMIT_BYTES }),
     controller.parseFile,
   );
+  // The commit writes for the user, so it resolves one (a new user gets «Карта»); a JSON body, the API's 100 KB
+  if (commit && userModule) router.post('/commit', ...createCurrentUserMiddleware(userModule), controller.commit);
   return router;
 }

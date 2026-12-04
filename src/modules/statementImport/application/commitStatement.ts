@@ -1,0 +1,166 @@
+import { randomUUID } from 'crypto';
+import { Result, ResultHelper } from '../../../shared/domain/types/Result';
+import { AppError, NotFoundError, StorageError, ValidationError } from '../../../shared/domain/errors/AppError';
+import { getLogger, LogCategory } from '../../../shared/application/logging';
+import { fromMinor, sumMinor } from '../../../shared/domain/money/money';
+import { Transaction } from '../../transaction/domain/transactionEntity';
+import { STATEMENT_SOURCE } from '../../transaction/domain/recordSource';
+import { CommitMoveItem, CommitRecordItem, CommitRequest, parseCommitRequest, statementClientId } from '../domain/statementCommit';
+import {
+  CommittedItem,
+  PlannedMove,
+  PlannedRecord,
+  StatementAccount,
+  StatementAccountBalance,
+  StatementCommitSources,
+  StatementCommitStore,
+} from '../domain/statementCommitStore';
+
+const logger = getLogger(LogCategory.TRANSACTION);
+
+interface Total {
+  count: number;
+  amountMinor: number;
+}
+
+/** The answer of a commit: everything the screen «Выписка · готово» shows (design/index.md, «Сверка по выписке»). */
+export interface CommitStatementResult {
+  /** Every record of the request, in its order: what it is now and whether this commit wrote it. */
+  records: Array<{ externalId: string; kind: CommittedItem['kind']; id: string; repeat: boolean }>;
+  moves: Array<{ externalIds: string[]; kind: CommittedItem['kind']; id: string; repeat: boolean }>;
+  /** Written by this commit; 0 and 0 for a commit sent again. */
+  written: { records: number; moves: number };
+  /** Over every item of the request, written now or before — a commit sent twice answers the same. */
+  summary: { expense: Total; income: Total; moves: Total };
+  /** The accounts the request names, with their balances after it, in the user's order — for «Сверьте остаток». */
+  accounts: StatementAccountBalance[];
+}
+
+const totalOf = (amounts: number[]): Total => ({ count: amounts.length, amountMinor: sumMinor(amounts) });
+
+/**
+ * `POST /api/statements/commit` (#626): writes what the user accepted of a statement in one action and once. Every item
+ * is checked first — the accounts and categories must be the user's, visible and in сум — and a refusal of one writes
+ * none. Then one SQLite transaction writes the records (`source: statement`, `clientId` `stmt-…`), the moves and a row
+ * of `statement_imports` per operation; an operation written before comes back as a `repeat` of what it became. The
+ * balance check is not done here: the client offers the existing adjustment with the balances of the answer.
+ */
+export class CommitStatementUseCase {
+  constructor(private sources: StatementCommitSources, private store: StatementCommitStore) {}
+
+  async execute(input: { userId: string; body: unknown }): Promise<Result<CommitStatementResult>> {
+    const request = parseCommitRequest(input.body);
+    if (!request.success) return request;
+    try {
+      const accounts = await this.sources.accounts(input.userId);
+      const moves: PlannedMove[] = [];
+      for (const [index, item] of request.data.moves.entries()) {
+        const planned = this.planMove(input.userId, item, accounts, `moves[${index}]`);
+        if (!planned.success) return planned;
+        moves.push(planned.data);
+      }
+      const records: PlannedRecord[] = [];
+      for (const item of request.data.records) {
+        const planned = await this.planRecord(input.userId, item);
+        if (!planned.success) return planned;
+        records.push(planned.data);
+      }
+
+      const outcome = await this.store.commit(input.userId, { records, moves });
+      const written = {
+        records: outcome.records.filter(item => !item.repeat).length,
+        moves: outcome.moves.filter(item => !item.repeat).length,
+      };
+      logger.info('Statement committed', {
+        userId: input.userId,
+        records: request.data.records.length,
+        moves: request.data.moves.length,
+        writtenRecords: written.records,
+        writtenMoves: written.moves,
+      });
+      return ResultHelper.success({
+        records: outcome.records.map(({ externalIds, kind, id, repeat }) => ({ externalId: externalIds[0], kind, id, repeat })),
+        moves: outcome.moves.map(({ externalIds, kind, id, repeat }) => ({ externalIds, kind, id, repeat })),
+        written,
+        summary: summaryOf(request.data),
+        accounts: await this.balancesOf(input.userId, request.data),
+      });
+    } catch (error) {
+      logger.error('Failed to commit a statement', error as Error);
+      return ResultHelper.failure(new StorageError('Failed to commit the statement'));
+    }
+  }
+
+  /** A transfer as `CreateMoveUseCase` checks one: the user's visible accounts, one currency — сум, as the statement's. */
+  private planMove(userId: string, item: CommitMoveItem, accounts: StatementAccount[], at: string): Result<PlannedMove, AppError> {
+    const pick = (accountId: string, field: string): Result<StatementAccount, AppError> => {
+      const account = accounts.find(candidate => candidate.id === accountId);
+      if (!account) return ResultHelper.failure(new NotFoundError('Account', accountId));
+      if (account.isHidden) return ResultHelper.failure(new ValidationError(`Account «${account.name}» is hidden`, field));
+      if (account.currency !== 'UZS') {
+        return ResultHelper.failure(new ValidationError(`The amount is in UZS, the account «${account.name}» is in ${account.currency}`, field));
+      }
+      if (item.date < account.openingDate) {
+        return ResultHelper.failure(new ValidationError(
+          `${at}.date is before the opening date of «${account.name}» (${account.openingDate})`, `${at}.date`
+        ));
+      }
+      return ResultHelper.success(account);
+    };
+    const from = pick(item.fromAccountId, `${at}.fromAccountId`);
+    if (!from.success) return from;
+    const to = pick(item.toAccountId, `${at}.toAccountId`);
+    if (!to.success) return to;
+    return ResultHelper.success({
+      externalIds: item.externalIds,
+      move: {
+        id: randomUUID(), userId, kind: 'transfer', fromAccountId: from.data.id, toAccountId: to.data.id,
+        fromAmountMinor: item.amountMinor, toAmountMinor: item.amountMinor, dealRateMinor: null, cbuRateMinor: null,
+        date: item.date, note: item.note, createdAt: new Date(), deletedAt: null,
+      },
+    });
+  }
+
+  /** A record checked and resolved as every writer's is; then it gets the operation's `clientId`. */
+  private async planRecord(userId: string, item: CommitRecordItem): Promise<Result<PlannedRecord>> {
+    const record: Transaction = {
+      userId,
+      type: item.type,
+      semanticType: item.type,
+      amountMinor: item.amountMinor,
+      amount: fromMinor(item.amountMinor),
+      accountId: item.accountId,
+      categoryId: item.categoryId,
+      category: '',
+      currency: 'UZS',
+      date: item.date,
+      description: item.note ?? item.merchant ?? '',
+      ...(item.merchant && { merchant: item.merchant }),
+      needsReview: false,
+      source: STATEMENT_SOURCE,
+    };
+    const prepared = await this.sources.prepareRecord(record);
+    if (!prepared.success) return prepared;
+    return ResultHelper.success({
+      externalId: item.externalId,
+      transaction: { ...prepared.data, clientId: statementClientId(item.externalId) },
+    });
+  }
+
+  private async balancesOf(userId: string, request: CommitRequest): Promise<StatementAccountBalance[]> {
+    const named = new Set([
+      ...request.records.map(record => record.accountId),
+      ...request.moves.flatMap(move => [move.fromAccountId, move.toAccountId]),
+    ]);
+    return (await this.sources.balances(userId)).filter(account => named.has(account.id));
+  }
+}
+
+function summaryOf(request: CommitRequest): CommitStatementResult['summary'] {
+  const amountsOf = (type: CommitRecordItem['type']) => request.records.filter(record => record.type === type).map(record => record.amountMinor);
+  return {
+    expense: totalOf(amountsOf('expense')),
+    income: totalOf(amountsOf('income')),
+    moves: totalOf(request.moves.map(move => move.amountMinor)),
+  };
+}
