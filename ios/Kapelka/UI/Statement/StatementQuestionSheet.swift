@@ -167,10 +167,10 @@ struct StatementQuestionSheet: View {
                     choice.categoryId = category.id
                 } label: {
                     Text(category.name)
-                        .font(.subheadline.weight(.bold))
+                        .font(.footnote.weight(.bold))
                         .foregroundStyle(PastelColor.pastelInk.color)
                         .lineLimit(2)
-                        .minimumScaleFactor(0.8)
+                        .minimumScaleFactor(0.7)
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 6)
                         .frame(maxWidth: .infinity, minHeight: 56)

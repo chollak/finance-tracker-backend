@@ -169,7 +169,7 @@ struct StatementFilesScreen: View {
             }
             .font(.subheadline.weight(.bold))
             .foregroundStyle(PastelColor.ink.color)
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 14)
             .frame(minHeight: 44)
             .background {
                 if chosen == nil {
@@ -179,6 +179,8 @@ struct StatementFilesScreen: View {
                 }
             }
         }
+        .fixedSize()
+        .layoutPriority(1)
         .disabled(flow.isBusy)
         .accessibilityLabel(chosen.map { "Счёт карты: \(flow.book.name(of: $0))" } ?? "Выбрать счёт для карты")
     }

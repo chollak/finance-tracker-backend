@@ -139,19 +139,22 @@ struct StatementRow<Trailing: View>: View {
     let caption: String
     @ViewBuilder let trailing: Trailing
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     var body: some View {
         HStack(spacing: 12) {
             StatementMarkView(mark: mark)
             VStack(alignment: .leading, spacing: 2) {
+                // The sizes of the boards, as `RecordLineView`: 15 pt name, 13 pt caption, at most two lines each
                 Text(title)
-                    .font(.body.weight(.bold))
+                    .font(.subheadline.weight(.bold))
                     .foregroundStyle(PastelColor.ink.color)
-                    .lineLimit(2)
+                    .lineLimit(typeSize.isAccessibilitySize ? 3 : 2)
                 if !caption.isEmpty {
                     Text(caption)
                         .font(.footnote.weight(.medium))
                         .foregroundStyle(PastelColor.muted.color)
-                        .lineLimit(2)
+                        .lineLimit(typeSize.isAccessibilitySize ? 3 : 2)
                 }
             }
             Spacer(minLength: 8)
@@ -170,7 +173,7 @@ struct StatementAmount: View {
 
     var body: some View {
         Text(text)
-            .font(.body.weight(.heavy).monospacedDigit())
+            .font(.subheadline.weight(.heavy).monospacedDigit())
             .foregroundStyle((isIncome ? PastelColor.income : .ink).color)
             .lineLimit(1)
             .minimumScaleFactor(0.6)
