@@ -1,0 +1,159 @@
+import Foundation
+import Testing
+@testable import Kapelka
+
+/// The body of `/commit` from the review and the answers (#628), and the card → account memory.
+@Suite("Выписка: тело записи и счета карт")
+struct StatementCommitPlanTests {
+    private func review() throws -> StatementReview {
+        let json = StatementBodies.review(
+            already: [#"{"operation":\#(StatementBodies.operation("tbc:0")),"accountId":"card","match":{"kind":"record","id":"r","source":"apple_pay","by":"time"}}"#],
+            new: [
+                StatementBodies.newItem(StatementBodies.operation("tbc:1", merchant: "KORZINKA"), category: StatementBodies.category("food", "Продукты")),
+                StatementBodies.newItem(StatementBodies.operation("tbc:2", merchant: "  "), category: StatementBodies.category("cafe", "Кафе", sure: false)),
+            ],
+            transfer: [StatementBodies.transferItem(
+                [StatementBodies.operation("tbc:3", kind: "own_transfer"),
+                 StatementBodies.operation("payme:aa:1", card: "0937", source: "payme", direction: "credit", kind: "own_transfer")],
+                from: "card", to: "uzcard", amount: 50_000_000
+            )],
+            ask: [
+                StatementBodies.askItem(StatementBodies.operation("tbc:4", amount: 500, kind: "card_transfer"), reason: "card_transfer"),
+                StatementBodies.askItem(StatementBodies.operation("tbc:5", amount: 600, direction: "credit", kind: "card_transfer"), reason: "card_transfer"),
+                StatementBodies.askItem(StatementBodies.operation("tbc:6", amount: 700, direction: "credit", kind: "card_transfer"), reason: "card_transfer"),
+                StatementBodies.askItem(StatementBodies.operation("payme:bb:1", source: "payme"), reason: "maybe_bank_copy"),
+                StatementBodies.askItem(StatementBodies.operation("tbc:7"), account: nil, reason: "no_account"),
+                StatementBodies.askItem(StatementBodies.operation("tbc:8"), reason: "no_category"),
+            ],
+            skip: [#"{"operation":\#(StatementBodies.operation("tbc:9", status: "pending")),"reason":"pending"}"#]
+        )
+        return try StatementBodies.decode(StatementReview.self, data: json)
+    }
+
+    @Test("новые с категорией (своей, если сменили), перемещения, отвеченные вопросы; «уже есть», «пропущено» и без ответа — нет")
+    func body() throws {
+        var decisions = StatementDecisions()
+        decisions.categories["tbc:2"] = "home"
+        decisions.answers["tbc:4"] = .move(otherAccountId: "cash")
+        decisions.answers["tbc:5"] = .move(otherAccountId: "cash")
+        decisions.answers["tbc:6"] = .record(type: .income, categoryId: "salary", accountId: "card")
+        decisions.answers["payme:bb:1"] = .skip
+        decisions.answers["tbc:7"] = .record(type: .expense, categoryId: "food", accountId: "uzcard")
+
+        let body = StatementCommitPlan.body(try review(), decisions)
+        #expect(body.records == [
+            .init(externalId: "tbc:1", type: .expense, amountMinor: 1_864_000, accountId: "card", categoryId: "food",
+                  occurredAt: "2026-11-21T08:02:00+05:00", merchant: "KORZINKA", note: nil),
+            .init(externalId: "tbc:2", type: .expense, amountMinor: 1_864_000, accountId: "card", categoryId: "home",
+                  occurredAt: "2026-11-21T08:02:00+05:00", merchant: nil, note: nil),
+            .init(externalId: "tbc:6", type: .income, amountMinor: 700, accountId: "card", categoryId: "salary",
+                  occurredAt: "2026-11-21T08:02:00+05:00", merchant: "DEMO MARKET", note: nil),
+            .init(externalId: "tbc:7", type: .expense, amountMinor: 1_864_000, accountId: "uzcard", categoryId: "food",
+                  occurredAt: "2026-11-21T08:02:00+05:00", merchant: "DEMO MARKET", note: nil),
+        ])
+        #expect(body.moves == [
+            .init(externalIds: ["tbc:3", "payme:aa:1"], fromAccountId: "card", toAccountId: "uzcard", amountMinor: 50_000_000,
+                  occurredAt: "2026-11-26T10:02:00+05:00", note: nil),
+            // A debit goes to the other account, a credit comes from it
+            .init(externalIds: ["tbc:4"], fromAccountId: "card", toAccountId: "cash", amountMinor: 500,
+                  occurredAt: "2026-11-21T08:02:00+05:00", note: nil),
+            .init(externalIds: ["tbc:5"], fromAccountId: "cash", toAccountId: "card", amountMinor: 600,
+                  occurredAt: "2026-11-21T08:02:00+05:00", note: nil),
+        ])
+
+        // The JSON the server reads: `note` and an empty merchant are left out, not "null"
+        let json = try #require(try JSONSerialization.jsonObject(with: try JSONEncoder().encode(body)) as? [String: Any])
+        let records = try #require(json["records"] as? [[String: Any]])
+        #expect(records[0].keys.sorted() == ["accountId", "amountMinor", "categoryId", "externalId", "merchant", "occurredAt", "type"])
+        #expect(records[0]["type"] as? String == "expense")
+    }
+
+    @Test("409: позиция с этой операцией уходит из тела — запись или перемещение целиком")
+    func removing() throws {
+        let body = StatementCommitPlan.body(try review(), StatementDecisions())
+        #expect(body.count == 3)
+        #expect(body.removing("payme:aa:1").moves.isEmpty)
+        #expect(body.removing("tbc:1").records.map(\.externalId) == ["tbc:2"])
+        #expect(body.removing("tbc:404") == body)
+    }
+
+    @Test("длинный магазин режется по длине JavaScript — 200 единиц UTF-16")
+    func merchantCut() {
+        #expect(StatementCommitPlan.cut(String(repeating: "я", count: 250)).count == 200)
+        let emoji = StatementCommitPlan.cut(String(repeating: "😀", count: 150))
+        #expect(emoji.utf16.count == 200)
+        #expect(emoji.count == 100)
+    }
+
+    @Test("больше 2000 позиций — несколько запросов, записи первыми, ничего не теряется")
+    func chunks() {
+        let record = { (index: Int) in
+            StatementCommitBody.Record(externalId: "tbc:\(index)", type: .expense, amountMinor: 1, accountId: "a",
+                                       categoryId: "c", occurredAt: "2026-11-21T08:02:00+05:00", merchant: nil, note: nil)
+        }
+        let move = { (index: Int) in
+            StatementCommitBody.Move(externalIds: ["tbc:m\(index)"], fromAccountId: "a", toAccountId: "b", amountMinor: 1,
+                                     occurredAt: "2026-11-21T08:02:00+05:00", note: nil)
+        }
+        let body = StatementCommitBody(records: (0..<3).map(record), moves: (0..<2).map(move))
+        let parts = StatementCommitPlan.chunks(body, max: 2)
+        #expect(parts.map(\.records.count) == [2, 1, 0])
+        #expect(parts.map(\.moves.count) == [0, 1, 1])
+        #expect(StatementCommitPlan.chunks(body).count == 1)
+        #expect(StatementCommitPlan.chunks(StatementCommitBody()).isEmpty)
+    }
+
+    @Test("счёт карты запоминается по 4 цифрам и предлагается, пока счёт годится")
+    func cardMemory() throws {
+        let suite = "statement-cards-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let memory = StatementCardMemory(defaults: defaults)
+        #expect(memory.account(for: "4821") == nil)
+        memory.remember(["4821": "card"])
+        memory.remember(["0937": "uzcard", "7710": "humo"])
+        memory.remember(["4821": "card2"])
+
+        // Another instance — after a restart — reads the same
+        let again = StatementCardMemory(defaults: defaults)
+        #expect(again.account(for: "4821") == "card2")
+        #expect(again.account(for: "0937") == "uzcard")
+        // Only the cards asked about, only an account that can still take a statement
+        #expect(again.choices(for: ["4821", "0937", "1111"], usable: ["card2", "humo"]) == ["4821": "card2"])
+        #expect(again.choices(for: [], usable: ["card2"]).isEmpty)
+    }
+
+    @Test("вопрос: варианты по причине, ответ собирается, только когда он полный")
+    func questions() throws {
+        let asks = try review().ask
+        let transfer = StatementQuestion.ask(asks[0], answer: nil)
+        #expect(transfer.options == [.record, .move])
+        #expect(transfer.start.option == nil)
+        #expect(transfer.answer(.init(option: .record)) == nil)
+        #expect(transfer.answer(.init(option: .record, categoryId: "c")) == .record(type: .expense, categoryId: "c", accountId: "card"))
+        #expect(transfer.answer(.init(option: .move, otherAccountId: "card")) == nil)
+        #expect(transfer.answer(.init(option: .move, otherAccountId: "cash")) == .move(otherAccountId: "cash"))
+
+        let income = StatementQuestion.ask(asks[1], answer: .move(otherAccountId: "cash"))
+        #expect(income.type == .income)
+        #expect(income.start == .init(option: .move, otherAccountId: "cash"))
+        #expect(income.title(of: .move).0 == "Перемещение со своего счёта")
+
+        let copy = StatementQuestion.ask(asks[3], answer: nil)
+        #expect(copy.options == [.record, .skip])
+        #expect(copy.answer(.init(option: .skip)) == .skip)
+
+        let noAccount = StatementQuestion.ask(asks[4], answer: nil)
+        #expect(noAccount.options == [.record])
+        #expect(noAccount.asksAccount)
+        #expect(noAccount.start.option == .record)
+        #expect(noAccount.answer(.init(option: .record, categoryId: "c")) == nil)
+        #expect(noAccount.answer(.init(option: .record, categoryId: "c", ownAccountId: "uzcard"))
+            == .record(type: .expense, categoryId: "c", accountId: "uzcard"))
+
+        let category = StatementQuestion.ask(asks[5], answer: nil)
+        #expect(category.options == [.record])
+        #expect(!category.asksAccount)
+    }
+}

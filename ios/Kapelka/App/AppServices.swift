@@ -27,6 +27,11 @@ struct AppServices: Sendable {
     /// Whether Home shows the server's numbers of `checks` instead of its own: the copy did not match them (#482).
     /// A `var` with a default, so the tests' services need not name it.
     var balanceCheck: any BalanceCheckMemory = DefaultsBalanceCheckMemory()
+    /// «Сверка по выписке» (#628): `parse`, `review` and `commit` with the session of the sign-in; `nil` in the tests'
+    /// services, which do not open it.
+    var statements: StatementClient?
+    /// Which account each card of a statement goes to, by its last four digits (#628).
+    var statementCards = StatementCardMemory()
 
     /// One per process: the screen, the background refresh and the App Shortcuts share the queue, so two of them
     /// never send at once. «Записать оплату» runs here too, the app not opened.
@@ -132,7 +137,8 @@ struct AppServices: Sendable {
             signIn: signIn,
             sessionEnds: sessionEnds,
             copy: copy,
-            balanceCheck: balanceCheck
+            balanceCheck: balanceCheck,
+            statements: StatementClient(configuration: access, transport: transport, signedOut: sessionEnded)
         )
     }
 }

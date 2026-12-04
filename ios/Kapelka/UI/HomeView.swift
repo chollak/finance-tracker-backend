@@ -10,15 +10,18 @@ struct HomeView: View {
     let openRecords: () -> Void
     /// The queue's line: the tab «Записать», where the queue is.
     let openCapture: () -> Void
+    /// «Сверка по выписке» (#628).
+    var openStatement: (() -> Void)?
 
     @State private var home: HomeModel
 
     init(model: AppModel, openSettings: @escaping () -> Void, openRecords: @escaping () -> Void,
-         openCapture: @escaping () -> Void) {
+         openCapture: @escaping () -> Void, openStatement: (() -> Void)? = nil) {
         self.model = model
         self.openSettings = openSettings
         self.openRecords = openRecords
         self.openCapture = openCapture
+        self.openStatement = openStatement
         _home = State(initialValue: HomeModel(copy: model.services.copy, memory: model.services.balanceCheck))
     }
 
@@ -28,7 +31,8 @@ struct HomeView: View {
             refresh: { await home.refresh() },
             openSettings: openSettings,
             openRecords: openRecords,
-            openCapture: openCapture
+            openCapture: openCapture,
+            openStatement: openStatement
         )
         .task { await home.watch() }
         .task(id: model.queueState) { await home.queueChanged(model.queueState) }
@@ -42,6 +46,8 @@ struct HomeScreen: View {
     let openSettings: () -> Void
     let openRecords: () -> Void
     let openCapture: () -> Void
+    /// «Сверка по выписке» (#628): over the tabs; none in the screenshots of the boards of Home.
+    var openStatement: (() -> Void)?
 
     var body: some View {
         NavigationStack {
@@ -55,6 +61,13 @@ struct HomeScreen: View {
             .navigationTitle("Главная")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                if let openStatement {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button(action: openStatement) {
+                            Label("Сверка по выписке", systemImage: "doc.text.magnifyingglass")
+                        }
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     SettingsButton(action: openSettings)
                 }

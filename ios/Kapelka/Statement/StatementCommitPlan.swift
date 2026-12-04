@@ -1,0 +1,140 @@
+import Foundation
+
+/// What the user said about a row of «Нужен ответ».
+enum StatementAnswer: Equatable, Sendable {
+    /// A spending or an income of `categoryId`, on `accountId` — the card's account, or the one chosen for a row whose
+    /// card has none or is in another currency.
+    case record(type: Record.Kind, categoryId: String, accountId: String)
+    /// A move between the card's account and `otherAccountId`: to it for a debit, from it for a credit.
+    case move(otherAccountId: String)
+    /// Not written: the row repeats one of the bank's statement (`maybe_bank_copy`).
+    case skip
+}
+
+/// The user's changes over the review: another category for a new row, the answers to the questions.
+struct StatementDecisions: Equatable, Sendable {
+    /// `externalId` of a row of «Новые» → the category chosen instead of the guessed one.
+    var categories: [String: String] = [:]
+    /// `externalId` of a row of «Нужен ответ» → the answer.
+    var answers: [String: StatementAnswer] = [:]
+}
+
+/// The body of `POST /api/statements/commit` (#626).
+struct StatementCommitBody: Encodable, Equatable, Sendable {
+    struct Record: Encodable, Equatable, Sendable {
+        let externalId: String
+        let type: Kapelka.Record.Kind
+        let amountMinor: Int
+        let accountId: String
+        let categoryId: String
+        let occurredAt: String
+        let merchant: String?
+        let note: String?
+    }
+
+    struct Move: Encodable, Equatable, Sendable {
+        let externalIds: [String]
+        let fromAccountId: String
+        let toAccountId: String
+        let amountMinor: Int
+        let occurredAt: String
+        let note: String?
+    }
+
+    var records: [Record] = []
+    var moves: [Move] = []
+
+    var count: Int { records.count + moves.count }
+    var isEmpty: Bool { count == 0 }
+
+    /// Without the item that names `externalId`: the server answered that the operation was taken otherwise before (409).
+    func removing(_ externalId: String) -> StatementCommitBody {
+        StatementCommitBody(
+            records: records.filter { $0.externalId != externalId },
+            moves: moves.filter { !$0.externalIds.contains(externalId) }
+        )
+    }
+}
+
+/// Builds the commit from the review and the user's answers (`statement-import.md`, «Запись принятого»): every row of
+/// «Новые» with its category, every move of «Переводы между счетами», every answered question. Nothing else: «Уже есть»
+/// and «Пропущено» stay out, an unanswered question waits for the next load.
+enum StatementCommitPlan {
+    /// The server's limit on records and moves in one request (`COMMIT_MAX_ITEMS`).
+    static let maxItems = 2000
+    /// The server's limit on a merchant (`COMMIT_TEXT_MAX_LENGTH`); a bank's line may be longer.
+    static let textLimit = 200
+
+    static func body(_ review: StatementReview, _ decisions: StatementDecisions) -> StatementCommitBody {
+        var body = StatementCommitBody()
+        for item in review.new {
+            body.records.append(record(
+                item.operation, type: item.type, accountId: item.accountId,
+                categoryId: decisions.categories[item.operation.externalId] ?? item.category.id
+            ))
+        }
+        for item in review.transfer {
+            body.moves.append(StatementCommitBody.Move(
+                externalIds: item.operations.map(\.externalId), fromAccountId: item.fromAccountId,
+                toAccountId: item.toAccountId, amountMinor: item.amountMinor, occurredAt: item.occurredAt, note: nil
+            ))
+        }
+        for item in review.ask {
+            let operation = item.operation
+            switch decisions.answers[operation.externalId] {
+            case let .record(type, categoryId, accountId)?:
+                body.records.append(record(operation, type: type, accountId: accountId, categoryId: categoryId))
+            case let .move(other)?:
+                guard let own = item.accountId, own != other else { continue }
+                body.moves.append(StatementCommitBody.Move(
+                    externalIds: [operation.externalId],
+                    fromAccountId: operation.isCredit ? other : own,
+                    toAccountId: operation.isCredit ? own : other,
+                    amountMinor: operation.amountMinor, occurredAt: operation.occurredAt, note: nil
+                ))
+            case .skip?, nil:
+                continue
+            }
+        }
+        return body
+    }
+
+    /// Requests of at most `maxItems` each, records first: a year of three cards is a few thousand operations. Each
+    /// request is written whole or not at all, and a repeat writes nothing twice, so the parts may go one by one.
+    static func chunks(_ body: StatementCommitBody, max: Int = maxItems) -> [StatementCommitBody] {
+        let items = body.records.map { Item.record($0) } + body.moves.map { Item.move($0) }
+        return stride(from: 0, to: items.count, by: max).map { start in
+            let part = items[start..<min(start + max, items.count)]
+            return StatementCommitBody(
+                records: part.compactMap { if case let .record(record) = $0 { record } else { nil } },
+                moves: part.compactMap { if case let .move(move) = $0 { move } else { nil } }
+            )
+        }
+    }
+
+    private enum Item {
+        case record(StatementCommitBody.Record)
+        case move(StatementCommitBody.Move)
+    }
+
+    private static func record(
+        _ operation: StatementOperation, type: Record.Kind, accountId: String, categoryId: String
+    ) -> StatementCommitBody.Record {
+        let merchant = operation.merchant.trimmingCharacters(in: .whitespacesAndNewlines)
+        return StatementCommitBody.Record(
+            externalId: operation.externalId, type: type, amountMinor: operation.amountMinor, accountId: accountId,
+            categoryId: categoryId, occurredAt: operation.occurredAt,
+            merchant: merchant.isEmpty ? nil : cut(merchant), note: nil
+        )
+    }
+
+    /// The server counts JavaScript's length — UTF-16 units — so a letter outside the basic plane counts twice.
+    static func cut(_ text: String) -> String {
+        var kept = ""
+        for character in text {
+            guard kept.utf16.count + character.utf16.count <= textLimit else { break }
+            kept.append(character)
+        }
+        return kept
+    }
+}
