@@ -78,6 +78,16 @@ export function reviewStatement(request: StatementReviewRequest, data: ReviewDat
 
 const open = (rows: readonly Row[], decisions: Map<number, Decision>) => rows.filter(row => !decisions.has(row.index));
 
+/** The rows of a step by the index of their operation. */
+function indexOf(rows: readonly Row[]): (index: number) => Row {
+  const byIndex = new Map(rows.map(row => [row.index, row]));
+  return index => {
+    const row = byIndex.get(index);
+    if (!row) throw new Error(`No operation ${index} in this step of the review`);
+    return row;
+  };
+}
+
 /** Not posted, declined, a Payme copy of a card whose bank statement is loaded, an operation sent twice. */
 function leaveOut(rows: readonly Row[], decisions: Map<number, Decision>): void {
   const bankCards = new Set(rows.filter(row => row.operation.source === 'tbc').map(row => row.operation.cardLast4));
@@ -132,42 +142,58 @@ function matchMoves(rows: readonly Row[], decisions: Map<number, Decision>, move
       if (closeness) edges.push({ operation: row.index, candidate: `${move.id}:${debit ? 'from' : 'to'}`, closeness });
     }
   }
+  const rowOf = indexOf(rows);
   for (const [index, edge] of assignClosest(edges)) {
-    const row = rows.find(candidate => candidate.index === index)!;
+    const row = rowOf(index);
     const id = edge.candidate.slice(0, edge.candidate.lastIndexOf(':'));
     decisions.set(index, { group: 'already', accountId: row.account?.id ?? null, match: { kind: 'move', id, source: null, by: by(edge.closeness) } });
   }
 }
 
-/** The amount of the record is the operation's: in сум, or in dollars when the record kept the purchase's dollars. */
-function sameAmount(operation: StatementOperation, record: Transaction): boolean {
-  const currency = record.currency ?? 'UZS';
-  if (currency === operation.currency) return record.amountMinor === operation.amountMinor;
-  return operation.originalCurrency === currency && operation.originalAmount !== undefined
-    && record.amountMinor === Math.round(operation.originalAmount * 100);
-}
-
 const typeOf = (operation: StatementOperation): RecordType => (operation.direction === 'debit' ? 'expense' : 'income');
+
+/** What must be equal for a record to be the operation: a statement of thousands of rows looks up only these. */
+const recordKey = (accountId: string | undefined, type: string, currency: string, amountMinor: number | undefined) =>
+  `${accountId}\u0000${type}\u0000${currency}\u0000${amountMinor}`;
+
+/**
+ * The keys a record of the operation may have: its amount in сум, or the purchase's dollars when the record kept them
+ * (an Apple Pay payment abroad).
+ */
+function keysOf(row: Row): string[] {
+  const { operation } = row;
+  const type = typeOf(operation);
+  const keys = [recordKey(row.account?.id, type, operation.currency, operation.amountMinor)];
+  if (operation.originalCurrency === 'USD' && operation.originalAmount !== undefined) {
+    keys.push(recordKey(row.account?.id, type, 'USD', Math.round(operation.originalAmount * 100)));
+  }
+  return keys;
+}
 
 /**
  * Records already written for the operations — the same account, direction and amount, close in time — and the history
  * of categories by merchant for the guess: the user's records, plus each row found here under the bank's own name.
  */
 function matchRecords(rows: readonly Row[], decisions: Map<number, Decision>, records: readonly Transaction[], used: Used): MerchantHistory {
+  const candidates = new Map<string, Transaction[]>();
+  for (const record of records) {
+    if (!record.id || used.records.has(record.id)) continue;
+    const key = recordKey(record.accountId, record.type, record.currency ?? 'UZS', record.amountMinor);
+    candidates.set(key, [...(candidates.get(key) ?? []), record]);
+  }
   const edges: Edge[] = [];
   for (const row of rows) {
-    for (const record of records) {
-      if (!record.id || used.records.has(record.id) || record.accountId !== row.account?.id) continue;
-      if (record.type !== typeOf(row.operation) || !sameAmount(row.operation, record)) continue;
+    for (const record of keysOf(row).flatMap(key => candidates.get(key) ?? [])) {
       const closeness = closenessOf(row.moment, { date: record.date, createdAt: record.createdAt ?? null });
-      if (closeness) edges.push({ operation: row.index, candidate: record.id, closeness });
+      if (closeness) edges.push({ operation: row.index, candidate: record.id!, closeness });
     }
   }
   const byId = new Map(records.map(record => [record.id, record]));
+  const rowOf = indexOf(rows);
   const history: MerchantHistory = new Map();
   for (const record of records) addToHistory(history, record.merchant, record.type, record.categoryId);
   for (const [index, edge] of assignClosest(edges)) {
-    const row = rows.find(candidate => candidate.index === index)!;
+    const row = rowOf(index);
     const record = byId.get(edge.candidate)!;
     decisions.set(index, {
       group: 'already', accountId: row.account?.id ?? null,
@@ -193,9 +219,10 @@ function pairTransfers(rows: readonly Row[], decisions: Map<number, Decision>): 
       edges.push({ operation: debit.index, candidate: String(credit.index), closeness: { by: 'time', gapMs } });
     }
   }
+  const rowOf = indexOf(rows);
   for (const [index, edge] of assignClosest(edges)) {
-    const debit = rows.find(row => row.index === index)!;
-    const credit = rows.find(row => row.index === Number(edge.candidate))!;
+    const debit = rowOf(index);
+    const credit = rowOf(Number(edge.candidate));
     const transfer = transferOf([debit.operation, credit.operation], debit.account!.id, credit.account!.id, 'pair');
     decisions.set(debit.index, { group: 'transfer', transfer });
     decisions.set(credit.index, { group: 'transfer', transfer });

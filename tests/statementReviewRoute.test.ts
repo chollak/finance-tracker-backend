@@ -28,16 +28,17 @@ const operation = (extra: Record<string, unknown> = {}) => ({
 
 describe('POST /api/statements/review (#625)', () => {
   let server: TestServer;
-  const sources: jest.Mocked<StatementReviewSources> = {
-    accounts: jest.fn(async (userId: string) => (userId === OWNER ? [account('a-tbc')] : [])),
-    records: jest.fn(async () => [{
-      id: 'r1', userId: OWNER, accountId: 'a-tbc', amount: 186400, amountMinor: 18640000, currency: 'UZS' as const, type: 'expense' as const,
-      date: '2026-11-21', createdAt: '2026-11-21T05:01:00.000Z', source: 'apple_pay' as const, merchant: 'KORZINKA', category: 'Продукты',
+  const accounts = jest.fn(async (userId: string) => (userId === OWNER ? [account('a-tbc')] : []));
+  const sources: StatementReviewSources = {
+    accounts,
+    records: async () => [{
+      id: 'r1', userId: OWNER, accountId: 'a-tbc', amount: 186400, amountMinor: 18640000, currency: 'UZS', type: 'expense',
+      date: '2026-11-21', createdAt: '2026-11-21T05:01:00.000Z', source: 'apple_pay', merchant: 'KORZINKA', category: 'Продукты',
       categoryId: 'c1', description: 'KORZINKA',
-    }]),
-    moves: jest.fn(async () => []),
-    categories: jest.fn(async () => []),
-    learnedMerchants: jest.fn(async () => new Map()),
+    }],
+    moves: async () => [],
+    categories: async () => [],
+    learnedMerchants: async () => new Map(),
   };
   const userModule = {
     getGetOrCreateUserUseCase: () => ({ execute: jest.fn().mockResolvedValue({ id: OWNER }) }),
@@ -66,7 +67,7 @@ describe('POST /api/statements/review (#625)', () => {
     ]);
     expect(res.body.data.skip).toEqual([expect.objectContaining({ reason: 'pending' })]);
     expect(res.body.data.summary).toMatchObject({ operations: 2, from: '2026-11-21', to: '2026-11-21' });
-    expect(sources.accounts).toHaveBeenCalledWith(OWNER);
+    expect(accounts).toHaveBeenCalledWith(OWNER);
   });
 
   it('a card mapped to an account that is not the user\'s is 404, as on the routes of accounts', async () => {

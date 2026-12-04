@@ -426,4 +426,13 @@ describe('reviewStatement (#625)', () => {
       skip: { count: 1, debitMinor: 700000, creditMinor: 0 },
     });
   });
+
+  it('reviews the largest statement it takes against years of records without comparing each row with each record', () => {
+    const operations = Array.from({ length: 5000 }, (_, n) => op({ amountMinor: 100000 + (n % 300) * 100 }));
+    const records = Array.from({ length: 10000 }, (_, n) => record(`r${n}`, { amountMinor: 100000 + (n % 300) * 100 }));
+    const started = Date.now();
+    const review = reviewStatement({ operations, cards: CARDS }, data({ records }));
+    expect(Date.now() - started).toBeLessThan(2000);
+    expect(review.summary.operations).toBe(5000);
+  });
 });
