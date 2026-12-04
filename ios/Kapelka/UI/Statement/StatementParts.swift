@@ -139,42 +139,63 @@ struct StatementRow<Trailing: View>: View {
     let caption: String
     /// A name without spaces — a file's: one line, cut in the middle rather than broken inside a word.
     let titleInOneLine: Bool
+    /// A wide control at the end (a card's account menu): with accessibility type it goes under the text, or the text
+    /// is squeezed to nothing.
+    let stacksAtLargeType: Bool
     let trailing: Trailing
 
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    init(mark: StatementMark, title: String, caption: String, titleInOneLine: Bool = false,
+    init(mark: StatementMark, title: String, caption: String, titleInOneLine: Bool = false, stacksAtLargeType: Bool = false,
          @ViewBuilder trailing: () -> Trailing) {
         self.mark = mark
         self.title = title
         self.caption = caption
         self.titleInOneLine = titleInOneLine
+        self.stacksAtLargeType = stacksAtLargeType
         self.trailing = trailing()
     }
 
     var body: some View {
-        HStack(spacing: 12) {
-            StatementMarkView(mark: mark)
-            VStack(alignment: .leading, spacing: 2) {
-                // The sizes of the boards, as `RecordLineView`: 15 pt name, 13 pt caption, at most two lines each
-                Text(title)
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(PastelColor.ink.color)
-                    .lineLimit(titleInOneLine ? 1 : typeSize.isAccessibilitySize ? 3 : 2)
-                    .truncationMode(titleInOneLine ? .middle : .tail)
-                if !caption.isEmpty {
-                    Text(caption)
-                        .font(.footnote.weight(.medium))
-                        .foregroundStyle(PastelColor.muted.color)
-                        .lineLimit(typeSize.isAccessibilitySize ? 3 : 2)
+        Group {
+            if stacksAtLargeType && typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 12) {
+                        StatementMarkView(mark: mark)
+                        texts
+                    }
+                    trailing
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                HStack(spacing: 12) {
+                    StatementMarkView(mark: mark)
+                    texts
+                    Spacer(minLength: 8)
+                    trailing
                 }
             }
-            Spacer(minLength: 8)
-            trailing
         }
         .padding(.vertical, 12)
         .frame(minHeight: 60)
         .contentShape(Rectangle())
+    }
+
+    private var texts: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            // The sizes of the boards, as `RecordLineView`: 15 pt name, 13 pt caption, at most two lines each
+            Text(title)
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(PastelColor.ink.color)
+                .lineLimit(titleInOneLine ? 1 : typeSize.isAccessibilitySize ? 3 : 2)
+                .truncationMode(titleInOneLine ? .middle : .tail)
+            if !caption.isEmpty {
+                Text(caption)
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(PastelColor.muted.color)
+                    .lineLimit(typeSize.isAccessibilitySize ? 3 : 2)
+            }
+        }
     }
 }
 

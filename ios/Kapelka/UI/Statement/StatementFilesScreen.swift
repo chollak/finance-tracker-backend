@@ -160,7 +160,10 @@ struct StatementFilesScreen: View {
                     mark: .symbol("creditcard"),
                     title: "····\(card.last4)",
                     caption: "\(card.sources.map(StatementText.sourceShort).joined(separator: ", ")) · "
-                        + StatementText.operations(card.count)
+                        + StatementText.operations(card.count),
+                    // «····4821» never breaks between its digits; with large type the menu goes under the text
+                    titleInOneLine: true,
+                    stacksAtLargeType: true
                 ) {
                     accountMenu(for: card.last4)
                 }

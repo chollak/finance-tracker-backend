@@ -99,6 +99,47 @@ struct StatementCommitPlanTests {
         #expect(merchant.utf16.count == 200)
     }
 
+    /// One review of a new row `tbc:1` and a question `tbc:2`, as the server may give it on «Проверить» again.
+    private func carryReview(newType: String = "expense", askAccount: String? = "card", askReason: String = "card_transfer")
+        throws -> StatementReview {
+        try StatementBodies.decode(StatementReview.self, data: StatementBodies.review(
+            new: [StatementBodies.newItem(StatementBodies.operation("tbc:1", direction: newType == "income" ? "credit" : "debit"),
+                                          type: newType, category: StatementBodies.category("food", "Продукты"))],
+            ask: [StatementBodies.askItem(StatementBodies.operation("tbc:2", kind: "card_transfer"), account: askAccount,
+                                          reason: askReason)]
+        ))
+    }
+
+    private var answered: StatementDecisions {
+        StatementDecisions(categories: ["tbc:1": "cafe"],
+                           answers: ["tbc:1": .skip, "tbc:2": .move(otherAccountId: "uzcard")])
+    }
+
+    @Test("снова «Проверить»: та же сверка — все ответы на месте (#639)")
+    func carriedSame() throws {
+        let review = try carryReview()
+        #expect(answered.carried(from: review, to: review) == answered)
+    }
+
+    @Test("снова «Проверить»: вопрос на другом счёте или по другой причине — ответ не переносится (#639)")
+    func carriedAskChanged() throws {
+        let old = try carryReview()
+        let otherAccount = answered.carried(from: old, to: try carryReview(askAccount: "humo"))
+        #expect(otherAccount.answers["tbc:2"] == nil)
+        #expect(otherAccount.categories["tbc:1"] == "cafe")
+        let otherReason = answered.carried(from: old, to: try carryReview(askReason: "no_counterpart"))
+        #expect(otherReason.answers["tbc:2"] == nil)
+        #expect(otherReason.answers["tbc:1"] == .skip)
+    }
+
+    @Test("снова «Проверить»: новая строка другого типа — ни категории, ни «Не записывать» (#639)")
+    func carriedNewTypeChanged() throws {
+        let carried = answered.carried(from: try carryReview(), to: try carryReview(newType: "income"))
+        #expect(carried.categories["tbc:1"] == nil)
+        #expect(carried.answers["tbc:1"] == nil)
+        #expect(carried.answers["tbc:2"] == .move(otherAccountId: "uzcard"))
+    }
+
     @Test("больше 2000 позиций — несколько запросов, записи первыми, ничего не теряется")
     func chunks() {
         let record = { (index: Int) in
