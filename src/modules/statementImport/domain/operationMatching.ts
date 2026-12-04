@@ -11,8 +11,8 @@ import { MatchedBy } from './statementReview';
  * - `afterMs` — up to 3 hours after it: Apple Pay arrives within seconds, the offline queue or a phrase in the bot
  *   comes later; further on, a record of the same day is still found by its day.
  * - `pairMs` — a debit of one card and a credit of another are one transfer when 10 minutes apart at most.
- * - `postingDays` — how long after the last day of a card's bank statement a Payme row may still be the posting of one
- *   of its purchases: such a row is asked about, not left out nor matched.
+ * - `postingDays` — how many days after a purchase Payme may date its posting: a Payme row is the copy of a bank row
+ *   dated that many days before it at most; a Payme row without one, that close to the bank statement's days, is asked.
  */
 export const MATCH_WINDOW = {
   beforeMs: 15 * 60 * 1000,

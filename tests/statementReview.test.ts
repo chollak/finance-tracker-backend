@@ -437,29 +437,51 @@ describe('reviewStatement (#625)', () => {
     describe('Payme rows of a card whose bank statement is loaded too', () => {
       // The bank's rows of 4821 cover 03.11–16.11
       const bankRows = () => [
-        op({ occurredAt: '2026-11-03T10:00:00+05:00' }),
-        op({ occurredAt: '2026-11-16T18:00:00+05:00' }),
+        op({ occurredAt: '2026-11-03T10:00:00+05:00', amountMinor: 1000000 }),
+        op({ occurredAt: '2026-11-10T10:00:00+05:00', amountMinor: 2000000 }),
+        op({ occurredAt: '2026-11-16T18:00:00+05:00', amountMinor: 3000000 }),
       ];
-      const payme = (day: string) => op({ source: 'payme', externalId: `payme:0123456789abcdef0123:${day}`, occurredAt: `${day}T12:00:00+05:00` });
-      const groupOf = (day: string) => {
-        const row = payme(day);
-        const review = reviewStatement({ operations: [...bankRows(), row], cards: CARDS }, data());
-        const skip = review.skip.find(item => item.operation === row);
-        const ask = review.ask.find(item => item.operation === row);
-        return skip?.reason ?? ask?.reason ?? (review.new.some(item => item.operation === row) ? 'new' : 'other');
+      let paymeCounter = 0;
+      const payme = (day: string, amountMinor: number) => {
+        paymeCounter += 1;
+        return op({ source: 'payme', externalId: `payme:0123456789abcdef0123:${paymeCounter}`, occurredAt: `${day}T12:00:00+05:00`, amountMinor });
+      };
+      const groupsOf = (rows: StatementOperation[], bank = bankRows()) => {
+        const review = reviewStatement({ operations: [...bank, ...rows], cards: CARDS }, data());
+        return rows.map(row => review.skip.find(item => item.operation === row)?.reason
+          ?? review.ask.find(item => item.operation === row)?.reason
+          ?? (review.new.some(item => item.operation === row) ? 'new' : 'other'));
       };
 
-      it('are copies within the days the bank\'s rows cover, edges included', () => {
-        expect(['2026-11-03', '2026-11-10', '2026-11-16'].map(groupOf)).toEqual(['bank_statement_copy', 'bank_statement_copy', 'bank_statement_copy']);
-      });
-
-      it('in the three days after its last day may be the posting of its last purchases: asked', () => {
+      it('is a copy when a bank row of its own is found: same amount, the bank dated that day or up to three days before', () => {
         expect(MATCH_WINDOW.postingDays).toBe(3);
-        expect(['2026-11-17', '2026-11-19'].map(groupOf)).toEqual(['maybe_bank_copy', 'maybe_bank_copy']);
+        expect(groupsOf([payme('2026-11-10', 2000000)])).toEqual(['bank_statement_copy']);
+        // The last purchase of the statement, posted two days later — after the statement's last day
+        expect(groupsOf([payme('2026-11-18', 3000000)])).toEqual(['bank_statement_copy']);
+        expect(groupsOf([payme('2026-11-19', 3000000)])).toEqual(['bank_statement_copy']);
       });
 
-      it('before it and later than that are the card\'s own rows, matched as any other', () => {
-        expect(['2026-11-02', '2026-11-20', '2026-12-01'].map(groupOf)).toEqual(['new', 'new', 'new']);
+      it('is not a copy of a bank row dated after it, nor more than three days before it', () => {
+        expect(groupsOf([payme('2026-11-09', 2000000)])).toEqual(['maybe_bank_copy']);
+        expect(groupsOf([payme('2026-11-20', 3000000)])).toEqual(['new']);
+      });
+
+      it('the posting of a purchase the statement does not hold is asked: bought 01.11, the statement from 03.11', () => {
+        expect(groupsOf([payme('2026-11-03', 4000000)])).toEqual(['maybe_bank_copy']);
+      });
+
+      it('without a bank row of its own: asked within the statement\'s days and three days around them, the card\'s own further', () => {
+        const days = ['2026-10-30', '2026-10-31', '2026-11-08', '2026-11-19', '2026-11-20'];
+        expect(groupsOf(days.map(day => payme(day, 5000000)))).toEqual(['new', 'maybe_bank_copy', 'maybe_bank_copy', 'maybe_bank_copy', 'new']);
+      });
+
+      it('one bank row closes one Payme row: of three equal Payme rows and two bank rows, one is asked', () => {
+        const bank = [
+          op({ occurredAt: '2026-11-10T09:00:00+05:00', amountMinor: 2000000 }),
+          op({ occurredAt: '2026-11-10T19:00:00+05:00', amountMinor: 2000000 }),
+        ];
+        const rows = [payme('2026-11-10', 2000000), payme('2026-11-11', 2000000), payme('2026-11-11', 2000000)];
+        expect(groupsOf(rows, bank).sort()).toEqual(['bank_statement_copy', 'bank_statement_copy', 'maybe_bank_copy']);
       });
     });
 

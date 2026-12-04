@@ -81,8 +81,9 @@ export interface TransferItem {
  *   account, or more than one);
  * - `currency` — the card's account is in another currency than the row;
  * - `unknown_kind` — a row the parser could not name, or a kind that does not fit its direction;
- * - `maybe_bank_copy` — a Payme row of a card with its bank statement loaded, dated within a few days after the
- *   statement's last day: the posting of one of its purchases (already in the statement) or a purchase of its own.
+ * - `maybe_bank_copy` — a Payme row of a card with its bank statement loaded, dated within the statement's days or a few
+ *   days around them, with no bank row of its own: the posting of a purchase the statement does not hold, or a purchase
+ *   of its own.
  */
 export type AskReason =
   | 'card_transfer' | 'no_category' | 'no_account' | 'no_counterpart' | 'currency' | 'unknown_kind' | 'maybe_bank_copy';
@@ -99,8 +100,8 @@ export interface AskItem {
  * Why an operation is left out:
  * - `pending` — «Ожидается»: not posted, the amount may still change; the next statement has it posted, by the same id;
  * - `not_completed` — declined, cancelled, refunded: the money may not have moved (`statusLabel` says what);
- * - `bank_statement_copy` — a Payme row of a card whose bank statement is loaded too, dated within the days the
- *   statement covers: Payme repeats it, dated by its posting rather than the purchase;
+ * - `bank_statement_copy` — a Payme row repeating a row of the card's bank statement (same direction and amount, the
+ *   bank row up to a few days earlier): Payme dates it by its posting rather than the purchase;
  * - `duplicate` — the same operation (`externalId`) sent twice: the same file loaded twice.
  */
 export type SkipReason = 'pending' | 'not_completed' | 'bank_statement_copy' | 'duplicate';

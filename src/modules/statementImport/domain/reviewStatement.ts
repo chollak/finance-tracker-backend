@@ -91,27 +91,57 @@ function indexOf(rows: readonly Row[]): (index: number) => Row {
 }
 
 /**
- * Not posted, declined, a Payme copy of a card whose bank statement is loaded, an operation sent twice. Payme repeats a
- * card's rows dated by their posting, so a Payme row is a copy only within the days the bank's rows of the card cover;
- * the days just after them (`MATCH_WINDOW.postingDays`) may hold the posting of the bank's last purchases or a purchase
- * of its own — the user is asked; further on the row is the card's own, matched as any other.
+ * Not posted, declined, a Payme copy of a bank statement's row, an operation sent twice.
+ *
+ * Payme repeats the rows of a card whose bank (TBC) statement is loaded too, dated by their posting rather than the
+ * purchase. A Payme row is a copy only when a bank row of its own is found: the same card, direction and amount, dated
+ * the Payme day or up to `MATCH_WINDOW.postingDays` days before; one bank row closes one Payme row, the closest first.
+ * A Payme row with no such bank row, dated within the bank statement's days or `postingDays` around them, may be a
+ * posting of a purchase the bank statement does not hold (bought before it began) or a purchase of its own — the user
+ * is asked. Further away it is the card's own row, matched as any other.
  */
 function leaveOut(rows: readonly Row[], decisions: Map<number, Decision>): void {
-  const periods = bankPeriods(rows);
   const seen = new Set<string>();
-  for (const { index, operation, moment, account } of rows) {
+  const live: Row[] = [];
+  for (const row of rows) {
+    if (seen.has(row.operation.externalId)) decisions.set(row.index, { group: 'skip', reason: 'duplicate' });
+    else live.push(row);
+    seen.add(row.operation.externalId);
+  }
+  const copies = paymeCopies(live);
+  const periods = bankPeriods(live);
+  for (const { index, operation, moment, account } of live) {
     const period = operation.source === 'payme' && operation.cardLast4 !== null ? periods.get(operation.cardLast4) : undefined;
-    const reason: SkipReason | null = seen.has(operation.externalId) ? 'duplicate'
-      : period && moment.day >= period.from && moment.day <= period.to ? 'bank_statement_copy'
+    const reason: SkipReason | null = copies.has(index) ? 'bank_statement_copy'
       : operation.status === 'pending' ? 'pending'
       : operation.status === 'other' ? 'not_completed'
       : null;
-    seen.add(operation.externalId);
     if (reason) decisions.set(index, { group: 'skip', reason });
-    else if (period && moment.day > period.to && moment.day <= addDaysToDateOnly(period.to, MATCH_WINDOW.postingDays)) {
+    else if (period && moment.day >= addDaysToDateOnly(period.from, -MATCH_WINDOW.postingDays)
+      && moment.day <= addDaysToDateOnly(period.to, MATCH_WINDOW.postingDays)) {
       decisions.set(index, { group: 'ask', accountId: account?.id ?? null, reason: 'maybe_bank_copy', category: null });
     }
   }
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const dayNumber = (day: string) => Date.parse(`${day}T00:00:00Z`) / DAY_MS;
+
+/** The Payme rows a bank row of their own was found for (see `leaveOut`), by index. */
+function paymeCopies(rows: readonly Row[]): Set<number> {
+  const bank = rows.filter(row => row.operation.source === 'tbc' && row.operation.cardLast4 !== null);
+  const edges: Edge[] = [];
+  for (const payme of rows) {
+    if (payme.operation.source !== 'payme' || payme.operation.cardLast4 === null) continue;
+    for (const row of bank) {
+      const daysBefore = dayNumber(payme.moment.day) - dayNumber(row.moment.day);
+      if (row.operation.cardLast4 !== payme.operation.cardLast4 || row.operation.direction !== payme.operation.direction) continue;
+      if (row.operation.amountMinor !== payme.operation.amountMinor || row.operation.currency !== payme.operation.currency) continue;
+      if (daysBefore < 0 || daysBefore > MATCH_WINDOW.postingDays) continue;
+      edges.push({ operation: payme.index, candidate: String(row.index), closeness: { by: 'time', gapMs: Math.abs(payme.moment.ms - row.moment.ms) } });
+    }
+  }
+  return new Set(assignClosest(edges).keys());
 }
 
 /** The first and the last day of the bank's (TBC) rows of each card. */
