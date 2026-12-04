@@ -22,6 +22,7 @@ struct StatementFlowView: View {
                         subtitle: doneSubtitle,
                         firstDay: flow.review?.summary.from,
                         book: flow.book,
+                        checks: flow.balanceChecks,
                         accountPage: accountPage,
                         close: close
                     )

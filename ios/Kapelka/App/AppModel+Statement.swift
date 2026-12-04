@@ -11,7 +11,21 @@ extension AppModel {
             loadBook: { await Self.statementBook(copy) },
             // What was written comes to the copy, and so to Home and «Записи», by the usual synchronisation (#480)
             synced: { _ = await copy.sync.sync() },
-            receipts: Self.receiptQueue(queue: services.queue, cards: services.cards)
+            receipts: Self.receiptQueue(queue: services.queue, cards: services.cards),
+            balance: balanceAdjuster()
+        )
+    }
+
+    /// «Сверить остаток» (#640): the queue goes first, the copy comes up after; `nil` without the client.
+    func balanceAdjuster() -> BalanceAdjuster? {
+        guard let client = services.balance else { return nil }
+        let queue = services.queue
+        let copy = services.copy
+        return BalanceAdjuster.live(
+            client: client,
+            waiting: { BalanceAdjuster.waiting(await queue.state()) },
+            send: { await queue.flush() },
+            sync: { _ = await copy.sync.sync() }
         )
     }
 
@@ -34,7 +48,8 @@ extension AppModel {
         )
     }
 
-    /// The account's screen of the Mini App, where «Сверить остаток» lives: the app has no balance correction of its own.
+    /// The account's screen of the Mini App: «Сверить» of «Готово» opens it only when the app has no balance client of
+    /// its own (#640) — never in the app as built.
     func statementAccountPage(_ accountId: String) -> URL? {
         services.settings.address?.appending(path: "accounts").appending(path: accountId)
     }
