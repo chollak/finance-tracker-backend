@@ -13,6 +13,8 @@ import { startTestServer, TestServer } from './helpers/testServer';
  */
 
 const FIXTURES = path.join(__dirname, 'fixtures', 'statements');
+/** fetch takes bytes as a Uint8Array, not a Buffer (its types). */
+const bytes = (buffer: Buffer) => new Uint8Array(buffer);
 const fixture = (name: string) => fs.readFileSync(path.join(FIXTURES, name));
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const TELEGRAM_ID = 597843119;
@@ -32,7 +34,7 @@ describe('POST /api/statements/parse (#624)', () => {
     const res = await fetch(`${server.baseUrl}/api/statements/parse`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/octet-stream', 'X-Dev-User-Id': String(TELEGRAM_ID), ...headers },
-      body,
+      body: typeof body === 'string' ? body : bytes(body),
     });
     const text = await res.text();
     return { status: res.status, body: text ? JSON.parse(text) : null };
@@ -85,14 +87,14 @@ describe('POST /api/statements/parse (#624)', () => {
     const anonymous = await fetch(`${server.baseUrl}/api/statements/parse`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/octet-stream' },
-      body: fixture('tbc-statement.xlsx'),
+      body: bytes(fixture('tbc-statement.xlsx')),
     });
     expect(anonymous.status).toBe(401);
 
     const byToken = await fetch(`${server.baseUrl}/api/statements/parse`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/octet-stream', 'X-Shortcut-Capture-Token': 'x'.repeat(40) },
-      body: fixture('tbc-statement.xlsx'),
+      body: bytes(fixture('tbc-statement.xlsx')),
     });
     expect(byToken.status).toBe(401);
   });

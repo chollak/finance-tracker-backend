@@ -126,12 +126,12 @@ describe('the app as createModules() assembles it (#294)', () => {
     const res = await fetch(`${api.baseUrl}/api/statements/parse`, {
       method: 'POST',
       headers: { 'X-Dev-User-Id': String(TELEGRAM_ID), 'Content-Type': 'application/octet-stream' },
-      body: fs.readFileSync(path.join(__dirname, 'fixtures', 'statements', 'tbc-statement.xlsx')),
+      body: new Uint8Array(fs.readFileSync(path.join(__dirname, 'fixtures', 'statements', 'tbc-statement.xlsx'))),
     });
     expect(res.status).toBe(200);
     expect((await res.json()).data.operations).toHaveLength(9);
     // Without a sign-in the file is not read
-    const anonymous = await fetch(`${api.baseUrl}/api/statements/parse`, { method: 'POST', body: Buffer.alloc(10) });
+    const anonymous = await fetch(`${api.baseUrl}/api/statements/parse`, { method: 'POST', body: new Uint8Array(10) });
     expect(anonymous.status).toBe(401);
 
     expect(await snapshot()).toEqual(before);
@@ -146,7 +146,8 @@ describe('the app as createModules() assembles it (#294)', () => {
   it('gives every module index.ts and the bot take', () => {
     expect(Object.keys(modules).sort()).toEqual([
       'accountModule', 'auditModule', 'authModule', 'botMessageModule', 'categoryModule', 'exportModule', 'fxModule',
-      'notificationModule', 'quickCaptureModule', 'subscriptionModule', 'syncModule', 'transactionModule', 'userModule', 'voiceModule',
+      'notificationModule', 'quickCaptureModule', 'statementImportModule', 'subscriptionModule', 'syncModule', 'transactionModule', 'userModule',
+      'voiceModule',
     ]);
   });
 
