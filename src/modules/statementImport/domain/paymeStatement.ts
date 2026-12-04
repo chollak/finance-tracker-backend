@@ -1,7 +1,7 @@
 import { StatementDirection, StatementOperationKind } from './statementOperation';
 import {
   cardLast4Of, cellAt, cellText, cleanText, DateTimeParts, findColumn, normalizeText, occurredAtFromLocal, parseAmount,
-  parseLocalDateTime, parseTimeOfDay, toMinorUnits,
+  parseLocalDateTime, parseTimeOfDay, rawKeyOf, statusOf, toMinorUnits,
 } from './statementCells';
 import { kindOfWords } from './operationKind';
 import { collectOutcomes, findHeaderRow, isBlankRow, RowOutcome, SheetParse } from './sheetRows';
@@ -35,6 +35,7 @@ const COLUMNS = {
   comment: ['комментарий к платежу', 'комментарий'],
   category: ['категория'],
   status: ['состояние чека', 'статус'],
+  terminal: ['терминал'],
 } as const;
 
 type Columns = { [name in keyof typeof COLUMNS]: number };
@@ -58,10 +59,21 @@ function directionOf(cells: CellValue[], columns: Columns, value: number): State
   return null;
 }
 
+/**
+ * The kind by «Комментарий к платежу» — what the payment was — and only then by «Категория»: «Покупка» in the category
+ * «перевод» is a purchase.
+ */
 function kindOf(cells: CellValue[], columns: Columns, direction: StatementDirection): StatementOperationKind {
-  const named = kindOfWords(cellText(cellAt(cells, columns.comment)), cellText(cellAt(cells, columns.category)));
+  const named =
+    kindOfWords(cellText(cellAt(cells, columns.comment))) ?? kindOfWords(cellText(cellAt(cells, columns.category)));
   if (named) return named;
   return direction === 'debit' ? 'purchase' : 'other';
+}
+
+/** The cells a row's id is made of: what Payme wrote, not what the parser makes of it; not the state, which changes. */
+function rawKey(cells: CellValue[], columns: Columns): string {
+  const { date, time, cardNumber, side, amount, supplier, organisation, otherSide, terminal } = columns;
+  return rawKeyOf(cells, [date, time, cardNumber, side, amount, supplier, organisation, otherSide, terminal]);
 }
 
 /** The shop («Имя поставщика», else its organisation); a transfer has none — the other side. */
@@ -86,9 +98,11 @@ function parseRow(row: SheetRow, columns: Columns, date1904: boolean): RowOutcom
   const direction = directionOf(cells, columns, amount.value);
   if (!direction) return { warning: { row: row.number, code: 'no_direction' } };
 
+  const { status, statusLabel } = statusOf(cellAt(cells, columns.status));
   return {
     operation: {
       source: 'payme',
+      rawKey: rawKey(cells, columns),
       // Only the last four digits leave the parser
       cardLast4: cardLast4Of(cellAt(cells, columns.cardNumber)) ?? cardLast4Of(cellAt(cells, columns.cardName)),
       occurredAt: occurredAtFromLocal(moment),
@@ -97,18 +111,21 @@ function parseRow(row: SheetRow, columns: Columns, date1904: boolean): RowOutcom
       direction,
       kind: kindOf(cells, columns, direction),
       merchant: merchantOf(cells, columns),
-      pending: /^ожида/.test(normalizeText(cellAt(cells, columns.status))),
+      pending: status === 'pending',
+      status,
+      statusLabel,
     },
   };
 }
 
 /** The operations of a Payme sheet, or null when it has no header row. */
 export function parsePaymeSheet(sheet: WorkbookSheet, date1904: boolean): SheetParse | null {
-  const header = findHeaderRow(sheet, [...PAYME_CARD_COLUMNS, ...COLUMNS.amount]);
+  const sheetRows = sheet.rows();
+  const header = findHeaderRow(sheetRows, [...PAYME_CARD_COLUMNS, ...COLUMNS.amount]);
   if (!header) return null;
   const columns = Object.fromEntries(
     Object.entries(COLUMNS).map(([name, names]) => [name, findColumn(header.cells, names)]),
   ) as Columns;
-  const rows = sheet.rows.filter(row => row.number > header.number);
+  const rows = sheetRows.filter(row => row.number > header.number);
   return collectOutcomes(rows.map(row => parseRow(row, columns, date1904)));
 }

@@ -1,3 +1,4 @@
+import { StatementStatus } from './statementOperation';
 import { CellValue } from './workbook';
 
 /**
@@ -184,7 +185,7 @@ export function roundMajor(value: number): number {
 
 /** The last four digits of a card number however it is masked (`4400 00** **** 0042`), or null. */
 export function cardLast4Of(value: CellValue): string | null {
-  const match = /(\d{4})\s*$/.exec(cellText(value));
+  const match = /(\d{4})$/.exec(cellText(value));
   return match ? match[1] : null;
 }
 
@@ -201,4 +202,24 @@ export function findColumn(header: CellValue[], names: readonly string[]): numbe
 /** The cell of a column, null when the column is not in the file or the row is shorter. */
 export function cellAt(cells: CellValue[], column: number): CellValue {
   return column >= 0 && column < cells.length ? cells[column] : null;
+}
+
+/**
+ * The state of a row: «Ожидается» — pending; «Завершено», «Оплачен» or nothing — completed; any other word (declined,
+ * cancelled, refunded) — other, kept as written.
+ */
+export function statusOf(value: CellValue): { status: StatementStatus; statusLabel: string } {
+  const statusLabel = cleanText(value);
+  const word = normalizeText(value);
+  if (/^ожида/.test(word)) return { status: 'pending', statusLabel };
+  if (word === '' || /^(завершен|оплачен|проведен|выполнен|успешн)/.test(word)) return { status: 'completed', statusLabel };
+  return { status: 'other', statusLabel };
+}
+
+/** A row's cells as written, for its id: text with its spaces folded, a number as is. */
+export function rawKeyOf(cells: CellValue[], columns: number[]): string {
+  return JSON.stringify(columns.map(column => {
+    const value = cellAt(cells, column);
+    return typeof value === 'number' ? value : cleanText(value);
+  }));
 }

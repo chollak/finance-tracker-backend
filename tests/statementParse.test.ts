@@ -29,18 +29,18 @@ describe('the xlsx reader (#624)', () => {
   it('reads elements with the `x:` prefix, shared strings (rich text too) and numbers', () => {
     const workbook = reader.read(fixture('tbc-statement.xlsx'));
     expect(workbook.sheets.map(sheet => sheet.name)).toEqual(['Card Statement']);
-    const rows = workbook.sheets[0].rows;
+    const rows = workbook.sheets[0].rows();
     expect(rows.find(row => row.number === 2)?.cells[0]).toBe('История транзакций по карте **** **** **** 0042');
     expect(rows.find(row => row.number === 6)?.cells).toEqual([
       'ID транзакции', 'Тип операции', 'TransactionType', 'Сумма транзакции', 'Фактическая сумма', 'Дата/время транзакции',
       'Дата обработки', 'Имя получателя', 'Имя отправителя', 'Компания', 'Статус',
     ]);
     expect(rows.find(row => row.number === 10)?.cells[4]).toBe('125000.50 UZS');
-    expect(reader.read(fixture('payme-cheques.xlsx')).sheets[0].rows[2].cells[5]).toBe(99000.5);
+    expect(reader.read(fixture('payme-cheques.xlsx')).sheets[0].rows()[2].cells[5]).toBe(99000.5);
   });
 
   it('keeps an empty cell in its column', () => {
-    const rows = reader.read(fixture('tbc-statement.xlsx')).sheets[0].rows;
+    const rows = reader.read(fixture('tbc-statement.xlsx')).sheets[0].rows();
     const total = rows[rows.length - 1];
     expect(total.cells.slice(0, 5)).toEqual([null, null, null, null, '2 000 000.00 UZS']);
   });
@@ -55,8 +55,8 @@ describe('the xlsx reader (#624)', () => {
   });
 
   it('does not inflate an entry past its limit (a zip bomb is refused, not read)', () => {
-    const small = new XlsxWorkbookReader({ maxEntryBytes: 1024 });
-    expect(() => small.read(fixture('tbc-statement.xlsx'))).toThrow(StatementUnreadableError);
+    const small = new XlsxWorkbookReader({ maxTotalBytes: 1024 });
+    expect(() => small.read(fixture('tbc-statement.xlsx')).sheets[0].rows()).toThrow(StatementUnreadableError);
   });
 });
 
@@ -128,23 +128,23 @@ describe('a Payme export (#624)', () => {
     expect(operations.map(op => ({ ...op, externalId: undefined }))).toEqual([
       {
         source: 'payme', externalId: undefined, cardLast4: '7001', occurredAt: '2026-11-18T09:30:00+05:00', amountMinor: 30000000,
-        currency: 'UZS', direction: 'credit', kind: 'card_transfer', merchant: 'ДЕМО Д. карта ****0042', pending: false,
+        currency: 'UZS', direction: 'credit', kind: 'card_transfer', merchant: 'ДЕМО Д. карта ****0042', pending: false, status: 'completed', statusLabel: 'Оплачен',
       },
       {
         source: 'payme', externalId: undefined, cardLast4: '7001', occurredAt: '2026-11-18T21:05:30+05:00', amountMinor: 9900050,
-        currency: 'UZS', direction: 'debit', kind: 'purchase', merchant: 'DEMO STREAMING', pending: false,
+        currency: 'UZS', direction: 'debit', kind: 'purchase', merchant: 'DEMO STREAMING', pending: false, status: 'completed', statusLabel: 'Оплачен',
       },
       {
         source: 'payme', externalId: undefined, cardLast4: '7002', occurredAt: '2026-11-19T00:10:00+05:00', amountMinor: 15000000,
-        currency: 'UZS', direction: 'debit', kind: 'card_transfer', merchant: 'ТЕСТОВ Т.', pending: false,
+        currency: 'UZS', direction: 'debit', kind: 'card_transfer', merchant: 'ТЕСТОВ Т.', pending: false, status: 'completed', statusLabel: 'Оплачен',
       },
       {
         source: 'payme', externalId: undefined, cardLast4: '7002', occurredAt: '2026-11-20T12:00:00+05:00', amountMinor: 20000000,
-        currency: 'UZS', direction: 'debit', kind: 'cash_withdrawal', merchant: 'DEMO ATM', pending: false,
+        currency: 'UZS', direction: 'debit', kind: 'cash_withdrawal', merchant: 'DEMO ATM', pending: false, status: 'completed', statusLabel: 'Оплачен',
       },
       {
         source: 'payme', externalId: undefined, cardLast4: '7002', occurredAt: '2026-11-21T08:00:00+05:00', amountMinor: 5000000,
-        currency: 'UZS', direction: 'credit', kind: 'other', merchant: 'АКБ ДЕМО', pending: false,
+        currency: 'UZS', direction: 'credit', kind: 'other', merchant: 'АКБ ДЕМО', pending: false, status: 'completed', statusLabel: 'Оплачен',
       },
     ]);
     expect(JSON.stringify(operations)).not.toMatch(/860012|986034/);
@@ -162,7 +162,7 @@ describe('a workbook the server does not know (#624)', () => {
   });
 
   it('a TBC sheet without its header is refused too', () => {
-    const workbook: Workbook = { date1904: false, sheets: [{ name: 'Card Statement', rows: [{ number: 1, cells: ['Выписка'] }] }] };
+    const workbook: Workbook = { date1904: false, sheets: [{ name: 'Card Statement', rows: () => [{ number: 1, cells: ['Выписка'] }] }] };
     expect(parseStatementWorkbook(workbook)).toEqual({ reason: 'no_header' });
   });
 });
@@ -170,7 +170,7 @@ describe('a workbook the server does not know (#624)', () => {
 describe('ids (#624)', () => {
   const statement = (header: string[], rows: SheetRow[]): Workbook => ({
     date1904: false,
-    sheets: [{ name: 'Card Statement', rows: [{ number: 6, cells: header }, ...rows] }],
+    sheets: [{ name: 'Card Statement', rows: () => [{ number: 6, cells: header }, ...rows] }],
   });
   const ids = (workbook: Workbook) => parsed(parseStatementWorkbook(workbook)).operations.map(op => op.externalId);
 
@@ -222,5 +222,73 @@ describe('the cells of a statement (#624)', () => {
     expect(parseTimeOfDay(0.5)).toEqual({ hour: 12, minute: 0, second: 0 });
     expect(parseTimeOfDay('25:00')).toBeNull();
     expect(parseTimeOfDay('')).toBeNull();
+  });
+});
+
+describe('the state of a row (#624 review)', () => {
+  const tbc = (statuses: string[]): Workbook => ({
+    date1904: false,
+    sheets: [{
+      name: 'Card Statement',
+      rows: () => [
+        { number: 6, cells: ['Тип операции', 'TransactionType', 'Фактическая сумма', 'Дата/время транзакции', 'Компания', 'Статус'] },
+        ...statuses.map((status, index) => ({
+          number: 7 + index,
+          cells: ['Расходы', 'Транзакция по карте', '1000.00 UZS', '10.11.2026 10:00:00', 'DEMO SHOP', status],
+        })),
+      ],
+    }],
+  });
+  const operationsOf = (workbook: Workbook) => parsed(parseStatementWorkbook(workbook)).operations;
+
+  it('«Завершено» is completed, «Ожидается» pending, any other word other — with the word kept', () => {
+    expect(operationsOf(tbc(['Завершено', 'Ожидается', 'Отклонено', 'Возврат'])).map(op => [op.status, op.statusLabel, op.pending])).toEqual([
+      ['completed', 'Завершено', false],
+      ['pending', 'Ожидается', true],
+      ['other', 'Отклонено', false],
+      ['other', 'Возврат', false],
+    ]);
+  });
+
+  it('the fixtures: TBC «Завершено» and Payme «Оплачен» are completed', () => {
+    expect(new Set(parseFile('tbc-statement.xlsx').operations.map(op => op.status))).toEqual(new Set(['completed', 'pending']));
+    expect(parseFile('payme-cheques.xlsx').operations.every(op => op.status === 'completed' && op.statusLabel === 'Оплачен')).toBe(true);
+  });
+
+  it('is no part of the id: a row keeps its id once posted', () => {
+    expect(operationsOf(tbc(['Ожидается']))[0].externalId).toBe(operationsOf(tbc(['Завершено']))[0].externalId);
+  });
+});
+
+describe('a Payme row by its own cells (#624 review)', () => {
+  const header = ['Дата платежа', 'Время платежа', 'Тип операции', 'Имя поставщика', 'Сумма платежа', 'Категория', 'Номер карты',
+    'Название карты', 'Комментарий к платежу', 'Состояние чека', 'Терминал'];
+  const row = (number: number, overrides: Record<number, string | number> = {}): SheetRow => {
+    const cells: (string | number)[] = ['18-11-2026', '21:05:30', 'Списание', 'DEMO SHOP', 99000, 'магазин', '860012******7001', 'Демо',
+      'Покупка', 'Оплачен', 'T0001'];
+    return { number, cells: cells.map((cell, index) => overrides[index] ?? cell) };
+  };
+  const payme = (rows: SheetRow[]): Workbook => ({
+    date1904: false,
+    sheets: [{ name: 'Filtered_Cheques', rows: () => [{ number: 1, cells: header }, ...rows] }],
+  });
+  const operationsOf = (rows: SheetRow[]) => parsed(parseStatementWorkbook(payme(rows))).operations;
+
+  it('the id is made of what Payme wrote, not of what the parser reads into it: the comment changes the kind, not the id', () => {
+    const [purchase, cash] = operationsOf([row(2), row(3, { 8: 'Выдача наличных' })]);
+    expect([purchase.kind, cash.kind]).toEqual(['purchase', 'cash_withdrawal']);
+    expect(cash.externalId).toBe(purchase.externalId.replace(/:1$/, ':2'));
+  });
+
+  it('another terminal is another row; the state is not part of the id', () => {
+    const [first, otherTerminal] = operationsOf([row(2), row(3, { 10: 'T0002' })]);
+    expect(otherTerminal.externalId).toMatch(/:1$/);
+    expect(otherTerminal.externalId).not.toBe(first.externalId);
+    expect(operationsOf([row(2, { 9: 'Ожидается' })])[0].externalId).toBe(first.externalId);
+  });
+
+  it('«Покупка» in the comment outweighs the category «перевод»', () => {
+    expect(operationsOf([row(2, { 5: 'перевод' })])[0].kind).toBe('purchase');
+    expect(operationsOf([row(2, { 5: 'перевод', 8: '' })])[0].kind).toBe('card_transfer');
   });
 });

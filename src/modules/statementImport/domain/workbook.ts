@@ -10,8 +10,11 @@ export interface SheetRow {
 
 export interface WorkbookSheet {
   name: string;
-  /** Only rows that have a cell, in order. */
-  rows: SheetRow[];
+  /**
+   * Only rows that have a cell, in order. Read when asked, once: a statement is told by its sheet's name first, so the
+   * other sheets of the file are never read.
+   */
+  rows(): SheetRow[];
 }
 
 /** A spreadsheet file reduced to what a statement parser needs (#624). */

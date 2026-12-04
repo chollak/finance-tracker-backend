@@ -1,7 +1,7 @@
 import { StatementDirection, StatementOperationKind } from './statementOperation';
 import {
   cardLast4Of, cellAt, cellText, cleanText, findColumn, normalizeText, occurredAtFromUtc, parseAmount, parseLocalDateTime,
-  ParsedAmount, roundMajor, toMinorUnits,
+  ParsedAmount, roundMajor, statusOf, toMinorUnits,
 } from './statementCells';
 import { kindOfWords } from './operationKind';
 import { collectOutcomes, findHeaderRow, isBlankRow, RowOutcome, SheetParse } from './sheetRows';
@@ -39,7 +39,6 @@ const COLUMNS = {
 type Columns = { [name in keyof typeof COLUMNS]: number };
 
 const OPERATION_CURRENCY = 'UZS';
-const PENDING = /^ожида/;
 
 /** The card named above the header («История транзакций по карте **** **** **** 0042»): its last four digits. */
 function cardAboveHeader(rows: SheetRow[], header: SheetRow): string | null {
@@ -99,6 +98,12 @@ function merchantOf(cells: CellValue[], columns: Columns, direction: StatementDi
   return company || (direction === 'debit' ? recipient || sender : sender || recipient);
 }
 
+/** «Завершено», «Ожидается» or another word (#624 review: declined and cancelled rows are flagged, not dropped). */
+function stateOf(cells: CellValue[], columns: Columns): Pick<OperationWithoutId, 'pending' | 'status' | 'statusLabel'> {
+  const { status, statusLabel } = statusOf(cellAt(cells, columns.status));
+  return { pending: status === 'pending', status, statusLabel };
+}
+
 function parseRow(row: SheetRow, columns: Columns, date1904: boolean, cardLast4: string | null): RowOutcome {
   const { cells } = row;
   if (!isOperationRow(cells, columns)) return 'skip';
@@ -127,19 +132,20 @@ function parseRow(row: SheetRow, columns: Columns, date1904: boolean, cardLast4:
     direction,
     kind: kindOf(cells, columns, direction),
     merchant: merchantOf(cells, columns, direction),
-    pending: PENDING.test(normalizeText(cellAt(cells, columns.status))),
+    ...stateOf(cells, columns),
   };
   return { operation };
 }
 
 /** The operations of a TBC sheet, or null when it has no header row. */
 export function parseTbcSheet(sheet: WorkbookSheet, date1904: boolean): SheetParse | null {
-  const header = findHeaderRow(sheet, TBC_ACTUAL_AMOUNT);
+  const sheetRows = sheet.rows();
+  const header = findHeaderRow(sheetRows, TBC_ACTUAL_AMOUNT);
   if (!header) return null;
   const columns = Object.fromEntries(
     Object.entries(COLUMNS).map(([name, names]) => [name, findColumn(header.cells, names)]),
   ) as Columns;
-  const cardLast4 = cardAboveHeader(sheet.rows, header);
-  const rows = sheet.rows.filter(row => row.number > header.number);
+  const cardLast4 = cardAboveHeader(sheetRows, header);
+  const rows = sheetRows.filter(row => row.number > header.number);
   return collectOutcomes(rows.map(row => parseRow(row, columns, date1904, cardLast4)));
 }

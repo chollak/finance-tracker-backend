@@ -33,9 +33,10 @@ export interface StatementOperation {
   source: StatementSource;
   /**
    * The same row of a file loaded again gets the same id. TBC writes its own («ID транзакции»): `tbc:<id>`, `tbc:<id>:2`
-   * for the id met again in the file. Payme writes none: `<source>:<hash of the row's meaningful fields>:<n>`, where `n`
-   * counts equal rows within the file (two coffees at the same minute are `:1` and `:2`); «Ожидается» is not part of
-   * the hash, so a row keeps its id once posted — while its amount stays.
+   * for the id met again in the file. Payme writes none: `payme:<hash of the row's own cells>:<n>`, where `n` counts
+   * equal rows within the file (two coffees at the same minute are `:1` and `:2`). The hash is of the cells as written —
+   * date, time, card, side, amount, supplier, terminal — not of what the parser makes of them, so a change to the parser
+   * keeps the ids; the state of the row is not among them, so a row keeps its id once posted.
    */
   externalId: string;
   /** The last four digits of the card, never more; null when the file does not name the card. */
@@ -54,9 +55,18 @@ export interface StatementOperation {
   kind: StatementOperationKind;
   /** The shop or the other side as the file writes it; empty when the file has none. */
   merchant: string;
-  /** «Ожидается»: not posted yet, the amount may change. */
+  /** «Ожидается»: not posted yet, the amount may change. The same as `status === 'pending'`. */
   pending: boolean;
+  /**
+   * The row's state: `completed` — «Завершено», «Оплачен» or no state at all; `pending` — «Ожидается»; `other` — any
+   * other word (declined, cancelled, refunded): the money may not have moved, so matching (#625) leaves the row out.
+   */
+  status: StatementStatus;
+  /** The state as the file writes it («Отклонено»), for the user to see; '' when the file has none. */
+  statusLabel: string;
 }
+
+export type StatementStatus = 'completed' | 'pending' | 'other';
 
 /** Why a row of the file did not become an operation; the row itself is not repeated (it may hold a card number). */
 export type StatementWarningCode = 'no_date' | 'no_amount' | 'no_direction';
@@ -74,7 +84,7 @@ export interface ParsedStatement {
 }
 
 /** Why a whole file was not read. */
-export type StatementRefusalReason = 'not_xlsx' | 'unknown_format' | 'no_header';
+export type StatementRefusalReason = 'not_xlsx' | 'unknown_format' | 'no_header' | 'too_large';
 
 export interface StatementRefusal {
   reason: StatementRefusalReason;

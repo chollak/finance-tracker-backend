@@ -1,71 +1,163 @@
 import { CellValue, SheetRow } from '../domain/workbook';
 
 /**
- * The parts of SpreadsheetML (ECMA-376) a statement needs, read with regular expressions over the few elements that
- * matter: rows, cells, shared strings, sheet names and relationships (#624). Elements may carry a namespace prefix
- * (`x:row`), as some writers emit. Every pattern is linear: no nested quantifiers.
+ * The parts of SpreadsheetML (ECMA-376) a statement needs: rows, cells, shared strings, sheet names and relationships
+ * (#624). The file comes from the user, so everything here is linear in its length (#269, as `redact.ts`): elements are
+ * found by `indexOf`, each search starting where the last one ended, never by a lazy `[\s\S]*?` that an unclosed tag
+ * sends to the end of the text again at every opening; an unclosed element ends the reading of its parent. The few
+ * regular expressions left start a match only where a run starts. Elements may carry a namespace prefix (`x:row`), as
+ * the bank's writer emits them.
  */
 
-const P = '(?:[\\w.-]+:)?';
+/** Excel's last column, XFD: a reference past it is no worksheet's, and would make the row a giant array. */
+export const MAX_COLUMN_INDEX = 16383;
+
+/** A cell reference past XFD: the file is refused rather than read into gigabytes of empty cells. */
+export class ColumnOutOfRangeError extends Error {
+  constructor() {
+    super('A cell reference past the last Excel column');
+    this.name = 'ColumnOutOfRangeError';
+  }
+}
+
+export interface XmlElement {
+  /** What stands between the name and `>` (or `/>`): the attributes. */
+  attributes: string;
+  /** The text between the start and the end tag; null for an empty element (`<x/>`). */
+  inner: string | null;
+}
+
+/** A qualified name at a position: `row`, `x:row`. Sticky, so it reads one name and never looks further. */
+const QUALIFIED_NAME = /[A-Za-z_][\w.-]*(?::[A-Za-z_][\w.-]*)?/y;
+
+const localName = (qualified: string) => qualified.slice(qualified.indexOf(':') + 1);
+
+/**
+ * Every `local` element of the text, in order, whatever its prefix — at any depth, except inside an element already
+ * given. Linear: the search moves only forward, and an element without its end tag or a tag without `>` stops it. One
+ * at a time, so a reader that stops early (too many cells) never holds them all.
+ */
+export function* eachElement(xml: string, local: string): Generator<XmlElement> {
+  let position = 0;
+  for (;;) {
+    const open = xml.indexOf('<', position);
+    if (open < 0) break;
+    QUALIFIED_NAME.lastIndex = open + 1;
+    const name = QUALIFIED_NAME.exec(xml)?.[0];
+    if (!name) {
+      position = open + 1;
+      continue;
+    }
+    const close = xml.indexOf('>', open);
+    if (close < 0) break;
+    if (localName(name) !== local) {
+      position = close + 1;
+      continue;
+    }
+    const empty = xml[close - 1] === '/';
+    const attributes = xml.slice(open + 1 + name.length, empty ? close - 1 : close);
+    if (empty) {
+      position = close + 1;
+      yield { attributes, inner: null };
+      continue;
+    }
+    const endTag = `</${name}>`;
+    const end = xml.indexOf(endTag, close + 1);
+    if (end < 0) break;
+    position = end + endTag.length;
+    yield { attributes, inner: xml.slice(close + 1, end) };
+  }
+}
+
+/** Every `local` element of the text, as eachElement gives them. */
+export function elementsNamed(xml: string, local: string): XmlElement[] {
+  return [...eachElement(xml, local)];
+}
+
+/** The text without every `local` element (Excel's phonetic runs, `rPh`), linear as elementsNamed. */
+function withoutElements(xml: string, local: string): string {
+  const parts: string[] = [];
+  let position = 0;
+  let copied = 0;
+  for (;;) {
+    const open = xml.indexOf('<', position);
+    if (open < 0) break;
+    QUALIFIED_NAME.lastIndex = open + 1;
+    const name = QUALIFIED_NAME.exec(xml)?.[0];
+    const close = xml.indexOf('>', open);
+    if (close < 0) break;
+    if (!name || localName(name) !== local) {
+      position = close + 1;
+      continue;
+    }
+    const endTag = `</${name}>`;
+    const end = xml[close - 1] === '/' ? close + 1 - endTag.length : xml.indexOf(endTag, close + 1);
+    if (end < 0) break;
+    parts.push(xml.slice(copied, open));
+    copied = end + endTag.length;
+    position = copied;
+  }
+  parts.push(xml.slice(copied));
+  return parts.join('');
+}
 
 const ENTITIES: Record<string, string> = { lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" };
 
-/** XML entities and Excel's own `_x000D_` escapes. */
+/** XML entities and Excel's own `_x000D_` escapes. A character reference past Unicode is dropped. */
 export function decodeXmlText(text: string): string {
   return text
-    .replace(/&(#x[0-9a-fA-F]+|#\d+|lt|gt|amp|quot|apos);/g, (_match, name: string) => {
-      if (name.startsWith('#x')) return String.fromCodePoint(parseInt(name.slice(2), 16));
-      if (name.startsWith('#')) return String.fromCodePoint(parseInt(name.slice(1), 10));
-      return ENTITIES[name];
+    .replace(/&(#x[0-9a-fA-F]{1,6}|#\d{1,7}|lt|gt|amp|quot|apos);/g, (_match, name: string) => {
+      if (!name.startsWith('#')) return ENTITIES[name];
+      const code = name.startsWith('#x') ? parseInt(name.slice(2), 16) : parseInt(name.slice(1), 10);
+      return code <= 0x10ffff ? String.fromCodePoint(code) : '';
     })
     .replace(/_x([0-9A-Fa-f]{4})_/g, (_match, hex: string) => String.fromCharCode(parseInt(hex, 16)));
 }
 
-/** The attributes of a start tag's inside, by name with its prefix dropped (`r:id` → `id`). */
+/**
+ * The attributes of a start tag's inside, by name with its prefix dropped (`r:id` → `id`). A name starts only where a
+ * run of name characters starts (the lookbehind), so a long run without `=` is read once, not from each of its letters.
+ */
 export function attributesOf(tagInside: string): Record<string, string> {
   const attributes: Record<string, string> = {};
-  for (const match of tagInside.matchAll(/([\w.:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
-    const name = match[1].includes(':') ? match[1].slice(match[1].indexOf(':') + 1) : match[1];
-    attributes[name] = decodeXmlText(match[2] ?? match[3] ?? '');
+  for (const match of tagInside.matchAll(/(?<![\w.:-])([\w.:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
+    attributes[localName(match[1])] = decodeXmlText(match[2] ?? match[3] ?? '');
   }
   return attributes;
 }
 
-/** Every start or empty tag of an element, as its attributes. */
-export function elementsOf(xml: string, element: string): Record<string, string>[] {
-  const pattern = new RegExp(`<${P}${element}\\b([^>]*)>`, 'g');
-  return [...xml.matchAll(pattern)].map(match => attributesOf(match[1].replace(/\/$/, '')));
+/** Every `local` element as its attributes: sheets, relationships, the workbook's properties. */
+export function elementsOf(xml: string, local: string): Record<string, string>[] {
+  return elementsNamed(xml, local).map(element => attributesOf(element.attributes));
 }
 
-/** The text of every `<t>` inside a fragment, joined: a plain string or the runs of rich text. Phonetic runs are skipped. */
+/** The text of every `<t>` inside a fragment, joined: a plain string or the runs of rich text; phonetic runs skipped. */
 function textOf(fragment: string): string {
-  const withoutPhonetic = fragment.replace(new RegExp(`<${P}rPh\\b[\\s\\S]*?</${P}rPh>`, 'g'), '');
-  const texts = [...withoutPhonetic.matchAll(new RegExp(`<${P}t(?:\\s[^>]*)?>([\\s\\S]*?)</${P}t>`, 'g'))];
-  return decodeXmlText(texts.map(match => match[1]).join(''));
+  return decodeXmlText(elementsNamed(withoutElements(fragment, 'rPh'), 't').map(t => t.inner ?? '').join(''));
 }
 
-/** `xl/sharedStrings.xml`: the strings cells of type `s` point to by index. */
+/** `xl/sharedStrings.xml`: the strings cells of type `s` point to by index; an empty `<si/>` keeps its place. */
 export function readSharedStrings(xml: string): string[] {
-  const pattern = new RegExp(`<${P}si\\b[^>]*>([\\s\\S]*?)</${P}si>|<${P}si\\b[^>]*/>`, 'g');
-  return [...xml.matchAll(pattern)].map(match => (match[1] === undefined ? '' : textOf(match[1])));
+  return elementsNamed(xml, 'si').map(si => (si.inner === null ? '' : textOf(si.inner)));
 }
 
-/** `B12` → 1: the column of a cell reference, from 0. */
+/** `B12` → 1: the column of a cell reference, from 0; null for no reference. Past XFD — ColumnOutOfRangeError. */
 function columnIndex(reference: string): number | null {
-  const letters = /^([A-Z]+)\d*$/i.exec(reference)?.[1];
+  const letters = /^([A-Za-z]+)\d*$/.exec(reference)?.[1];
   if (!letters) return null;
-  return [...letters.toUpperCase()].reduce((index, letter) => index * 26 + letter.charCodeAt(0) - 64, 0) - 1;
+  if (letters.length > 3) throw new ColumnOutOfRangeError();
+  const index = [...letters.toUpperCase()].reduce((sum, letter) => sum * 26 + letter.charCodeAt(0) - 64, 0) - 1;
+  if (index > MAX_COLUMN_INDEX) throw new ColumnOutOfRangeError();
+  return index;
 }
 
-function cellValue(attributes: Record<string, string>, inside: string, sharedStrings: string[]): CellValue {
-  const raw = new RegExp(`<${P}v>([\\s\\S]*?)</${P}v>`).exec(inside)?.[1];
-  switch (attributes.t) {
-    case 's': {
-      const string = raw === undefined ? undefined : sharedStrings[Number(raw)];
-      return string ?? null;
-    }
+function cellValue(type: string | undefined, inner: string, sharedStrings: string[]): CellValue {
+  const raw = eachElement(inner, 'v').next().value?.inner ?? undefined;
+  switch (type) {
+    case 's':
+      return raw === undefined ? null : (sharedStrings[Number(raw)] ?? null);
     case 'inlineStr':
-      return textOf(inside);
+      return textOf(inner);
     case 'str':
     case 'd':
       return raw === undefined ? null : decodeXmlText(raw);
@@ -81,26 +173,42 @@ function cellValue(attributes: Record<string, string>, inside: string, sharedStr
   }
 }
 
-function cellsOf(rowInside: string, sharedStrings: string[]): CellValue[] {
+function cellsOf(rowInner: string, sharedStrings: string[]): CellValue[] {
   const cells: CellValue[] = [];
-  const pattern = new RegExp(`<${P}c\\b([^>]*?)(?:/>|>([\\s\\S]*?)</${P}c>)`, 'g');
-  for (const match of rowInside.matchAll(pattern)) {
-    const attributes = attributesOf(match[1]);
+  for (const cell of elementsNamed(rowInner, 'c')) {
+    const attributes = attributesOf(cell.attributes);
     const index = attributes.r === undefined ? cells.length : columnIndex(attributes.r) ?? cells.length;
+    if (index > MAX_COLUMN_INDEX) throw new ColumnOutOfRangeError();
     while (cells.length < index) cells.push(null);
-    cells[index] = match[2] === undefined ? null : cellValue(attributes, match[2], sharedStrings);
+    cells[index] = cell.inner === null ? null : cellValue(attributes.t, cell.inner, sharedStrings);
   }
   return cells;
 }
 
+/** How much of a worksheet is read: a statement of a year is a few thousand rows. */
+export interface SheetLimits {
+  /** Cells read so far in this file, across its sheets; the reading stops past `maxCells`. */
+  cellsRead: { count: number };
+  maxCells: number;
+}
+
+/** The file has more cells than any statement: refused rather than held in memory. */
+export class TooManyCellsError extends Error {
+  constructor() {
+    super('The workbook has more cells than a statement');
+    this.name = 'TooManyCellsError';
+  }
+}
+
 /** A worksheet's rows that have cells, numbered as Excel shows them. */
-export function readSheetRows(xml: string, sharedStrings: string[]): SheetRow[] {
+export function readSheetRows(xml: string, sharedStrings: string[], limits: SheetLimits): SheetRow[] {
   const rows: SheetRow[] = [];
-  const pattern = new RegExp(`<${P}row\\b([^>]*?)(?:/>|>([\\s\\S]*?)</${P}row>)`, 'g');
-  for (const match of xml.matchAll(pattern)) {
-    const declared = Number(attributesOf(match[1]).r);
+  for (const row of eachElement(xml, 'row')) {
+    const declared = Number(attributesOf(row.attributes).r);
     const number = Number.isInteger(declared) && declared > 0 ? declared : (rows[rows.length - 1]?.number ?? 0) + 1;
-    const cells = match[2] === undefined ? [] : cellsOf(match[2], sharedStrings);
+    const cells = row.inner === null ? [] : cellsOf(row.inner, sharedStrings);
+    limits.cellsRead.count += Math.max(cells.length, 1);
+    if (limits.cellsRead.count > limits.maxCells) throw new TooManyCellsError();
     if (cells.some(cell => cell !== null)) rows.push({ number, cells });
   }
   return rows;

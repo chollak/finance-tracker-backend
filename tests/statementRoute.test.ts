@@ -98,4 +98,13 @@ describe('POST /api/statements/parse (#624)', () => {
     });
     expect(byToken.status).toBe(401);
   });
+
+  it('signs in before the body is read: over 5 MB without a sign-in is 401, not 413', async () => {
+    const res = await fetch(`${server.baseUrl}/api/statements/parse`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/octet-stream' },
+      body: new Uint8Array(STATEMENT_BODY_LIMIT_BYTES + 1),
+    });
+    expect(res.status).toBe(401);
+  });
 });

@@ -23,6 +23,14 @@ export class NotAZipError extends Error {
   }
 }
 
+/** The archive holds more than the budget lets out: a zip bomb, or simply no statement. */
+export class ZipTooLargeError extends NotAZipError {
+  constructor() {
+    super('more to inflate than the budget');
+    this.name = 'ZipTooLargeError';
+  }
+}
+
 interface Entry {
   method: number;
   flags: number;
@@ -32,8 +40,11 @@ interface Entry {
 }
 
 export interface ZipLimits {
-  /** No entry is inflated past this: a small file that inflates to gigabytes is refused, not read. */
-  maxEntryBytes: number;
+  /**
+   * All the entries of one file together are not inflated past this: a small file that inflates to gigabytes — in one
+   * entry or in many — is refused, not read. Each entry is inflated once.
+   */
+  maxTotalBytes: number;
   maxEntries: number;
 }
 
@@ -74,10 +85,11 @@ function readDirectory(bytes: Buffer, limits: ZipLimits): Map<string, Entry> {
   return entries;
 }
 
-function inflate(bytes: Buffer, entry: Entry, limits: ZipLimits): Buffer {
+/** Inflates an entry within `budget` bytes, whatever its header says it holds. */
+function inflate(bytes: Buffer, entry: Entry, budget: number): Buffer {
   if (entry.flags & ENCRYPTED_FLAG) throw new NotAZipError('encrypted entry');
   if ([entry.compressedSize, entry.uncompressedSize, entry.localHeaderOffset].includes(ZIP64_MARKER)) throw new NotAZipError('zip64');
-  if (entry.uncompressedSize > limits.maxEntryBytes) throw new NotAZipError('entry too large');
+  if (entry.uncompressedSize > budget) throw new ZipTooLargeError();
 
   const header = entry.localHeaderOffset;
   if (header + 30 > bytes.length || bytes.readUInt32LE(header) !== LOCAL_FILE_HEADER) throw new NotAZipError('broken local header');
@@ -85,30 +97,45 @@ function inflate(bytes: Buffer, entry: Entry, limits: ZipLimits): Buffer {
   const data = bytes.subarray(start, start + entry.compressedSize);
   if (data.length !== entry.compressedSize) throw new NotAZipError('truncated entry');
 
-  if (entry.method === STORED) return data;
+  if (entry.method === STORED) {
+    if (data.length > budget) throw new ZipTooLargeError();
+    return data;
+  }
   if (entry.method !== DEFLATED) throw new NotAZipError('unsupported compression');
   try {
-    return zlib.inflateRawSync(data, { maxOutputLength: limits.maxEntryBytes });
-  } catch {
-    throw new NotAZipError('entry does not inflate within the limit');
+    // The header's size is the sender's word: the limit is on what actually comes out
+    return zlib.inflateRawSync(data, { maxOutputLength: Math.max(budget, 1) });
+  } catch (error) {
+    // Node's RangeError when the output passes the limit, told by its code (not `instanceof`: Jest's realm has its
+    // own RangeError); anything else is a broken stream
+    if ((error as { code?: unknown }).code === 'ERR_BUFFER_TOO_LARGE') throw new ZipTooLargeError();
+    throw new NotAZipError('entry does not inflate');
   }
 }
 
-/** The entries of a zip archive by name, inflated on demand. Throws NotAZipError on anything it cannot read. */
+/**
+ * The entries of a zip archive by name, inflated on demand, each once, all of them within one budget. Throws
+ * NotAZipError on anything it cannot read.
+ */
 export class ZipArchive {
   private readonly entries: Map<string, Entry>;
+  private readonly texts = new Map<string, string>();
+  private inflatedBytes = 0;
 
   constructor(private readonly bytes: Buffer, private readonly limits: ZipLimits) {
     this.entries = readDirectory(bytes, limits);
   }
 
-  has(name: string): boolean {
-    return this.entries.has(name);
-  }
-
   /** The entry as UTF-8 text, or null when the archive has no such entry. */
   text(name: string): string | null {
+    const known = this.texts.get(name);
+    if (known !== undefined) return known;
     const entry = this.entries.get(name);
-    return entry ? inflate(this.bytes, entry, this.limits).toString('utf8') : null;
+    if (!entry) return null;
+    const data = inflate(this.bytes, entry, this.limits.maxTotalBytes - this.inflatedBytes);
+    this.inflatedBytes += data.length;
+    const text = data.toString('utf8');
+    this.texts.set(name, text);
+    return text;
   }
 }

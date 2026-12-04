@@ -1,8 +1,8 @@
 import path from 'path';
 import { StatementUnreadableError } from '../domain/statementErrors';
-import { Workbook, WorkbookReader, WorkbookSheet } from '../domain/workbook';
-import { elementsOf, readSharedStrings, readSheetRows } from './spreadsheetXml';
-import { NotAZipError, ZipArchive, ZipLimits } from './zipArchive';
+import { SheetRow, Workbook, WorkbookReader, WorkbookSheet } from '../domain/workbook';
+import { ColumnOutOfRangeError, elementsOf, readSharedStrings, readSheetRows, SheetLimits, TooManyCellsError } from './spreadsheetXml';
+import { NotAZipError, ZipArchive, ZipLimits, ZipTooLargeError } from './zipArchive';
 
 /**
  * An xlsx file as a Workbook (#624), with no dependency: an xlsx is a zip of XML parts (ECMA-376), and a statement
@@ -10,11 +10,43 @@ import { NotAZipError, ZipArchive, ZipLimits } from './zipArchive';
  * `_rels/.rels` → the workbook → its relationships → the sheets — with the usual paths as the fallback.
  */
 
-const DEFAULT_LIMITS: ZipLimits = {
-  // A statement of a year is a few megabytes of XML; ten times the request's 5 MB still stops a zip bomb
-  maxEntryBytes: 50 * 1024 * 1024,
+export interface XlsxLimits extends ZipLimits {
+  /** Cells read in the whole file; a statement of a year is a few tens of thousands. */
+  maxCells: number;
+}
+
+const DEFAULT_LIMITS: XlsxLimits = {
+  // A statement of a year is a few megabytes of XML; ten times the request's 5 MB, for every part together, still stops
+  // a zip bomb — one part of gigabytes or thirty sheets pointing at one part of 48 MB (#624 review)
+  maxTotalBytes: 50 * 1024 * 1024,
   maxEntries: 1000,
+  maxCells: 500_000,
 };
+
+/** The reader's own errors as the refusal the user gets; anything else is a bug and goes on as is. */
+function refusalOf(error: unknown): unknown {
+  if (error instanceof StatementUnreadableError) return error;
+  if (error instanceof ZipTooLargeError || error instanceof TooManyCellsError) return new StatementUnreadableError('too_large');
+  if (error instanceof NotAZipError || error instanceof ColumnOutOfRangeError || (error as Error)?.name === 'RangeError') {
+    return new StatementUnreadableError('not_xlsx');
+  }
+  return error;
+}
+
+/** A function read once and remembered; its failure is the refusal of the file. */
+function once<T>(read: () => T): () => T {
+  let value: { result: T } | null = null;
+  return () => {
+    if (value === null) {
+      try {
+        value = { result: read() };
+      } catch (error) {
+        throw refusalOf(error);
+      }
+    }
+    return value.result;
+  };
+}
 
 const OFFICE_DOCUMENT = /\/officeDocument$/;
 const SHARED_STRINGS = /\/sharedStrings$/;
@@ -47,7 +79,7 @@ function workbookPath(archive: ZipArchive): string {
   return root?.target ?? 'xl/workbook.xml';
 }
 
-function readWorkbook(archive: ZipArchive): Workbook {
+function readWorkbook(archive: ZipArchive, maxCells: number): Workbook {
   const workbookPart = workbookPath(archive);
   const workbookXml = archive.text(workbookPart);
   if (workbookXml === null) throw new StatementUnreadableError('not_xlsx');
@@ -59,30 +91,43 @@ function readWorkbook(archive: ZipArchive): Workbook {
   const properties = elementsOf(workbookXml, 'workbookPr')[0] ?? {};
   const date1904 = properties.date1904 === '1' || properties.date1904 === 'true';
 
+  // A sheet's rows are read only when asked, and a part several sheets point at is read once
+  const limits: SheetLimits = { cellsRead: { count: 0 }, maxCells };
+  const rowsOfPart = new Map<string, () => SheetRow[]>();
+  const rowsOf = (target: string) => {
+    const known = rowsOfPart.get(target);
+    if (known) return known;
+    const read = once(() => {
+      const xml = archive.text(target);
+      return xml === null ? [] : readSheetRows(xml, sharedStrings, limits);
+    });
+    rowsOfPart.set(target, read);
+    return read;
+  };
   const sheets: WorkbookSheet[] = elementsOf(workbookXml, 'sheet').map((attributes, index) => {
     const target = relationships.get(attributes.id ?? '')?.target ?? `xl/worksheets/sheet${index + 1}.xml`;
-    const xml = archive.text(target);
-    return { name: attributes.name ?? '', rows: xml === null ? [] : readSheetRows(xml, sharedStrings) };
+    return { name: attributes.name ?? '', rows: rowsOf(target) };
   });
   if (sheets.length === 0) throw new StatementUnreadableError('not_xlsx');
   return { date1904, sheets };
 }
 
 export class XlsxWorkbookReader implements WorkbookReader {
-  private readonly limits: ZipLimits;
+  private readonly limits: XlsxLimits;
 
-  constructor(limits: Partial<ZipLimits> = {}) {
+  constructor(limits: Partial<XlsxLimits> = {}) {
     this.limits = { ...DEFAULT_LIMITS, ...limits };
   }
 
-  /** Throws StatementUnreadableError('not_xlsx') for anything that is not an xlsx workbook. */
+  /**
+   * Throws StatementUnreadableError: `not_xlsx` for anything that is not an xlsx workbook, `too_large` for one that
+   * holds more than a statement. A sheet's `rows()` throws the same when it is read.
+   */
   read(bytes: Buffer): Workbook {
     try {
-      return readWorkbook(new ZipArchive(bytes, this.limits));
+      return readWorkbook(new ZipArchive(bytes, this.limits), this.limits.maxCells);
     } catch (error) {
-      if (error instanceof StatementUnreadableError) throw error;
-      if (error instanceof NotAZipError || error instanceof RangeError) throw new StatementUnreadableError('not_xlsx');
-      throw error;
+      throw refusalOf(error);
     }
   }
 }

@@ -23,9 +23,11 @@ function recognise(workbook: Workbook): Recognised | null {
     if (name === TBC_SHEET_NAME) return { source: 'tbc', sheet };
     if (name === PAYME_SHEET_NAME) return { source: 'payme', sheet };
   }
+  // Only a file whose sheet is not named as the bank names it is read sheet by sheet
   for (const sheet of workbook.sheets) {
-    if (findHeaderRow(sheet, TBC_ACTUAL_AMOUNT)) return { source: 'tbc', sheet };
-    const paymeHeader = findHeaderRow(sheet, PAYME_CARD_COLUMNS);
+    const rows = sheet.rows();
+    if (findHeaderRow(rows, TBC_ACTUAL_AMOUNT)) return { source: 'tbc', sheet };
+    const paymeHeader = findHeaderRow(rows, PAYME_CARD_COLUMNS);
     if (paymeHeader && PAYME_CARD_COLUMNS.every(column => findColumn(paymeHeader.cells, [column]) >= 0)) {
       return { source: 'payme', sheet };
     }
