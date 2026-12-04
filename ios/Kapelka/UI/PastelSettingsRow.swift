@@ -10,9 +10,14 @@ struct PastelSettingsRow: View {
     var isWarning = false
 
     @ScaledMetric(relativeTo: .body) private var circle: CGFloat = 40
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        HStack(spacing: 12) {
+        // At the accessibility sizes the circle goes above the text: beside it, it leaves a word a line (#654)
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(spacing: 12))
+        layout {
             Image(systemName: isWarning ? "exclamationmark.triangle.fill" : icon)
                 .font(.body.weight(.medium))
                 .foregroundStyle(isWarning ? Color.orange : PastelColor.ink.color)
