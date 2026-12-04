@@ -50,7 +50,7 @@ struct StatementFilesScreen: View {
             guard let item = photo else { return }
             photo = nil
             Task {
-                guard let data = try? await item.loadTransferable(type: Data.self) else { return }
+                let data = try? await item.loadTransferable(type: Data.self)
                 await flow.addPicture(data, name: "Фото чека")
             }
         }
@@ -99,25 +99,29 @@ struct StatementFilesScreen: View {
         StatementRow(mark: .symbol(file.isReceipt ? "doc.plaintext" : "doc.text"), title: file.name, caption: Self.caption(of: file)) {
             if file.state == .reading {
                 ProgressView()
-            } else if flow.canRetry(file) {
-                Button("Повторить") {
-                    Task { await flow.retry(file.id) }
-                }
-                .font(.subheadline.weight(.bold))
-                .foregroundStyle(PastelColor.ink.color)
-                .frame(minHeight: 44)
-                .disabled(flow.isBusy)
             } else {
-                Button {
-                    flow.remove(file.id)
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.body.weight(.semibold))
+                HStack(spacing: 4) {
+                    if flow.canRetry(file) {
+                        Button("Повторить") {
+                            Task { await flow.retry(file.id) }
+                        }
+                        .font(.subheadline.weight(.bold))
                         .foregroundStyle(PastelColor.ink.color)
-                        .frame(width: 44, height: 44)
+                        .frame(minHeight: 44)
+                        .disabled(flow.isBusy)
+                    }
+                    // A receipt that did not go can be dropped too, not only sent again
+                    Button {
+                        flow.remove(file.id)
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(PastelColor.ink.color)
+                            .frame(width: 44, height: 44)
+                    }
+                    .accessibilityLabel("Убрать файл")
+                    .disabled(flow.isBusy)
                 }
-                .accessibilityLabel("Убрать файл")
-                .disabled(flow.isBusy)
             }
         }
     }

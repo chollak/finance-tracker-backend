@@ -106,6 +106,9 @@ final class StatementFlow {
     private(set) var payments: [String: ReceiptPayment] = [:]
     /// «Это другая оплата»: the operation is written as the review says.
     private(set) var otherPayments: Set<String> = []
+    /// Payments of the queue already given a receipt's amount by «Записать», by `externalId`: not filled twice when
+    /// «Записать» is pressed again.
+    private(set) var filledPayments: [String: Capture] = [:]
     private(set) var book = StatementBook()
     private(set) var review: StatementReview?
     private(set) var decisions = StatementDecisions()
@@ -119,19 +122,22 @@ final class StatementFlow {
     private let loadBook: @Sendable () async -> StatementBook
     private let synced: @Sendable () async -> Void
     private let receipts: ReceiptQueue
+    private let inbox: SharedInbox
 
     init(
         client: StatementClient,
         memory: StatementCardMemory,
         loadBook: @escaping @Sendable () async -> StatementBook,
         synced: @escaping @Sendable () async -> Void,
-        receipts: ReceiptQueue = ReceiptQueue()
+        receipts: ReceiptQueue = ReceiptQueue(),
+        inbox: SharedInbox = .app
     ) {
         self.client = client
         self.memory = memory
         self.loadBook = loadBook
         self.synced = synced
         self.receipts = receipts
+        self.inbox = inbox
     }
 
     // MARK: - Files and cards
@@ -188,20 +194,22 @@ final class StatementFlow {
         !reviewOperations.isEmpty && !isReading && cardWithoutAccount == nil && !isBusy
     }
 
+    /// A shared file can join this flow: after «Готово» there is no screen of files, so it starts a new one.
+    var takesFiles: Bool {
+        step != .done
+    }
+
     /// Reads each file and sends it to `parse` — a receipt (PDF, picture) to `receipt` — one after another; a file not
-    /// read stays in the list with its reason.
+    /// read stays in the list with its reason. A copy «Открыть в Kapelka» put into the app's Inbox goes once read or
+    /// not: its names and cards are not kept (#629).
     func add(_ urls: [URL]) async {
         for url in urls {
+            defer { inbox.remove([url]) }
             if ReceiptReader.isReceipt(url) {
                 await addReceipt(name: url.lastPathComponent) { [receipts] in
                     let scoped = url.startAccessingSecurityScopedResource()
                     defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                    let text = try await receipts.readFile(url)
-                    // A file «Открыть в Kapelka» copied into the app's Inbox: its names and cards are not kept
-                    if url.path().contains("/Documents/Inbox/") {
-                        try? FileManager.default.removeItem(at: url)
-                    }
-                    return text
+                    return try await receipts.readFile(url)
                 }
                 continue
             }
@@ -222,12 +230,20 @@ final class StatementFlow {
         problem = nil
     }
 
-    /// A receipt's picture from «Фото» (#629).
-    func addPicture(_ data: Data, name: String) async {
-        await addReceipt(name: name) { [receipts] in try await receipts.readPicture(data) }
+    /// A receipt's picture from «Фото» (#629); `nil` — «Фото» did not give it, and the row says so.
+    func addPicture(_ data: Data?, name: String) async {
+        if let data {
+            await addReceipt(name: name) { [receipts] in try await receipts.readPicture(data) }
+        } else {
+            files.append(File(id: UUID(), name: name, state: .failed(Self.photoNotLoaded), receiptText: ""))
+        }
         rememberedChoices()
         problem = nil
     }
+
+    static let photoNotLoaded = "Не открыл фото — выберите его ещё раз"
+    static let paymentChanged = "Оплата Apple Pay изменилась, пока шла сверка: операция чека снова в списке — проверьте её"
+
 
     /// The receipt's text read on the phone, then `POST /api/statements/receipt`. The text is kept for «Повторить»: without
     /// a connection the receipt stays on the screen, nothing is lost.
@@ -331,6 +347,7 @@ final class StatementFlow {
             decisions = StatementDecisions()
             payments = await paymentsOf(review)
             otherPayments = []
+            filledPayments = [:]
             step = .review
         } catch {
             problem = error.message
@@ -379,9 +396,12 @@ final class StatementFlow {
         Set(activePayments.map(\.externalId))
     }
 
-    /// What «Записать» does: items of the commit and payments given their amount.
+    /// What «Записать» does: items of the commit and payments still to be given their amount.
     var actionCount: Int {
-        body.count + activePayments.filter { if case .zeroAmount = $0.payment { true } else { false } }.count
+        body.count + activePayments.filter { item in
+            guard case .zeroAmount = item.payment else { return false }
+            return filledPayments[item.externalId] == nil
+        }.count
     }
 
     /// «Это другая оплата»: the operation is written as the review says.
@@ -412,24 +432,13 @@ final class StatementFlow {
     /// Writes what was accepted, in parts of at most 2000. An operation the server says was taken otherwise before (409)
     /// leaves the part, and the part goes again: it is already counted as it was taken then.
     func commit() async {
-        let body = body
         guard actionCount > 0, !isBusy else { return }
         isBusy = true
         problem = nil
         defer { isBusy = false }
-        var filled: [Capture] = []
-        var waiting = 0
-        for (externalId, payment) in activePayments {
-            switch payment {
-            case let .zeroAmount(capture):
-                guard let operation = operation(externalId) else { continue }
-                if await receipts.fill(capture.clientId, operation.amountMinor) {
-                    filled.append(capture)
-                }
-            case .waiting:
-                waiting += 1
-            }
-        }
+        guard await filledPaymentsOrChanged() else { return }
+        let filled = activePayments.compactMap { filledPayments[$0.externalId] }
+        let waiting = activePayments.filter { if case .waiting = $0.payment { true } else { false } }.count
         var committed = StatementCommitted()
         var takenOtherwise = 0
         for var part in StatementCommitPlan.chunks(body) {
@@ -456,5 +465,26 @@ final class StatementFlow {
         step = .done
         let synced = synced
         Task { await synced() }
+    }
+
+    /// Gives each payment without an amount the receipt's, once. A payment that is not such any more — sent or deleted
+    /// while the review was open — leaves the payments: its operation is back in the list as the review says, and the
+    /// commit waits for the user to look at it (`false`), rather than losing it silently.
+    private func filledPaymentsOrChanged() async -> Bool {
+        var changed: [String] = []
+        for (externalId, payment) in activePayments where filledPayments[externalId] == nil {
+            guard case let .zeroAmount(capture) = payment, let operation = operation(externalId) else { continue }
+            if await receipts.fill(capture.clientId, operation.amountMinor) {
+                filledPayments[externalId] = capture
+            } else {
+                changed.append(externalId)
+            }
+        }
+        guard changed.isEmpty else {
+            otherPayments.formUnion(changed)
+            problem = Self.paymentChanged
+            return false
+        }
+        return true
     }
 }

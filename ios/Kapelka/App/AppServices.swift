@@ -39,6 +39,8 @@ struct AppServices: Sendable {
 
     private static func live() -> AppServices {
         LegacyFiles.removeRecordsCache()
+        // Receipts and statements shared by an earlier run and never read: their names and cards are not kept (#629)
+        SharedInbox.app.sweep()
         let journal = CommandJournal.live()
         let settings = SettingsStore()
         let cards = CardAccountStore()
