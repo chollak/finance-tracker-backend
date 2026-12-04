@@ -137,6 +137,42 @@ describe('the app as createModules() assembles it (#294)', () => {
     expect(await snapshot()).toEqual(before);
   });
 
+  it('reviews a statement at /api/statements/review over the real records, larger than the JSON limit, and writes nothing (#625)', async () => {
+    await write({ amount: 25000, description: 'кофе', merchant: 'DEMO COFFEE' });
+    const card = await accountNamed('Карта');
+    const tables: Array<{ name: string }> = await AppDataSource.query(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'`);
+    const snapshot = async () => {
+      const counts: Record<string, unknown> = {};
+      for (const { name } of tables) counts[name] = (await AppDataSource.query(`SELECT COUNT(*) AS n FROM "${name}"`))[0].n;
+      counts.sync_counter = await AppDataSource.query('SELECT * FROM sync_counter');
+      return counts;
+    };
+    const before = await snapshot();
+
+    const now = new Date();
+    const operation = (n: number, extra: Record<string, unknown> = {}) => ({
+      source: 'tbc', externalId: `tbc:${5000000000 + n}`, cardLast4: '0042', occurredAt: now.toISOString(), amountMinor: 1000000 + n,
+      currency: 'UZS', direction: 'debit', kind: 'purchase', merchant: `DEMO SHOP ${'X'.repeat(200)}`, pending: false, status: 'completed',
+      statusLabel: 'Завершено', ...extra,
+    });
+    // The coffee written a moment ago, and 400 more rows: over the API's 100 KB of JSON
+    const operations = [operation(0, { amountMinor: 2500000, merchant: 'DEMO COFFEE' }), ...Array.from({ length: 400 }, (_, n) => operation(n + 1))];
+    const body = { operations, cards: [{ cardLast4: '0042', accountId: card.id }] };
+    expect(JSON.stringify(body).length).toBeGreaterThan(100 * 1024);
+
+    const review = await ok('POST', '/statements/review', body);
+    expect(review.already).toEqual([expect.objectContaining({ match: expect.objectContaining({ kind: 'record', source: 'manual' }) })]);
+    expect(review.summary.operations).toBe(401);
+    expect(await snapshot()).toEqual(before);
+
+    // Someone else's account: 404, as on every route of accounts
+    const foreign = await call('POST', '/statements/review', { ...body, cards: [{ cardLast4: '0042', accountId: card.id }] }, OTHER_ID);
+    expect(foreign.status).toBe(404);
+    // Without a sign-in the body is not read
+    const anonymous = await fetch(`${api.baseUrl}/api/statements/review`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    expect(anonymous.status).toBe(401);
+  });
+
   it('works on the temp file, migrated as the app migrates its own', async () => {
     const [main] = await AppDataSource.query('PRAGMA database_list');
     expect(main.file).toBe(fs.realpathSync(file));
@@ -275,6 +311,39 @@ describe('the app as createModules() assembles it (#294)', () => {
     expect(summary.text).toContain(`Потрачено 25${NB}000${NB}сум · 1 запись`);
   });
 
+  it('a statement loaded again: what the commit wrote is already there by its id, deleted since too (#625, #626)', async () => {
+    const card = await accountNamed('Карта');
+    const cafe = ((await ok('GET', '/categories')) as Array<{ id: string; name: string; type: string }>)
+      .find(category => category.name === 'Кафе' && category.type === 'expense')!;
+    const occurredAt = `${today}T10:00:00+05:00`;
+    const operation = (externalId: string, amountMinor: number) => ({
+      source: 'tbc', externalId, cardLast4: '0042', occurredAt, amountMinor, currency: 'UZS', direction: 'debit', kind: 'purchase',
+      merchant: 'DEMO SHOP', pending: false, status: 'completed', statusLabel: '',
+    });
+    try {
+      // The review answers what the commit takes: the operation's own moment, not a day
+      const commit = (externalId: string, amountMinor: number) =>
+        ({ externalId, type: 'expense', amountMinor, accountId: card.id, categoryId: cafe.id, occurredAt, merchant: 'DEMO SHOP' });
+      const written = await ok('POST', '/statements/commit', { records: [commit('tbc:7000000001', 1000000), commit('tbc:7000000002', 2000000)] });
+      expect(written.written).toEqual({ records: 2, moves: 0 });
+      const deleted = written.records[1] as { id: string };
+      expect((await call('DELETE', `/transactions/${deleted.id}`)).status).toBeLessThan(300);
+
+      const review = await ok('POST', '/statements/review', {
+        operations: [operation('tbc:7000000001', 1000000), operation('tbc:7000000002', 2000000)],
+        cards: [{ cardLast4: '0042', accountId: card.id }],
+      });
+      expect(review.already.map((item: { match: unknown }) => item.match)).toEqual([
+        { kind: 'record', id: expect.any(String), source: 'statement', by: 'external_id' },
+        // Deleted after the commit: still written by the ledger, with no record to name
+        { kind: 'record', id: deleted.id, source: null, by: 'external_id' },
+      ]);
+      expect(review.new).toEqual([]);
+    } finally {
+      await modules.statementImportModule.close();
+    }
+  });
+
   it('commits a statement at /api/statements/commit with a body over the JSON limit, once, and only after sign-in (#626)', async () => {
     const card = await accountNamed('Карта');
     const cafe = ((await ok('GET', '/categories')) as Array<{ id: string; name: string; type: string }>)
@@ -299,6 +368,38 @@ describe('the app as createModules() assembles it (#294)', () => {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ records }),
       });
       expect(anonymous.status).toBe(401);
+    } finally {
+      await modules.statementImportModule.close();
+    }
+    // 600 records written twice: well under a second alone, more under the load of the whole verify
+  }, 20_000);
+
+  it('Payme written first, then the bank statement with the same Payme rows: nothing new, nothing written twice (#625, #626)', async () => {
+    const card = await accountNamed('Карта');
+    const cafe = ((await ok('GET', '/categories')) as Array<{ id: string; name: string; type: string }>)
+      .find(category => category.name === 'Кафе' && category.type === 'expense')!;
+    const operation = (source: 'tbc' | 'payme', externalId: string, occurredAt: string) => ({
+      source, externalId, cardLast4: '0042', occurredAt, amountMinor: 3300000, currency: 'UZS', direction: 'debit', kind: 'purchase',
+      merchant: 'DEMO SHOP', pending: false, status: 'completed', statusLabel: '',
+    });
+    // The purchase at 10:00, Payme dates it by its posting the next day
+    const purchase = `${today}T10:00:00+05:00`;
+    const payme = operation('payme', 'payme:0123456789abcdef0123:1', `${today}T23:30:00+05:00`);
+    const bank = operation('tbc', 'tbc:7100000001', purchase);
+    const cards = [{ cardLast4: '0042', accountId: card.id }];
+    try {
+      const first = await ok('POST', '/statements/review', { operations: [payme], cards });
+      expect(first.new).toHaveLength(0);
+      expect(first.ask).toEqual([expect.objectContaining({ reason: 'no_category' })]);
+      await ok('POST', '/statements/commit', {
+        records: [{ externalId: payme.externalId, type: 'expense', amountMinor: 3300000, accountId: card.id, categoryId: cafe.id, occurredAt: payme.occurredAt, merchant: 'DEMO SHOP' }],
+      });
+
+      const again = await ok('POST', '/statements/review', { operations: [bank, payme], cards });
+      expect(again.new).toEqual([]);
+      expect(again.ask).toEqual([]);
+      expect(again.already.map((item: { operation: { externalId: string }; match: { by: string } }) => [item.operation.externalId, item.match.by]))
+        .toEqual([[bank.externalId, 'external_id'], [payme.externalId, 'external_id']]);
     } finally {
       await modules.statementImportModule.close();
     }

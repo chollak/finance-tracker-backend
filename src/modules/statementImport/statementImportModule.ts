@@ -5,6 +5,8 @@ import { AccountBook } from '../account/application/accountBook';
 import { AppDataSource, createWriteDataSource } from '../../shared/infrastructure/database/database.config';
 import { CommitStatementUseCase } from './application/commitStatement';
 import { ParseStatementUseCase } from './application/parseStatement';
+import { ReviewStatementUseCase } from './application/reviewStatement';
+import { StatementReviewSources } from './domain/reviewSources';
 import { StatementCommitSources } from './domain/statementCommitStore';
 import { StatementImportLedger } from './domain/statementLedger';
 import { WorkbookReader } from './domain/workbook';
@@ -33,6 +35,7 @@ export function commitSourcesFrom(createTransaction: CreateTransactionUseCase, b
  */
 export class StatementImportModule {
   private parseStatement: ParseStatementUseCase;
+  private reviewSources?: StatementReviewSources;
   private commitStatement?: CommitStatementUseCase;
   private commitStore?: SqliteStatementCommitStore;
   private ledger: StatementImportLedger;
@@ -55,6 +58,16 @@ export class StatementImportModule {
 
   getParseStatementUseCase(): ParseStatementUseCase {
     return this.parseStatement;
+  }
+
+  /** The review (#625) reads accounts, records, moves, categories and learned merchants; wired by createModules(). */
+  setReviewSources(sources: StatementReviewSources): void {
+    this.reviewSources = sources;
+  }
+
+  /** The review of a statement (#625), with the ledger of earlier commits (#626); undefined until its sources are wired. */
+  getReviewStatementUseCase(): ReviewStatementUseCase | undefined {
+    return this.reviewSources ? new ReviewStatementUseCase(this.reviewSources, this.ledger) : undefined;
   }
 
   getCommitStatementUseCase(): CommitStatementUseCase | undefined {

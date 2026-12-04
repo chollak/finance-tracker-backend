@@ -8,6 +8,7 @@ import { UserModule } from '../../user/userModule';
 import { CommitStatementUseCase } from '../application/commitStatement';
 import { ParseStatementUseCase } from '../application/parseStatement';
 import { StatementImportModule } from '../statementImportModule';
+import { createReviewHandlers } from './statementReviewController';
 
 /**
  * The largest statement file the server reads (#624): a year of a card is well under a megabyte. Only this route reads
@@ -89,5 +90,8 @@ export function createStatementRoutes(module: StatementImportModule, userModule?
       controller.commit,
     );
   }
+  // The review (#625) resolves the user: it reads their accounts and records
+  const review = module.getReviewStatementUseCase();
+  if (review && userModule) router.post('/review', ...createReviewHandlers(review, userModule));
   return router;
 }

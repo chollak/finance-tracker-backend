@@ -103,6 +103,14 @@ export function createModules() {
   const statementImportModule = StatementImportModule.create(
     commitSourcesFrom(transactionModule.getCreateTransactionUseCase(), accountModule.getBook())
   );
+  // Its review (#625) reads the user's accounts, records, moves and categories, and what corrections taught (FT-184)
+  statementImportModule.setReviewSources({
+    accounts: userId => accountModule.getRepository().findByUserId(userId),
+    records: userId => transactionModule.getRepository().findByUserId(userId),
+    moves: userId => accountModule.movesOfUser(userId),
+    categories: userId => categoryModule.getCatalog().listForUser(userId),
+    learnedMerchants: () => transactionLearning.learnedMerchants(),
+  });
 
   return {
     categoryModule,

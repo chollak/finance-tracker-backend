@@ -1,0 +1,110 @@
+import { MatchedBy } from './statementReview';
+
+/**
+ * How close a record (or a move) of Kapelka must be to an operation of the statement to be the same payment (#625,
+ * statement-import.md «Сопоставление»). Both files give the bank's moment in Tashkent time; a record keeps its day
+ * (`date`, the phone's day for Apple Pay) and the moment the server wrote it (`createdAt`).
+ *
+ * - `beforeMs` — a record written up to 15 minutes before the bank's moment: the phone's, the PC's and the bank's
+ *   clocks drift apart by minutes (the capture allows 5 minutes of drift on its own), and the bank may stamp a row a
+ *   little after the tap.
+ * - `afterMs` — up to 3 hours after it: Apple Pay arrives within seconds, the offline queue or a phrase in the bot
+ *   comes later; further on, a record of the same day is still found by its day.
+ * - `pairMs` — a debit of one card and a credit of another are one transfer when 10 minutes apart at most.
+ * - `postingDays` — how many days after a purchase Payme may date its posting: a Payme row is the copy of a bank row
+ *   dated that many days before it at most; a Payme row without one, that close to the bank statement's days, is asked.
+ */
+export const MATCH_WINDOW = {
+  beforeMs: 15 * 60 * 1000,
+  afterMs: 3 * 60 * 60 * 1000,
+  pairMs: 10 * 60 * 1000,
+  postingDays: 3,
+} as const;
+
+/** What of an operation the matching reads: its day and moment. */
+export interface OperationMoment {
+  /** YYYY-MM-DD in Tashkent. */
+  day: string;
+  ms: number;
+}
+
+/** What of a record or a move the matching reads. */
+export interface CandidateMoment {
+  /** YYYY-MM-DD; older records may keep a full moment, whose first ten characters are the day. */
+  date: string;
+  /** ISO moment it was written; null when unknown. */
+  createdAt: string | null;
+}
+
+export interface Closeness {
+  by: Exclude<MatchedBy, 'external_id'>;
+  /** How far the moment of writing is from the bank's; Infinity when unknown. */
+  gapMs: number;
+  /**
+   * A match by day written before the operation, further than the window allows: almost surely another payment of
+   * the same amount, so it comes after every record of that day written after the operation.
+   */
+  writtenBefore?: boolean;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function daysBetween(a: string, b: string): number {
+  return Math.round((Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / DAY_MS);
+}
+
+/**
+ * Whether the candidate can be the operation, and how close it is. `time` — dated the operation's day or the day
+ * next to it (a purchase at 23:58 written at 00:05) and written within the window; `day` — dated the operation's day,
+ * written whenever. A day further is never the same payment.
+ */
+export function closenessOf(operation: OperationMoment, candidate: CandidateMoment): Closeness | null {
+  const dayGap = Math.abs(daysBetween(candidate.date.slice(0, 10), operation.day));
+  if (!(dayGap <= 1)) return null;
+  const written = candidate.createdAt ? Date.parse(candidate.createdAt) : NaN;
+  const offset = Number.isNaN(written) ? null : written - operation.ms;
+  if (offset !== null && offset >= -MATCH_WINDOW.beforeMs && offset <= MATCH_WINDOW.afterMs) {
+    return { by: 'time', gapMs: Math.abs(offset) };
+  }
+  if (dayGap === 0) {
+    return offset === null ? { by: 'day', gapMs: Infinity } : { by: 'day', gapMs: Math.abs(offset), writtenBefore: offset < 0 };
+  }
+  return null;
+}
+
+export interface Edge {
+  /** Index of the operation in the list. */
+  operation: number;
+  /** Key of the candidate: one candidate closes one operation. */
+  candidate: string;
+  closeness: Closeness;
+}
+
+/**
+ * Pairs operations and candidates, closest first: a match by time before any by day, by day a record written after the
+ * operation before one written before it, a smaller gap before a larger. Each operation and each candidate is taken
+ * once, so two equal purchases each find their own record, and two purchases with one record leave the farther one
+ * unmatched. At an equal gap the operation with fewer candidates goes first — it has nowhere else to go (a purchase
+ * at 23:50 and one at 00:20 both 15 minutes from the record of 00:05, only the first has another record); then the
+ * earlier operation, then the smaller key.
+ */
+export function assignClosest(edges: readonly Edge[]): Map<number, Edge> {
+  const choices = new Map<number, number>();
+  for (const edge of edges) choices.set(edge.operation, (choices.get(edge.operation) ?? 0) + 1);
+  const ordered = [...edges].sort((a, b) =>
+    rank(a) - rank(b)
+    || a.closeness.gapMs - b.closeness.gapMs
+    || choices.get(a.operation)! - choices.get(b.operation)!
+    || a.operation - b.operation
+    || (a.candidate < b.candidate ? -1 : a.candidate > b.candidate ? 1 : 0));
+  const taken = new Set<string>();
+  const assigned = new Map<number, Edge>();
+  for (const edge of ordered) {
+    if (assigned.has(edge.operation) || taken.has(edge.candidate)) continue;
+    assigned.set(edge.operation, edge);
+    taken.add(edge.candidate);
+  }
+  return assigned;
+}
+
+const rank = (edge: Edge) => (edge.closeness.by === 'time' ? 0 : edge.closeness.writtenBefore ? 2 : 1);

@@ -25,6 +25,7 @@ import { SyncModule } from '../../../modules/sync/syncModule';
 import { createSyncRoutes } from '../../../modules/sync/presentation/syncController';
 import { StatementImportModule } from '../../../modules/statementImport/statementImportModule';
 import { createStatementRoutes, STATEMENT_COMMIT_PATH } from '../../../modules/statementImport/presentation/statementController';
+import { STATEMENT_REVIEW_PATH } from '../../../modules/statementImport/presentation/statementReviewController';
 import { createWebSessionMiddleware } from './middleware/webSessionMiddleware';
 import { createAllowedUsersMiddleware } from './middleware/authMiddleware';
 import { createAppSignatureMiddleware } from './middleware/appSignatureMiddleware';
@@ -42,7 +43,7 @@ export interface MoneyModules {
   auditModule?: AuditModule;
   /** The changes of the iOS app's copy, `GET /api/sync` (#480). */
   syncModule?: SyncModule;
-  /** Bank statements: `POST /api/statements/parse` (#624) and `/commit` (#626). */
+  /** Bank statements: `POST /api/statements/parse` (#624), `/review` (#625) and `/commit` (#626). */
   statementImportModule?: StatementImportModule;
 }
 import { createSubscriptionRoutes } from './routes/subscriptionRoutes';
@@ -89,9 +90,11 @@ export function buildServer(
 
   // The body after closed access (#272): a stranger's is not read at all. JSON only — every client sends JSON, and the
   // form parser (`urlencoded`) had no client; a body over the limit is 413 (errorHandler)
-  // The commit of a statement reads its own, larger body after signing in (#626); any other path, this limit
+  // The review and the commit of a statement read their own, larger bodies after signing in (#625, #626); any other
+  // path, this limit
   const jsonBody = express.json({ limit: JSON_BODY_LIMIT_BYTES });
-  router.use((req, res, next) => (req.path === STATEMENT_COMMIT_PATH ? next() : jsonBody(req, res, next)));
+  const ownBodyPaths = new Set([STATEMENT_REVIEW_PATH, STATEMENT_COMMIT_PATH]);
+  router.use((req, res, next) => (ownBodyPaths.has(req.path) ? next() : jsonBody(req, res, next)));
 
   // When the iOS app's signature expires (#450): kept after the answer, only for a request its token signed in
   if (userModule) {
