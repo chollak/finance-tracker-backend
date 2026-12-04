@@ -1,0 +1,283 @@
+import SwiftUI
+
+/// A screen pushed inside the record card (#653): the amount, the category, the account, the date or the note. Each
+/// changes the draft and goes back; «Готово» of the card saves.
+struct RecordCardStepView: View {
+    let card: RecordCard
+    let step: RecordCard.Step
+    @Binding var path: [RecordCard.Step]
+
+    var body: some View {
+        switch step {
+        case .amount: RecordAmountStep(card: card, back: back)
+        case .category: RecordCategoryStep(card: card, back: back)
+        case .account: RecordAccountStep(card: card, back: back)
+        case .date: RecordDateStep(card: card, back: back)
+        case .note: RecordNoteStep(card: card, back: back)
+        }
+    }
+
+    private func back() {
+        if !path.isEmpty {
+            path.removeLast()
+        }
+    }
+}
+
+/// «Сумма» (board «Карточка · правка суммы»): the system's decimal keypad under a large amount — the current one pale
+/// until the first digit replaces it, as on the Mini App's keypad; «≈ 11,46 USD» under it; «Готово» names what is
+/// missing or over the limit.
+private struct RecordAmountStep: View {
+    let card: RecordCard
+    let back: () -> Void
+
+    @State private var typed = ""
+    @FocusState private var focused: Bool
+
+    private var minor: Int? { AmountEntry.minor(typed, currency: card.draft.currency) }
+    /// Nothing typed keeps the amount: «Готово» goes back as it is.
+    private var save: (label: String, ready: Bool) {
+        typed.isEmpty ? ("Готово", true) : AmountEntry.save(minor)
+    }
+
+    var body: some View {
+        VStack(spacing: 12) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(card.draft.type == .expense ? MoneyText.minus : "+")
+                    .foregroundStyle(typed.isEmpty ? PastelColor.muted.color : PastelColor.ink.color)
+                TextField(
+                    "",
+                    text: Binding(get: { typed }, set: { typed = AmountEntry.formatted($0, currency: card.draft.currency) }),
+                    prompt: Text(AmountEntry.text(of: card.draft.amountMinor, currency: card.draft.currency))
+                        .foregroundStyle(PastelColor.muted.color)
+                )
+                .keyboardType(card.draft.currency == "UZS" ? .numberPad : .decimalPad)
+                .focused($focused)
+                .fixedSize()
+                .foregroundStyle(PastelColor.ink.color)
+                Text(card.unit)
+                    .font(.title2.weight(.semibold))
+                    .foregroundStyle(PastelColor.muted.color)
+            }
+            .font(.system(size: 48, weight: .heavy).monospacedDigit())
+            .lineLimit(1)
+            .minimumScaleFactor(0.5)
+            .padding(.top, 32)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("Сумма")
+            .accessibilityValue(typed.isEmpty ? "\(card.amountText) \(card.unit)" : "\(typed) \(card.unit)")
+            if let conversion = card.conversion(of: minor ?? card.draft.amountMinor) {
+                Text(conversion)
+                    .font(.footnote.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(PastelColor.ink.color)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(PastelColor.track.color, in: Capsule())
+            }
+            if !save.ready {
+                Text(save.label)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.red)
+            }
+            Spacer()
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 16)
+        .background(PastelColor.background.color.ignoresSafeArea())
+        .navigationTitle("Сумма")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Готово") {
+                    if let minor {
+                        card.setAmount(minor)
+                    }
+                    back()
+                }
+                .fontWeight(.bold)
+                .disabled(!save.ready)
+            }
+        }
+        .onAppear { focused = true }
+    }
+}
+
+/// «Категория расхода» / «Категория дохода» (board «Карточка · выбор категории»): the visible categories of the type with
+/// their colour, the chosen one checked. A tap chooses and goes back.
+private struct RecordCategoryStep: View {
+    let card: RecordCard
+    let back: () -> Void
+
+    var body: some View {
+        List {
+            ForEach(card.categories) { category in
+                let chosen = category.id == card.draft.categoryId
+                Button {
+                    card.chooseCategory(category.id)
+                    back()
+                } label: {
+                    HStack(spacing: 12) {
+                        Circle()
+                            .fill(PastelColor.pastel(category.color).color)
+                            .frame(width: 28, height: 28)
+                            .overlay {
+                                Text(category.name.prefix(1))
+                                    .font(.caption.weight(.heavy))
+                                    .foregroundStyle(PastelColor.pastelInk.color)
+                            }
+                            .accessibilityHidden(true)
+                        Text(category.name)
+                            .foregroundStyle(PastelColor.ink.color)
+                        if category.isHidden {
+                            Text("скрыта")
+                                .font(.footnote)
+                                .foregroundStyle(PastelColor.muted.color)
+                        }
+                        Spacer()
+                        if chosen {
+                            Image(systemName: "checkmark")
+                                .fontWeight(.semibold)
+                                .foregroundStyle(PastelColor.ink.color)
+                                .accessibilityHidden(true)
+                        }
+                    }
+                }
+                .accessibilityAddTraits(chosen ? .isSelected : [])
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(PastelColor.background.color.ignoresSafeArea())
+        .navigationTitle(card.draft.type == .expense ? "Категория расхода" : "Категория дохода")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// «Счёт»: the visible accounts with their currency, the chosen one checked; another currency keeps the number and
+/// offers «Пересчитать» on the card.
+private struct RecordAccountStep: View {
+    let card: RecordCard
+    let back: () -> Void
+
+    var body: some View {
+        List {
+            ForEach(card.accounts) { account in
+                let chosen = account.id == card.draft.accountId
+                Button {
+                    card.chooseAccount(account.id)
+                    back()
+                } label: {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(account.name)
+                                .foregroundStyle(PastelColor.ink.color)
+                            Text(MoneyText.unit(account.currency))
+                                .font(.footnote)
+                                .foregroundStyle(PastelColor.muted.color)
+                        }
+                        Spacer()
+                        if chosen {
+                            Image(systemName: "checkmark")
+                                .fontWeight(.semibold)
+                                .foregroundStyle(PastelColor.ink.color)
+                                .accessibilityHidden(true)
+                        }
+                    }
+                }
+                .accessibilityAddTraits(chosen ? .isSelected : [])
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(PastelColor.background.color.ignoresSafeArea())
+        .navigationTitle("Счёт")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// «Дата» (board «Карточка · выбор даты»): «Сегодня» and «Вчера» in one tap, then the system's calendar up to today.
+private struct RecordDateStep: View {
+    let card: RecordCard
+    let back: () -> Void
+
+    var body: some View {
+        List {
+            Section {
+                HStack(spacing: 8) {
+                    quick("Сегодня", card.today)
+                    quick("Вчера", card.yesterday)
+                }
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+            }
+            Section {
+                DatePicker(
+                    "Дата",
+                    selection: Binding(get: { card.dayDate }, set: { date in
+                        card.setDate(date)
+                        back()
+                    }),
+                    in: ...card.today,
+                    displayedComponents: .date
+                )
+                .datePickerStyle(.graphical)
+                .environment(\.locale, Locale(identifier: "ru_RU"))
+                .tint(PastelColor.ink.color)
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(PastelColor.background.color.ignoresSafeArea())
+        .navigationTitle("Дата")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func quick(_ title: String, _ date: Date) -> some View {
+        Button {
+            card.setDate(date)
+            back()
+        } label: {
+            Text(title)
+                .font(.subheadline.weight(.bold))
+                .padding(.horizontal, 16)
+                .frame(minHeight: 44)
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(PastelColor.ink.color)
+        .background(PastelColor.card.color, in: Capsule())
+    }
+}
+
+/// «Заметка»: the field at the top, so the keyboard covers nothing; «Готово» or Return keeps it.
+private struct RecordNoteStep: View {
+    let card: RecordCard
+    let back: () -> Void
+
+    @State private var text = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        List {
+            TextField("Заметка", text: $text)
+                .focused($focused)
+                .submitLabel(.done)
+                .onSubmit(done)
+        }
+        .scrollContentBackground(.hidden)
+        .background(PastelColor.background.color.ignoresSafeArea())
+        .navigationTitle("Заметка")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Готово", action: done)
+                    .fontWeight(.bold)
+            }
+        }
+        .onAppear {
+            text = card.draft.note
+            focused = true
+        }
+    }
+
+    private func done() {
+        card.setNote(text)
+        back()
+    }
+}

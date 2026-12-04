@@ -106,7 +106,7 @@ struct RecordsScreenTests {
         let elements = AccessibilityTree.elements(in: window)
         let spoken = try #require(list.days.first?.rows.first?.line.spoken)
         let row = try #require(elements.first { $0.accessibilityLabel == spoken })
-        #expect(row.accessibilityHint == "Сменить категорию")
+        #expect(row.accessibilityHint == "Изменить запись")
         #expect(row.accessibilityTraits.contains(.button))
         // On iOS 26 this walk (`_AXSSetAutomationEnabled` + `accessibilityElements`) does not see a swipe's actions on
         // any row — not even on the row from before #499 (PR #505 review), so there it says nothing about the screen.

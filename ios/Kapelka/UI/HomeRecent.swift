@@ -1,10 +1,12 @@
 import SwiftUI
 
 /// «Последние операции» of Home (FT-111, `TransactionList.md`): the five newest records by day, «Все» opening «Записи».
-/// The row is the one of «Записи» (`RecordLineView`, #499); a tap opens «Записи».
+/// The row is the one of «Записи» (`RecordLineView`, #499); a tap opens the record card over Home, a long press its menu
+/// (#653) — without the list (the screenshots) a tap opens «Записи».
 struct HomeRecent: View {
     let days: [HomeSummary.Day]
     let openRecords: () -> Void
+    var records: RecordsList?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -42,14 +44,21 @@ struct HomeRecent: View {
                         .padding(.horizontal, 4)
                     VStack(spacing: 0) {
                         ForEach(day.rows) { row in
-                            Button(action: openRecords) {
+                            Button {
+                                open(row.id)
+                            } label: {
                                 RecordLineView(line: row.line)
                                     .padding(.horizontal, 8)
                             }
                             .buttonStyle(.plain)
                             .accessibilityHint(
-                                row.needsReview ? "Категория на проверке. Открыть «Записи»" : "Открыть «Записи»"
+                                row.needsReview ? "Категория на проверке. Изменить запись" : "Изменить запись"
                             )
+                            .contextMenu {
+                                if let records {
+                                    RecordRowMenu(list: records, id: row.id, place: .home)
+                                }
+                            }
                         }
                     }
                     .padding(.horizontal, 8)
@@ -58,5 +67,13 @@ struct HomeRecent: View {
                 }
             }
         }
+    }
+
+    private func open(_ id: String) {
+        guard let records, records.record(id: id) != nil else {
+            openRecords()
+            return
+        }
+        records.openCard(for: id, place: .home)
     }
 }

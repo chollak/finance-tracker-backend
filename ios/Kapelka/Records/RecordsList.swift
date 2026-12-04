@@ -57,15 +57,15 @@ final class RecordsList {
     private(set) var notes: [RecordsNoteCard] = []
     /// «Удалено · Вернуть», or what went wrong with an edit, at the bottom for 5 s (`RecordsNoticeBar`).
     var notice: RecordsNotice? { bar.notice }
-    /// The sheet of categories open now (FT-221); its own swipe down sets `nil`.
-    var picker: CategoryPicker?
+    /// The record card open now (#653), over «Записи» or Home (`RecordCard.place`); its own swipe down sets `nil`.
+    var card: RecordCard?
     /// What the list deleted and gave back — a swipe or the card's «Удалить» (FT-252): the card on «Записать» shows its
     /// phrase's records as deleted, and as written again after «Вернуть».
     @ObservationIgnored var changed: @MainActor (RecordsChange) -> Void = { _ in }
 
     private let copy: OfflineCopy
     private let now: @Sendable () -> Date
-    private let calendar: Calendar
+    let calendar: Calendar
     private let bar: RecordsNoticeBar
     /// What became of an edit, for the haptics (FT-251).
     private let feedback: @MainActor (FeedbackEvent) -> Void
@@ -250,7 +250,7 @@ final class RecordsList {
         revealing = nil
         scroll = nil
         highlighted = nil
-        picker = nil
+        card = nil
         bar.dismiss()
         rebuild()
     }
@@ -411,25 +411,47 @@ final class RecordsList {
         bar.dismiss()
     }
 
-    /// A tap on a row: the sheet of its categories.
-    func openPicker(for id: String) {
-        picker = record(id: id).map { CategoryPicker(record: $0, list: self) }
+    /// A tap on a row of «Записи» or of Home: the record card (#653).
+    func openCard(for id: String, place: RecordCard.Place = .records, step: RecordCard.Step? = nil) {
+        card = record(id: id).map { RecordCard(record: $0, place: place, firstStep: step, list: self) }
     }
 
-    /// Closes the sheet of this record only.
-    func closePicker(_ id: String) {
-        if picker?.id == id {
-            picker = nil
+    /// Closes the card of this record only: a late answer never closes one opened since for another row.
+    func closeCard(_ id: String) {
+        if card?.id == id {
+            card = nil
         }
     }
 
-    /// The categories for the sheet, from the copy.
-    func categories() async throws(RecordsFailure) -> [RecordCategory] {
-        if history.categories.isEmpty {
-            await reload()
+    /// The copy's categories and accounts, hidden ones too, and the rate in effect: what the card offers.
+    var copyCategories: [CopyCategory] { history.categories }
+    var copyAccounts: [CopyAccount] { history.accounts }
+    var usdRateMinor: Int? { history.usdRateMinor }
+
+    /// Today, for the card's calendar.
+    var today: Date { now() }
+
+    /// The visible categories of a record's type, for «Категория» of its context menu: its own hidden one too.
+    func categoryChoices(for id: String) -> [CopyCategory] {
+        guard let record = record(id: id) else { return [] }
+        return history.categories.filter { $0.type == record.type && (!$0.isHidden || $0.id == record.categoryId) }
+    }
+
+    /// A category from a row's context menu: as the card's, one edit into the queue. Why it did not go — on the bar.
+    func chooseCategory(_ categoryId: String, of id: String) async {
+        guard record(id: id)?.categoryId != categoryId else { return }
+        do {
+            try await edit(id, [.categoryId: .string(categoryId)])
+        } catch {
+            if error != .recordGone {
+                bar.say(error.message)
+            }
         }
-        guard !history.categories.isEmpty else { throw .copyUnavailable }
-        return history.categories.map(RecordCategory.init(copy:))
+    }
+
+    /// One change of the card, shown at once and sent by the queue.
+    func update(_ id: String, _ changes: [EditField: EditValue]) async throws(RecordsFailure) {
+        try await edit(id, changes)
     }
 
     /// The sheet's choice, shown at once and sent by the queue. Only `categoryId` changes, so «проверить» stays as the
@@ -444,11 +466,6 @@ final class RecordsList {
     func review(of id: String) async -> RecordReview {
         guard let record = record(id: id) else { return RecordReview(assumed: []) }
         return RecordReview.of(record, answer: await answer(record))
-    }
-
-    /// «Да, верно»: `needsReview: false`, shown at once and sent by the queue.
-    func confirm(_ id: String) async throws(RecordsFailure) {
-        try await edit(id, [.needsReview: .bool(false)])
     }
 
     /// One edit of a record into the queue: on screen at once. A record gone meanwhile leaves the list with a word on
