@@ -101,15 +101,40 @@ describe('the app as createModules() assembles it (#294)', () => {
     }
 
     modules = createModules();
-    const { categoryModule, accountModule, fxModule, transactionModule, quickCaptureModule, userModule, subscriptionModule, exportModule, authModule, auditModule, syncModule } = modules;
+    const { categoryModule, accountModule, fxModule, transactionModule, quickCaptureModule, userModule, subscriptionModule, exportModule, authModule, auditModule, syncModule, statementImportModule } = modules;
     // As src/index.ts builds the server; the web app's folder is empty
-    const router = buildServer(transactionModule, userModule, subscriptionModule, quickCaptureModule, { categoryModule, accountModule, fxModule, exportModule, authModule, auditModule, syncModule });
+    const router = buildServer(transactionModule, userModule, subscriptionModule, quickCaptureModule, { categoryModule, accountModule, fxModule, exportModule, authModule, auditModule, syncModule, statementImportModule });
     api = await listenOnLoopback(createHttpApp(router, dir));
   });
 
   afterEach(async () => {
     await api.close();
     jest.restoreAllMocks();
+  });
+
+  it('reads a statement file at /api/statements/parse and writes nothing (#624)', async () => {
+    await write({});
+    const tables: Array<{ name: string }> = await AppDataSource.query(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'`);
+    const snapshot = async () => {
+      const counts: Record<string, unknown> = {};
+      for (const { name } of tables) counts[name] = (await AppDataSource.query(`SELECT COUNT(*) AS n FROM "${name}"`))[0].n;
+      counts.sync_counter = await AppDataSource.query('SELECT * FROM sync_counter');
+      return counts;
+    };
+    const before = await snapshot();
+
+    const res = await fetch(`${api.baseUrl}/api/statements/parse`, {
+      method: 'POST',
+      headers: { 'X-Dev-User-Id': String(TELEGRAM_ID), 'Content-Type': 'application/octet-stream' },
+      body: new Uint8Array(fs.readFileSync(path.join(__dirname, 'fixtures', 'statements', 'tbc-statement.xlsx'))),
+    });
+    expect(res.status).toBe(200);
+    expect((await res.json()).data.operations).toHaveLength(13);
+    // Without a sign-in the file is not read
+    const anonymous = await fetch(`${api.baseUrl}/api/statements/parse`, { method: 'POST', body: new Uint8Array(10) });
+    expect(anonymous.status).toBe(401);
+
+    expect(await snapshot()).toEqual(before);
   });
 
   it('works on the temp file, migrated as the app migrates its own', async () => {
@@ -121,7 +146,8 @@ describe('the app as createModules() assembles it (#294)', () => {
   it('gives every module index.ts and the bot take', () => {
     expect(Object.keys(modules).sort()).toEqual([
       'accountModule', 'auditModule', 'authModule', 'botMessageModule', 'categoryModule', 'exportModule', 'fxModule',
-      'notificationModule', 'quickCaptureModule', 'subscriptionModule', 'syncModule', 'transactionModule', 'userModule', 'voiceModule',
+      'notificationModule', 'quickCaptureModule', 'statementImportModule', 'subscriptionModule', 'syncModule', 'transactionModule', 'userModule',
+      'voiceModule',
     ]);
   });
 

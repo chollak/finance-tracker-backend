@@ -23,6 +23,8 @@ import { AuditModule } from '../../../modules/audit/auditModule';
 import { createAuditRoutes, createGoalRoutes } from '../../../modules/audit/presentation/auditController';
 import { SyncModule } from '../../../modules/sync/syncModule';
 import { createSyncRoutes } from '../../../modules/sync/presentation/syncController';
+import { StatementImportModule } from '../../../modules/statementImport/statementImportModule';
+import { createStatementRoutes } from '../../../modules/statementImport/presentation/statementController';
 import { createWebSessionMiddleware } from './middleware/webSessionMiddleware';
 import { createAllowedUsersMiddleware } from './middleware/authMiddleware';
 import { createAppSignatureMiddleware } from './middleware/appSignatureMiddleware';
@@ -40,6 +42,8 @@ export interface MoneyModules {
   auditModule?: AuditModule;
   /** The changes of the iOS app's copy, `GET /api/sync` (#480). */
   syncModule?: SyncModule;
+  /** Bank statements read into operations, `POST /api/statements/parse` (#624). */
+  statementImportModule?: StatementImportModule;
 }
 import { createSubscriptionRoutes } from './routes/subscriptionRoutes';
 import {
@@ -162,6 +166,11 @@ export function buildServer(
     if (categoryAnalytics) {
       router.use('/analytics', createAnalyticsRoutes(transactionModule.getMonthAnalyticsUseCase(), categoryAnalytics, userModule));
     }
+  }
+
+  // A bank statement as operations (#624): the file is the body, up to 5 MB on this route only; nothing is written
+  if (moneyModules.statementImportModule) {
+    router.use('/statements', createStatementRoutes(moneyModules.statementImportModule));
   }
 
   // Subscription routes (optional - only if both modules are provided)

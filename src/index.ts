@@ -40,13 +40,13 @@ async function startApplication() {
     // Initialize database first: the app's connection and its migrations, then the read-only one of sync (#480)
     await initializeDatabases();
 
-    const { categoryModule, accountModule, fxModule, transactionModule, voiceModule, quickCaptureModule, userModule, subscriptionModule, botMessageModule, notificationModule, exportModule, authModule, auditModule, syncModule } = createModules();
+    const { categoryModule, accountModule, fxModule, transactionModule, voiceModule, quickCaptureModule, userModule, subscriptionModule, botMessageModule, notificationModule, exportModule, authModule, auditModule, syncModule, statementImportModule } = createModules();
     // Tombstones of the iOS app's copy older than 90 days (#480)
     const purged = await syncModule.purgeOldTombstones();
     if (purged > 0) logger.info('Old sync tombstones removed', { count: purged });
     // The API under /api and the web app on the root (#272: no X-Powered-By, no /webapp redirect)
     const app = createHttpApp(
-      buildServer(transactionModule, userModule, subscriptionModule, quickCaptureModule, { categoryModule, accountModule, fxModule, exportModule, authModule, auditModule, syncModule }),
+      buildServer(transactionModule, userModule, subscriptionModule, quickCaptureModule, { categoryModule, accountModule, fxModule, exportModule, authModule, auditModule, syncModule, statementImportModule }),
       path.join(__dirname, '../public/webapp')
     );
 

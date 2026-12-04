@@ -1,6 +1,6 @@
 # Module System
 
-`createModules()` (`src/appModules.ts`) возвращает **14 модулей приложения**, каждый с чётко определённой ответственностью. `CategoryModule` добавлен в FT-099, `AccountModule` — в FT-101, `FxModule` — в FT-102, `BotMessageModule` — в FT-122, `NotificationModule` — в FT-124, `ExportModule` — в FT-126, `AuthModule` — в FT-128, `AuditModule` — в FT-131, `SyncModule` — в #480, `QuickCaptureModule` — обёртка над текстовым разбором для `POST /api/quick-capture`. `OpenAIUsageModule` удалён в FT-174: его админские маршруты с января отвечали `401`, и их никто не вызывал. `BudgetModule` удалён в #264, `DebtModule` — в #265 (решение 2026-11-04) — ниже, «Бюджеты — удалены» и «Долги — удалены вне пути записи».
+`createModules()` (`src/appModules.ts`) возвращает **15 модулей приложения**, каждый с чётко определённой ответственностью. `CategoryModule` добавлен в FT-099, `AccountModule` — в FT-101, `FxModule` — в FT-102, `BotMessageModule` — в FT-122, `NotificationModule` — в FT-124, `ExportModule` — в FT-126, `AuthModule` — в FT-128, `AuditModule` — в FT-131, `SyncModule` — в #480, `StatementImportModule` — в #624, `QuickCaptureModule` — обёртка над текстовым разбором для `POST /api/quick-capture`. `OpenAIUsageModule` удалён в FT-174: его админские маршруты с января отвечали `401`, и их никто не вызывал. `BudgetModule` удалён в #264, `DebtModule` — в #265 (решение 2026-11-04) — ниже, «Бюджеты — удалены» и «Долги — удалены вне пути записи».
 
 Backend-дашборда больше нет (#205): `GET /api/dashboard/*` вместе с `DashboardService`, `DashboardController`, `AlertService` и платными insights удалён — его никто не вызывал. Главная читает свои маршруты (FT-111), аналитика — `/api/analytics` (FT-120).
 
@@ -23,6 +23,7 @@ graph TD
     AuM[AuthModule<br/>Web login through the bot]
     AuD[AuditModule<br/>Spending audit + goals]
     SyM[SyncModule<br/>iOS copy: GET /api/sync]
+    SIM[StatementImportModule<br/>TBC / Payme statements → operations]
 
     VM -->|depends on| TM
     VM -.->|frozen capture path, until #266| DeM
@@ -74,6 +75,7 @@ graph TD
 | **AuthModule** | Вход в браузере через бота (FT-128, Д4): одноразовая ссылка `t.me/<bot>?start=login_<token>` на 5 минут, «Подтвердить» / «Это не я» в боте, сессия браузера — httpOnly-cookie; `login_tokens` | Независимый; имена для `GET /api/auth/session` — из UserModule в контроллере; сессию читает `webSessionMiddleware` в Express | `authModule.ts` |
 | **AuditModule** | Ревизия трат и цели (FT-130 правила, FT-131 хранение): ревизия прошлого месяца открывается при первом запросе и хранит кандидатов с решениями (`audits`), «Готово» делает цели (`goals`) — лимит с дня ревизии, сравнение с теми же днями прошлого месяца, подписки «Уже отменено» / «Напомнить»; неразобранное приходит в следующую ревизию | TransactionModule (записи, первая запись, курс через сервис итогов FT-103) и CategoryModule через порт `AuditSources` (подключается в `createModules()`) | `auditModule.ts` |
 | **SyncModule** | Копия iOS без связи (#480): `GET /api/sync` — изменения после курсора телефона по номерам изменений (`sync_seq` от триггеров), одним снимком через соединение только для чтения, `checks` остатков и месяца, `reset`; уборка надгробий старше 90 дней при старте | AccountModule и CategoryModule до снимка (порт `SyncSources`: «Карта» и стартовые категории), внутри снимка — свои экземпляры репозиториев счетов, записей, настроек и курса над `SyncReadDataSource` | `syncModule.ts` |
+| **StatementImportModule** | Выписки банка (#449): `POST /api/statements/parse` — выписка TBC или выгрузка Payme (xlsx в теле, до 5 МБ) в один список операций `StatementOperation` с устойчивым `externalId` и предупреждения о нечитаемых строках (#624); в базу ничего не пишет. Сопоставление с записями (#625) и запись (#626) — следующие шаги | Независимый: читает только файл (свой разбор zip + XML, без зависимостей) | `statementImportModule.ts` |
 | **ExportModule** | «Скачать все записи» (FT-126): CSV всех неудалённых записей и перемещений — скачивание в браузере (`GET /api/export`) или файл в чат с ботом (`POST /api/export/chat`, `sendDocument`) | TransactionModule и AccountModule через порт `ExportSources` (подключается в `createModules()`); Bot API — по токену бота | `exportModule.ts` |
 
 ---
@@ -575,6 +577,28 @@ Apple Pay или задним числом придёт оплата между 
 
 ---
 
+## 14. StatementImportModule
+
+**Файл:** [`src/modules/statementImport/statementImportModule.ts`](../../../src/modules/statementImport/statementImportModule.ts)
+
+### Назначение
+Сверка по выписке (#449), шаг 1 — разбор файлов (#624). Форматы и нормализация —
+[`statement-import.md`](../07-data-flow/statement-import.md).
+
+### Состав
+- Домен: `statementOperation.ts` — общий тип операции `StatementOperation` и его поля (`StatementSource`,
+  `StatementDirection`, `StatementOperationKind`), его читают #625 и #626; `workbook.ts` — книга, сведённая к листам и
+  ячейкам, и порт `WorkbookReader`; `tbcStatement.ts`, `paymeStatement.ts` — разбор листов; `parseStatementWorkbook.ts` —
+  формат по содержимому; `operationIds.ts` — `externalId`; `statementCells.ts` — суммы, время, колонки, карта.
+- `ParseStatementUseCase` — читает, узнаёт, разбирает; в лог — только счётчики (#269).
+- `XlsxWorkbookReader` (`zipArchive.ts`, `spreadsheetXml.ts`) — xlsx без библиотек: zip через `zlib`, XML — поиском
+  элементов вперёд за линейное время; распаковка — 50 МБ на весь файл, каждая часть один раз; листы читаются лениво
+  (разбирается только узнанный); не больше 500 000 ячеек и колонки не дальше `XFD`.
+- `statementController.ts` — `POST /api/statements/parse`: `requireAuth` до чтения тела, `express.raw` до 5 МБ только на
+  этом маршруте; пользователь не создаётся и не ищется — база не меняется.
+
+---
+
 ## Backend-дашборд — удалён (#205)
 
 До #205 Express-слой собирал в `createDashboardRouter()` сервис `DashboardService` (сводка, insights, «Financial
@@ -672,8 +696,11 @@ export function createModules() {
   // 7. Копия iOS (#480): до снимка — списки, которые создают «Карту» и стартовые категории
   const syncModule = SyncModule.create({ accounts: accountModule.getBook(), categories: categoryModule.getCatalog() });
 
+  // 8. Выписки банка (#624): только разбор файла, без зависимостей
+  const statementImportModule = StatementImportModule.create();
+
   return { categoryModule, transactionModule, voiceModule, quickCaptureModule,
-    userModule, subscriptionModule, botMessageModule, notificationModule, syncModule };
+    userModule, subscriptionModule, botMessageModule, notificationModule, syncModule, statementImportModule };
 }
 ```
 
