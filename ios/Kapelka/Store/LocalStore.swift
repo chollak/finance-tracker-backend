@@ -262,7 +262,12 @@ actor LocalStore {
             )
         }
         // The rows removed still lie in the log's older frames: they go into the file, overwritten, and the log is cut
-        try database.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        // The rows are gone either way: a checkpoint that fails is logged, and the screens still hear of the erase
+        do {
+            try database.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        } catch {
+            Self.logger.error("Erase: the log not cut, \(String(describing: error), privacy: .public)")
+        }
         changed()
         return generation
     }
@@ -456,7 +461,12 @@ actor LocalStore {
             try opened.execute("PRAGMA user_version = \(StoreSchema.version)")
         }
         try opened.execute(StoreSchema.create)
+        // The log holds the rows of the pages until a checkpoint and stays on the disk while the file is open: it is kept
+        // out of the backups as the file is. Each opening: SQLite removes it at a clean close and makes it anew
         StoreFile.excludeFromBackup(fileURL)
+        for suffix in ["-wal", "-shm"] {
+            StoreFile.excludeFromBackup(URL(filePath: fileURL.path(percentEncoded: false) + suffix))
+        }
         connection = opened
         return opened
     }

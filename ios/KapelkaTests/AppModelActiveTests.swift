@@ -59,19 +59,43 @@ final class AppModelActiveTests {
         #expect(await transport.requests.first?.url?.path() == "/api/accounts")
     }
 
-    @Test("возврат на «Записи» — одна синхронизация: её начинает обновление вкладки, не приход приложения (#659)")
+    @Test("возврат на «Записи» — одна синхронизация: пока идёт обновление вкладки, приход приложения своей не начинает (#659)")
     func returnToRecordsSyncsOnce() async throws {
         let server = FakeSyncServer()
         let signIn = SignInHarness(service: Self.service)
         let queue = try QueueHarness(settings: TestSettings(configured: false))
         let journal = try JournalHarness()
         let model = AppModel(services: try Self.services(signIn: signIn.client, queue: queue, journal: journal, syncServer: server))
+        let gate = Gate()
+        await server.holdNext(at: gate)
 
-        model.screenChanged(recordsOnScreen: true)
+        let refresh = try #require(model.screenChanged(recordsOnScreen: true))
         #expect(await eventually { await server.queries().count == 1 })
         await model.appBecameActive()
 
-        #expect(await !eventually(timeout: .milliseconds(300)) { await server.queries().count > 1 })
+        // Its own synchronisation would join the one held: none does
+        #expect(await !eventually(timeout: .milliseconds(300)) { await model.services.copy.sync.joined > 0 })
+        gate.open()
+        await refresh.value
+        #expect(await server.queries().count == 1)
+    }
+
+    @Test("возврат из Пункта управления на открытые «Записи» — синхронизация, как до #659")
+    func returnWithoutLeavingSyncs() async throws {
+        let server = FakeSyncServer()
+        let signIn = SignInHarness(service: Self.service)
+        let queue = try QueueHarness(settings: TestSettings(configured: false))
+        let journal = try JournalHarness()
+        let model = AppModel(services: try Self.services(signIn: signIn.client, queue: queue, journal: journal, syncServer: server))
+        let refresh = try #require(model.screenChanged(recordsOnScreen: true))
+        await refresh.value
+        #expect(await server.queries().count == 1)
+
+        // inactive → active: «Записи» stayed on screen, no refresh started
+        #expect(model.screenChanged(recordsOnScreen: true) == nil)
+        await model.appBecameActive()
+
+        #expect(await eventually { await server.queries().count == 2 })
     }
 
     @Test("приход приложения не на «Записях» — синхронизирует сам (#481)")

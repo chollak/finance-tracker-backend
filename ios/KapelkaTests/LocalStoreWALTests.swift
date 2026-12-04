@@ -23,6 +23,43 @@ struct LocalStoreWALTests {
         #expect(FileManager.default.fileExists(atPath: log.path(percentEncoded: false)))
     }
 
+    @Test("файл, журнал WAL и его индекс — не в бэкапе iCloud: в журнале строки страниц")
+    func logOutOfBackups() async throws {
+        let harness = try StoreHarness()
+        try await harness.seeded()
+
+        for name in ["store.sqlite", "store.sqlite-wal", "store.sqlite-shm"] {
+            let values = try harness.folder.appending(path: name).resourceValues(forKeys: [.isExcludedFromBackupKey])
+            #expect(values.isExcludedFromBackup == true, "\(name)")
+        }
+    }
+
+    @Test("строка страницы не записалась — курсор и остальные строки страницы остаются как были")
+    func pageWithCursorIsOneTransaction() async throws {
+        let harness = try StoreHarness()
+        try await harness.seeded()
+        // Another connection to the same file: a row named «boom» cannot be inserted
+        let other = try SQLiteConnection(fileURL: harness.folder.appending(path: "store.sqlite"))
+        try other.execute("""
+            CREATE TRIGGER boom BEFORE INSERT ON records WHEN NEW.id = 'boom'
+            BEGIN SELECT RAISE(ABORT, 'boom'); END
+            """)
+
+        await #expect(throws: StoreError.self) {
+            try await harness.store.apply(
+                SyncPage(
+                    epoch: "epoch-1",
+                    cursor: 20,
+                    transactions: [CopyFixtures.record("ok", seq: 11), CopyFixtures.record("boom", seq: 12)]
+                ),
+                owner: CopyFixtures.owner, generation: 0, at: Date()
+            )
+        }
+
+        #expect(try await harness.store.meta().cursor == 10)
+        #expect(try await harness.store.record("ok") == nil)
+    }
+
     @Test("стереть — ни в файле, ни в журнале не остаётся байтов стёртой записи")
     func eraseLeavesNothing() async throws {
         let harness = try StoreHarness()

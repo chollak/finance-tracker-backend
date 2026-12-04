@@ -158,23 +158,32 @@ final class AppModel {
         Task { [auth] in await auth.learnAccount() }
         Task { [journal = services.journal] in await journal.tidy() }
         await services.queue.flush()
-        // The copy comes up to the server when the app comes on screen (#481): at most once in 10 s by itself. With
-        // «Записи» on screen their refresh is that synchronisation (`screenChanged`): one run, one read of the copy
-        guard !recordsOnScreen else { return }
+        // The copy comes up to the server when the app comes on screen (#481): at most once in 10 s by itself. The
+        // refresh of «Записи» the return started (`screenChanged`) is that synchronisation: one run, one read of the
+        // copy. Back from Control Center or a system alert «Записи» never left the screen, nothing was started — the
+        // synchronisation goes from here, as before #659
+        guard recordsRefresh == nil else { return }
         Task { [sync = services.copy.sync] in await sync.sync() }
     }
 
-    /// «Записи» are on screen in the active app (`AppNavigation.recordsOnScreen`).
-    @ObservationIgnored private var recordsOnScreen = false
+    /// The refresh of «Записи» `screenChanged` started, until it is over.
+    @ObservationIgnored private var recordsRefresh: Task<Void, Never>?
 
     /// The one trigger of the refresh when the screen changes (#659): «Записи» just opened, or the app came back to
-    /// them — their refresh brings the copy up to the server; `appBecameActive` then starts no synchronisation of its
-    /// own. Off «Записи» nothing is asked here.
-    func screenChanged(recordsOnScreen onScreen: Bool) {
-        recordsOnScreen = onScreen
-        if records.setOnScreen(onScreen) {
-            records.startRefresh()
+    /// them from the background — their refresh brings the copy up to the server, and `appBecameActive` starts no
+    /// synchronisation of its own while it runs. Off «Записи» nothing is asked here. The refresh started, for a test.
+    @discardableResult
+    func screenChanged(recordsOnScreen onScreen: Bool) -> Task<Void, Never>? {
+        guard records.setOnScreen(onScreen) else { return nil }
+        let run = records.startRefresh()
+        recordsRefresh = run
+        Task { [weak self] in
+            await run.value
+            if self?.recordsRefresh == run {
+                self?.recordsRefresh = nil
+            }
         }
+        return run
     }
 
     /// «Записать трату» taken by the screen: the first press listens, a press while listening ends the phrase. Their
