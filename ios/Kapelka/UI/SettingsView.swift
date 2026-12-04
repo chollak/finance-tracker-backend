@@ -45,6 +45,8 @@ struct SettingsView: View {
             )
         }
         .tint(.primary)
+        // Typed and not saved: only «Отмена» drops it, as the record's card does (`ios/UX.md`)
+        .interactiveDismissDisabled(draft.isChanged)
         // Once per opening, from Keychain (#284)
         .onAppear { draft.hasToken = model.hasToken }
         // With the saved address and token: the fields count from «Сохранить»

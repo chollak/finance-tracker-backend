@@ -70,7 +70,7 @@ struct SettingsScreenshotTests {
                 let theme = style == .dark ? "Dark" : ""
                 try await shot(screen, style: style, type: .large, height: tall,
                                to: folder.appending(path: "\(name)\(theme).png"))
-                try await shot(screen, style: style, type: .accessibility3, height: tall * 2.6,
+                try await shot(screen, style: style, type: .accessibility3, height: min(tall * 2.6, 2_600),
                                to: folder.appending(path: "\(name)\(theme)Large.png"))
             }
         }

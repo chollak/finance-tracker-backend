@@ -22,9 +22,18 @@ final class SettingsDraft {
     /// The token's field is UIKit's (#338): `@FocusState` does not reach it.
     var tokenFocused = false
 
+    /// The address as the sheet opened with it.
+    @ObservationIgnored private let savedAddress: String
+
     init(address: String, hasToken: Bool) {
         self.address = address
+        savedAddress = address
         self.hasToken = hasToken
+    }
+
+    /// An address or a token typed and not saved: a swipe down does not close the sheet over them (`ios/UX.md`).
+    var isChanged: Bool {
+        address != savedAddress || !token.isEmpty
     }
 
     var tokenPlaceholder: String {

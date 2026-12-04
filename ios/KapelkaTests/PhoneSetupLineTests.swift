@@ -69,4 +69,16 @@ struct SettingsDraftTests {
         #expect(SettingsDraft(address: "", hasToken: true).tokenPlaceholder
             == "Сохранён — вставьте новый, чтобы заменить")
     }
+
+    @Test("несохранённые адрес или токен держат лист от свайпа")
+    func changedHoldsTheSheet() {
+        let draft = SettingsDraft(address: "https://a.ts.net", hasToken: true)
+        #expect(!draft.isChanged)
+        draft.address = "https://b.ts.net"
+        #expect(draft.isChanged)
+        draft.address = "https://a.ts.net"
+        #expect(!draft.isChanged)
+        draft.token = "abc"
+        #expect(draft.isChanged)
+    }
 }
