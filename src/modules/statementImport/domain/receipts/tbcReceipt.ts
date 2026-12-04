@@ -1,6 +1,6 @@
 import { kindOfWords } from '../operationKind';
 import { parseLocalDateTime } from '../statementCells';
-import { amountAfter, cardOfText, ReceiptDocument, valueAfter } from './receiptDocument';
+import { cardOfText, ReceiptDocument, sumsOfText, valueAfter } from './receiptDocument';
 import { ReceiptCard, ReceiptRule } from './receiptRule';
 
 /**
@@ -52,8 +52,8 @@ export const tbcReceipt: ReceiptRule = {
 
 /** An amount after the label in sums; null when the receipt writes it in another currency — an operation is in sums. */
 function sumsAfter(doc: ReceiptDocument, labels: readonly RegExp[]): number | null {
-  const currency = /(?<![A-Za-z])([A-Z]{3})(?![A-Za-z])/.exec(valueAfter(doc, labels) ?? '')?.[1];
-  return currency === undefined || currency === 'UZS' ? amountAfter(doc, labels) : null;
+  const value = valueAfter(doc, labels);
+  return value === null ? null : sumsOfText(value);
 }
 
 type Side = 'from' | 'to';

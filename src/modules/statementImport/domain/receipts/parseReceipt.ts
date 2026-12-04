@@ -4,6 +4,7 @@ import { StatementOperation, StatementStatus } from '../statementOperation';
 import { alifReceipt } from './alifReceipt';
 import { paymeReceipt } from './paymeReceipt';
 import { tbcReceipt } from './tbcReceipt';
+import { uzumTransferReceipt } from './uzumTransferReceipt';
 import { ReceiptDocument, receiptDocumentOf } from './receiptDocument';
 import { ReceiptBank, ReceiptFields, ReceiptRule } from './receiptRule';
 import { uzumReceipt } from './uzumReceipt';
@@ -12,7 +13,7 @@ import { uzumReceipt } from './uzumReceipt';
  * The banks' rules, tried in this order: those that know the text by their own labels, then those that only see their
  * name in it (`candidateRules`). A new bank is one more file here, with its test (docs/knowledge-base/07-data-flow/statement-import.md, «Чек банка»).
  */
-export const RECEIPT_RULES: readonly ReceiptRule[] = [paymeReceipt, uzumReceipt, alifReceipt, tbcReceipt];
+export const RECEIPT_RULES: readonly ReceiptRule[] = [paymeReceipt, uzumTransferReceipt, uzumReceipt, alifReceipt, tbcReceipt];
 
 /** What the phone sends at most: a receipt is a page, a few hundred characters; Vision's text of a long screenshot — a few thousand. */
 export const RECEIPT_TEXT_MAX_LENGTH = 20000;
@@ -66,7 +67,7 @@ const BANK_NAMES: Record<ReceiptBank, string> = { payme: 'Payme', uzum: 'Uzum', 
  *   `purchase` for a payment;
  * - a transfer to a card also gives the credit of that card (`…:to`): when the user picks an account for it too, the
  *   review pairs the two into a move between own accounts; when the card is a stranger's, the phone leaves it out;
- * - a transfer between own cards (TBC's «Перевод между своими картами») — both as `own_transfer`: no question, a move;
+ * - a transfer between own cards (TBC's «Перевод между своими картами», Uzum Bank's of one holder) — both as `own_transfer`: no question, a move;
  * - the fee, when the total is above the amount (`…:fee`), is a purchase of its own: the pair stays equal.
  */
 export function operationsOfReceipt(fields: ReceiptFields): StatementOperation[] {
@@ -96,7 +97,7 @@ export function operationsOfReceipt(fields: ReceiptFields): StatementOperation[]
       ...common,
       externalId: `${base}:to`,
       cardLast4: fields.to.last4,
-      amountMinor: fields.amountMinor,
+      amountMinor: fields.creditMinor ?? fields.amountMinor,
       direction: 'credit',
       kind: transferKind,
       merchant: fields.from?.name ?? '',

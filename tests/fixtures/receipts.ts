@@ -215,4 +215,48 @@ export const RECEIPTS = {
     'Дата/Время транзакции:',
     '2026-12-01 10:15:30',
   ].join('\n'),
+
+  /**
+   * Uzum Bank, a transfer from the app's «Поделиться или сохранить» (#650): a PDF with English labels, as the phone
+   * makes it rows — label\tvalue. Its file name ends with «_uzum.pdf», as the payment's does.
+   */
+  uzumTransfer: [
+    'Sender\t860012******1111',
+    'Sender name\tIVANOV IVAN',
+    'Receiver\t986010******3333',
+    'Receiver name\tPETROV PETR',
+    'Transaction ID\t0A1B2C3D-4E5F-6071-8293-A4B5C6D7E8F9',
+    'Transaction date\t02.12.2026 18:40:05',
+    'Received date\t02.12.2026 18:40:07',
+    'Receiver fee\t0.00 UZS',
+    'Receiver amount\t125,000.50 UZS',
+    'Sender fee\t0.00 UZS',
+    'Sender amount\t125,000.50 UZS',
+  ].join('\n'),
+
+  /** The same Uzum Bank transfer as PDFKit draws it without rows: every label, then every value. */
+  uzumTransferColumns: [
+    'Sender',
+    'Sender name',
+    'Receiver',
+    'Receiver name',
+    'Transaction ID',
+    'Transaction date',
+    'Received date',
+    'Receiver fee',
+    'Receiver amount',
+    'Sender fee',
+    'Sender amount',
+    '860012******1111',
+    'IVANOV IVAN',
+    '986010******3333',
+    'PETROV PETR',
+    '0A1B2C3D-4E5F-6071-8293-A4B5C6D7E8F9',
+    '02.12.2026 18:40:05',
+    '02.12.2026 18:40:07',
+    '0.00 UZS',
+    '125,000.50 UZS',
+    '0.00 UZS',
+    '125,000.50 UZS',
+  ].join('\n'),
 };
