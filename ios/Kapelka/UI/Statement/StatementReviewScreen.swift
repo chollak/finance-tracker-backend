@@ -36,6 +36,9 @@ struct StatementReviewScreen: View {
             StatementQuestionSheet(question: question, book: flow.book, done: { answer in
                 apply(answer, to: question)
                 self.question = nil
+            }, clear: {
+                flow.clear(question.id)
+                self.question = nil
             }, close: { self.question = nil })
         }
     }
@@ -106,17 +109,20 @@ struct StatementReviewScreen: View {
 
     private func newRow(_ item: StatementReview.New) -> some View {
         let chosen = flow.decisions.categories[item.operation.externalId]
+        let skipped = flow.decisions.answers[item.operation.externalId] == .skip
         let own = flow.book.category(chosen)
         let name = own?.name ?? item.category.name
         let sure = chosen != nil || item.category.sure
         let color = own?.color ?? item.category.color
+        let mark: StatementMark = skipped ? .symbol("minus") : sure ? .letter(StatementText.letter(name), color: color) : .question
+        let said = skipped ? "Не запишу" : "\(name)\(sure ? "" : "?") · \(flow.book.name(of: item.accountId))"
         return Button {
-            question = .new(item, categoryId: chosen ?? item.category.id)
+            question = .new(item, categoryId: chosen, skipped: skipped)
         } label: {
             StatementRow(
-                mark: sure ? .letter(StatementText.letter(name), color: color) : .question,
+                mark: mark,
                 title: StatementText.title(of: item.operation),
-                caption: "\(name)\(sure ? "" : "?") · \(flow.book.name(of: item.accountId)) · \(StatementText.day(item.operation.day))"
+                caption: "\(said) · \(StatementText.day(item.operation.day))"
             ) {
                 StatementAmount(text: StatementText.signed(item.operation), isIncome: item.operation.isCredit)
             }
