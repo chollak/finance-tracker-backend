@@ -44,19 +44,19 @@ describe('POST /api/statements/parse (#624)', () => {
     const res = await send(fixture('tbc-statement.xlsx'));
     expect(res.status).toBe(200);
     expect(res.body.data.source).toBe('tbc');
-    expect(res.body.data.operations).toHaveLength(9);
+    expect(res.body.data.operations).toHaveLength(13);
     expect(res.body.data.operations[0]).toMatchObject({
-      source: 'tbc', cardLast4: '0042', occurredAt: '2026-11-08T08:02:00+05:00', amountMinor: 170000, currency: 'UZS',
+      source: 'tbc', externalId: 'tbc:4000000001', cardLast4: '0042', occurredAt: '2026-11-08T08:02:00+05:00', amountMinor: 170000, currency: 'UZS',
       direction: 'debit', kind: 'purchase', merchant: 'DEMO METRO', pending: false,
     });
-    expect(res.body.data.warnings).toEqual([{ row: 16, code: 'no_date' }]);
+    expect(res.body.data.warnings).toEqual([{ row: 19, code: 'no_date' }]);
   });
 
   it('takes the xlsx content type too, and tells a Payme export by its content', async () => {
     const res = await send(fixture('payme-cheques.xlsx'), { 'Content-Type': XLSX });
     expect(res.status).toBe(200);
     expect(res.body.data.source).toBe('payme');
-    expect(res.body.data.operations).toHaveLength(3);
+    expect(res.body.data.operations).toHaveLength(5);
   });
 
   it('refuses a workbook it does not know and a file that is not one with 400 and the reason', async () => {

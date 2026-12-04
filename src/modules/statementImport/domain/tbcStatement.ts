@@ -1,6 +1,6 @@
-import { StatementDirection, StatementOperationKind, StatementWarningCode } from './statementOperation';
+import { StatementDirection, StatementOperationKind } from './statementOperation';
 import {
-  cardLast4Of, cellAt, cellText, findColumn, normalizeText, occurredAtFromUtc, parseAmount, parseLocalDateTime,
+  cardLast4Of, cellAt, cellText, cleanText, findColumn, normalizeText, occurredAtFromUtc, parseAmount, parseLocalDateTime,
   ParsedAmount, roundMajor, toMinorUnits,
 } from './statementCells';
 import { kindOfWords } from './operationKind';
@@ -9,10 +9,10 @@ import { OperationWithoutId } from './operationIds';
 import { CellValue, SheetRow, WorkbookSheet } from './workbook';
 
 /**
- * A TBC card statement (#624): `Statement.xlsx`, sheet «Card Statement», the header in row 6 (#449). Times are UTC;
- * «Фактическая сумма» is what left the card in sums and is what is written, «Сумма транзакции» is in the currency of
- * the purchase. The header names below are those of #449 and the likely neighbours of each: the parser was written
- * without a real statement in the repository.
+ * A TBC card statement (#624): `Statement.xlsx`, sheet «Card Statement». Rows 1–5 are the bank's header — «История
+ * транзакций по карте **** **** **** NNNN» names the card — row 6 the columns, the last rows an empty one and a total.
+ * Every cell is text: amounts as «1234.56 KZT», times as «DD.MM.YYYY HH:MM:SS» in UTC. The column names are those of
+ * the real file (PR #631, «Прогон на настоящих файлах»); the neighbours after each are kept for a renamed column.
  */
 
 export const TBC_SHEET_NAME = 'card statement';
@@ -20,15 +20,20 @@ export const TBC_SHEET_NAME = 'card statement';
 export const TBC_ACTUAL_AMOUNT = ['фактическая сумма'];
 
 const COLUMNS = {
-  date: ['дата транзакции', 'дата операции', 'дата и время транзакции', 'дата и время', 'дата'],
-  postedDate: ['дата обработки', 'дата проведения', 'дата списания'],
-  description: ['описание', 'описание операции', 'детали', 'детали операции', 'назначение платежа', 'место операции', 'мерчант'],
-  type: ['тип транзакции', 'тип операции', 'тип'],
-  amount: ['сумма транзакции', 'сумма операции', 'сумма'],
-  currency: ['валюта транзакции', 'валюта операции', 'валюта'],
+  bankId: ['id транзакции'],
+  /** «Расходы» / «Доходы». */
+  side: ['тип операции'],
+  /** «Транзакция по карте», «Перевод между своими картами», «Снятие наличных»… */
+  transactionType: ['transactiontype', 'тип транзакции'],
+  amount: ['сумма транзакции', 'сумма операции'],
   actual: TBC_ACTUAL_AMOUNT,
-  status: ['статус', 'статус транзакции', 'статус операции'],
-  card: ['номер карты', 'карта'],
+  /** Not «Дата обработки»: it is often empty and is not the moment of the operation. */
+  date: ['дата/время транзакции', 'дата и время транзакции', 'дата транзакции', 'дата операции'],
+  recipient: ['имя получателя'],
+  sender: ['имя отправителя'],
+  company: ['компания', 'мерчант'],
+  status: ['статус', 'статус транзакции'],
+  card: ['номер карты'],
 } as const;
 
 type Columns = { [name in keyof typeof COLUMNS]: number };
@@ -36,7 +41,7 @@ type Columns = { [name in keyof typeof COLUMNS]: number };
 const OPERATION_CURRENCY = 'UZS';
 const PENDING = /^ожида/;
 
-/** The card named above the header (`Карта | 4400 00** **** 0042`): a masked number, its last four digits. */
+/** The card named above the header («История транзакций по карте **** **** **** 0042»): its last four digits. */
 function cardAboveHeader(rows: SheetRow[], header: SheetRow): string | null {
   for (const row of rows) {
     if (row.number >= header.number) break;
@@ -46,15 +51,17 @@ function cardAboveHeader(rows: SheetRow[], header: SheetRow): string | null {
   return null;
 }
 
-function isPending(cells: CellValue[], columns: Columns): boolean {
-  if (PENDING.test(normalizeText(cellAt(cells, columns.status)))) return true;
-  return cells.some(cell => normalizeText(cell) === 'ожидается');
+/**
+ * A row of the operations, not the empty one or the total under them: it has an id, a time or a type. A row with
+ * only amounts is the total.
+ */
+function isOperationRow(cells: CellValue[], columns: Columns): boolean {
+  if (isBlankRow(cells)) return false;
+  return [columns.bankId, columns.date, columns.side, columns.transactionType].some(column => cellText(cellAt(cells, column)) !== '');
 }
 
-/** The purchase currency: its own column, or a code written in the amount cell. */
-function purchaseCurrency(cells: CellValue[], columns: Columns, amount: ParsedAmount | null): string | null {
-  const column = cellText(cellAt(cells, columns.currency)).toUpperCase();
-  if (/^[A-Z]{3}$/.test(column)) return column;
+/** The purchase currency: the code in «Сумма транзакции» («5000.00 KZT»). */
+function purchaseCurrency(amount: ParsedAmount | null): string | null {
   return amount?.currency ?? null;
 }
 
@@ -62,42 +69,56 @@ function purchaseCurrency(cells: CellValue[], columns: Columns, amount: ParsedAm
  * The sum to write: «Фактическая сумма»; a row without it yet (often «Ожидается») takes «Сумма транзакции» when that is
  * in sums already — a purchase in another currency has no sum before the bank converts it.
  */
-function amountInSums(actual: ParsedAmount | null, amount: ParsedAmount | null, currency: string | null): number | null {
-  if (actual && actual.value !== 0) return actual.value;
+function amountInSums(actual: ParsedAmount | null, amount: ParsedAmount | null): number | null {
+  if (actual && actual.value !== 0 && (actual.currency === null || actual.currency === OPERATION_CURRENCY)) return actual.value;
+  const currency = purchaseCurrency(amount);
   if (amount && amount.value !== 0 && (currency === null || currency === OPERATION_CURRENCY)) return amount.value;
   return null;
 }
 
+/** «Расходы» / «Доходы»; without the column, the sign of the sum. Null when the column says something else. */
+function directionOf(cells: CellValue[], columns: Columns, sums: number): StatementDirection | null {
+  if (columns.side < 0) return sums < 0 ? 'debit' : 'credit';
+  const side = normalizeText(cellAt(cells, columns.side));
+  if (/расход|списан/.test(side)) return 'debit';
+  if (/доход|поступ|зачисл/.test(side)) return 'credit';
+  return null;
+}
+
 function kindOf(cells: CellValue[], columns: Columns, direction: StatementDirection): StatementOperationKind {
-  const type = cellText(cellAt(cells, columns.type));
-  const description = cellText(cellAt(cells, columns.description));
-  const named = kindOfWords(type, description);
-  if (named) return named;
-  // A type the parser does not know (a cash withdrawal, a fee) is asked about; without a type column a spending is a purchase
-  if (columns.type >= 0) return 'other';
+  // A type the parser does not know is asked about; without the column a spending is a purchase
+  if (columns.transactionType >= 0) return kindOfWords(cellText(cellAt(cells, columns.transactionType))) ?? 'other';
   return direction === 'debit' ? 'purchase' : 'other';
 }
 
-function warning(row: SheetRow, code: StatementWarningCode): RowOutcome {
-  return { warning: { row: row.number, code } };
+/** The shop («Компания»); a transfer has none — the person it went to or came from. */
+function merchantOf(cells: CellValue[], columns: Columns, direction: StatementDirection): string {
+  const company = cleanText(cellAt(cells, columns.company));
+  const recipient = cleanText(cellAt(cells, columns.recipient));
+  const sender = cleanText(cellAt(cells, columns.sender));
+  return company || (direction === 'debit' ? recipient || sender : sender || recipient);
 }
 
 function parseRow(row: SheetRow, columns: Columns, date1904: boolean, cardLast4: string | null): RowOutcome {
   const { cells } = row;
-  if (isBlankRow(cells)) return 'skip';
+  if (!isOperationRow(cells, columns)) return 'skip';
 
-  const time = parseLocalDateTime(cellAt(cells, columns.date), date1904) ?? parseLocalDateTime(cellAt(cells, columns.postedDate), date1904);
-  if (!time) return warning(row, 'no_date');
+  const time = parseLocalDateTime(cellAt(cells, columns.date), date1904);
+  if (!time) return { warning: { row: row.number, code: 'no_date' } };
 
   const amount = parseAmount(cellAt(cells, columns.amount));
-  const currency = purchaseCurrency(cells, columns, amount);
-  const sums = amountInSums(parseAmount(cellAt(cells, columns.actual)), amount, currency);
-  if (sums === null) return warning(row, 'no_amount');
+  const sums = amountInSums(parseAmount(cellAt(cells, columns.actual)), amount);
+  if (sums === null) return { warning: { row: row.number, code: 'no_amount' } };
 
-  const direction: StatementDirection = sums < 0 ? 'debit' : 'credit';
+  const direction = directionOf(cells, columns, sums);
+  if (!direction) return { warning: { row: row.number, code: 'no_direction' } };
+
+  const currency = purchaseCurrency(amount);
   const foreign = currency !== null && currency !== OPERATION_CURRENCY && amount !== null && amount.value !== 0;
+  const bankId = cellText(cellAt(cells, columns.bankId));
   const operation: OperationWithoutId = {
     source: 'tbc',
+    ...(bankId && { bankId }),
     cardLast4: cardLast4Of(cellAt(cells, columns.card)) ?? cardLast4,
     occurredAt: occurredAtFromUtc(time),
     amountMinor: toMinorUnits(sums),
@@ -105,8 +126,8 @@ function parseRow(row: SheetRow, columns: Columns, date1904: boolean, cardLast4:
     ...(foreign && { originalAmount: roundMajor(amount.value), originalCurrency: currency }),
     direction,
     kind: kindOf(cells, columns, direction),
-    merchant: cellText(cellAt(cells, columns.description)),
-    pending: isPending(cells, columns),
+    merchant: merchantOf(cells, columns, direction),
+    pending: PENDING.test(normalizeText(cellAt(cells, columns.status))),
   };
   return { operation };
 }

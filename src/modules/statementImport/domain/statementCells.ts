@@ -37,6 +37,11 @@ export function normalizeText(value: CellValue): string {
     .trim();
 }
 
+/** Text to show: every run of whitespace (a line break, a trailing tab) as one space, trimmed. */
+export function cleanText(value: CellValue): string {
+  return cellText(value).replace(/\s+/g, ' ');
+}
+
 /** The cell as trimmed text; a number as written. */
 export function cellText(value: CellValue): string {
   return value === null ? '' : String(value).trim();
@@ -91,6 +96,27 @@ export function parseLocalDateTime(value: CellValue, date1904: boolean): DateTim
   }
   const text = cellText(value);
   return text ? partsOfText(text) : null;
+}
+
+export interface TimeOfDay {
+  hour: number;
+  minute: number;
+  second: number;
+}
+
+const TIME_OF_DAY = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/;
+
+/** A time-of-day cell (Payme's «Время платежа»): text `HH:MM[:SS]` or Excel's fraction of a day. Null for anything else. */
+export function parseTimeOfDay(value: CellValue): TimeOfDay | null {
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value) || value < 0 || value >= 1) return null;
+    const seconds = Math.round(value * 86400) % 86400;
+    return { hour: Math.floor(seconds / 3600), minute: Math.floor((seconds % 3600) / 60), second: seconds % 60 };
+  }
+  const match = TIME_OF_DAY.exec(cellText(value));
+  if (!match) return null;
+  const [hour, minute, second] = [Number(match[1]), Number(match[2]), Number(match[3] ?? 0)];
+  return hour < 24 && minute < 60 && second < 60 ? { hour, minute, second } : null;
 }
 
 const pad = (value: number, length = 2) => String(value).padStart(length, '0');

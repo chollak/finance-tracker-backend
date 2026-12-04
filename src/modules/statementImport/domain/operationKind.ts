@@ -3,14 +3,18 @@ import { normalizeText } from './statementCells';
 
 /**
  * The kind of a row by the words of its type and description (#624, #449 «Что известно о форматах»). The order
- * matters: «Перевод между своими картами» is a transfer between own cards before it is any «перевод».
+ * matters: «Перевод между своими картами» is a transfer between own cards before it is any «перевод», «Выдача наличных»
+ * is cash before it is a payment.
  */
 const KIND_WORDS: ReadonlyArray<[StatementOperationKind, RegExp]> = [
   ['own_transfer', /между своими/],
   ['deposit_transfer', /депозит/],
+  ['cash_withdrawal', /наличн/],
+  ['cashback', /кэшб[эе]к|кешб[эе]к|cashback/],
   ['interest', /вознагражден|процент/],
   ['card_transfer', /номер(ом)? карты|перевод/],
-  ['purchase', /покупк|оплат|\bpos\b/],
+  // TBC's «Транзакция по карте», «Онлайн-транзакция»; Payme's «Покупка», «Оплата …»
+  ['purchase', /транзакция|покупк|оплат|\bpos\b/],
 ];
 
 /** The kind the words name, or null when they name none. */

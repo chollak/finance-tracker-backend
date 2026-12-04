@@ -1,8 +1,8 @@
 import { createHash } from 'crypto';
 import { StatementOperation } from './statementOperation';
 
-/** An operation before its id: what the parsers build. */
-export type OperationWithoutId = Omit<StatementOperation, 'externalId'>;
+/** An operation before its id, as the parsers build it: with the bank's own id when the file has one. */
+export type OperationWithoutId = Omit<StatementOperation, 'externalId'> & { bankId?: string };
 
 /** 80 bits of SHA-256: no two rows of one user's statements will meet. */
 const HASH_HEX_LENGTH = 20;
@@ -19,16 +19,19 @@ function rowKey(op: OperationWithoutId): string {
 }
 
 /**
- * Stable ids for the operations of one file (#624): `<source>:<hash>:<n>`, `n` counting equal rows in file order. The
- * same file loaded again, or a longer one with the same rows, gives the same ids. Neither TBC nor Payme writes an id of
- * its own into the file, so the hash stands for it.
+ * Stable ids for the operations of one file (#624). The bank's own id when the file has one (TBC's «ID транзакции»):
+ * `tbc:<id>`, and `tbc:<id>:2` should the file hold it twice. Otherwise (Payme) `<source>:<hash>:<n>`, `n` counting
+ * equal rows in file order. The same file loaded again, or a longer one with the same rows, gives the same ids.
  */
 export function withExternalIds(operations: OperationWithoutId[]): StatementOperation[] {
   const seen = new Map<string, number>();
-  return operations.map(op => {
-    const hash = createHash('sha256').update(rowKey(op)).digest('hex').slice(0, HASH_HEX_LENGTH);
-    const repeat = (seen.get(hash) ?? 0) + 1;
-    seen.set(hash, repeat);
-    return { ...op, externalId: `${op.source}:${hash}:${repeat}` };
+  return operations.map(({ bankId, ...op }) => {
+    const base = bankId
+      ? `${op.source}:${bankId}`
+      : `${op.source}:${createHash('sha256').update(rowKey(op)).digest('hex').slice(0, HASH_HEX_LENGTH)}`;
+    const repeat = (seen.get(base) ?? 0) + 1;
+    seen.set(base, repeat);
+    const suffix = bankId ? (repeat > 1 ? `:${repeat}` : '') : `:${repeat}`;
+    return { ...op, externalId: `${base}${suffix}` };
   });
 }

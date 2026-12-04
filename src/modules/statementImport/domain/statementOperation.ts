@@ -13,24 +13,29 @@ export type StatementDirection = 'debit' | 'credit';
  * What the row is, as the bank names it:
  * - `purchase` — a payment at a shop or for a service;
  * - `own_transfer` — «Перевод между своими картами»: a move between the user's own cards, not a spending;
- * - `deposit_transfer` — «Перевод средств с депозита»: a move from a deposit;
+ * - `deposit_transfer` — «Перевод средств с депозита» / «на депозит»: a move from or to a deposit;
  * - `card_transfer` — «Перевод с номером карты», Payme's «Перевод на карту / с карты»: money to or from a card number,
  *   a person's or the user's own — the user is asked;
+ * - `cash_withdrawal` — «Снятие наличных», Payme's «Выдача наличных»: money from the card to cash, a move to the
+ *   cash account rather than a spending;
+ * - `cashback` — «Кэшбэк за покупки»: money back from the bank, an income;
  * - `interest` — «Вознаграждение на остаток»: interest on the balance;
  * - `other` — a row of a type the parser does not know: the user is asked.
  */
-export type StatementOperationKind = 'purchase' | 'own_transfer' | 'deposit_transfer' | 'card_transfer' | 'interest' | 'other';
+export type StatementOperationKind =
+  | 'purchase' | 'own_transfer' | 'deposit_transfer' | 'card_transfer' | 'cash_withdrawal' | 'cashback' | 'interest' | 'other';
 
 export const STATEMENT_OPERATION_KINDS: readonly StatementOperationKind[] = [
-  'purchase', 'own_transfer', 'deposit_transfer', 'card_transfer', 'interest', 'other',
+  'purchase', 'own_transfer', 'deposit_transfer', 'card_transfer', 'cash_withdrawal', 'cashback', 'interest', 'other',
 ];
 
 export interface StatementOperation {
   source: StatementSource;
   /**
-   * The same row of a file loaded again gets the same id: `<source>:<hash of the row's meaningful fields>:<n>`, where
-   * `n` counts equal rows within the file (two coffees at the same minute are `:1` and `:2`). Not the bank's id: neither
-   * file has one. «Ожидается» is not part of the hash, so a row keeps its id once posted — while its amount stays.
+   * The same row of a file loaded again gets the same id. TBC writes its own («ID транзакции»): `tbc:<id>`, `tbc:<id>:2`
+   * for the id met again in the file. Payme writes none: `<source>:<hash of the row's meaningful fields>:<n>`, where `n`
+   * counts equal rows within the file (two coffees at the same minute are `:1` and `:2`); «Ожидается» is not part of
+   * the hash, so a row keeps its id once posted — while its amount stays.
    */
   externalId: string;
   /** The last four digits of the card, never more; null when the file does not name the card. */

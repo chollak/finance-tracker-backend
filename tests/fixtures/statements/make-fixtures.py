@@ -1,6 +1,10 @@
 """
-Synthetic statements for tests/statementParse.test.ts (#624): every card number, shop and amount here is made up.
+Synthetic statements for tests/statementParse.test.ts (#624): every card number, shop, name and amount here is made up.
 Real statements never go into the repository.
+
+The layout — the names of the columns, the form of the values, the `x:` namespace prefix of the TBC file, its five
+rows of bank header — is that of the real files as the coordinator read it off them (PR #631, «Прогон на настоящих
+файлах»); only the layout, never a value.
 
 Written with Python's own zipfile rather than by the server's reader's counterpart, so the reader is checked against
 another writer. Run from the repository root when the data below changes:
@@ -16,6 +20,7 @@ from xml.sax.saxutils import escape
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FIXED_DATE = (2026, 12, 1, 0, 0, 0)
+MAIN_NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
 
 CONTENT_TYPES = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
@@ -38,11 +43,17 @@ WORKBOOK_RELS = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 </Relationships>"""
 
 
-def workbook(sheet_name):
+def ns(prefix):
+    """The main namespace: the default one, or bound to a prefix (`x:`) as the bank's writer binds it."""
+    return (f'xmlns:{prefix}="{MAIN_NS}"', f"{prefix}:") if prefix else (f'xmlns="{MAIN_NS}"', "")
+
+
+def workbook(sheet_name, prefix):
+    declaration, p = ns(prefix)
     return f"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
-<sheets><sheet name="{escape(sheet_name)}" sheetId="1" r:id="rId7"/></sheets>
-</workbook>"""
+<{p}workbook {declaration} xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+<{p}sheets><{p}sheet name="{escape(sheet_name)}" sheetId="1" r:id="rId7"/></{p}sheets>
+</{p}workbook>"""
 
 
 def column_letter(index):
@@ -65,21 +76,24 @@ class Strings:
             self.items.append(text)
         return self.items.index(text)
 
-    def xml(self):
+    def xml(self, prefix):
+        declaration, p = ns(prefix)
         parts = []
         for number, text in enumerate(self.items):
             if number % 5 == 4 and len(text) > 1:
                 half = len(text) // 2
-                parts.append(f'<si><r><rPr><b/></rPr><t xml:space="preserve">{escape(text[:half])}</t></r><r><t xml:space="preserve">{escape(text[half:])}</t></r></si>')
+                parts.append(f'<{p}si><{p}r><{p}rPr><{p}b/></{p}rPr><{p}t xml:space="preserve">{escape(text[:half])}</{p}t></{p}r>'
+                             f'<{p}r><{p}t xml:space="preserve">{escape(text[half:])}</{p}t></{p}r></{p}si>')
             else:
-                parts.append(f'<si><t xml:space="preserve">{escape(text)}</t></si>')
+                parts.append(f'<{p}si><{p}t xml:space="preserve">{escape(text)}</{p}t></{p}si>')
         return ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
-                f'<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="{len(self.items)}" uniqueCount="{len(self.items)}">'
-                + "".join(parts) + "</sst>")
+                f'<{p}sst {declaration} count="{len(self.items)}" uniqueCount="{len(self.items)}">'
+                + "".join(parts) + f"</{p}sst>")
 
 
-def sheet(rows, strings):
+def sheet(rows, strings, prefix):
     """rows: {row number: [cell, ...]}; a cell is None, a number, a str (shared) or ('inline', str)."""
+    declaration, p = ns(prefix)
     out = []
     for number in sorted(rows):
         cells = []
@@ -88,93 +102,112 @@ def sheet(rows, strings):
             if value is None:
                 continue
             if isinstance(value, tuple) and value[0] == "inline":
-                cells.append(f'<c r="{ref}" t="inlineStr"><is><t>{escape(value[1])}</t></is></c>')
+                cells.append(f'<{p}c r="{ref}" t="inlineStr"><{p}is><{p}t>{escape(value[1])}</{p}t></{p}is></{p}c>')
             elif isinstance(value, str):
-                cells.append(f'<c r="{ref}" t="s"><v>{strings.index(value)}</v></c>')
+                cells.append(f'<{p}c r="{ref}" t="s"><{p}v>{strings.index(value)}</{p}v></{p}c>')
             else:
-                cells.append(f'<c r="{ref}" s="1"><v>{value}</v></c>')
-        out.append(f'<row r="{number}">' + "".join(cells) + "</row>")
+                cells.append(f'<{p}c r="{ref}" s="1"><{p}v>{value}</{p}v></{p}c>')
+        out.append(f'<{p}row r="{number}">' + "".join(cells) + f"</{p}row>")
     return ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
-            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'
-            + "".join(out) + "</sheetData></worksheet>")
+            f'<{p}worksheet {declaration}><{p}sheetData>'
+            + "".join(out) + f"</{p}sheetData></{p}worksheet>")
 
 
-def write(name, sheet_name, rows):
+def write(name, sheet_name, rows, prefix=""):
     strings = Strings()
-    sheet_xml = sheet(rows, strings)
+    sheet_xml = sheet(rows, strings, prefix)
     path = os.path.join(HERE, name)
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:
         for entry, text in [
             ("[Content_Types].xml", CONTENT_TYPES),
             ("_rels/.rels", ROOT_RELS),
-            ("xl/workbook.xml", workbook(sheet_name)),
+            ("xl/workbook.xml", workbook(sheet_name, prefix)),
             ("xl/_rels/workbook.xml.rels", WORKBOOK_RELS),
             ("xl/worksheets/sheet1.xml", sheet_xml),
-            ("xl/sharedStrings.xml", strings.xml()),
+            ("xl/sharedStrings.xml", strings.xml(prefix)),
         ]:
             info = zipfile.ZipInfo(entry, FIXED_DATE)
             info.compress_type = zipfile.ZIP_DEFLATED
             archive.writestr(info, text.encode("utf-8"))
 
 
-def excel_serial(year, month, day, hour, minute, second=0):
-    """The 1900 date system: days since 1899-12-30, the time as the fraction of a day."""
-    from datetime import datetime
-    delta = datetime(year, month, day, hour, minute, second) - datetime(1899, 12, 30)
-    return delta.days + delta.seconds / 86400
+TBC_HEADER = ["ID транзакции", "Тип операции", "TransactionType", "Сумма транзакции", "Фактическая сумма",
+              "Дата/время транзакции", "Дата обработки", "Имя получателя", "Имя отправителя", "Компания", "Статус"]
 
 
-TBC_HEADER = ["Дата транзакции", "Дата обработки", "Описание", "Тип транзакции", "Сумма транзакции", "Валюта",
-              "Фактическая сумма", "Статус"]
+def tbc_row(bank_id, side, kind, amount, actual, when, company="", recipient="", sender="", status="Завершено"):
+    # «Дата обработки» stays empty, as it often is in the real file
+    return [bank_id, side, kind, amount, actual, when, "", recipient, sender, company, status]
 
-# Times in UTC, as the bank writes them; the comments give the Tashkent time (UTC+5)
+
+# Times in UTC, as the bank writes them; the comments give the Tashkent time (UTC+5). Every cell is a shared string.
 TBC_ROWS = [
     # 08:02 local
-    ["08.11.2026 03:02:00", "08.11.2026 03:02:00", "DEMO METRO", "Покупка", -1700, "UZS", -1700, "Проведена"],
+    tbc_row("4000000001", "Расходы", "Транзакция по карте", "1700.00 UZS", "1700.00 UZS", "08.11.2026 03:02:00", "DEMO METRO"),
     # 01:30 local on the 9th: the UTC day is the 8th
-    ["08.11.2026 20:30:00", "09.11.2026 05:00:00", "SAMPLE CAFE", "Покупка", -45000, "UZS", -45000, "Проведена"],
-    # The same coffee twice at the same minute: two operations, two ids
-    ["08.11.2026 20:30:00", "09.11.2026 05:00:00", "SAMPLE CAFE", "Покупка", -45000, "UZS", -45000, "Проведена"],
+    tbc_row("4000000002", "Расходы", "Онлайн-транзакция", "45000.00 UZS", "45000.00 UZS", "08.11.2026 20:30:00", "SAMPLE CAFE"),
+    # The same coffee twice at the same minute: the bank's ids tell them apart
+    tbc_row("4000000003", "Расходы", "Онлайн-транзакция", "45000.00 UZS", "45000.00 UZS", "08.11.2026 20:30:00", "SAMPLE CAFE"),
     # Bought in tenge, written in sums
-    ["10.11.2026 10:00:00", "11.11.2026 10:00:00", "EXAMPLE SHOP ALMATY", "Покупка", -5000, "KZT", -125000.5, "Проведена"],
+    tbc_row("4000000004", "Расходы", "Транзакция по карте", "5000.00 KZT", "125000.50 UZS", "10.11.2026 10:00:00",
+            "EXAMPLE SHOP ALMATY"),
     # Not posted yet, no sum taken yet
-    ["12.11.2026 09:15:00", None, "TAXI PLACEHOLDER", "Покупка", -23000, "UZS", None, "Ожидается"],
-    ["13.11.2026 07:00:00", "13.11.2026 07:00:00", "Перевод между своими картами", "Перевод между своими картами",
-     -500000, "UZS", -500000, "Проведена"],
-    ["14.11.2026 06:00:00", "14.11.2026 06:00:00", "Перевод средств с депозита", "Перевод средств с депозита",
-     1000000, "UZS", 1000000, "Проведена"],
-    ["15.11.2026 12:00:00", "15.11.2026 12:00:00", "9860 **** **** 1111", "Перевод с номером карты",
-     -200000, "UZS", -200000, "Проведена"],
-    ["16.11.2026 00:00:00", "16.11.2026 00:00:00", "Вознаграждение на остаток", "Вознаграждение на остаток",
-     1234.56, "UZS", 1234.56, "Проведена"],
+    tbc_row("4000000005", "Расходы", "Транзакция по карте", "23000.00 UZS", "", "12.11.2026 09:15:00", "TAXI PLACEHOLDER",
+            status="Ожидается"),
+    tbc_row("4000000006", "Расходы", "Перевод между своими картами", "500000.00 UZS", "500000.00 UZS", "13.11.2026 07:00:00",
+            recipient="ДЕМО Д."),
+    tbc_row("4000000007", "Доходы", "Перевод средств с депозита", "1000000.00 UZS", "1000000.00 UZS", "14.11.2026 06:00:00"),
+    tbc_row("4000000008", "Расходы", "Перевод средств на депозит", "200000.00 UZS", "200000.00 UZS", "14.11.2026 06:30:00"),
+    tbc_row("4000000009", "Расходы", "Перевод с номером карты", "200000.00 UZS", "200000.00 UZS", "15.11.2026 12:00:00",
+            recipient="ТЕСТОВ Т."),
+    tbc_row("4000000010", "Расходы", "Снятие наличных", "300000.00 UZS", "300000.00 UZS", "15.11.2026 13:00:00", "DEMO ATM"),
+    tbc_row("4000000011", "Доходы", "Кэшбэк за покупки", "1500.00 UZS", "1500.00 UZS", "15.11.2026 19:00:00"),
+    tbc_row("4000000012", "Доходы", "Вознаграждение на остаток", "1234.56 UZS", "1234.56 UZS", "16.11.2026 00:00:00"),
     # A row the server cannot read: no date
-    ["не дата", None, "BROKEN ROW", "Покупка", -100, "UZS", -100, "Проведена"],
+    tbc_row("4000000013", "Расходы", "Транзакция по карте", "100.00 UZS", "100.00 UZS", "не дата", "BROKEN ROW"),
+    tbc_row("4000000014", "Расходы", "Онлайн-транзакция", "10.00 USD", "126000.00 UZS", "17.11.2026 15:00:00", "DEMO SOFTWARE"),
 ]
 
 
 def tbc():
     rows = {
-        1: [("inline", "Выписка по карте")],
-        2: ["Карта", "4400 00** **** 0042"],
-        3: ["Период", "01.11.2026 - 30.11.2026"],
-        4: ["Валюта счёта", "UZS"],
+        1: ["АКБ «Демо Банк», г. Ташкент, ул. Примерная, 1"],
+        2: ["История транзакций по карте **** **** **** 0042"],
+        3: ["Демо Демович Демов"],
+        4: ["За период с 2026-11-01 до 2026-11-30"],
+        5: ["Примечание: выписка сформирована автоматически"],
         6: TBC_HEADER,
     }
     for offset, row in enumerate(TBC_ROWS):
         rows[7 + offset] = row
-    write("tbc-statement.xlsx", "Card Statement", rows)
+    # The sheet ends with a total under an empty row
+    rows[7 + len(TBC_ROWS) + 1] = [None, None, None, None, "2 000 000.00 UZS"]
+    write("tbc-statement.xlsx", "Card Statement", rows, prefix="x")
 
 
-PAYME_HEADER = ["Дата", "Название карты", "Номер карты", "Тип", "Получатель", "Описание", "Сумма"]
+PAYME_HEADER = ["Дата платежа", "Время платежа", "Тип операции", "Имя поставщика", "Название организации поставщика",
+                "Сумма платежа", "Категория", "Получатель / Отправитель", "Реквизиты платежа", "Номер карты",
+                "Название карты", "Комментарий к платежу", "Тип чека", "Состояние чека", "Пункт обслуживания", "Терминал"]
+
+
+def payme_row(date, time, side, supplier, amount, category, other_side, card, card_name, comment, organisation=""):
+    return [date, time, side, supplier, organisation, amount, category, other_side, "", card, card_name, comment,
+            "Payme", "Оплачен", "", "T0001\t"]
+
 
 # Times are local already
 PAYME_ROWS = [
-    [excel_serial(2026, 11, 18, 9, 30), "Копилка демо", "8600 12** **** 7001", "Поступление", "Демо Банк",
-     "Перевод на карту", 300000],
-    [excel_serial(2026, 11, 18, 21, 5, 30), "Копилка демо", "8600 12** **** 7001", "Списание", "DEMO STREAMING",
-     "Оплата услуг", 99000],
-    [excel_serial(2026, 11, 19, 0, 10), "Зарплатная демо", "9860 34** **** 7002", "Списание", "Тестов Т.",
-     "Перевод с карты", 150000],
+    payme_row("18-11-2026", "09:30:00", "Поступление", "", 300000, "перевод", "ДЕМО Д.\nкарта ****0042",
+              "860012******7001", "Копилка демо", "Перевод средств на карту"),
+    # A trailing tab, kopecks
+    payme_row("18-11-2026", "21:05:30", "Списание", "DEMO STREAMING\t", 99000.5, "услуги", "",
+              "860012******7001", "Копилка демо", "Оплата через интернет", "DEMO STREAMING LLC"),
+    payme_row("19-11-2026", "00:10:00", "Списание", "", 150000, "перевод", "ТЕСТОВ Т.",
+              "986034******7002", "Зарплатная демо", "Перевод средств с карты"),
+    payme_row("20-11-2026", "12:00:00", "Списание", "DEMO ATM", 200000, "прочее", "",
+              "986034******7002", "Зарплатная демо", "Выдача наличных"),
+    payme_row("21-11-2026", "08:00:00", "Поступление", "", 50000, "прочее", "",
+              "986034******7002", "Зарплатная демо", "Зачисление средств банком", "АКБ ДЕМО"),
 ]
 
 

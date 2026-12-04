@@ -129,7 +129,7 @@ describe('the app as createModules() assembles it (#294)', () => {
       body: new Uint8Array(fs.readFileSync(path.join(__dirname, 'fixtures', 'statements', 'tbc-statement.xlsx'))),
     });
     expect(res.status).toBe(200);
-    expect((await res.json()).data.operations).toHaveLength(9);
+    expect((await res.json()).data.operations).toHaveLength(13);
     // Without a sign-in the file is not read
     const anonymous = await fetch(`${api.baseUrl}/api/statements/parse`, { method: 'POST', body: new Uint8Array(10) });
     expect(anonymous.status).toBe(401);
