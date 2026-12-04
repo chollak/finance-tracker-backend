@@ -7,7 +7,8 @@ enum StatementAnswer: Equatable, Sendable {
     case record(type: Record.Kind, categoryId: String, accountId: String)
     /// A move between the card's account and `otherAccountId`: to it for a debit, from it for a credit.
     case move(otherAccountId: String)
-    /// Not written: the row repeats one of the bank's statement (`maybe_bank_copy`).
+    /// Not written: the row repeats one of the bank's statement (`maybe_bank_copy`), or the user knows it is written
+    /// otherwise — a row of «Нужен ответ» or of «Новые» (#643).
     case skip
 }
 
@@ -15,7 +16,7 @@ enum StatementAnswer: Equatable, Sendable {
 struct StatementDecisions: Equatable, Sendable {
     /// `externalId` of a row of «Новые» → the category chosen instead of the guessed one.
     var categories: [String: String] = [:]
-    /// `externalId` of a row of «Нужен ответ» → the answer.
+    /// `externalId` of a row of «Нужен ответ» → the answer; of a row of «Новые» — only `.skip`.
     var answers: [String: StatementAnswer] = [:]
 }
 
@@ -57,8 +58,8 @@ struct StatementCommitBody: Encodable, Equatable, Sendable {
 }
 
 /// Builds the commit from the review and the user's answers (`statement-import.md`, «Запись принятого»): every row of
-/// «Новые» with its category, every move of «Переводы между счетами», every answered question. Nothing else: «Уже есть»
-/// and «Пропущено» stay out, an unanswered question waits for the next load.
+/// «Новые» with its category, every move of «Переводы между счетами», every answered question. Nothing else: «Уже есть»,
+/// «Пропущено» and a row the user left out («Не записывать») stay out, an unanswered question waits for the next load.
 enum StatementCommitPlan {
     /// The server's limit on records and moves in one request (`COMMIT_MAX_ITEMS`).
     static let maxItems = 2000
@@ -67,7 +68,7 @@ enum StatementCommitPlan {
 
     static func body(_ review: StatementReview, _ decisions: StatementDecisions) -> StatementCommitBody {
         var body = StatementCommitBody()
-        for item in review.new {
+        for item in review.new where decisions.answers[item.operation.externalId] != .skip {
             body.records.append(record(
                 item.operation, type: item.type, accountId: item.accountId,
                 categoryId: decisions.categories[item.operation.externalId] ?? item.category.id

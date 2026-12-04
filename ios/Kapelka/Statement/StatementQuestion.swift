@@ -1,14 +1,16 @@
 import Foundation
 
 /// The sheet over a row of the review (boards «Выписка · вопрос по переводу» and «… по поступлению»): what the row is
-/// and, by that, its category or the other account. A row of «Новые» opens it too, with the category alone.
+/// and, by that, its category or the other account. A row of «Новые» opens it too, with the category alone. Every row
+/// may be left out («Не записывать», #643): the other half of a transfer the review did not pair, a row written before.
+/// An answer given may be taken back («Снять ответ»).
 struct StatementQuestion: Identifiable, Equatable {
     enum Option: Equatable {
         /// A spending (a debit) or an income (a credit) with a category.
         case record
         /// A move between the card's account and another of the user's.
         case move
-        /// Not written: a Payme row repeating the bank's statement.
+        /// Not written: a Payme row repeating the bank's statement, or a row the user knows is written otherwise.
         case skip
     }
 
@@ -31,6 +33,8 @@ struct StatementQuestion: Identifiable, Equatable {
     /// The record's own account is chosen here: the card has none, or it is not in сум.
     let asksAccount: Bool
     let start: Choice
+    /// An answer was given (or another category chosen): «Снять ответ» takes it back.
+    let canClear: Bool
 
     var id: String { operation.externalId }
 
@@ -39,11 +43,11 @@ struct StatementQuestion: Identifiable, Equatable {
     /// A row of «Нужен ответ».
     static func ask(_ item: StatementReview.Ask, answer: StatementAnswer?) -> StatementQuestion {
         let asksAccount = item.accountId == nil || item.reason == "no_account" || item.reason == "currency"
-        let options: [Option] = switch item.reason {
-        case "no_category", "no_account", "currency": [.record]
-        case "maybe_bank_copy": [.record, .skip]
+        let kinds: [Option] = switch item.reason {
+        case "no_category", "no_account", "currency", "maybe_bank_copy": [.record]
         default: asksAccount ? [.record] : [.record, .move]
         }
+        let options = kinds + [.skip]
         var start = Choice(categoryId: item.category?.id)
         switch answer {
         case let .record(_, categoryId, accountId)?:
@@ -53,7 +57,7 @@ struct StatementQuestion: Identifiable, Equatable {
         case .skip?:
             start = Choice(option: .skip)
         case nil:
-            if options.count == 1 || item.category != nil {
+            if kinds.count == 1 || item.category != nil {
                 start.option = .record
             } else if item.reason == "no_counterpart" {
                 start.option = .move
@@ -61,15 +65,16 @@ struct StatementQuestion: Identifiable, Equatable {
         }
         return StatementQuestion(
             operation: item.operation, accountId: item.accountId, reason: item.reason, options: options,
-            asksAccount: asksAccount, start: start
+            asksAccount: asksAccount, start: start, canClear: answer != nil
         )
     }
 
-    /// A row of «Новые»: another category than the one guessed.
-    static func new(_ item: StatementReview.New, categoryId: String) -> StatementQuestion {
+    /// A row of «Новые»: another category than the one guessed (`categoryId`, `nil` — the guess), or not written.
+    static func new(_ item: StatementReview.New, categoryId: String?, skipped: Bool) -> StatementQuestion {
         StatementQuestion(
-            operation: item.operation, accountId: item.accountId, reason: nil, options: [.record], asksAccount: false,
-            start: Choice(option: .record, categoryId: categoryId)
+            operation: item.operation, accountId: item.accountId, reason: nil, options: [.record, .skip], asksAccount: false,
+            start: Choice(option: skipped ? .skip : .record, categoryId: categoryId ?? item.category.id),
+            canClear: skipped || categoryId != nil
         )
     }
 
@@ -101,8 +106,10 @@ struct StatementQuestion: Identifiable, Equatable {
             return credit
                 ? ("Перемещение со своего счёта", "Не доход: деньги уже были ваши")
                 : ("Перемещение на свой счёт", "Не трата: деньги остались у вас")
-        case .skip:
+        case .skip where reason == "maybe_bank_copy":
             return ("Повтор выписки TBC", "Не запишу: эта операция уже есть в выписке банка")
+        case .skip:
+            return ("Не записывать", "Эта операция уже учтена — например, вторая половина перевода")
         }
     }
 }
