@@ -1,20 +1,24 @@
 import SwiftUI
 
 /// The bottom sheet of a row (boards «Выписка · вопрос по переводу» and «… по поступлению»): the sum and the card, «Что
-/// это» when there is a choice, then the categories or the accounts; «Готово» once the answer is whole.
+/// это» with «Не записывать» last (#643), then the categories or the accounts; «Готово» once the answer is whole, and
+/// «Снять ответ» under it when one was given.
 struct StatementQuestionSheet: View {
     let question: StatementQuestion
     let book: StatementBook
     let done: (StatementAnswer) -> Void
+    /// «Снять ответ»: the answer given before is taken back.
+    let clear: () -> Void
     let close: () -> Void
 
     @State private var choice: StatementQuestion.Choice
 
     init(question: StatementQuestion, book: StatementBook, done: @escaping (StatementAnswer) -> Void,
-         close: @escaping () -> Void) {
+         clear: @escaping () -> Void = {}, close: @escaping () -> Void) {
         self.question = question
         self.book = book
         self.done = done
+        self.clear = clear
         self.close = close
         _choice = State(initialValue: question.start)
     }
@@ -52,6 +56,11 @@ struct StatementQuestionSheet: View {
             .disabled(question.answer(choice) == nil)
             .padding(.horizontal, 16)
             .padding(.bottom, 8)
+            if question.canClear {
+                Button("Снять ответ", action: clear)
+                    .buttonStyle(.pastelSecondary)
+                    .padding(.bottom, 8)
+            }
         }
         .background(PastelColor.background.color.ignoresSafeArea())
         .presentationDetents([.large])

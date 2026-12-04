@@ -1,26 +1,32 @@
-import { amountAfter, cardOfText, dateTimeAfter, valueAfter } from './receiptDocument';
+import { amountAfter, cardAfter, dateTimeAfter, valueAfter, wrappedValueAfter } from './receiptDocument';
 import { ReceiptRule } from './receiptRule';
 
 /**
  * Payme's receipt (#629), «Перевод между картами» and payments: «DD/MM/YYYY, HH:MM:SS» local time, «Карта отправителя
  * **NNNN · Имя», «Карта получателя **NNNN · Имя», «Комиссия», «Сумма перевода», «Итого», «Статус: …», «Платёжная
- * организация АО "Payme"», «Номер квитанции» (hex). A payment has no recipient's card: its other side is the service.
+ * организация АО "Payme"», «Номер квитанции» (24 hex digits, a picture wraps its tail onto the next row). A payment has no recipient's card: its other side is the service.
  */
+/** Payme's receipt number: 24 hex digits; a picture may wrap its tail onto the next row. */
+const RECEIPT_NUMBER_LENGTH = 24;
+const HEX = /^[0-9a-f]+$/i;
+
 export const paymeReceipt: ReceiptRule = {
   bank: 'payme',
 
-  recognizes: doc => /\bpayme\b/.test(doc.text) && /номер квитанции|карта отправителя|сумма перевода/.test(doc.text),
+  recognizes: doc => /^платежная организация\b.*\bpayme\b/m.test(doc.text),
+
+  mentions: doc => /\bpayme\b/.test(doc.text) && /номер квитанции|карта отправителя|сумма перевода/.test(doc.text),
 
   read: doc => {
     const occurredAt = dateTimeAfter(doc, [/дата( и время)?/]);
-    const from = cardOfText(valueAfter(doc, [/карта отправителя/, /карта списания/, /с карты/]));
-    const to = cardOfText(valueAfter(doc, [/карта получателя/, /на карту/]));
+    const from = cardAfter(doc, [/карта отправителя/, /карта списания/, /с карты/]);
+    const to = cardAfter(doc, [/карта получателя/, /на карту/]);
     const amountMinor = amountAfter(doc, [/сумма перевода/, /сумма платежа/, /сумма оплаты/, /сумма/]);
     if (occurredAt === null || from === null || amountMinor === null || amountMinor <= 0) return 'incomplete';
     const transfer = to !== null || /перевод/.test(doc.normalized[0] ?? '');
     return {
       bank: 'payme',
-      receiptId: valueAfter(doc, [/номер квитанции/, /номер чека/])?.replace(/\s+/g, '') || null,
+      receiptId: wrappedValueAfter(doc, [/номер квитанции/, /номер чека/], HEX, RECEIPT_NUMBER_LENGTH)?.replace(/\s+/g, '') || null,
       kind: transfer ? 'transfer' : 'payment',
       occurredAt,
       amountMinor,

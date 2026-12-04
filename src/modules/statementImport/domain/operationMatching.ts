@@ -21,6 +21,21 @@ export const MATCH_WINDOW = {
   postingDays: 3,
 } as const;
 
+/**
+ * How far apart in тийины two rows of one money may be and still be one operation (#643): a transfer between own cards,
+ * a row and the move written for it, a Payme row and its bank row. Two banks round a transfer differently — the debit
+ * in Payme …,07, the credit in TBC …,06 — so an exact amount leaves the pair as two questions. One сум at most: two
+ * different payments that close in amount, the same minutes and cards, are not met in practice. Of several, the
+ * closest amount goes first (`Edge.amountGapMinor`), then the closest moment.
+ */
+export const MATCH_AMOUNT_TOLERANCE_MINOR = 100;
+
+/** How far apart two amounts are, or null when further than `MATCH_AMOUNT_TOLERANCE_MINOR`. */
+export function amountGapOf(a: number, b: number): number | null {
+  const gap = Math.abs(a - b);
+  return gap <= MATCH_AMOUNT_TOLERANCE_MINOR ? gap : null;
+}
+
 /** What of an operation the matching reads: its day and moment. */
 export interface OperationMoment {
   /** YYYY-MM-DD in Tashkent. */
@@ -78,10 +93,12 @@ export interface Edge {
   /** Key of the candidate: one candidate closes one operation. */
   candidate: string;
   closeness: Closeness;
+  /** How far the amounts are, in тийины, where they may differ (`MATCH_AMOUNT_TOLERANCE_MINOR`); 0 when omitted. */
+  amountGapMinor?: number;
 }
 
 /**
- * Pairs operations and candidates, closest first: a match by time before any by day, by day a record written after the
+ * Pairs operations and candidates, closest first: the closer amount before any other (#643), then a match by time before any by day, by day a record written after the
  * operation before one written before it, a smaller gap before a larger. Each operation and each candidate is taken
  * once, so two equal purchases each find their own record, and two purchases with one record leave the farther one
  * unmatched. At an equal gap the operation with fewer candidates goes first — it has nowhere else to go (a purchase
@@ -92,7 +109,8 @@ export function assignClosest(edges: readonly Edge[]): Map<number, Edge> {
   const choices = new Map<number, number>();
   for (const edge of edges) choices.set(edge.operation, (choices.get(edge.operation) ?? 0) + 1);
   const ordered = [...edges].sort((a, b) =>
-    rank(a) - rank(b)
+    (a.amountGapMinor ?? 0) - (b.amountGapMinor ?? 0)
+    || rank(a) - rank(b)
     || a.closeness.gapMs - b.closeness.gapMs
     || choices.get(a.operation)! - choices.get(b.operation)!
     || a.operation - b.operation

@@ -128,8 +128,11 @@ struct StatementCommitPlanTests {
     func questions() throws {
         let asks = try review().ask
         let transfer = StatementQuestion.ask(asks[0], answer: nil)
-        #expect(transfer.options == [.record, .move])
+        #expect(transfer.options == [.record, .move, .skip])
         #expect(transfer.start.option == nil)
+        #expect(!transfer.canClear)
+        #expect(transfer.title(of: .skip).0 == "Не записывать")
+        #expect(transfer.answer(.init(option: .skip)) == .skip)
         #expect(transfer.answer(.init(option: .record)) == nil)
         #expect(transfer.answer(.init(option: .record, categoryId: "c")) == .record(type: .expense, categoryId: "c", accountId: "card"))
         #expect(transfer.answer(.init(option: .move, otherAccountId: "card")) == nil)
@@ -139,13 +142,18 @@ struct StatementCommitPlanTests {
         #expect(income.type == .income)
         #expect(income.start == .init(option: .move, otherAccountId: "cash"))
         #expect(income.title(of: .move).0 == "Перемещение со своего счёта")
+        #expect(income.canClear)
+        let skipped = StatementQuestion.ask(asks[0], answer: .skip)
+        #expect(skipped.start == .init(option: .skip))
+        #expect(skipped.canClear)
 
         let copy = StatementQuestion.ask(asks[3], answer: nil)
         #expect(copy.options == [.record, .skip])
         #expect(copy.answer(.init(option: .skip)) == .skip)
+        #expect(copy.title(of: .skip).0 == "Повтор выписки TBC")
 
         let noAccount = StatementQuestion.ask(asks[4], answer: nil)
-        #expect(noAccount.options == [.record])
+        #expect(noAccount.options == [.record, .skip])
         #expect(noAccount.asksAccount)
         #expect(noAccount.start.option == .record)
         #expect(noAccount.answer(.init(option: .record, categoryId: "c")) == nil)
@@ -153,7 +161,37 @@ struct StatementCommitPlanTests {
             == .record(type: .expense, categoryId: "c", accountId: "uzcard"))
 
         let category = StatementQuestion.ask(asks[5], answer: nil)
-        #expect(category.options == [.record])
+        #expect(category.options == [.record, .skip])
+        #expect(category.start.option == .record)
         #expect(!category.asksAccount)
+    }
+
+    @Test("новая строка: другая категория или «Не записывать»; снять можно только данный ответ (#643)")
+    func newQuestions() throws {
+        let item = try review().new[0]
+        let guessed = StatementQuestion.new(item, categoryId: nil, skipped: false)
+        #expect(guessed.options == [.record, .skip])
+        #expect(guessed.start == .init(option: .record, categoryId: "food"))
+        #expect(!guessed.canClear)
+        #expect(guessed.answer(.init(option: .skip)) == .skip)
+
+        let chosen = StatementQuestion.new(item, categoryId: "cafe", skipped: false)
+        #expect(chosen.start == .init(option: .record, categoryId: "cafe"))
+        #expect(chosen.canClear)
+
+        let skipped = StatementQuestion.new(item, categoryId: nil, skipped: true)
+        #expect(skipped.start == .init(option: .skip, categoryId: "food"))
+        #expect(skipped.canClear)
+    }
+
+    @Test("«Не записывать» у новой строки и у вопроса: в тело не идут (#643)")
+    func skippedRows() throws {
+        var decisions = StatementDecisions()
+        decisions.answers["tbc:1"] = .skip
+        decisions.answers["tbc:4"] = .skip
+        decisions.answers["tbc:5"] = .move(otherAccountId: "cash")
+        let body = StatementCommitPlan.body(try review(), decisions)
+        #expect(body.records.map(\.externalId) == ["tbc:2"])
+        #expect(body.moves.map(\.externalIds) == [["tbc:3", "payme:aa:1"], ["tbc:5"]])
     }
 }

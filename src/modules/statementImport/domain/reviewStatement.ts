@@ -6,7 +6,7 @@ import { Transaction } from '../../transaction/domain/transactionEntity';
 import { merchantKey } from '../../voiceProcessing/domain/lessonWords';
 import { addDaysToDateOnly } from '../../../shared/domain/dates/dateOnly';
 import { addToHistory, guessCategory, MerchantHistory, RecordType } from './categoryGuessing';
-import { assignClosest, closenessOf, Edge, MATCH_WINDOW, OperationMoment } from './operationMatching';
+import { amountGapOf, assignClosest, closenessOf, Edge, MATCH_WINDOW, OperationMoment } from './operationMatching';
 import { ImportedTarget } from './statementLedger';
 import { StatementOperation, StatementOperationKind } from './statementOperation';
 import {
@@ -163,9 +163,13 @@ function paymeCopies(rows: readonly Row[]): Map<number, number> {
     for (const row of bank) {
       const daysBefore = dayNumber(payme.moment.day) - dayNumber(row.moment.day);
       if (row.operation.cardLast4 !== payme.operation.cardLast4 || row.operation.direction !== payme.operation.direction) continue;
-      if (row.operation.amountMinor !== payme.operation.amountMinor || row.operation.currency !== payme.operation.currency) continue;
+      const amountGapMinor = amountGapOf(row.operation.amountMinor, payme.operation.amountMinor);
+      if (amountGapMinor === null || row.operation.currency !== payme.operation.currency) continue;
       if (daysBefore < 0 || daysBefore > MATCH_WINDOW.postingDays) continue;
-      edges.push({ operation: payme.index, candidate: String(row.index), closeness: { by: 'time', gapMs: Math.abs(payme.moment.ms - row.moment.ms) } });
+      edges.push({
+        operation: payme.index, candidate: String(row.index), amountGapMinor,
+        closeness: { by: 'time', gapMs: Math.abs(payme.moment.ms - row.moment.ms) },
+      });
     }
   }
   return new Map([...assignClosest(edges)].map(([payme, edge]) => [payme, Number(edge.candidate)]));
@@ -202,9 +206,11 @@ function matchMoves(rows: readonly Row[], decisions: Map<number, Decision>, move
       const debit = row.operation.direction === 'debit';
       const accountId = debit ? move.fromAccountId : move.toAccountId;
       const amount = debit ? move.fromAmountMinor : move.toAmountMinor;
-      if (accountId !== row.account?.id || amount !== row.operation.amountMinor) continue;
+      if (accountId !== row.account?.id || amount === null) continue;
+      const amountGapMinor = amountGapOf(amount, row.operation.amountMinor);
+      if (amountGapMinor === null) continue;
       const closeness = closenessOf(row.moment, { date: move.date, createdAt: new Date(move.createdAt).toISOString() });
-      if (closeness) edges.push({ operation: row.index, candidate: `${move.id}:${debit ? 'from' : 'to'}`, closeness });
+      if (closeness) edges.push({ operation: row.index, candidate: `${move.id}:${debit ? 'from' : 'to'}`, closeness, amountGapMinor });
     }
   }
   const rowOf = indexOf(rows);
@@ -275,7 +281,11 @@ function matchRecords(rows: readonly Row[], decisions: Map<number, Decision>, re
  */
 const merchantDiffers = (a: string, b: string | undefined) => merchantKey(a) !== merchantKey(b ?? '');
 
-/** A debit of one card and a credit of another for the same amount within minutes: one transfer between them. */
+/**
+ * A debit of one card and a credit of another for the same amount within minutes: one transfer between them. The two
+ * banks may round it a тийин apart (#643), so the amounts may differ by `MATCH_AMOUNT_TOLERANCE_MINOR`; the move is
+ * of the debit's amount — what left the card.
+ */
 function pairTransfers(rows: readonly Row[], decisions: Map<number, Decision>): void {
   const pairable = rows.filter(row => PAIRABLE.has(row.operation.kind) && row.account);
   const credits = pairable.filter(row => row.operation.direction === 'credit');
@@ -283,9 +293,10 @@ function pairTransfers(rows: readonly Row[], decisions: Map<number, Decision>): 
   for (const debit of pairable.filter(row => row.operation.direction === 'debit')) {
     for (const credit of credits) {
       const gapMs = Math.abs(credit.moment.ms - debit.moment.ms);
-      if (credit.account!.id === debit.account!.id || credit.operation.amountMinor !== debit.operation.amountMinor) continue;
+      const amountGapMinor = amountGapOf(credit.operation.amountMinor, debit.operation.amountMinor);
+      if (credit.account!.id === debit.account!.id || amountGapMinor === null) continue;
       if (credit.operation.currency !== debit.operation.currency || gapMs > MATCH_WINDOW.pairMs) continue;
-      edges.push({ operation: debit.index, candidate: String(credit.index), closeness: { by: 'time', gapMs } });
+      edges.push({ operation: debit.index, candidate: String(credit.index), closeness: { by: 'time', gapMs }, amountGapMinor });
     }
   }
   const rowOf = indexOf(rows);
@@ -298,6 +309,7 @@ function pairTransfers(rows: readonly Row[], decisions: Map<number, Decision>): 
   }
 }
 
+/** A move of the first operation's amount and moment: a pair lists its debit first. */
 function transferOf(operations: StatementOperation[], fromAccountId: string, toAccountId: string, reason: TransferReason): TransferItem {
   const [first] = operations;
   return { operations, fromAccountId, toAccountId, amountMinor: first.amountMinor, currency: first.currency, occurredAt: first.occurredAt, reason };

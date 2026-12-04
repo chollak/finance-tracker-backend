@@ -364,12 +364,20 @@ final class StatementFlow {
         problem = nil
     }
 
+    /// Another category for a row of «Новые»: it is written again if it was left out.
     func setCategory(_ categoryId: String, for externalId: String) {
         decisions.categories[externalId] = categoryId
+        decisions.answers[externalId] = nil
     }
 
     func answer(_ answer: StatementAnswer, for externalId: String) {
         decisions.answers[externalId] = answer
+    }
+
+    /// «Снять ответ» (#643): a question waits for an answer again, a new row has its guessed category back.
+    func clear(_ externalId: String) {
+        decisions.answers[externalId] = nil
+        decisions.categories[externalId] = nil
     }
 
     var body: StatementCommitBody {

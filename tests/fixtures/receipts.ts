@@ -1,6 +1,7 @@
 /**
  * Made-up texts of bank receipts (#629), laid out as the phone reads the real ones: PDFKit gives a PDF's lines, Vision
- * gives a picture's rows. Names, cards, numbers and amounts are invented; real receipts never enter the repository.
+ * gives a picture's rows — the pieces of one row joined by a tab, left to right (`…Photo`, the layout of the three
+ * real pictures). Names, cards, numbers and amounts are invented; real receipts never enter the repository.
  */
 export const RECEIPTS = {
   /** Payme, PDF: each label on its line, the value on the next. */
@@ -93,5 +94,76 @@ export const RECEIPTS = {
     'Сумма 8 000 сум',
     'Комиссия 0%',
     'Итого 8 000 сум',
+  ].join('\n'),
+
+  /**
+   * Payme, a picture as the phone sends its rows: a card's label on a row of its own and the card under it (the
+   * card's brand on its row), short labels with their value on one row after a tab, the receipt number wrapped onto a
+   * row of its own.
+   */
+  paymeTransferPhoto: [
+    'Перевод между картами',
+    '12/11/2026, 14:05:33',
+    'Карта отправителя',
+    '**1111 • Иван И.',
+    'Карта получателя',
+    '**2222 • Пётр П.\tVISA',
+    'Комиссия\t0.00 сум',
+    'Сумма перевода\t2 000.00 сум',
+    'Итого\t2 000.00 сум',
+    'payme',
+    'Петрова А.Б.',
+    'Уполномоченный представитель',
+    'Статус\tПеревод отправлен',
+    'Платёжная организация\tAO "Payme"',
+    'Номер квитанции\t3fa9c0d2e1b4a7c5d6e7',
+    'f809',
+  ].join('\n'),
+
+  /** Uzum, a picture: the supplier's name cut short on the first row, the point of service a number. */
+  uzumPaymentPhoto: [
+    'OOO DEMO SERVIS T',
+    'Пункт обслуживания:\t900000001',
+    'Терминал:\t90001',
+    'Время создания:\t03.12.2026 09:15:02',
+    'Время оплаты:\t03.12.2026 09:15:04',
+    'Карта:\t4466 13** **** 0455',
+    'Стоимость услуги\t0.00 сум',
+    'Сумма платежа:\t2 500.00 сум',
+  ].join('\n'),
+
+  /**
+   * Alif, a picture: the holder's name and the card are two rows on the right, the label on the left beside the card,
+   * so the name comes a row above the label's row.
+   */
+  alifTransferPhoto: [
+    'alif',
+    'Иван И.',
+    'Отправитель\tUZCARD**1111',
+    'Пётр П.',
+    'Получатель\tUZCARD**3333',
+    'Номер транзакции\t123456789012',
+    'Дата и время\t05.12.2026 18:40',
+    'Сумма\t8 000 сум',
+    'Комиссия\t0%',
+    'Итого\t8 000 сум',
+    'AO ALIF TECH',
+    'Лицензия ЦБ РУз № 000000',
+    'ИНН: 000000000',
+    'ЭЛЕКТРОННЫЙ ПЛАТЁЖ',
+    'ИСПОЛНЕНО',
+  ].join('\n'),
+
+  /** Alif with the name on the label's row and the card wrapped onto the next. */
+  alifTransferNameAboveCard: [
+    'ИСПОЛНЕНО',
+    'Отправитель\tИван И.',
+    'UZCARD**1111',
+    'Получатель\tПётр П.',
+    'UZCARD**3333',
+    'Номер транзакции\t123456789012',
+    'Дата и время\t05.12.2026 18:40',
+    'Сумма\t8 000 сум',
+    'Итого\t8 000 сум',
   ].join('\n'),
 };

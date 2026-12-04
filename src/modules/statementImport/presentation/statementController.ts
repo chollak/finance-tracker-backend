@@ -95,8 +95,9 @@ export function createStatementRoutes(module: StatementImportModule, userModule?
     express.raw({ type: STATEMENT_CONTENT_TYPES, limit: STATEMENT_BODY_LIMIT_BYTES }),
     controller.parseFile,
   );
-  // A receipt (#629) is its text, a few KB: the API's JSON parser (100 KB) reads it; like `/parse` it resolves no user
-  router.post('/receipt', requireAuth, express.json({ limit: '100kb' }), controller.parseReceipt);
+  // A receipt (#629) is its text, a few KB: the API's own JSON parser (100 KB, `expressServer.ts`) has read it before
+  // this router; like `/parse` it resolves no user
+  router.post('/receipt', requireAuth, controller.parseReceipt);
   // The commit writes for the user, so it resolves one (a new user gets «Карта»); its JSON body, up to 2 MB, is read
   // after sign-in — a stranger's is not
   if (commit && userModule) {
