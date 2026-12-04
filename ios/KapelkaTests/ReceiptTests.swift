@@ -9,16 +9,79 @@ import UIKit
 struct ReceiptTests {
     // MARK: - Text
 
-    @Test("строки Vision — в ряды: подпись слева и значение справа — одна строка, ряды сверху вниз")
-    func rows() {
+    /// A made-up recognised line: `y` is its middle, the origin at the bottom left as Vision has it.
+    private func line(_ text: String, x: CGFloat, y: CGFloat, width: CGFloat = 0.2, height: CGFloat = 0.03,
+                      slope: CGFloat = 0) -> ReceiptRows.Line {
+        ReceiptRows.Line(text: text, box: CGRect(x: x, y: y - height / 2, width: width, height: height), slope: slope)
+    }
+
+    @Test("два столбца — подписи, потом значения — становятся рядами «подпись<TAB>значение», сверху вниз")
+    func twoColumns() {
+        // Vision gives the left column first, then the right one
         let lines = [
-            ReceiptRows.Line(text: "8 000 сум", minX: 0.6, midY: 0.501, height: 0.03),
-            ReceiptRows.Line(text: "ИСПОЛНЕНО", minX: 0.3, midY: 0.9, height: 0.05),
-            ReceiptRows.Line(text: "Сумма", minX: 0.05, midY: 0.5, height: 0.03),
-            ReceiptRows.Line(text: "Итого", minX: 0.05, midY: 0.4, height: 0.03),
-            ReceiptRows.Line(text: "8 000 сум", minX: 0.6, midY: 0.399, height: 0.03),
+            line("ИСПОЛНЕНО", x: 0.3, y: 0.9, width: 0.4, height: 0.05),
+            line("Сумма", x: 0.05, y: 0.5),
+            line("Комиссия", x: 0.05, y: 0.45),
+            line("Итого", x: 0.05, y: 0.4),
+            line("8 000 сум", x: 0.6, y: 0.501),
+            line("0 сум", x: 0.7, y: 0.449),
+            line("8 000 сум", x: 0.6, y: 0.399),
         ]
-        #expect(ReceiptRows.text(lines) == "ИСПОЛНЕНО\nСумма 8 000 сум\nИтого 8 000 сум")
+        #expect(ReceiptRows.text(lines) == "ИСПОЛНЕНО\nСумма\t8 000 сум\nКомиссия\t0 сум\nИтого\t8 000 сум")
+    }
+
+    @Test("перенесённое значение — своя строка под рядом подписи, а не в следующем ряду")
+    func wrappedValue() {
+        let lines = [
+            line("Получатель", x: 0.05, y: 0.6),
+            line("ООО Очень длинное", x: 0.5, y: 0.6, width: 0.45),
+            line("название", x: 0.5, y: 0.565),
+            line("Сумма", x: 0.05, y: 0.52),
+            line("8 000 сум", x: 0.6, y: 0.52),
+        ]
+        #expect(ReceiptRows.text(lines) == "Получатель\tООО Очень длинное\nназвание\nСумма\t8 000 сум")
+    }
+
+    @Test("слегка наклонённый снимок: значение справа ниже подписи больше чем на строку — всё равно один ряд")
+    func tiltedRows() {
+        // Tilted down to the right: 0.05 over the width, more than a line's height between a label and its value
+        let slope: CGFloat = -0.05
+        func tilted(_ text: String, x: CGFloat, row: CGFloat) -> ReceiptRows.Line {
+            line(text, x: x, y: row + slope * (x + 0.1), slope: slope)
+        }
+        let lines = [
+            tilted("Сумма", x: 0.05, row: 0.5),
+            tilted("Итого", x: 0.05, row: 0.44),
+            tilted("8 000 сум", x: 0.75, row: 0.5),
+            tilted("8 000 сум", x: 0.75, row: 0.44),
+        ]
+        #expect(ReceiptRows.text(lines) == "Сумма\t8 000 сум\nИтого\t8 000 сум")
+        // Without the slope the values would fall apart from their labels
+        let flat = lines.map { line($0.text, x: $0.box.minX, y: $0.box.midY) }
+        #expect(ReceiptRows.text(flat) != "Сумма\t8 000 сум\nИтого\t8 000 сум")
+    }
+
+    @Test("наклон — медиана строк: одна повёрнутая строка его не сбивает")
+    func tiltIgnoresOddLine() {
+        let lines = [
+            line("Сумма", x: 0.05, y: 0.5, slope: -0.02),
+            line("Итого", x: 0.05, y: 0.4, slope: -0.02),
+            line("Банк", x: 0.05, y: 0.3, slope: -0.02),
+            line("штамп", x: 0.5, y: 0.2, slope: 0.9),
+        ]
+        #expect(ReceiptRows.tilt(of: lines) == -0.02)
+        #expect(ReceiptRows.tilt(of: []) == 0)
+    }
+
+    @Test("один столбец — строка на ряд, без табуляций")
+    func singleColumn() {
+        let lines = [
+            line("Итого", x: 0.1, y: 0.4),
+            line("Uzum Bank", x: 0.1, y: 0.6),
+            line("Оплата", x: 0.1, y: 0.5),
+        ]
+        #expect(ReceiptRows.text(lines) == "Uzum Bank\nОплата\nИтого")
+        #expect(ReceiptRows.text([]) == "")
     }
 
     @Test("текст PDF читает PDFKit на телефоне")
@@ -35,6 +98,22 @@ struct ReceiptTests {
         #expect(text.contains("Сумма платежа: 2 500.00 сум"))
     }
 
+    @Test("PDF, нарисованный столбцами, — те же ряды «подпись<TAB>значение», сверху вниз")
+    func pdfColumns() async throws {
+        let renderer = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 300, height: 200))
+        let data = renderer.pdfData { context in
+            context.beginPage()
+            let font = UIFont.systemFont(ofSize: 12)
+            // Every label first, then every value: PDFKit's own string keeps this order
+            ("Сумма" as NSString).draw(at: CGPoint(x: 10, y: 40), withAttributes: [.font: font])
+            ("Итого" as NSString).draw(at: CGPoint(x: 10, y: 70), withAttributes: [.font: font])
+            ("2 500.00 сум" as NSString).draw(at: CGPoint(x: 180, y: 40), withAttributes: [.font: font])
+            ("2 500.00 сум" as NSString).draw(at: CGPoint(x: 180, y: 70), withAttributes: [.font: font])
+        }
+        let text = try await ReceiptReader.text(ofPDF: data)
+        #expect(text == "Сумма\t2 500.00 сум\nИтого\t2 500.00 сум")
+    }
+
     @Test("текст картинки читает Vision на телефоне, подпись и значение — одной строкой")
     func pictureText() async throws {
         let renderer = UIGraphicsImageRenderer(size: CGSize(width: 600, height: 200))
@@ -46,7 +125,7 @@ struct ReceiptTests {
             ("8000 UZS" as NSString).draw(at: CGPoint(x: 380, y: 80), withAttributes: [.font: font])
         }
         let text = try await ReceiptReader.text(ofImage: try #require(image.pngData()))
-        #expect(text == "Total 8000 UZS")
+        #expect(text == "Total\t8000 UZS")
     }
 
     @Test("PDF, картинка и выписка различаются по расширению")
