@@ -49,10 +49,11 @@ enum StatementBodies {
         return #"{"operation":\#(operation),"accountId":\#(account),"reason":"\#(reason)","category":\#(category)}"#
     }
 
-    static func transferItem(_ operations: [String], from: String, to: String, amount: Int, reason: String = "pair") -> String {
+    static func transferItem(_ operations: [String], from: String, to: String, amount: Int, reason: String = "pair",
+                             at occurredAt: String = "2026-11-26T10:02:00+05:00") -> String {
         """
         {"operations":[\(operations.joined(separator: ","))],"fromAccountId":"\(from)","toAccountId":"\(to)",\
-        "amountMinor":\(amount),"currency":"UZS","occurredAt":"2026-11-26T10:02:00+05:00","reason":"\(reason)"}
+        "amountMinor":\(amount),"currency":"UZS","occurredAt":"\(occurredAt)","reason":"\(reason)"}
         """
     }
 

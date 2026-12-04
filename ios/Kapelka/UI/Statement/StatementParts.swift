@@ -137,9 +137,20 @@ struct StatementRow<Trailing: View>: View {
     let mark: StatementMark
     let title: String
     let caption: String
-    @ViewBuilder let trailing: Trailing
+    /// A name without spaces — a file's: one line, cut in the middle rather than broken inside a word.
+    let titleInOneLine: Bool
+    let trailing: Trailing
 
     @Environment(\.dynamicTypeSize) private var typeSize
+
+    init(mark: StatementMark, title: String, caption: String, titleInOneLine: Bool = false,
+         @ViewBuilder trailing: () -> Trailing) {
+        self.mark = mark
+        self.title = title
+        self.caption = caption
+        self.titleInOneLine = titleInOneLine
+        self.trailing = trailing()
+    }
 
     var body: some View {
         HStack(spacing: 12) {
@@ -149,7 +160,8 @@ struct StatementRow<Trailing: View>: View {
                 Text(title)
                     .font(.subheadline.weight(.bold))
                     .foregroundStyle(PastelColor.ink.color)
-                    .lineLimit(typeSize.isAccessibilitySize ? 3 : 2)
+                    .lineLimit(titleInOneLine ? 1 : typeSize.isAccessibilitySize ? 3 : 2)
+                    .truncationMode(titleInOneLine ? .middle : .tail)
                 if !caption.isEmpty {
                     Text(caption)
                         .font(.footnote.weight(.medium))
