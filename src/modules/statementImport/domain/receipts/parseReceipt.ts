@@ -3,13 +3,13 @@ import { normalizeText, occurredAtFromLocal } from '../statementCells';
 import { StatementOperation, StatementStatus } from '../statementOperation';
 import { alifReceipt } from './alifReceipt';
 import { paymeReceipt } from './paymeReceipt';
-import { receiptDocumentOf } from './receiptDocument';
+import { ReceiptDocument, receiptDocumentOf } from './receiptDocument';
 import { ReceiptBank, ReceiptFields, ReceiptRule } from './receiptRule';
 import { uzumReceipt } from './uzumReceipt';
 
 /**
- * The banks' rules, the first that recognises the text reads it. TBC's receipt is not seen yet: its rule is one more
- * file here, with its test (docs/knowledge-base/07-data-flow/statement-import.md, «Чек банка»).
+ * The banks' rules, tried in this order: those that know the text by their own labels, then those that only see their
+ * name in it (`candidateRules`). TBC's receipt is not seen yet: its rule is one more file here, with its test (docs/knowledge-base/07-data-flow/statement-import.md, «Чек банка»).
  */
 export const RECEIPT_RULES: readonly ReceiptRule[] = [paymeReceipt, uzumReceipt, alifReceipt];
 
@@ -39,7 +39,8 @@ const hash = (parts: unknown): string => createHash('sha256').update(JSON.string
  * id, so the ledger of commits (#626) answers «already written».
  */
 function receiptIdOf(fields: ReceiptFields): string {
-  const own = (fields.receiptId ?? '').replace(/[^A-Za-z0-9]/g, '');
+  // Lower case: the PDF and Vision's picture of one receipt may write its hex number in either case
+  const own = (fields.receiptId ?? '').replace(/[^A-Za-z0-9]/g, '').toLowerCase();
   if (own !== '' && own.length <= RECEIPT_ID_MAX_LENGTH) return own;
   if (own !== '') return hash([fields.bank, own]);
   const key = fields.rawKey.length > 0
@@ -115,9 +116,22 @@ export function operationsOfReceipt(fields: ReceiptFields): StatementOperation[]
 /** The receipt's text (and the shared file's name) as operations, or why not. */
 export function parseReceiptText(text: string, fileName = ''): ParsedReceipt | { reason: ReceiptRefusalReason } {
   const doc = receiptDocumentOf(text, fileName);
-  const rule = RECEIPT_RULES.find(candidate => candidate.recognizes(doc));
-  if (!rule) return { reason: 'unknown_format' };
-  const fields = rule.read(doc);
-  if (fields === 'incomplete') return { reason: 'incomplete' };
-  return { source: 'receipt', bank: rule.bank, operations: operationsOfReceipt(fields), warnings: [] };
+  const candidates = candidateRules(doc);
+  if (candidates.length === 0) return { reason: 'unknown_format' };
+  for (const rule of candidates) {
+    const fields = rule.read(doc);
+    if (fields !== 'incomplete') return { source: 'receipt', bank: rule.bank, operations: operationsOfReceipt(fields), warnings: [] };
+  }
+  return { reason: 'incomplete' };
+}
+
+/**
+ * The rules that may read the text, the banks told by their own labels first, then those only named in it; the first
+ * that reads it wins. An Alif receipt paying «Uzum Market» is Alif's; one Alif no longer stamps is still tried by
+ * Alif's rule after Uzum's cannot read it.
+ */
+function candidateRules(doc: ReceiptDocument): ReceiptRule[] {
+  const own = RECEIPT_RULES.filter(rule => rule.recognizes(doc));
+  const named = RECEIPT_RULES.filter(rule => !own.includes(rule) && rule.mentions(doc));
+  return [...own, ...named];
 }

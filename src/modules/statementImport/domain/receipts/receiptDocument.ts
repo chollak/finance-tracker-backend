@@ -51,12 +51,24 @@ export function amountAfter(doc: ReceiptDocument, labels: readonly RegExp[]): nu
   return amountOfText(value);
 }
 
-/** The first number of a line as an amount in sums (the word «сум» and a code after it are dropped), in minor units. */
+/**
+ * A number as receipts write it: groups of three after the first («8 000», «1,234,567») or digits without groups, then
+ * maybe one or two decimals. Groups of three only, so a date OCR glued to the amount («8 000 05.12.2026») is not read
+ * into it. The match succeeds at the first digit and each part stops at the first character it cannot take: linear.
+ */
+const AMOUNT = /(?:\d{1,3}(?:[\s  .,'’]\d{3})+|\d+)(?:[.,]\d{1,2})?(?!\d)/;
+
+/**
+ * The first number of a line as an amount in sums (the word «сум» and a code after it are dropped), in minor units.
+ * Null when there is none, or when it does not fit a safe integer of minor units (a run of digits OCR read off a code).
+ */
 export function amountOfText(value: string): number | null {
-  const number = /[-−]?\d[\d\s  .,']*/.exec(value);
+  const number = AMOUNT.exec(value);
   if (!number) return null;
-  const parsed = parseAmount(number[0].trim().replace(/[.,]$/, ''));
-  return parsed === null ? null : toMinorUnits(parsed.value);
+  const parsed = parseAmount(number[0]);
+  if (parsed === null) return null;
+  const minor = toMinorUnits(parsed.value);
+  return Number.isSafeInteger(minor) ? minor : null;
 }
 
 const DATE_TIME = /(\d{1,2})[./-](\d{1,2})[./-](\d{4}),?\s+(\d{1,2})[:.](\d{2})(?:[:.](\d{2}))?/;
@@ -89,11 +101,14 @@ export function dateTimeAfter(doc: ReceiptDocument, labels: readonly RegExp[]): 
 
 /**
  * A card and its holder as receipts write them: «**1111 · Иван И.», «Иван И. UZCARD**1111», «4466 13** **** 0455».
- * The last four digits after a mask; the name is the rest, without the card's brand and separators.
+ * The last four digits after a mask; the name is the rest, without the card's brand and separators. A mask starts
+ * only where a run of mask characters starts (`(?<!…)`): otherwise a long run is tried again from each of its
+ * characters — quadratic, 0.6 s for 20 000 «x».
  */
 export function cardOfText(value: string | null): { last4: string; name: string } | null {
   if (value === null) return null;
-  const masked = /(?:[*•xх]{2,}\s?)(\d{4})(?!\d)/i.exec(value) ?? /\d{2,6}[*•]{2}[\s*•]*(\d{4})(?!\d)/.exec(value);
+  const masked =
+    /(?<![*•xх])[*•xх]{2,}\s?(\d{4})(?!\d)/i.exec(value) ?? /\d{2,6}[*•]{2}[\s*•]*(\d{4})(?!\d)/.exec(value);
   if (!masked) return null;
   const name = (value.slice(0, masked.index) + ' ' + value.slice(masked.index + masked[0].length))
     .replace(/\b(?:uzcard|humo|visa|mastercard|mc)\b/gi, ' ')

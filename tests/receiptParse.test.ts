@@ -1,4 +1,5 @@
 import { parseReceiptText } from '../src/modules/statementImport/domain/receipts/parseReceipt';
+import { amountOfText, cardOfText } from '../src/modules/statementImport/domain/receipts/receiptDocument';
 import { parseReviewRequest } from '../src/modules/statementImport/domain/reviewRequest';
 import { isStatementExternalId, statementClientId } from '../src/modules/statementImport/domain/statementCommit';
 import { isClientId } from '../src/modules/transaction/domain/clientId';
@@ -126,5 +127,138 @@ describe('bank receipts as operations (#629)', () => {
     const [op] = parsed(long).operations;
     expect(op.externalId).toMatch(/^receipt:payme:[0-9a-f]{20}$/);
     expect(isClientId(statementClientId(`${op.externalId}:fee`))).toBe(true);
+  });
+
+  describe('review of PR #642', () => {
+    /** An Alif receipt to a shop: the recipient is a service, not a card. */
+    const alifPaymentTo = (recipient: string, extra: string[] = []) => [
+      'ИСПОЛНЕНО',
+      'Отправитель Иван И. UZCARD**1111',
+      `Получатель ${recipient}`,
+      'Номер транзакции 123456789099',
+      ...extra,
+      'Дата и время 05.12.2026 18:40',
+      'Сумма 8 000 сум',
+      'Итого 8 000 сум',
+    ].join('\n');
+
+    describe('a card mask is read in linear time', () => {
+      it.each([
+        ['a run of «x»', 'x'.repeat(20_000)],
+        ['a run of «*»', '*'.repeat(20_000)],
+        ['a run of «•»', '•'.repeat(20_000)],
+        ['digits and a run of «*»', `12${'*'.repeat(20_000)}`],
+        ['digits, «**» and a run of «* »', `12**${'* '.repeat(10_000)}`],
+      ])('%s', (_name, run) => {
+        const value = `Иван И. ${run}`;
+        const started = performance.now();
+        expect(cardOfText(value)).toBeNull();
+        expect(performance.now() - started).toBeLessThan(50);
+      });
+
+      it('of a whole receipt', () => {
+        const text = RECEIPTS.paymeTransfer.replace('**1111 · Иван И.', `${'x'.repeat(20_000)} · Иван И.`);
+        const started = performance.now();
+        expect(parseReceiptText(text)).toEqual({ reason: 'incomplete' });
+        expect(performance.now() - started).toBeLessThan(100);
+      });
+    });
+
+    it('reads a mask with spaced stars by its second pattern', () => {
+      expect(cardOfText('4466 13** * * 0455')).toEqual({ last4: '0455', name: '4466' });
+    });
+
+    describe('an amount is read as groups of thousands', () => {
+      it.each([
+        ['2 000.00 сум', 200000],
+        ['10 100.00 сум', 1010000],
+        ['2 500,00 UZS', 250000],
+        ['1 234 567 сум', 123456700],
+        ['10000 сум', 1000000],
+        ['1,000.50', 100050],
+        ['8 000 05.12.2026', 800000],
+      ])('%s', (text, minor) => {
+        expect(amountOfText(text)).toBe(minor);
+      });
+
+      it('refuses a number past a safe integer of minor units', () => {
+        expect(amountOfText('1'.repeat(400))).toBeNull();
+        expect(amountOfText('9'.repeat(20))).toBeNull();
+        const huge = RECEIPTS.alifTransferRows.replace(/^Сумма 8 000 сум$/m, `Сумма ${'9'.repeat(20)} сум`);
+        expect(parseReceiptText(huge)).toEqual({ reason: 'incomplete' });
+      });
+
+      it('does not glue a date OCR put on the amount line', () => {
+        const glued = RECEIPTS.alifTransferRows.replace(/^Сумма 8 000 сум$/m, 'Сумма 8 000 05.12.2026');
+        expect(parsed(glued).operations[0].amountMinor).toBe(800000);
+      });
+    });
+
+    it.each([
+      ['Payme', RECEIPTS.paymeTransfer.replace('2 000.00 сум\nИтого', '0.00 сум\nИтого')],
+      ['Uzum', RECEIPTS.uzumPayment.replace(/2 500\.00/g, '0.00')],
+      ['Alif', RECEIPTS.alifTransferRows.replace(/8 000/g, '0')],
+    ])('refuses a %s receipt of zero', (_bank, text) => {
+      expect(parseReceiptText(text)).toEqual({ reason: 'incomplete' });
+    });
+
+    it('marks a receipt «В обработке» as pending', () => {
+      const pending = RECEIPTS.paymeTransfer.replace('Перевод отправлен', 'В обработке');
+      expect(parsed(pending).operations[0]).toMatchObject({ pending: true, status: 'pending' });
+    });
+
+    it('takes a label only at the start of a line', () => {
+      const text = RECEIPTS.paymeTransfer.replace('Итого\n', 'Сумма итого к оплате 50 000.00 сум\nИтого\n');
+      expect(parsed(text).operations.map(op => op.externalId)).toEqual([
+        'receipt:payme:3fa9c0d2e1b4a7',
+        'receipt:payme:3fa9c0d2e1b4a7:to',
+      ]);
+    });
+
+    it("lower-cases Payme's own number: the PDF and the picture give one id", () => {
+      const upper = RECEIPTS.paymeTransfer.replace('3fa9c0d2e1b4a7', '3FA9C0D2E1B4A7');
+      expect(parsed(upper).operations[0].externalId).toBe('receipt:payme:3fa9c0d2e1b4a7');
+    });
+
+    describe('the id of an Uzum receipt', () => {
+      const idOf = (text: string) => parsed(text).operations[0].externalId;
+
+      it.each([
+        ['terminal', 'Терминал: 90000001', 'Терминал: 90000002'],
+        ['card', '0455', '0456'],
+        ['amount', 'Сумма платежа: 2 500.00 сум', 'Сумма платежа: 2 600.00 сум'],
+        ['point of service', 'DEMO SERVICE TASHKENT', 'DEMO SERVICE SAMARKAND'],
+      ])('changes with its %s', (_field, from, to) => {
+        expect(idOf(RECEIPTS.uzumPayment.replace(from, to))).not.toBe(idOf(RECEIPTS.uzumPayment));
+      });
+
+      it('differs for payments on different days when neither terminal nor time of payment is read', () => {
+        const unread = RECEIPTS.uzumPayment.split('\n').filter(line => !/^(Терминал|Время оплаты)/.test(line)).join('\n');
+        const nextDay = unread.replace('03.12.2026', '04.12.2026');
+        expect(idOf(unread)).not.toBe(idOf(nextDay));
+        expect(idOf(unread)).toBe(idOf(unread));
+      });
+    });
+
+    describe('the bank is told by its own labels before a name in the text', () => {
+      it('an Alif payment to «Uzum Market» is Alif', () => {
+        const receipt = parsed(alifPaymentTo('Uzum Market'));
+        expect(receipt.bank).toBe('alif');
+        expect(receipt.operations[0]).toMatchObject({
+          externalId: 'receipt:alif:123456789099', kind: 'purchase', merchant: 'Uzum Market', amountMinor: 800000,
+        });
+      });
+
+      it('an Alif payment to «Payme» with a receipt number is Alif', () => {
+        const receipt = parsed(alifPaymentTo('Payme', ['Номер квитанции 77aa']));
+        expect(receipt.bank).toBe('alif');
+        expect(receipt.operations[0]).toMatchObject({ externalId: 'receipt:alif:123456789099', merchant: 'Payme' });
+      });
+
+      it('tries the next rule that knows the text when one cannot read it', () => {
+        const noStamp = alifPaymentTo('Uzum Market').replace('ИСПОЛНЕНО', 'Alif');
+        expect(parsed(noStamp).bank).toBe('alif');
+      });
+    });
   });
 });

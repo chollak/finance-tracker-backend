@@ -9,7 +9,9 @@ import { ReceiptRule } from './receiptRule';
 export const paymeReceipt: ReceiptRule = {
   bank: 'payme',
 
-  recognizes: doc => /\bpayme\b/.test(doc.text) && /номер квитанции|карта отправителя|сумма перевода/.test(doc.text),
+  recognizes: doc => /^платежная организация\b.*\bpayme\b/m.test(doc.text),
+
+  mentions: doc => /\bpayme\b/.test(doc.text) && /номер квитанции|карта отправителя|сумма перевода/.test(doc.text),
 
   read: doc => {
     const occurredAt = dateTimeAfter(doc, [/дата( и время)?/]);

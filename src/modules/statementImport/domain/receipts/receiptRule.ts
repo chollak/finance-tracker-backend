@@ -34,16 +34,23 @@ export interface ReceiptFields {
   merchant: string;
   /** The state as written («Перевод отправлен», «ИСПОЛНЕНО»); '' when none. */
   statusLabel: string;
-  /** The fields an id is made of when there is no `receiptId`: as written, so a change of the rule keeps the ids. */
+  /** The fields an id is made of when there is no `receiptId`; the time as read, the rest as written. */
   rawKey: string[];
 }
 
 /** Recognised, but a field every operation needs (time, amount, card) is not in the text. */
 export type ReceiptRuleResult = ReceiptFields | 'incomplete';
 
-/** One bank's receipts: how to tell them by their text and file name, and how to read them. */
+/**
+ * One bank's receipts: how to tell them by their text and file name, and how to read them. A bank's name in the text
+ * is weak — it is also a shop or a service another bank's receipt pays («Uzum Market», «Payme») — so the bank's own
+ * labels are asked first (`recognizes`), its name only after (`mentions`).
+ */
 export interface ReceiptRule {
   bank: ReceiptBank;
+  /** The bank's own labels or its file name: the receipt is this bank's. */
   recognizes(doc: ReceiptDocument): boolean;
+  /** The bank's name in the text: maybe this bank's, maybe a shop of that name on another's. */
+  mentions(doc: ReceiptDocument): boolean;
   read(doc: ReceiptDocument): ReceiptRuleResult;
 }

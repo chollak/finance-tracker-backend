@@ -9,7 +9,9 @@ import { ReceiptRule } from './receiptRule';
 export const alifReceipt: ReceiptRule = {
   bank: 'alif',
 
-  recognizes: doc => /\balif\b|алиф/.test(doc.text) || /alif/.test(doc.fileName) || (/исполнено/.test(doc.text) && /номер транзакции/.test(doc.text)),
+  recognizes: doc => /alif/.test(doc.fileName) || (/исполнено/.test(doc.text) && /номер транзакции/.test(doc.text)),
+
+  mentions: doc => /\balif\b|алиф/.test(doc.text),
 
   read: doc => {
     const occurredAt = dateTimeAfter(doc, [/дата и время/, /дата/]);
