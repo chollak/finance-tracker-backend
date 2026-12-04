@@ -3,7 +3,7 @@ import { DataSource, type Logger as TypeOrmLogger } from 'typeorm';
 import { OPEN_READONLY } from 'sqlite3';
 import path from 'path';
 import { AppConfig } from '../config/appConfig';
-import { Transaction, Budget, Debt, DebtPayment, User, Subscription, UsageLimit, UserSettings, Category, Account, FxRate, AccountMove, BotMessage, HandledMessage, NotificationLog, LoginToken, Audit, Goal, AppSignature, SyncTombstone } from './entities';
+import { Transaction, Budget, Debt, DebtPayment, User, Subscription, UsageLimit, UserSettings, Category, Account, FxRate, AccountMove, BotMessage, HandledMessage, NotificationLog, LoginToken, Audit, Goal, AppSignature, SyncTombstone, StatementImport } from './entities';
 import { MIGRATIONS } from './migrations';
 import { findSchemaDrift, runMigrationsWithBackup } from './migrationRunner';
 import { findMissingSyncTriggers } from './syncTriggers';
@@ -15,7 +15,7 @@ export const DATABASE_FILE = path.join(process.cwd(), 'data', 'database.sqlite')
 export const DATABASE_BACKUP_DIR = path.join(process.cwd(), 'data', 'backups');
 
 export const DATABASE_ENTITIES = [
-  Transaction, Budget, Debt, DebtPayment, User, Subscription, UsageLimit, UserSettings, Category, Account, FxRate, AccountMove, BotMessage, HandledMessage, NotificationLog, LoginToken, Audit, Goal, AppSignature, SyncTombstone,
+  Transaction, Budget, Debt, DebtPayment, User, Subscription, UsageLimit, UserSettings, Category, Account, FxRate, AccountMove, BotMessage, HandledMessage, NotificationLog, LoginToken, Audit, Goal, AppSignature, SyncTombstone, StatementImport,
 ];
 
 /** A literal of SQL: a string in single quotes ('' inside it is a quote; cut short, up to the end) or a number. */
@@ -151,6 +151,23 @@ export function createSyncReadDataSource(databaseFile: string = DATABASE_FILE): 
 }
 
 export const SyncReadDataSource = createSyncReadDataSource();
+
+/**
+ * Another read-write connection to the same file, for a write that spans tables and must be all in or none — the
+ * records, moves and links of a bank statement (#626). The app's connection cannot hold `BEGIN…COMMIT`: it is shared
+ * by every request, whose queries would run inside it (FT-106). Writes on this one wait for the app's as another
+ * process's would (`busy_timeout`). No migrations, no `synchronize`; its owner opens it when first needed.
+ */
+export function createWriteDataSource(databaseFile: string = DATABASE_FILE): DataSource {
+  return new DataSource({
+    type: 'sqlite',
+    database: databaseFile,
+    busyTimeout: DATABASE_BUSY_TIMEOUT_MS,
+    entities: DATABASE_ENTITIES,
+    synchronize: false,
+    logger: appTypeOrmLogger(AppConfig.NODE_ENV === 'development'),
+  });
+}
 
 /**
  * Opens the app's connection (`initializeDatabase`), then the read-only one of sync: only after it, because a new

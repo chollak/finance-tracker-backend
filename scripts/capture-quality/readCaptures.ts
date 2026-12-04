@@ -27,7 +27,7 @@ export interface CaptureRow {
   aged: boolean;
   /** Counted, never printed. */
   userId: string;
-  /** `transactions.source` as stored: telegram, miniapp, ios_shortcut, apple_pay, receipt, manual; null for old ones. */
+  /** `transactions.source` as stored: telegram, miniapp, ios_shortcut, apple_pay, receipt, manual, statement; null for old ones. */
   source: string | null;
   /** A bot message shows it: true when that message was a voice (the bot «heard» it). Null when no message shows it. */
   botVoice: boolean | null;

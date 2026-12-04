@@ -13,7 +13,7 @@ import { FxModule } from './modules/fx/fxModule';
 import { BotMessageModule } from './modules/botMessage/botMessageModule';
 import { NotificationModule } from './modules/notification/notificationModule';
 import { ExportModule } from './modules/export/exportModule';
-import { StatementImportModule } from './modules/statementImport/statementImportModule';
+import { StatementImportModule, commitSourcesFrom } from './modules/statementImport/statementImportModule';
 import { AuthModule } from './modules/auth/authModule';
 import { AuditModule } from './modules/audit/auditModule';
 import { SyncModule } from './modules/sync/syncModule';
@@ -98,8 +98,11 @@ export function createModules() {
   // The iOS app's copy (#480): before its snapshot, the lists that make «Карта» and the starter categories of a new user
   const syncModule = SyncModule.create({ accounts: accountModule.getBook(), categories: categoryModule.getCatalog() });
 
-  // Bank statements (#624): a TBC statement or a Payme export read into operations; nothing is written yet
-  const statementImportModule = StatementImportModule.create();
+  // Bank statements: a TBC statement or a Payme export read into operations (#624); what the user accepted of one,
+  // checked as every record and move is and written once (#626)
+  const statementImportModule = StatementImportModule.create(
+    commitSourcesFrom(transactionModule.getCreateTransactionUseCase(), accountModule.getBook())
+  );
 
   return {
     categoryModule,
