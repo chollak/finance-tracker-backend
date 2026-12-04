@@ -154,8 +154,9 @@ private struct LastPhraseAnnouncements: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .onChange(of: model.lastPhrase, initial: true) { phraseChanged() }
-            .onChange(of: model.voice.phase) { phraseChanged() }
+            // The new value itself: the card is not worked out a second time for the handler (#652)
+            .onChange(of: model.lastPhrase, initial: true) { _, phrase in phraseChanged(phrase) }
+            .onChange(of: model.voice.phase) { phraseChanged(model.lastPhrase) }
             // Locked mid-phrase: what waited for the microphone is not said on return (`LastPhraseSpeech`)
             .onChange(of: scenePhase) {
                 if scenePhase == .background {
@@ -165,8 +166,8 @@ private struct LastPhraseAnnouncements: ViewModifier {
     }
 
     /// Off screen a notification says it (FT-253): what came meanwhile is not said on return.
-    private func phraseChanged() {
-        let words = speech.news(model.lastPhrase, voice: model.voice.phase)
+    private func phraseChanged(_ phrase: LastPhrase?) {
+        let words = speech.news(phrase, voice: model.voice.phase)
         guard let words, scenePhase == .active else { return }
         AccessibilityNotification.Announcement(words).post()
     }

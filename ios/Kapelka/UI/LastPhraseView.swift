@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// The card «Последняя фраза» (FT-252): a `List` section of `Label`s with system icons, standard components only. A
-/// written line opens its record in «Записи»; «Удалить» does what the phrase's state allows.
+/// The card «Последняя фраза» (FT-252), in Pastel since #652: a `List` section on `card`, the heard phrase over its
+/// lines, each line as a row of «Записи» — a sign in a circle, the text bold, the explanation muted. A written line
+/// opens its record in «Записи»; «Удалить» does what the phrase's state allows.
 struct LastPhraseSection: View {
     let phrase: LastPhrase
     let open: (OpenTarget) -> Void
@@ -12,58 +13,82 @@ struct LastPhraseSection: View {
     let delete: (LastPhrase.Deletion) -> Void
 
     var body: some View {
-        Section("Последняя фраза") {
-            Label {
-                Text(phrase.heard)
-            } icon: {
-                Image(systemName: "text.bubble")
-            }
+        Section {
+            Text(phrase.heard)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(PastelColor.muted.color)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 4)
+                .cardRow()
             ForEach(phrase.lines) { line in
-                if let target = line.opens {
-                    Button {
-                        open(target)
-                    } label: {
-                        LastPhraseLineView(line: line, opens: true)
+                Group {
+                    if let target = line.opens {
+                        Button {
+                            open(target)
+                        } label: {
+                            LastPhraseLineView(line: line, opens: true)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHint("Открыть во вкладке «Записи»")
+                    } else {
+                        LastPhraseLineView(line: line, opens: false)
                     }
-                    .accessibilityHint("Открыть во вкладке «Записи»")
-                } else {
-                    LastPhraseLineView(line: line, opens: false)
                 }
+                .cardRow()
             }
             if let footnote = phrase.footnote {
                 Text(footnote)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(PastelColor.muted.color)
                     .id(Part.footnote)
+                    .cardRow()
             }
             if let note = phrase.note {
                 Text(note)
-                    .font(.footnote)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(PastelColor.ink.color)
                     .id(Part.note)
+                    .cardRow()
             }
             if phrase.opensSettings {
                 Button("Настройки", action: openSettings)
+                    .buttonStyle(.pastelSecondary)
                     .id(Part.settings)
+                    .cardRow()
             }
             if phrase.offersSendNow {
                 Button("Отправить сейчас", action: sendNow)
+                    .buttonStyle(.pastelSecondary)
                     .id(Part.sendNow)
+                    .cardRow()
             }
             if phrase.offersRetry, let id = phrase.id {
                 Button("Отправить ещё раз") { retry(id) }
+                    .buttonStyle(.pastelSecondary)
                     .id(Part.retry)
+                    .cardRow()
             }
             if let deletion = phrase.deletion {
                 Button(role: .destructive) {
                     delete(deletion)
                 } label: {
-                    Label(Self.deleteTitle(deletion), systemImage: Self.deleteSymbol(deletion))
+                    // Not a `Label`: in a list row it puts the sign in a column of its own, far from the word
+                    HStack(spacing: 8) {
+                        Image(systemName: Self.deleteSymbol(deletion))
+                        Text(Self.deleteTitle(deletion))
+                    }
+                    .font(.subheadline.weight(.bold))
+                    .frame(minHeight: 44)
                 }
+                .buttonStyle(.borderless)
                 // Red, as the swipes: the screen's black-or-white tint would make it white on white in the dark theme
                 .foregroundStyle(.red)
                 .accessibilityLabel(Self.deleteLabel(deletion))
                 .id(Part.delete)
+                .cardRow()
             }
+        } header: {
+            CaptureSectionHeader(title: "Последняя фраза")
         }
     }
 
@@ -117,36 +142,39 @@ private struct LastPhraseLineView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        // At the accessibility sizes a `Label` indents the first line of each paragraph to flow around its icon: the
-        // guesses go under it there, and the chevron gives the text its room — beside it «Записал» broke by syllables
+        // At the accessibility sizes the explanation goes under the sign and the chevron gives the text its room —
+        // beside them «Записал» broke by syllables
         let large = typeSize.isAccessibilitySize
-        HStack(alignment: .firstTextBaseline) {
-            VStack(alignment: .leading, spacing: 4) {
-                Label {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(line.text)
-                            // In a button: without its own style the text would take the tint
-                            .foregroundStyle(line.kind == .deleted ? .secondary : .primary)
-                            .fixedSize(horizontal: false, vertical: true)
-                        if !large {
-                            explanation
-                        }
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 12) {
+                CaptureSign { icon }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(line.text)
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle((line.kind == .deleted ? PastelColor.muted : .ink).color)
+                        .strikethrough(line.kind == .deleted)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if !large {
+                        explanation
                     }
-                } icon: {
-                    icon
                 }
-                if large {
-                    explanation
+                if opens, !large {
+                    Spacer(minLength: 8)
+                    Image(systemName: "chevron.right")
+                        .font(.footnote.weight(.bold))
+                        .foregroundStyle(PastelColor.muted.color)
+                        .accessibilityHidden(true)
+                } else {
+                    Spacer(minLength: 0)
                 }
             }
-            if opens, !large {
-                Spacer(minLength: 8)
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.tertiary)
-                    .accessibilityHidden(true)
+            if large {
+                explanation
             }
         }
+        .padding(.vertical, 4)
+        .frame(minHeight: RecordLineView.minHeight)
+        .contentShape(Rectangle())
     }
 
     @ViewBuilder
@@ -155,13 +183,13 @@ private struct LastPhraseLineView: View {
         case let .assumed(lines)?:
             let title = Text(RecordReview.assumedTitle).fontWeight(.semibold)
             Text("\(title)\n\(lines.joined(separator: "\n"))")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(PastelColor.muted.color)
                 .fixedSize(horizontal: false, vertical: true)
         case .unsure?:
             Text(RecordReview.unsureText)
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(PastelColor.muted.color)
         case nil:
             EmptyView()
         }
@@ -173,32 +201,57 @@ private struct LastPhraseLineView: View {
         case .sending:
             // New each time: in a reused `List` row a spinner stayed blank (seen in the simulator)
             ProgressView()
+                .tint(PastelColor.ink.color)
                 .id(UUID())
         case .review:
-            Image(systemName: "exclamationmark.circle")
+            Image(systemName: "exclamationmark")
                 .foregroundStyle(.orange)
         default:
             Image(systemName: Self.systemImage(line.kind))
-                .foregroundStyle(.secondary)
         }
     }
 
+    /// Plain signs: the circle around them is `CaptureSign`'s.
     private static func systemImage(_ kind: LastPhrase.Line.Kind) -> String {
         switch kind {
-        case .sending: "arrow.up.circle"
+        case .sending: "arrow.up"
         case .offline: "wifi.slash"
         case .noAnswer, .later: "clock"
         case .busy: "hourglass"
         case .notConfigured: "gearshape"
         case .tokenRefused: "key"
-        case .written: "checkmark.circle"
-        case .review: "exclamationmark.circle"
+        case .written: "checkmark"
+        case .review: "exclamationmark"
         case .deleted: "trash"
-        case .withoutAmount: "questionmark.circle"
-        case .notWritten: "xmark.circle"
-        case .notFound: "questionmark.circle"
-        case .refused: "xmark.circle"
+        case .withoutAmount, .notFound: "questionmark"
+        case .notWritten, .refused: "xmark"
         case .stuck: "exclamationmark.triangle"
         }
+    }
+}
+
+/// A sign of a row on «Записать» (#652): in a circle of `track` as big as a category's circle on «Записи» (40 pt), so
+/// the card's lines and the queue's rows stand in line with the records.
+struct CaptureSign<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        content()
+            .font(.subheadline.weight(.bold))
+            .foregroundStyle(PastelColor.ink.color)
+            .frame(width: RecordLineView.circle, height: RecordLineView.circle)
+            .background(PastelColor.track.color, in: Circle())
+            // The circle does not grow with the type: it is a sign, not text to read
+            .dynamicTypeSize(...DynamicTypeSize.xLarge)
+            .accessibilityHidden(true)
+    }
+}
+
+extension View {
+    /// A row of a Pastel card in a `List`: `card` under it, no separator, the card's margins.
+    func cardRow() -> some View {
+        listRowBackground(PastelColor.card.color)
+            .listRowSeparator(.hidden)
+            .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
     }
 }
