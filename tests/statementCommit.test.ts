@@ -71,13 +71,13 @@ describe('statement commit (#626)', () => {
     const refund = await category('refund');
     const body = {
       records: [
-        { externalId: 'tbc:4000000001', type: 'expense', amountMinor: sum(17000), accountId: tbc.id, categoryId: cafe, date: '2026-11-08', merchant: 'DEMO METRO' },
-        { externalId: 'payme:0123456789abcdef0123:1', type: 'expense', amountMinor: sum(40000), accountId: humo.id, categoryId: cafe, date: '2026-11-09', merchant: 'DEMO CAFE', note: 'обед' },
-        { externalId: 'tbc:4000000002', type: 'income', amountMinor: sum(5000), accountId: tbc.id, categoryId: refund, date: '2026-11-10' },
+        { externalId: 'tbc:4000000001', type: 'expense', amountMinor: sum(17000), accountId: tbc.id, categoryId: cafe, occurredAt: '2026-11-08T10:00:00+05:00', merchant: 'DEMO METRO' },
+        { externalId: 'payme:0123456789abcdef0123:1', type: 'expense', amountMinor: sum(40000), accountId: humo.id, categoryId: cafe, occurredAt: '2026-11-09T10:00:00+05:00', merchant: 'DEMO CAFE', note: 'обед' },
+        { externalId: 'tbc:4000000002', type: 'income', amountMinor: sum(5000), accountId: tbc.id, categoryId: refund, occurredAt: '2026-11-10T10:00:00+05:00' },
       ],
       moves: [
-        { externalIds: ['tbc:4000000003', 'payme:aaaaaaaaaaaaaaaaaaaa:1'], fromAccountId: tbc.id, toAccountId: humo.id, amountMinor: sum(500000), date: '2026-11-11' },
-        { externalIds: ['tbc:4000000004'], fromAccountId: tbc.id, toAccountId: cash.id, amountMinor: sum(100000), date: '2026-11-12', note: 'банкомат' },
+        { externalIds: ['tbc:4000000003', 'payme:aaaaaaaaaaaaaaaaaaaa:1'], fromAccountId: tbc.id, toAccountId: humo.id, amountMinor: sum(500000), occurredAt: '2026-11-11T10:00:00+05:00' },
+        { externalIds: ['tbc:4000000004'], fromAccountId: tbc.id, toAccountId: cash.id, amountMinor: sum(100000), occurredAt: '2026-11-12T10:00:00+05:00', note: 'банкомат' },
       ],
     };
     return { body, tbc, humo, cash };
@@ -95,10 +95,11 @@ describe('statement commit (#626)', () => {
       income: { count: 1, amountMinor: sum(5000) },
       moves: { count: 2, amountMinor: sum(600000) },
     });
+    // Exactly the declared fields: not the owner, the opening balance or the order of the account
     expect(result.data.accounts).toEqual([
-      expect.objectContaining({ id: tbc.id, name: 'Карта', currency: 'UZS', balanceMinor: sum(-17000 + 5000 - 500000 - 100000) }),
-      expect.objectContaining({ id: humo.id, name: 'Humo', balanceMinor: sum(-40000 + 500000) }),
-      expect.objectContaining({ id: cash.id, name: 'Наличные', balanceMinor: sum(100000) }),
+      { id: tbc.id, name: 'Карта', currency: 'UZS', balanceMinor: sum(-17000 + 5000 - 500000 - 100000) },
+      { id: humo.id, name: 'Humo', currency: 'UZS', balanceMinor: sum(-40000 + 500000) },
+      { id: cash.id, name: 'Наличные', currency: 'UZS', balanceMinor: sum(100000) },
     ]);
 
     const written = await records.repository.findByUserId('user-1');
@@ -180,7 +181,7 @@ describe('statement commit (#626)', () => {
     const cafe = await category('cafe');
     const longer = {
       ...body,
-      records: [...body.records, { externalId: 'tbc:4000000005', type: 'expense', amountMinor: sum(9000), accountId: tbc.id, categoryId: cafe, date: '2026-11-13' }],
+      records: [...body.records, { externalId: 'tbc:4000000005', type: 'expense', amountMinor: sum(9000), accountId: tbc.id, categoryId: cafe, occurredAt: '2026-11-13T10:00:00+05:00' }],
     };
 
     const result = await commit.execute({ userId: 'user-1', body: longer });
@@ -196,13 +197,13 @@ describe('statement commit (#626)', () => {
     const humo = await account('Humo', 'card');
     const first = await commit.execute({
       userId: 'user-1',
-      body: { moves: [{ externalIds: ['tbc:4000000003'], fromAccountId: tbc.id, toAccountId: humo.id, amountMinor: sum(500000), date: '2026-11-11' }] },
+      body: { moves: [{ externalIds: ['tbc:4000000003'], fromAccountId: tbc.id, toAccountId: humo.id, amountMinor: sum(500000), occurredAt: '2026-11-11T10:00:00+05:00' }] },
     });
     if (!first.success) throw first.error;
 
     const paired = await commit.execute({
       userId: 'user-1',
-      body: { moves: [{ externalIds: ['tbc:4000000003', 'payme:aaaaaaaaaaaaaaaaaaaa:1'], fromAccountId: tbc.id, toAccountId: humo.id, amountMinor: sum(500000), date: '2026-11-11' }] },
+      body: { moves: [{ externalIds: ['tbc:4000000003', 'payme:aaaaaaaaaaaaaaaaaaaa:1'], fromAccountId: tbc.id, toAccountId: humo.id, amountMinor: sum(500000), occurredAt: '2026-11-11T10:00:00+05:00' }] },
     });
 
     if (!paired.success) throw paired.error;
@@ -241,6 +242,113 @@ describe('statement commit (#626)', () => {
     expect(failed.success).toBe(false);
     expect(await count('transactions')).toBe(0);
     expect(await count('account_moves')).toBe(0);
+
+    // The failed commit was rolled back, not left open on the commit's connection: the next one writes it all —
+    // inside a transaction left open its BEGIN would fail, and what it wrote would never reach the file
+    await db.dataSource.query(`DROP TRIGGER "test_refuse_links"`);
+    const retried = await commit.execute({ userId: 'user-1', body });
+    expect(retried.success && retried.data.written).toEqual({ records: 3, moves: 2 });
+    expect(await count('transactions')).toBe(3);
+    expect(await count('statement_imports')).toBe(6);
+  });
+
+  it('a record on the opening day of an account counts in its balance only after the opening balance was entered (FT-163)', async () => {
+    const cafe = await category('cafe');
+    const opened = await account('Узкард', 'card');
+    const older = await account('Наличные', 'cash');
+    // The first launch entered 1 000 000 on 2026-11-08 at 14:00 in Tashkent: what the bank did that morning is in it
+    await db.dataSource.query(
+      `UPDATE accounts SET opening_balance_minor = ?, opening_date = '2026-11-08', opening_at = '2026-11-08T09:00:00.000Z' WHERE id = ?`,
+      [sum(1000000), opened.id]
+    );
+    const coffee = (externalId: string, occurredAt: string) =>
+      ({ externalId, type: 'expense', amountMinor: sum(20000), accountId: opened.id, categoryId: cafe, occurredAt });
+    const balance = async (id: string) => (await accounts.getBook().summary('user-1')).accounts.find(a => a.id === id)!.balanceMinor;
+
+    const morning = await commit.execute({ userId: 'user-1', body: { records: [coffee('tbc:4000000001', '2026-11-08T08:30:00+05:00')] } });
+
+    if (!morning.success) throw morning.error;
+    expect(await balance(opened.id)).toBe(sum(1000000));
+    expect(morning.data.accounts).toEqual([{ id: opened.id, name: 'Узкард', currency: 'UZS', balanceMinor: sum(1000000) }]);
+    // The record keeps the moment of the bank as its own: the one rule of FT-163 decides, as for every record
+    const [stored] = await db.dataSource.query(`SELECT createdAt AS created_at FROM transactions WHERE client_id = 'stmt-tbc-4000000001'`);
+    expect(new Date(`${stored.created_at.replace(' ', 'T')}Z`).toISOString()).toBe('2026-11-08T03:30:00.000Z');
+
+    // The same day after the opening balance: counted
+    await commit.execute({ userId: 'user-1', body: { records: [coffee('tbc:4000000002', '2026-11-08T15:00:00+05:00')] } });
+    expect(await balance(opened.id)).toBe(sum(980000));
+
+    // A move that morning left the card before its balance was entered: it counts only on the account opened before
+    await commit.execute({
+      userId: 'user-1',
+      body: { moves: [{ externalIds: ['tbc:4000000003'], fromAccountId: opened.id, toAccountId: older.id, amountMinor: sum(100000), occurredAt: '2026-11-08T09:00:00+05:00' }] },
+    });
+    expect(await balance(opened.id)).toBe(sum(980000));
+    expect(await balance(older.id)).toBe(sum(100000));
+  });
+
+  it('the day of a record is the day in Tashkent of its moment', async () => {
+    const tbc = await card();
+    const cafe = await category('cafe');
+    const result = await commit.execute({
+      userId: 'user-1',
+      body: { records: [{ externalId: 'tbc:4000000001', type: 'expense', amountMinor: 100, accountId: tbc.id, categoryId: cafe, occurredAt: '2026-11-08T20:30:00Z' }] },
+    });
+    expect(result.success).toBe(true);
+    expect((await records.repository.findByUserId('user-1'))[0].date).toBe('2026-11-09');
+  });
+
+  it('a pair one operation of which was taken as a record is a conflict: 409, nothing linked, no move', async () => {
+    const { body, tbc, humo } = await statement();
+    const cafe = await category('cafe');
+    // The TBC statement first: its debit taken as an expense
+    await commit.execute({
+      userId: 'user-1',
+      body: { records: [{ externalId: 'tbc:4000000003', type: 'expense', amountMinor: sum(500000), accountId: tbc.id, categoryId: cafe, occurredAt: '2026-11-11T10:00:00+05:00' }] },
+    });
+
+    // Then Payme: the same debit with its credit as a move
+    const pair = await commit.execute({ userId: 'user-1', body: { records: [body.records[0]], moves: [body.moves[0]] } });
+
+    expect(pair.success).toBe(false);
+    expect(!pair.success && pair.error).toMatchObject({
+      code: 'CONFLICT', statusCode: 409, context: { reason: 'taken_as_record', externalId: 'tbc:4000000003' },
+    });
+    expect(await count('account_moves')).toBe(0);
+    expect(await count('transactions')).toBe(1);
+    expect((await module.getImportLedger().findImported('user-1', ['payme:aaaaaaaaaaaaaaaaaaaa:1'])).size).toBe(0);
+
+    // The other way round: an operation taken into a move cannot become a record
+    const moved = await commit.execute({ userId: 'user-1', body: { moves: [body.moves[1]] } });
+    expect(moved.success).toBe(true);
+    const asRecord = await commit.execute({
+      userId: 'user-1',
+      body: { records: [{ ...body.records[0], externalId: 'tbc:4000000004', accountId: humo.id }] },
+    });
+    expect(!asRecord.success && asRecord.error).toMatchObject({ code: 'CONFLICT', context: { reason: 'taken_as_move', externalId: 'tbc:4000000004' } });
+  });
+
+  it('a pair whose operations went into two different moves is a conflict too', async () => {
+    const { body } = await statement();
+    const [debit, credit] = body.moves[0].externalIds;
+    await commit.execute({ userId: 'user-1', body: { moves: [{ ...body.moves[0], externalIds: [debit] }] } });
+    await commit.execute({ userId: 'user-1', body: { moves: [{ ...body.moves[0], externalIds: [credit] }] } });
+
+    const pair = await commit.execute({ userId: 'user-1', body: { moves: [body.moves[0]] } });
+
+    expect(!pair.success && pair.error).toMatchObject({ code: 'CONFLICT', context: { reason: 'in_two_moves', externalId: credit } });
+    expect(await count('account_moves')).toBe(2);
+  });
+
+  it('takes a hidden category the user picked, as an edit of a record does', async () => {
+    const { body } = await statement();
+    const cafe = body.records[0].categoryId;
+    await db.dataSource.query(`UPDATE categories SET is_hidden = 1 WHERE id = ?`, [cafe]);
+
+    const result = await commit.execute({ userId: 'user-1', body: { records: [body.records[0]] } });
+
+    expect(result.success).toBe(true);
+    expect((await records.repository.findByUserId('user-1'))[0].categoryId).toBe(cafe);
   });
 
   it('refuses another user\'s account or category, and writes nothing of the commit', async () => {
@@ -267,7 +375,7 @@ describe('statement commit (#626)', () => {
 
     const toDollars = await commit.execute({ userId: 'user-1', body: { records: [{ ...body.records[0], accountId: dollars.id }] } });
     const moveToDollars = await commit.execute({ userId: 'user-1', body: { moves: [{ ...body.moves[0], toAccountId: dollars.id }] } });
-    const early = await commit.execute({ userId: 'user-1', body: { moves: [{ ...body.moves[0], date: '2026-09-30' }] } });
+    const early = await commit.execute({ userId: 'user-1', body: { moves: [{ ...body.moves[0], occurredAt: '2026-09-30T10:00:00+05:00' }] } });
     await db.dataSource.query(`UPDATE accounts SET is_hidden = 1 WHERE id = ?`, [humo.id]);
     const hidden = await commit.execute({ userId: 'user-1', body: { moves: [body.moves[0]] } });
 
@@ -288,12 +396,15 @@ describe('statement commit (#626)', () => {
       { records: [{ ...body.records[0], externalId: 'stmt-tbc-1' }] },
       { records: [{ ...body.records[0], amountMinor: 0 }] },
       { records: [{ ...body.records[0], type: 'transfer' }] },
-      { records: [{ ...body.records[0], date: '2026-11-31' }] },
+      { records: [{ ...body.records[0], occurredAt: '2026-11-31T10:00:00+05:00' }] },
+      { records: [{ ...body.records[0], occurredAt: '2026-11-08' }] },
+      { records: [{ ...body.records[0], occurredAt: '2026-11-08T10:00:00' }] },
+      { moves: [{ ...body.moves[0], occurredAt: undefined }] },
       { records: [body.records[0], body.records[0]] },
       { records: [body.records[0]], moves: [{ ...body.moves[1], externalIds: ['tbc:4000000001'] }] },
       { moves: [{ ...body.moves[0], externalIds: [] }] },
       { moves: [{ ...body.moves[0], toAccountId: body.moves[0].fromAccountId }] },
-      { records: Array.from({ length: 501 }, (_, index) => ({ ...body.records[0], externalId: `tbc:${5000000000 + index}` })) },
+      { records: Array.from({ length: 2001 }, (_, index) => ({ ...body.records[0], externalId: `tbc:${5000000000 + index}` })) },
     ];
     for (const refused of cases) {
       const result = await commit.execute({ userId: 'user-1', body: refused });
@@ -367,7 +478,7 @@ describe('statement commit (#626)', () => {
       const userId = (await userModule.getGetOrCreateUserUseCase().execute({ telegramId: '4242' })).id;
       const tbc = await card(userId);
       const cafe = await category('cafe', userId);
-      const body = { records: [{ externalId: 'tbc:4000000001', type: 'expense', amountMinor: sum(17000), accountId: tbc.id, categoryId: cafe, date: '2026-11-08' }] };
+      const body = { records: [{ externalId: 'tbc:4000000001', type: 'expense', amountMinor: sum(17000), accountId: tbc.id, categoryId: cafe, occurredAt: '2026-11-08T10:00:00+05:00' }] };
 
       const first = await as(body);
       const second = await as(body);

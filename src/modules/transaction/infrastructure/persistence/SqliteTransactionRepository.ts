@@ -44,8 +44,11 @@ export class SqliteTransactionRepository implements TransactionRepository {
     return options.includeDeleted ? builder.where('1 = 1') : builder.where('transaction.deletedAt IS NULL');
   }
 
-  /** The row of a record to insert, its id made here: one statement of many rows reads no generated id back. */
-  private rowOf(transaction: Transaction): TransactionEntity {
+  /**
+   * The row of a record to insert, its id made here: one statement of many rows reads no generated id back. Its
+   * `createdAt` is the moment of the insert, unless the writer keeps the record's own (`keepCreatedAt`).
+   */
+  private rowOf(transaction: Transaction, keepCreatedAt = false): TransactionEntity {
     if (!transaction.categoryId) {
       throw new Error('A transaction needs categoryId; resolve the category before creating it (FT-099)');
     }
@@ -71,7 +74,8 @@ export class SqliteTransactionRepository implements TransactionRepository {
       currency: transaction.currency ?? 'UZS',
       source: transaction.source ?? null,
       clientId: transaction.clientId ?? null,
-      isArchived: transaction.isArchived ?? false
+      isArchived: transaction.isArchived ?? false,
+      ...(keepCreatedAt && transaction.createdAt ? { createdAt: new Date(transaction.createdAt) } : {}),
     });
   }
 
@@ -101,10 +105,13 @@ export class SqliteTransactionRepository implements TransactionRepository {
    * The limit: SQLite takes at most 32 766 parameters in a statement, a record takes one per column (about 28), so a
    * phrase can write about 1 170 records in one go (#618). A phrase names a handful; one that named more would fail
    * whole, writing nothing.
+   *
+   * `keepCreatedAt`: a record of a bank statement keeps the moment the bank made it (#626), so the rule of the opening
+   * day (FT-163, `countsInBalance`) tells what was in the opening balance; every other writer writes now.
    */
-  async createMany(transactions: Transaction[]): Promise<string[]> {
+  async createMany(transactions: Transaction[], options: { keepCreatedAt?: boolean } = {}): Promise<string[]> {
     if (transactions.length === 0) return [];
-    const rows = transactions.map(transaction => this.rowOf(transaction));
+    const rows = transactions.map(transaction => this.rowOf(transaction, options.keepCreatedAt));
     await this.repository.createQueryBuilder()
       .insert()
       .into(TransactionEntity)

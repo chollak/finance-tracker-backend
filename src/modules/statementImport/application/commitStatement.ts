@@ -5,6 +5,7 @@ import { getLogger, LogCategory } from '../../../shared/application/logging';
 import { fromMinor, sumMinor } from '../../../shared/domain/money/money';
 import { Transaction } from '../../transaction/domain/transactionEntity';
 import { STATEMENT_SOURCE } from '../../transaction/domain/recordSource';
+import { StatementConflictError } from '../domain/statementCommitErrors';
 import { CommitMoveItem, CommitRecordItem, CommitRequest, parseCommitRequest, statementClientId } from '../domain/statementCommit';
 import {
   CommittedItem,
@@ -86,6 +87,10 @@ export class CommitStatementUseCase {
         accounts: await this.balancesOf(input.userId, request.data),
       });
     } catch (error) {
+      if (error instanceof StatementConflictError) {
+        logger.info('Statement commit refused', { userId: input.userId, reason: error.reason });
+        return ResultHelper.failure(error);
+      }
       logger.error('Failed to commit a statement', error as Error);
       return ResultHelper.failure(new StorageError('Failed to commit the statement'));
     }
@@ -116,7 +121,8 @@ export class CommitStatementUseCase {
       move: {
         id: randomUUID(), userId, kind: 'transfer', fromAccountId: from.data.id, toAccountId: to.data.id,
         fromAmountMinor: item.amountMinor, toAmountMinor: item.amountMinor, dealRateMinor: null, cbuRateMinor: null,
-        date: item.date, note: item.note, createdAt: new Date(), deletedAt: null,
+        // The bank's moment, not now: the rule of the opening day (FT-163) decides on which account it counts
+        date: item.date, note: item.note, createdAt: new Date(item.occurredAt), deletedAt: null,
       },
     });
   }
@@ -134,6 +140,8 @@ export class CommitStatementUseCase {
       category: '',
       currency: 'UZS',
       date: item.date,
+      // The bank's moment (FT-163): an operation before the opening balance was entered is in that balance already
+      createdAt: new Date(item.occurredAt).toISOString(),
       description: item.note ?? item.merchant ?? '',
       ...(item.merchant && { merchant: item.merchant }),
       needsReview: false,
@@ -152,7 +160,9 @@ export class CommitStatementUseCase {
       ...request.records.map(record => record.accountId),
       ...request.moves.flatMap(move => [move.fromAccountId, move.toAccountId]),
     ]);
-    return (await this.sources.balances(userId)).filter(account => named.has(account.id));
+    return (await this.sources.balances(userId))
+      .filter(account => named.has(account.id))
+      .map(({ id, name, currency, balanceMinor }) => ({ id, name, currency, balanceMinor }));
   }
 }
 

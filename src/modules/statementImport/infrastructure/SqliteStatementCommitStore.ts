@@ -5,7 +5,24 @@ import { Transaction as TransactionEntity } from '../../../shared/infrastructure
 import { SqliteTransactionRepository } from '../../transaction/infrastructure/persistence/SqliteTransactionRepository';
 import { CommitOutcome, CommittedItem, PlannedMove, PlannedRecord, StatementCommitStore } from '../domain/statementCommitStore';
 import { ImportedTarget } from '../domain/statementLedger';
+import { StatementConflictError } from '../domain/statementCommitErrors';
 import { chunksOf, findImportedIn } from './SqliteStatementImportLedger';
+
+/**
+ * The move an earlier commit made of these operations, or undefined if none was written. An operation written as a
+ * record, or a pair split between two moves, is a conflict: thrown inside the transaction, it writes and links nothing.
+ */
+function earlierMoveOf(externalIds: string[], imported: ReadonlyMap<string, ImportedTarget>): ImportedTarget | undefined {
+  let earlier: ImportedTarget | undefined;
+  for (const externalId of externalIds) {
+    const linked = imported.get(externalId);
+    if (!linked) continue;
+    if (linked.kind !== 'move') throw new StatementConflictError('taken_as_record', externalId);
+    if (earlier && earlier.targetId !== linked.targetId) throw new StatementConflictError('in_two_moves', externalId);
+    earlier = linked;
+  }
+  return earlier;
+}
 
 /** Rows per INSERT: a record takes about 28 parameters, SQLite at most 32 766 in a statement. */
 const INSERT_CHUNK = 500;
@@ -82,6 +99,7 @@ export class SqliteStatementCommitStore implements StatementCommitStore {
 
     const earlierRecords = plan.records.map((planned): ImportedTarget | undefined => {
       const linked = imported.get(planned.externalId);
+      if (linked?.kind === 'move') throw new StatementConflictError('taken_as_move', planned.externalId);
       if (linked) return linked;
       const recordId = byClientId.get(planned.transaction.clientId!);
       if (!recordId) return undefined;
@@ -93,7 +111,7 @@ export class SqliteStatementCommitStore implements StatementCommitStore {
 
     const newMoves: PlannedMove[] = [];
     const moves: CommittedItem[] = plan.moves.map(planned => {
-      const earlier = planned.externalIds.map(externalId => imported.get(externalId)).find(Boolean);
+      const earlier = earlierMoveOf(planned.externalIds, imported);
       if (earlier) {
         // The other operation of a pair, not linked yet, goes to what the first became
         for (const externalId of planned.externalIds) {
@@ -109,7 +127,7 @@ export class SqliteStatementCommitStore implements StatementCommitStore {
     const recordIds: string[] = [];
     const repository = new SqliteTransactionRepository(dataSource);
     for (const chunk of chunksOf(newRecords.map(planned => planned.transaction), INSERT_CHUNK)) {
-      recordIds.push(...(await repository.createMany(chunk)));
+      recordIds.push(...(await repository.createMany(chunk, { keepCreatedAt: true })));
     }
     const newRecordIds = new Map(newRecords.map((planned, index) => [planned.externalId, recordIds[index]]));
     links.push(...newRecords.map(planned => ({ externalId: planned.externalId, kind: 'record' as const, targetId: newRecordIds.get(planned.externalId)! })));
