@@ -50,9 +50,16 @@ export const COMMIT_TEXT_MAX_LENGTH = 200;
 
 /** `tbc:<bank id>[:n]` or `payme:<20 hex>:<n>` as the parser makes them (#624, `withExternalIds`). */
 const EXTERNAL_ID = /^(?:tbc|payme):[A-Za-z0-9]{1,40}(?::\d{1,4})?$/;
+/** `receipt:<bank>:<id>[:to|:fee]` as `operationsOfReceipt` makes them (#629). */
+const RECEIPT_EXTERNAL_ID = /^receipt:(?:payme|uzum|alif|tbc):[A-Za-z0-9]{1,32}(?::(?:to|fee))?$/;
 
 export function isStatementExternalId(value: unknown): value is string {
-  return typeof value === 'string' && EXTERNAL_ID.test(value);
+  return typeof value === 'string' && (EXTERNAL_ID.test(value) || RECEIPT_EXTERNAL_ID.test(value));
+}
+
+/** An operation of a bank's receipt shared to the app (#629), not of a statement file. */
+export function isReceiptExternalId(externalId: string): boolean {
+  return externalId.startsWith('receipt:');
 }
 
 /**

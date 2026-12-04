@@ -458,6 +458,38 @@ describe('statement commit (#626)', () => {
     expect((await module.getImportLedger().findImported('user-1', ['tbc:4000000001'])).get('tbc:4000000001')).toEqual({ kind: 'record', targetId: earlier.data });
   });
 
+  it('a receipt shared to the app (#629) is written as `receipt`, its move as any, and sharing it again writes nothing', async () => {
+    const tbc = await card();
+    const humo = await account('Humo', 'card');
+    const cafe = await category('cafe');
+    const body = {
+      records: [{
+        externalId: 'receipt:uzum:0123456789abcdef0123', type: 'expense', amountMinor: sum(2500), accountId: tbc.id, categoryId: cafe,
+        occurredAt: '2026-12-03T09:15:04+05:00', merchant: 'DEMO SERVICE',
+      }, {
+        externalId: 'receipt:payme:a1b2c3:fee', type: 'expense', amountMinor: sum(100), accountId: tbc.id, categoryId: cafe,
+        occurredAt: '2026-11-13T09:00:00+05:00', merchant: 'Комиссия Payme',
+      }],
+      moves: [{
+        externalIds: ['receipt:payme:a1b2c3', 'receipt:payme:a1b2c3:to'], fromAccountId: tbc.id, toAccountId: humo.id,
+        amountMinor: sum(10000), occurredAt: '2026-11-13T09:00:00+05:00',
+      }],
+    };
+
+    const first = await commit.execute({ userId: 'user-1', body });
+    if (!first.success) throw first.error;
+    expect(first.data.written).toEqual({ records: 2, moves: 1 });
+    const written = await records.repository.findByUserId('user-1');
+    expect(written.map(record => [record.source, record.clientId]).sort()).toEqual([
+      ['receipt', 'stmt-receipt-payme-a1b2c3-fee'], ['receipt', 'stmt-receipt-uzum-0123456789abcdef0123'],
+    ]);
+
+    const again = await commit.execute({ userId: 'user-1', body });
+    expect(again.success && again.data.written).toEqual({ records: 0, moves: 0 });
+    expect(await count('transactions')).toBe(2);
+    expect(await count('account_moves')).toBe(1);
+  });
+
   it('a deleted record of a statement stays written: the next commit does not bring it back', async () => {
     const { body } = await statement();
     const first = await commit.execute({ userId: 'user-1', body: { records: [body.records[0]] } });

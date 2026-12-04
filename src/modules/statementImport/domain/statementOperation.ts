@@ -3,8 +3,8 @@
  * the statement import read only this type; the formats of the files stay in their parsers.
  */
 
-/** The file an operation came from: a TBC card statement or a Payme export. */
-export type StatementSource = 'tbc' | 'payme';
+/** The file an operation came from: a TBC card statement, a Payme export or a bank's receipt shared to the app (#629). */
+export type StatementSource = 'tbc' | 'payme' | 'receipt';
 
 /** Money out of the card (`debit`, «Списание») or into it (`credit`, «Поступление»). */
 export type StatementDirection = 'debit' | 'credit';
@@ -84,7 +84,7 @@ export interface ParsedStatement {
 }
 
 /** Why a whole file was not read. */
-export type StatementRefusalReason = 'not_xlsx' | 'unknown_format' | 'no_header' | 'too_large';
+export type StatementRefusalReason = 'not_xlsx' | 'unknown_format' | 'no_header' | 'too_large' | 'incomplete';
 
 export interface StatementRefusal {
   reason: StatementRefusalReason;

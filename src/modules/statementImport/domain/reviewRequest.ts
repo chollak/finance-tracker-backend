@@ -15,7 +15,7 @@ export const REVIEW_LIMITS = { operations: 5000, cards: 50, text: 500 } as const
 const OCCURRED_AT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/;
 const CARD = /^\d{4}$/;
 const CURRENCY = /^[A-Z]{3}$/;
-const SOURCES: readonly StatementSource[] = ['tbc', 'payme'];
+const SOURCES: readonly StatementSource[] = ['tbc', 'payme', 'receipt'];
 const DIRECTIONS: readonly StatementDirection[] = ['debit', 'credit'];
 const STATUSES: readonly StatementStatus[] = ['completed', 'pending', 'other'];
 

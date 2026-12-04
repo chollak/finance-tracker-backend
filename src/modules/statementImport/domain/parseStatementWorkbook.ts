@@ -6,12 +6,15 @@ import { parseTbcSheet, TBC_ACTUAL_AMOUNT, TBC_SHEET_NAME } from './tbcStatement
 import { parsePaymeSheet, PAYME_CARD_COLUMNS, PAYME_SHEET_NAME } from './paymeStatement';
 import { Workbook, WorkbookSheet } from './workbook';
 
+/** The statements that are workbooks; a receipt (#629) is text, read by `receipts/parseReceipt.ts`. */
+type WorkbookSource = Exclude<StatementSource, 'receipt'>;
+
 interface Recognised {
-  source: StatementSource;
+  source: WorkbookSource;
   sheet: WorkbookSheet;
 }
 
-const PARSERS: Record<StatementSource, (sheet: WorkbookSheet, date1904: boolean) => SheetParse | null> = {
+const PARSERS: Record<WorkbookSource, (sheet: WorkbookSheet, date1904: boolean) => SheetParse | null> = {
   tbc: parseTbcSheet,
   payme: parsePaymeSheet,
 };
