@@ -1,0 +1,56 @@
+import { Result, ResultHelper } from '../../../shared/domain/types/Result';
+import { AppError, NotFoundError } from '../../../shared/domain/errors/AppError';
+import { errorFields, getLogger, LogCategory } from '../../../shared/application/logging';
+import { parseReviewRequest } from '../domain/reviewRequest';
+import { reviewStatement } from '../domain/reviewStatement';
+import { NO_STATEMENT_LINKS, StatementLinks, StatementReviewSources } from '../domain/reviewSources';
+import { StatementReview } from '../domain/statementReview';
+
+const logger = getLogger(LogCategory.TRANSACTION);
+
+/**
+ * The review of a statement (#625): what of its operations is already in Kapelka, what is new, what moves money
+ * between the user's accounts, what to ask. Reads only. A card mapped to an account that is not the user's is 404, as
+ * on every route of accounts. The log gets counts of the groups — never amounts, shops or cards (#269).
+ */
+export class ReviewStatementUseCase {
+  constructor(private sources: StatementReviewSources, private links: StatementLinks = NO_STATEMENT_LINKS) {}
+
+  async execute(input: { userId: string; body: unknown }): Promise<Result<StatementReview, AppError>> {
+    const request = parseReviewRequest(input.body);
+    if (request instanceof AppError) return ResultHelper.failure(request);
+
+    const accounts = await this.sources.accounts(input.userId);
+    const foreign = request.cards.find(card => !accounts.some(account => account.id === card.accountId));
+    if (foreign) return ResultHelper.failure(new NotFoundError('Account', foreign.accountId));
+
+    const [records, moves, categories, learnedMerchants, links] = await Promise.all([
+      this.sources.records(input.userId),
+      this.sources.moves(input.userId),
+      this.sources.categories(input.userId),
+      this.learnedMerchants(),
+      this.links.linksOf(input.userId, request.operations.map(operation => operation.externalId)),
+    ]);
+    const review = reviewStatement(request, { accounts, records, moves, categories, learnedMerchants, links });
+    const { summary } = review;
+    logger.info('Statement reviewed', {
+      operations: summary.operations,
+      already: summary.already.count,
+      new: summary.new.count,
+      transfer: summary.transfer.count,
+      ask: summary.ask.count,
+      skip: summary.skip.count,
+    });
+    return ResultHelper.success(review);
+  }
+
+  /** Learned merchants are a file of patterns: when it cannot be read, the review guesses without them. */
+  private async learnedMerchants(): Promise<ReadonlyMap<string, string>> {
+    try {
+      return await this.sources.learnedMerchants();
+    } catch (error) {
+      logger.warn('Learned merchants could not be read; the statement is reviewed without them', errorFields(error));
+      return new Map();
+    }
+  }
+}

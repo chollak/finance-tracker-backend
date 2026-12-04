@@ -98,8 +98,16 @@ export function createModules() {
   // The iOS app's copy (#480): before its snapshot, the lists that make «Карта» and the starter categories of a new user
   const syncModule = SyncModule.create({ accounts: accountModule.getBook(), categories: categoryModule.getCatalog() });
 
-  // Bank statements (#624): a TBC statement or a Payme export read into operations; nothing is written yet
+  // Bank statements (#624): a TBC statement or a Payme export read into operations and reviewed (#625); nothing is written yet
   const statementImportModule = StatementImportModule.create();
+  // Its review (#625) reads the user's accounts, records, moves and categories, and what corrections taught (FT-184)
+  statementImportModule.setReviewSources({
+    accounts: userId => accountModule.getRepository().findByUserId(userId),
+    records: userId => transactionModule.getRepository().findByUserId(userId),
+    moves: userId => accountModule.movesOfUser(userId),
+    categories: userId => categoryModule.getCatalog().listForUser(userId),
+    learnedMerchants: () => transactionLearning.learnedMerchants(),
+  });
 
   return {
     categoryModule,

@@ -5,6 +5,8 @@ import { requireAuth } from '../../../delivery/web/express/middleware/authMiddle
 import { standardRateLimiter } from '../../../delivery/web/express/middleware/rateLimitMiddleware';
 import { ParseStatementUseCase } from '../application/parseStatement';
 import { StatementImportModule } from '../statementImportModule';
+import { UserModule } from '../../user/userModule';
+import { createReviewHandlers } from './statementReviewController';
 
 /**
  * The largest statement file the server reads (#624): a year of a card is well under a megabyte. Only this route reads
@@ -42,7 +44,7 @@ export class StatementController {
  * of the iOS app; the Shortcut's token signs in nowhere but quick capture (#464). Sign-in comes before the body: a
  * stranger's 5 MB are not read. The user is not resolved: parsing touches no table, so the database stays as it was.
  */
-export function createStatementRoutes(module: StatementImportModule): Router {
+export function createStatementRoutes(module: StatementImportModule, userModule?: UserModule): Router {
   const controller = new StatementController(module.getParseStatementUseCase());
   const router = Router();
   router.use(standardRateLimiter);
@@ -52,5 +54,8 @@ export function createStatementRoutes(module: StatementImportModule): Router {
     express.raw({ type: STATEMENT_CONTENT_TYPES, limit: STATEMENT_BODY_LIMIT_BYTES }),
     controller.parseFile,
   );
+  // The review (#625) resolves the user: it reads their accounts and records
+  const review = module.getReviewStatementUseCase();
+  if (review && userModule) router.post('/review', ...createReviewHandlers(review, userModule));
   return router;
 }

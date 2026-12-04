@@ -25,6 +25,7 @@ import { SyncModule } from '../../../modules/sync/syncModule';
 import { createSyncRoutes } from '../../../modules/sync/presentation/syncController';
 import { StatementImportModule } from '../../../modules/statementImport/statementImportModule';
 import { createStatementRoutes } from '../../../modules/statementImport/presentation/statementController';
+import { STATEMENT_REVIEW_PATH } from '../../../modules/statementImport/presentation/statementReviewController';
 import { createWebSessionMiddleware } from './middleware/webSessionMiddleware';
 import { createAllowedUsersMiddleware } from './middleware/authMiddleware';
 import { createAppSignatureMiddleware } from './middleware/appSignatureMiddleware';
@@ -42,7 +43,7 @@ export interface MoneyModules {
   auditModule?: AuditModule;
   /** The changes of the iOS app's copy, `GET /api/sync` (#480). */
   syncModule?: SyncModule;
-  /** Bank statements read into operations, `POST /api/statements/parse` (#624). */
+  /** Bank statements read into operations, `POST /api/statements/parse` (#624), and reviewed, `/review` (#625). */
   statementImportModule?: StatementImportModule;
 }
 import { createSubscriptionRoutes } from './routes/subscriptionRoutes';
@@ -89,7 +90,9 @@ export function buildServer(
 
   // The body after closed access (#272): a stranger's is not read at all. JSON only — every client sends JSON, and the
   // form parser (`urlencoded`) had no client; a body over the limit is 413 (errorHandler)
-  router.use(express.json({ limit: JSON_BODY_LIMIT_BYTES }));
+  // The review of a statement reads its own, larger body after signing in (#625); any other path, this limit
+  const jsonBody = express.json({ limit: JSON_BODY_LIMIT_BYTES });
+  router.use((req, res, next) => (req.path === STATEMENT_REVIEW_PATH ? next() : jsonBody(req, res, next)));
 
   // When the iOS app's signature expires (#450): kept after the answer, only for a request its token signed in
   if (userModule) {
@@ -170,7 +173,7 @@ export function buildServer(
 
   // A bank statement as operations (#624): the file is the body, up to 5 MB on this route only; nothing is written
   if (moneyModules.statementImportModule) {
-    router.use('/statements', createStatementRoutes(moneyModules.statementImportModule));
+    router.use('/statements', createStatementRoutes(moneyModules.statementImportModule, userModule));
   }
 
   // Subscription routes (optional - only if both modules are provided)

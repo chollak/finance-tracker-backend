@@ -137,6 +137,42 @@ describe('the app as createModules() assembles it (#294)', () => {
     expect(await snapshot()).toEqual(before);
   });
 
+  it('reviews a statement at /api/statements/review over the real records, larger than the JSON limit, and writes nothing (#625)', async () => {
+    await write({ amount: 25000, description: 'кофе', merchant: 'DEMO COFFEE' });
+    const card = await accountNamed('Карта');
+    const tables: Array<{ name: string }> = await AppDataSource.query(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'`);
+    const snapshot = async () => {
+      const counts: Record<string, unknown> = {};
+      for (const { name } of tables) counts[name] = (await AppDataSource.query(`SELECT COUNT(*) AS n FROM "${name}"`))[0].n;
+      counts.sync_counter = await AppDataSource.query('SELECT * FROM sync_counter');
+      return counts;
+    };
+    const before = await snapshot();
+
+    const now = new Date();
+    const operation = (n: number, extra: Record<string, unknown> = {}) => ({
+      source: 'tbc', externalId: `tbc:${5000000000 + n}`, cardLast4: '0042', occurredAt: now.toISOString(), amountMinor: 1000000 + n,
+      currency: 'UZS', direction: 'debit', kind: 'purchase', merchant: `DEMO SHOP ${'X'.repeat(200)}`, pending: false, status: 'completed',
+      statusLabel: 'Завершено', ...extra,
+    });
+    // The coffee written a moment ago, and 400 more rows: over the API's 100 KB of JSON
+    const operations = [operation(0, { amountMinor: 2500000, merchant: 'DEMO COFFEE' }), ...Array.from({ length: 400 }, (_, n) => operation(n + 1))];
+    const body = { operations, cards: [{ cardLast4: '0042', accountId: card.id }] };
+    expect(JSON.stringify(body).length).toBeGreaterThan(100 * 1024);
+
+    const review = await ok('POST', '/statements/review', body);
+    expect(review.already).toEqual([expect.objectContaining({ match: expect.objectContaining({ kind: 'record', source: 'manual' }) })]);
+    expect(review.summary.operations).toBe(401);
+    expect(await snapshot()).toEqual(before);
+
+    // Someone else's account: 404, as on every route of accounts
+    const foreign = await call('POST', '/statements/review', { ...body, cards: [{ cardLast4: '0042', accountId: card.id }] }, OTHER_ID);
+    expect(foreign.status).toBe(404);
+    // Without a sign-in the body is not read
+    const anonymous = await fetch(`${api.baseUrl}/api/statements/review`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    expect(anonymous.status).toBe(401);
+  });
+
   it('works on the temp file, migrated as the app migrates its own', async () => {
     const [main] = await AppDataSource.query('PRAGMA database_list');
     expect(main.file).toBe(fs.realpathSync(file));

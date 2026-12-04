@@ -1,4 +1,6 @@
 import { ParseStatementUseCase } from './application/parseStatement';
+import { ReviewStatementUseCase } from './application/reviewStatement';
+import { NO_STATEMENT_LINKS, StatementLinks, StatementReviewSources } from './domain/reviewSources';
 import { WorkbookReader } from './domain/workbook';
 import { XlsxWorkbookReader } from './infrastructure/xlsxWorkbookReader';
 
@@ -8,6 +10,8 @@ import { XlsxWorkbookReader } from './infrastructure/xlsxWorkbookReader';
  */
 export class StatementImportModule {
   private parseStatement: ParseStatementUseCase;
+  private reviewSources?: StatementReviewSources;
+  private links: StatementLinks = NO_STATEMENT_LINKS;
 
   constructor(reader: WorkbookReader) {
     this.parseStatement = new ParseStatementUseCase(reader);
@@ -19,5 +23,20 @@ export class StatementImportModule {
 
   getParseStatementUseCase(): ParseStatementUseCase {
     return this.parseStatement;
+  }
+
+  /** The review (#625) reads accounts, records, moves, categories and learned merchants; wired by createModules(). */
+  setReviewSources(sources: StatementReviewSources): void {
+    this.reviewSources = sources;
+  }
+
+  /** What earlier commits of a statement wrote (#626); until wired, nothing is linked. */
+  setStatementLinks(links: StatementLinks): void {
+    this.links = links;
+  }
+
+  /** The review of a statement (#625); undefined until its sources are wired. */
+  getReviewStatementUseCase(): ReviewStatementUseCase | undefined {
+    return this.reviewSources ? new ReviewStatementUseCase(this.reviewSources, this.links) : undefined;
   }
 }
