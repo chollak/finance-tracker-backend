@@ -199,6 +199,26 @@
 | Проверка · категория под вопросом · тёмная | тёмная | 390×844 | [png](screens/Pastel_ReviewPickerDark.png) | [Pastel_ReviewPickerDark.dc.html](prototype/Pastel_ReviewPickerDark.dc.html) |
 | История · «такси» + Наличные · тёмная | тёмная | 390×844 | [png](screens/Pastel_HistoryFilteredDark.png) | [Pastel_HistoryFilteredDark.dc.html](prototype/Pastel_HistoryFilteredDark.dc.html) |
 
+## Сверка по выписке
+
+Экраны iOS для загрузки выписки банка (#449, #627). Нарисованы в репозитории, на холсте их нет — см.
+[README](README.md). Данные выдуманные.
+
+| Доска | Тема | Размер | Экран | Исходник |
+|---|---|---|---|---|
+| Выписка · файлы и карты | светлая | 390×844 | [png](screens/Pastel_StatementFiles.png) | [Pastel_StatementFiles.dc.html](prototype/Pastel_StatementFiles.dc.html) |
+| Выписка · файлы и карты · тёмная | тёмная | 390×844 | [png](screens/Pastel_StatementFilesDark.png) | [Pastel_StatementFilesDark.dc.html](prototype/Pastel_StatementFilesDark.dc.html) |
+| Выписка · проверка | светлая | 390×844 | [png](screens/Pastel_StatementReview.png) | [Pastel_StatementReview.dc.html](prototype/Pastel_StatementReview.dc.html) |
+| Выписка · проверка · тёмная | тёмная | 390×844 | [png](screens/Pastel_StatementReviewDark.png) | [Pastel_StatementReviewDark.dc.html](prototype/Pastel_StatementReviewDark.dc.html) |
+| Выписка · проверка, конец списка | светлая | 390×844 | [png](screens/Pastel_StatementReviewEnd.png) | [Pastel_StatementReviewEnd.dc.html](prototype/Pastel_StatementReviewEnd.dc.html) |
+| Выписка · проверка, конец списка · тёмная | тёмная | 390×844 | [png](screens/Pastel_StatementReviewEndDark.png) | [Pastel_StatementReviewEndDark.dc.html](prototype/Pastel_StatementReviewEndDark.dc.html) |
+| Выписка · вопрос по переводу | светлая | 390×844 | [png](screens/Pastel_StatementQuestion.png) | [Pastel_StatementQuestion.dc.html](prototype/Pastel_StatementQuestion.dc.html) |
+| Выписка · вопрос по переводу · тёмная | тёмная | 390×844 | [png](screens/Pastel_StatementQuestionDark.png) | [Pastel_StatementQuestionDark.dc.html](prototype/Pastel_StatementQuestionDark.dc.html) |
+| Выписка · вопрос по поступлению | светлая | 390×844 | [png](screens/Pastel_StatementQuestionIncome.png) | [Pastel_StatementQuestionIncome.dc.html](prototype/Pastel_StatementQuestionIncome.dc.html) |
+| Выписка · вопрос по поступлению · тёмная | тёмная | 390×844 | [png](screens/Pastel_StatementQuestionIncomeDark.png) | [Pastel_StatementQuestionIncomeDark.dc.html](prototype/Pastel_StatementQuestionIncomeDark.dc.html) |
+| Выписка · готово | светлая | 390×844 | [png](screens/Pastel_StatementDone.png) | [Pastel_StatementDone.dc.html](prototype/Pastel_StatementDone.dc.html) |
+| Выписка · готово · тёмная | тёмная | 390×844 | [png](screens/Pastel_StatementDoneDark.png) | [Pastel_StatementDoneDark.dc.html](prototype/Pastel_StatementDoneDark.dc.html) |
+
 ## Доски вне индекса холста
 
 Эти файлы есть на холсте, но не в его индексе: на холсте у них нет своей подписи, название взято из

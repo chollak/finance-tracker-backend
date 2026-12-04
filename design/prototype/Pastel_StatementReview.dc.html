@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Kapelka — сверка по выписке: проверка</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&amp;display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; position: relative; overflow: hidden; display: flex; flex-direction: column; background: {{t.bg}}; color: {{t.ink}}; font-family: 'Manrope', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;">
+
+<div aria-hidden="true" style="flex: 0 0 47px; display: flex; align-items: center; justify-content: space-between; padding: 0 28px 0 36px; font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums;">
+<span>9:41</span>
+<span style="display: flex; align-items: center; gap: 6px;"><svg width="18" height="12" viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1" fill="currentColor"></rect><rect x="5" y="5.5" width="3" height="6.5" rx="1" fill="currentColor"></rect><rect x="10" y="3" width="3" height="9" rx="1" fill="currentColor"></rect><rect x="15" y="0" width="3" height="12" rx="1" fill="currentColor"></rect></svg><svg width="16" height="12" viewBox="0 0 16 12"><path d="M8 11.5 5.6 9a3.4 3.4 0 0 1 4.8 0L8 11.5Zm-4.2-4.3L2.4 5.8a8 8 0 0 1 11.2 0l-1.4 1.4a6 6 0 0 0-8.4 0Z" fill="currentColor"></path><path d="M1 4.4 0 3a11.3 11.3 0 0 1 16 0l-1 1.4a9.6 9.6 0 0 0-14 0Z" fill="currentColor"></path></svg><svg width="27" height="13" viewBox="0 0 27 13"><rect x="0.5" y="0.5" width="23" height="12" rx="3.5" fill="none" stroke="currentColor" opacity="0.4"></rect><rect x="2" y="2" width="20" height="9" rx="2" fill="currentColor"></rect><path d="M25 4.5v4a2 2 0 0 0 0-4Z" fill="currentColor" opacity="0.5"></path></svg></span>
+</div>
+
+<header style="flex: 0 0 auto; display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 4px 16px 8px;">
+<a href="Pastel_StatementFiles.dc.html" aria-label="Назад" style="flex: 0 0 44px; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; border-radius: 9999px; background: {{t.card}}; color: {{t.ink}};"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 4.5 7 10l5.5 5.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg></a>
+<div style="flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px;">
+<h1 style="margin: 0; font-size: 18px; line-height: 1.3; font-weight: 800; letter-spacing: -0.3px;">Проверьте выписку</h1>
+<span style="font-size: 13px; font-weight: 600; color: {{t.muted}};">Шаг 2 из 2 · 81 операция · 18 ноя – 2 дек</span>
+</div>
+</header>
+
+<div style="flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: {{listAlign}};">
+<div style="flex: 0 0 auto; display: flex; flex-direction: column; gap: 20px; padding: 4px 16px 16px;">
+
+<sc-for list="{{groups}}" as="g" hint-placeholder-count="3">
+<section aria-label="{{g.title}}" style="display: flex; flex-direction: column; gap: 8px;">
+<div style="display: flex; flex-direction: column; gap: 1px; padding: 0 4px;">
+<h2 style="margin: 0; font-size: 18px; line-height: 1.3; font-weight: 800; letter-spacing: -0.3px;">{{g.title}}</h2>
+<span style="font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; color: {{t.muted}};">{{g.caption}}</span>
+</div>
+<ul style="list-style: none; margin: 0; padding: 0 16px; display: flex; flex-direction: column; border-radius: 24px; background: {{t.card}};">
+<sc-for list="{{g.rows}}" as="r" hint-placeholder-count="3">
+<li style="border-top: {{r.divider}};">
+<button type="button" onClick="{{r.open}}" aria-label="{{r.aria}}" style="width: 100%; min-height: 60px; display: flex; align-items: center; gap: 12px; padding: 8px 0; border: 0; background: transparent; color: {{t.ink}}; font-family: inherit; text-align: left; cursor: pointer;">
+<span aria-hidden="true" style="flex: 0 0 40px; width: 40px; height: 40px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; border: {{r.circleBorder}}; border-radius: 9999px; background: {{r.circleBg}}; color: {{r.circleInk}}; font-size: 15px; font-weight: 800;">{{r.letter}}</span>
+<span style="flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px;">
+<span style="font-size: 15px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{r.name}}</span>
+<span style="font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: {{t.muted}};">{{r.caption}}</span>
+</span>
+<span style="flex: 0 0 auto; font-size: 15px; font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; color: {{r.amountColor}};">{{r.amount}}</span>
+</button>
+</li>
+</sc-for>
+<sc-if value="{{g.hasMore}}" hint-placeholder-val="{{false}}">
+<li style="border-top: 1px solid {{t.line}};">
+<button type="button" style="width: 100%; height: 48px; display: flex; align-items: center; justify-content: center; gap: 4px; border: 0; background: transparent; color: {{t.ink}}; font-family: inherit; font-size: 14px; font-weight: 800; cursor: pointer;">{{g.more}}<svg width="14" height="14" viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 8 10 12.5 14.5 8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
+</li>
+</sc-if>
+</ul>
+</section>
+</sc-for>
+
+<section aria-label="Не войдёт в запись" style="display: flex; flex-direction: column; gap: 8px;">
+<h2 style="margin: 0; padding: 0 4px; font-size: 13px; font-weight: 700; color: {{t.muted}};">Не войдёт в запись</h2>
+<ul style="list-style: none; margin: 0; padding: 0 12px 0 16px; display: flex; flex-direction: column; border-radius: 24px; background: {{t.card}};">
+<sc-for list="{{folded}}" as="f" hint-placeholder-count="2">
+<li style="border-top: {{f.divider}};">
+<button type="button" aria-expanded="false" style="width: 100%; min-height: 60px; display: flex; align-items: center; gap: 12px; padding: 8px 0; border: 0; background: transparent; color: {{t.ink}}; font-family: inherit; text-align: left; cursor: pointer;">
+<span style="flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px;">
+<span style="font-size: 15px; font-weight: 700;">{{f.title}}</span>
+<span style="font-size: 13px; font-weight: 500; line-height: 1.35; color: {{t.muted}};">{{f.caption}}</span>
+</span>
+<span style="flex: 0 0 auto; font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums;">{{f.count}}</span>
+<svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true" style="flex: 0 0 16px; color: {{t.muted}};"><path d="M5.5 8 10 12.5 14.5 8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+</button>
+</li>
+</sc-for>
+</ul>
+</section>
+
+</div>
+</div>
+
+<div style="flex: 0 0 auto; display: flex; flex-direction: column; gap: 10px; padding: 12px 16px 34px; background: {{t.bg}};">
+<span role="status" style="text-align: center; font-size: 13px; font-weight: 600; color: {{t.muted}};">{{footHint}}</span>
+<a href="Pastel_StatementDone.dc.html" style="height: 56px; display: flex; align-items: center; justify-content: center; border-radius: 9999px; background: {{t.primaryBg}}; color: {{t.primaryInk}}; text-decoration: none; font-size: 16px; font-weight: 800;">{{saveLabel}}</a>
+</div>
+
+<span aria-hidden="true" style="position: absolute; left: 128px; bottom: 8px; z-index: 40; width: 134px; height: 5px; border-radius: 9999px; background: {{homeBar}};"></span>
+
+<sc-if value="{{sheetOpen}}" hint-placeholder-val="{{false}}">
+<div style="position: absolute; left: 0; top: 0; width: 390px; height: 844px; z-index: 30;">
+<button type="button" tabindex="-1" aria-hidden="true" onClick="{{closeSheet}}" style="position: absolute; left: 0; top: 0; width: 390px; height: 844px; border: 0; padding: 0; background: {{t.scrim}}; cursor: pointer;"></button>
+<section role="dialog" aria-modal="true" aria-label="{{q.title}}" style="position: absolute; left: 0; right: 0; bottom: 0; max-height: calc(100% - 64px); overflow: hidden; box-sizing: border-box; display: flex; flex-direction: column; gap: 12px; padding: 8px 16px 34px; border-radius: 28px 28px 0 0; background: {{t.sheet}};">
+<span aria-hidden="true" style="align-self: center; width: 36px; height: 5px; border-radius: 9999px; background: {{t.grabber}};"></span>
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+<h2 style="margin: 0; font-size: 18px; line-height: 1.3; font-weight: 800; letter-spacing: -0.3px; font-variant-numeric: tabular-nums;">{{q.title}}</h2>
+<button type="button" aria-label="Закрыть" onClick="{{closeSheet}}" style="flex: 0 0 44px; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; border: 0; border-radius: 9999px; background: {{t.sheetCard}}; color: {{t.ink}}; cursor: pointer;"><svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 5.5l9 9m0-9-9 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path></svg></button>
+</div>
+<div style="display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-top: -6px; padding: 0 2px;">
+<span style="display: flex; align-items: baseline; gap: 6px;"><span style="font-size: 26px; line-height: 1.15; font-weight: 800; letter-spacing: -0.8px; white-space: nowrap; font-variant-numeric: tabular-nums; color: {{q.amountColor}};">{{q.amount}}</span><span style="font-size: 13px; font-weight: 700; color: {{t.muted}};">сум</span></span>
+<span style="min-width: 0; text-align: right; font-size: 13px; font-weight: 600; color: {{t.muted}};">{{q.context}}</span>
+</div>
+
+<h3 style="margin: 4px 0 -4px; padding: 0 4px; font-size: 13px; font-weight: 700; color: {{t.muted}};">Что это</h3>
+<div role="radiogroup" aria-label="Что это" style="display: flex; flex-direction: column; padding: 0 16px; border-radius: 24px; background: {{t.sheetCard}};">
+<sc-for list="{{q.kinds}}" as="k" hint-placeholder-count="2">
+<button type="button" role="radio" onClick="{{k.pick}}" aria-checked="{{k.checked}}" style="min-height: 60px; display: flex; align-items: center; gap: 12px; padding: 8px 0; border: 0; border-top: {{k.divider}}; background: transparent; color: {{t.ink}}; font-family: inherit; text-align: left; cursor: pointer;">
+<span style="flex: 1 1 auto; display: flex; flex-direction: column; gap: 1px;"><span style="font-size: 15px; font-weight: 700;">{{k.name}}</span><span style="font-size: 13px; font-weight: 500; color: {{t.muted}};">{{k.hint}}</span></span>
+<sc-if value="{{k.isOn}}" hint-placeholder-val="{{false}}">
+<span aria-hidden="true" style="flex: 0 0 24px; width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; border-radius: 9999px; background: {{t.primaryBg}}; color: {{t.primaryInk}};"><svg width="14" height="14" viewBox="0 0 20 20"><path d="M4.5 10.5 8 14l7.5-8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"></path></svg></span>
+</sc-if>
+<sc-if value="{{k.isOff}}" hint-placeholder-val="{{true}}">
+<span aria-hidden="true" style="flex: 0 0 24px; width: 24px; height: 24px; box-sizing: border-box; border-radius: 9999px; border: 2px solid {{t.muted}};"></span>
+</sc-if>
+</button>
+</sc-for>
+</div>
+
+<sc-if value="{{q.showCats}}" hint-placeholder-val="{{true}}">
+<h3 style="margin: 4px 0 -4px; padding: 0 4px; font-size: 13px; font-weight: 700; color: {{t.muted}};">{{q.catHeading}}</h3>
+<div role="radiogroup" aria-label="{{q.catHeading}}" style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px;">
+<sc-for list="{{q.cats}}" as="c" hint-placeholder-count="8">
+<button type="button" role="radio" onClick="{{c.pick}}" aria-checked="{{c.checked}}" aria-label="{{c.aria}}" style="min-width: 0; height: 48px; padding: 0 4px; border: 0; border-radius: 16px; background: {{c.bg}}; box-shadow: {{c.ring}}; outline: {{c.outline}}; outline-offset: 2px; color: #141416; font-family: inherit; font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer;">{{c.name}}</button>
+</sc-for>
+</div>
+</sc-if>
+
+<sc-if value="{{q.showAccs}}" hint-placeholder-val="{{false}}">
+<h3 style="margin: 4px 0 -4px; padding: 0 4px; font-size: 13px; font-weight: 700; color: {{t.muted}};">{{q.accHeading}}</h3>
+<div role="radiogroup" aria-label="{{q.accHeading}}" style="display: flex; flex-direction: column; padding: 0 16px; border-radius: 24px; background: {{t.sheetCard}};">
+<sc-for list="{{q.accs}}" as="a" hint-placeholder-count="3">
+<button type="button" role="radio" onClick="{{a.pick}}" aria-checked="{{a.checked}}" style="min-height: 60px; display: flex; align-items: center; gap: 12px; padding: 8px 0; border: 0; border-top: {{a.divider}}; background: transparent; color: {{t.ink}}; font-family: inherit; text-align: left; cursor: pointer;">
+<span style="flex: 1 1 auto; display: flex; flex-direction: column; gap: 1px;"><span style="font-size: 15px; font-weight: 700;">{{a.name}}</span><span style="font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; color: {{t.muted}};">{{a.bal}}</span></span>
+<sc-if value="{{a.isOn}}" hint-placeholder-val="{{false}}">
+<span aria-hidden="true" style="flex: 0 0 24px; width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; border-radius: 9999px; background: {{t.primaryBg}}; color: {{t.primaryInk}};"><svg width="14" height="14" viewBox="0 0 20 20"><path d="M4.5 10.5 8 14l7.5-8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"></path></svg></span>
+</sc-if>
+<sc-if value="{{a.isOff}}" hint-placeholder-val="{{true}}">
+<span aria-hidden="true" style="flex: 0 0 24px; width: 24px; height: 24px; box-sizing: border-box; border-radius: 9999px; border: 2px solid {{t.muted}};"></span>
+</sc-if>
+</button>
+</sc-for>
+</div>
+</sc-if>
+
+<button type="button" onClick="{{closeSheet}}" style="margin-top: 4px; height: 56px; border: 0; border-radius: 9999px; background: {{t.primaryBg}}; color: {{t.primaryInk}}; font-family: inherit; font-size: 16px; font-weight: 800; cursor: pointer;">Готово</button>
+</section>
+</div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"dark":{"editor":"boolean","default":false},"scrolled":{"editor":"boolean","default":false},"question":{"editor":null},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  theme() {
+    if (this.props.dark) {
+      return { bg: "#111214", card: "#1b1c1f", ink: "#f4f4f6", muted: "#9d9da6", track: "#26272b", line: "#34353a", income: "#6fd59a", primaryBg: "#f4f4f6", primaryInk: "#141416", sheet: "#1b1c1f", sheetCard: "#26272b", scrim: "rgba(0, 0, 0, 0.6)", grabber: "#3a3b40" };
+    }
+    return { bg: "#f3f3f5", card: "#ffffff", ink: "#141416", muted: "#6b6b74", track: "#e7e7ec", line: "#ececf0", income: "#15803d", primaryBg: "#141416", primaryInk: "#ffffff", sheet: "#f3f3f5", sheetCard: "#ffffff", scrim: "rgba(20, 20, 22, 0.32)", grabber: "#d4d4db" };
+  }
+  expCats() { return [["pr", "Продукты", "#ffdcc8"], ["kf", "Кафе", "#ffd6e0"], ["tr", "Транспорт", "#cfe3ff"], ["dm", "Дом", "#ede3d6"], ["sv", "Связь", "#e3dcff"], ["zd", "Здоровье", "#c9efd9"], ["pk", "Покупки", "#fbefb3"], ["dr", "Другое", "#e6e6ea"]]; }
+  incCats() { return [["zp", "Зарплата", "#c9efd9"], ["fr", "Фриланс", "#e3dcff"], ["bz", "Бизнес", "#cfe3ff"], ["pd", "Подарки", "#ffd6e0"], ["kb", "Кэшбэк", "#fbefb3"], ["pc", "Проценты", "#ffdcc8"], ["vz", "Возврат", "#ede3d6"], ["dx", "Другое", "#e6e6ea"]]; }
+  // Seen as the bank wrote them; categories come from learned shops and past records
+  newRows() {
+    return [
+      { name: "Korzinka Chilonzor", cat: "pr", sure: true, caption: "Карта TBC · 21 ноя", amount: "−186 400" },
+      { name: "Evos Mustaqillik", cat: "kf", sure: false, caption: "Карта TBC · 22 ноя", amount: "−64 000" },
+      { name: "Yandex Go", cat: "tr", sure: true, caption: "Uzcard · 25 ноя", amount: "−27 500" }
+    ];
+  }
+  questions() {
+    return {
+      out: { title: "Перевод на ····5512", caption: "Трата или перемещение? · 24 ноя", amount: "−500 000", income: false, context: "Карта TBC · 24 ноя, 18:12" },
+      shop: { title: "OOO ALFA TRADE", caption: "Какая категория? · 28 ноя", amount: "−40 000", income: false },
+      in: { title: "Перевод с ····3390", caption: "Доход или перемещение? · 30 ноя", amount: "+1 200 000", income: true, context: "Карта TBC · 30 ноя, 11:27" }
+    };
+  }
+  st() {
+    const s = this.state || {};
+    const start = this.props.question || null;
+    const open = s.open !== undefined ? s.open : start;
+    const defaults = { out: { kind: "spend", cat: "dr", sure: false, acc: null }, in: { kind: "move", cat: "dx", sure: false, acc: "cash" } };
+    return { open: open, answers: s.answers || defaults };
+  }
+  answer(id, patch) {
+    const s = this.st();
+    const a = Object.assign({}, s.answers);
+    a[id] = Object.assign({}, a[id], patch);
+    this.setState({ answers: a });
+  }
+  renderVals() {
+    const t = this.theme();
+    const s = this.st();
+    const line = "1px solid " + t.line;
+    const divider = (i) => (i === 0 ? "0" : line);
+    const catOf = (id) => {
+      const c = this.expCats().concat(this.incCats()).find((x) => x[0] === id);
+      return { name: c[1], color: c[2] };
+    };
+
+    const fresh = this.newRows().map((r, i) => {
+      const c = catOf(r.cat);
+      return {
+        divider: divider(i),
+        letter: r.sure ? c.name[0] : "?",
+        circleBg: r.sure ? c.color : "transparent",
+        circleBorder: r.sure ? "0" : "2px dashed " + t.muted,
+        circleInk: r.sure ? "#141416" : t.ink,
+        name: r.name,
+        caption: (r.sure ? c.name : c.name + "?") + " · " + r.caption,
+        amount: r.amount,
+        amountColor: t.ink,
+        aria: r.name + ", " + c.name + (r.sure ? "" : ", не уверен — проверьте") + ", " + r.amount + " сум. Изменить категорию",
+        open: () => {}
+      };
+    });
+
+    const q = this.questions();
+    const ask = ["out", "shop", "in"].map((id, i) => ({
+      divider: divider(i),
+      letter: "?",
+      circleBg: "transparent",
+      circleBorder: "2px dashed " + t.muted,
+      circleInk: t.ink,
+      name: q[id].title,
+      caption: q[id].caption,
+      amount: q[id].amount,
+      amountColor: q[id].income ? t.income : t.ink,
+      aria: q[id].title + ", " + q[id].amount + " сум. Ответить",
+      open: () => this.setState({ open: id === "shop" ? "out" : id })
+    }));
+
+    const moves = [
+      { name: "Карта TBC → Uzcard", caption: "26 ноя, 10:02 · пара по сумме", amount: "500 000" },
+      { name: "Вклад → Карта TBC", caption: "1 дек, 09:30 · с депозита", amount: "400 000" }
+    ].map((r, i) => ({
+      divider: divider(i),
+      letter: "⇄",
+      circleBg: t.track,
+      circleBorder: "0",
+      circleInk: t.ink,
+      name: r.name,
+      caption: r.caption,
+      amount: r.amount,
+      amountColor: t.ink,
+      aria: "Перемещение " + r.name + ", " + r.amount + " сум",
+      open: () => {}
+    }));
+
+    const groups = [
+      { title: "Новые", caption: "9 операций · −1 284 000 сум · категория угадана", rows: fresh, hasMore: true, more: "Ещё 6" },
+      { title: "Нужен ответ", caption: "3 операции · −540 000 и +1 200 000 сум", rows: ask, hasMore: false, more: "" },
+      { title: "Переводы между счетами", caption: "2 перемещения · 900 000 сум · не расходы", rows: moves, hasMore: false, more: "" }
+    ];
+
+    const folded = [
+      { title: "Уже есть", caption: "Записаны раньше: Apple Pay, бот, вручную · −6 412 000 сум", count: "61" },
+      { title: "Пропущено", caption: "Ещё не проведены банком или отменены", count: "5" }
+    ].map((f, i) => Object.assign({}, f, { divider: divider(i) }));
+
+    const open = s.open;
+    let sheet = { title: "", amount: "", amountColor: t.ink, context: "", kinds: [], showCats: false, showAccs: false, cats: [], accs: [], catHeading: "", accHeading: "" };
+    if (open === "out" || open === "in") {
+      const a = s.answers[open];
+      const isIn = open === "in";
+      const src = q[open];
+      const kinds = (isIn
+        ? [["earn", "Доход", "Войдёт в доходы месяца"], ["move", "Перемещение со своего счёта", "Не доход: деньги уже были ваши"]]
+        : [["spend", "Трата", "Войдёт в расходы месяца"], ["move", "Перемещение на свой счёт", "Не трата: деньги остались у вас"]]
+      ).map((k, i) => ({
+        name: k[1], hint: k[2], divider: divider(i),
+        isOn: a.kind === k[0], isOff: a.kind !== k[0], checked: a.kind === k[0] ? "true" : "false",
+        pick: () => this.answer(open, { kind: k[0] })
+      }));
+      const isMove = a.kind === "move";
+      const cats = (isIn ? this.incCats() : this.expCats()).map((c) => {
+        const on = a.cat === c[0];
+        return {
+          name: c[1], bg: c[2],
+          checked: on ? "true" : "false",
+          ring: on && a.sure ? "inset 0 0 0 2px #141416" : "none",
+          outline: on && !a.sure ? "2px dashed " + t.ink : "none",
+          aria: c[1] + (on && !a.sure ? ", предположение — нажмите, чтобы подтвердить" : ""),
+          pick: () => this.answer(open, { cat: c[0], sure: true })
+        };
+      });
+      const accs = [["cash", "Наличные", "1 250 000 сум"], ["uzcard", "Uzcard", "612 500 сум"], ["deposit", "Вклад", "4 000 000 сум"]].map((x, i) => ({
+        name: x[1], bal: x[2], divider: divider(i),
+        isOn: a.acc === x[0], isOff: a.acc !== x[0], checked: a.acc === x[0] ? "true" : "false",
+        pick: () => this.answer(open, { acc: x[0] })
+      }));
+      sheet = {
+        title: src.title,
+        amount: src.amount,
+        amountColor: src.income ? t.income : t.ink,
+        context: src.context,
+        kinds: kinds,
+        showCats: !isMove,
+        showAccs: isMove,
+        catHeading: isIn ? "Категория дохода" : "Категория расхода",
+        accHeading: isIn ? "С какого счёта" : "На какой счёт",
+        cats: cats,
+        accs: accs
+      };
+    }
+
+    return {
+      t: t,
+      listAlign: this.props.scrolled ? "flex-end" : "flex-start",
+      groups: groups,
+      folded: folded,
+      footHint: "3 без ответа пока не запишу",
+      saveLabel: "Записать 11 операций",
+      homeBar: open ? (this.props.dark ? "#f4f4f6" : "#141416") : t.ink,
+      sheetOpen: !!open,
+      q: sheet,
+      closeSheet: () => this.setState({ open: null })
+    };
+  }
+}
+</script>
+</body>
+</html>
