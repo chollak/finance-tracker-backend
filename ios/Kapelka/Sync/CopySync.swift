@@ -136,7 +136,15 @@ actor CopySync {
         return result
     }
 
+    /// The screens hear of the pages once, when the run is over (#659): a first load of 30 000 records is 60 pages,
+    /// and a wake each would read and lay out «Записи» and «Главную» 60 times, each time longer.
     private func run(full: Bool) async -> SyncResult {
+        let result = await attempt(full: full)
+        await store.settle()
+        return result
+    }
+
+    private func attempt(full: Bool) async -> SyncResult {
         // Before the session is read: «Выйти» forgets the session, then erases the copy, so an erase after this moment
         // is seen by every write, and one before it left no session to read
         var generation = await store.generation

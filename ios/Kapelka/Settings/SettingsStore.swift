@@ -8,13 +8,23 @@ final class SettingsStore: @unchecked Sendable {
 
     private let defaults: UserDefaults
     private let tokens: KeychainTokenStore
-    /// This build's signature end, sent with the token (#450).
-    let signatureExpires: Date?
+    private let signature: @Sendable () -> Date?
 
-    init(defaults: UserDefaults = .standard, tokens: KeychainTokenStore = .app, signatureExpires: Date? = AppSignature.current) {
+    /// `signatureExpires` is read when first asked, not at launch (#659): the profile is a file of the bundle, and the
+    /// first frame does not wait for it.
+    init(
+        defaults: UserDefaults = .standard,
+        tokens: KeychainTokenStore = .app,
+        signatureExpires: @autoclosure @escaping @Sendable () -> Date? = AppSignature.current
+    ) {
         self.defaults = defaults
         self.tokens = tokens
-        self.signatureExpires = signatureExpires
+        signature = signatureExpires
+    }
+
+    /// This build's signature end, sent with the token (#450).
+    var signatureExpires: Date? {
+        signature()
     }
 
     var address: URL? {
@@ -23,6 +33,11 @@ final class SettingsStore: @unchecked Sendable {
 
     var hasToken: Bool {
         savedToken != nil
+    }
+
+    /// An address and a token are saved: what the screen needs to know, without the signature `configuration()` reads.
+    var isConfigured: Bool {
+        address != nil && hasToken
     }
 
     /// For «Проверить связь» with an empty field (#283); never shown.
