@@ -6,8 +6,27 @@ import Testing
 /// starters of a newcomer, the account each chip writes to.
 @Suite("Частые траты: чипы над полем (#655)")
 struct QuickChipsTests {
-    /// `tests/fixtures/frequentRecords.json` — the set `tests/frequentRecordsParity.test.ts` runs on the server.
+    /// `tests/fixtures/frequentRecords.json` — the sets `tests/frequentRecordsParity.test.ts` runs on the server.
     private struct Fixture: Decodable {
+        struct RecordSet: Decodable {
+            let name: String
+            let today: String
+            let records: [Row]
+            let expected: [FrequentRecord]
+
+            var copyRecords: [CopyRecord] {
+                records.map { row in
+                    CopyRecord(
+                        id: row.id, amountMinor: row.amountMinor, type: row.type, semanticType: row.semanticType,
+                        needsReview: row.needsReview, description: row.description, date: row.date, merchant: nil,
+                        categoryId: row.categoryId, accountId: row.accountId, currency: row.currency, source: "telegram",
+                        clientId: nil, isArchived: row.isArchived ?? false, createdAt: row.createdAt, updatedAt: nil,
+                        deletedAt: row.deletedAt, seq: 1
+                    )
+                }
+            }
+        }
+
         struct Row: Decodable {
             let id: String
             let date: String
@@ -24,25 +43,11 @@ struct QuickChipsTests {
             let deletedAt: String?
         }
 
-        let today: String
-        let records: [Row]
-        let expected: [FrequentRecord]
+        let sets: [RecordSet]
 
         static func load() throws -> Fixture {
             let url = MoneyCasesFile.repository.appending(path: "tests/fixtures/frequentRecords.json")
             return try JSONDecoder().decode(Fixture.self, from: Data(contentsOf: url))
-        }
-
-        var copyRecords: [CopyRecord] {
-            records.map { row in
-                CopyRecord(
-                    id: row.id, amountMinor: row.amountMinor, type: row.type, semanticType: row.semanticType,
-                    needsReview: row.needsReview, description: row.description, date: row.date, merchant: nil,
-                    categoryId: row.categoryId, accountId: row.accountId, currency: row.currency, source: "telegram",
-                    clientId: nil, isArchived: row.isArchived ?? false, createdAt: row.createdAt, updatedAt: nil,
-                    deletedAt: row.deletedAt, seq: 1
-                )
-            }
         }
     }
 
@@ -64,10 +69,13 @@ struct QuickChipsTests {
         category("groceries", "Продукты", preset: "groceries"),
     ]
 
-    @Test("телефон выбирает те же частые траты, что сервер, на одном наборе записей")
+    @Test("телефон выбирает те же частые траты, что сервер, на каждом общем наборе записей")
     func sameAsServer() throws {
         let fixture = try Fixture.load()
-        #expect(FrequentRecords.pick(fixture.copyRecords, today: fixture.today) == fixture.expected)
+        #expect(fixture.sets.count >= 2)
+        for set in fixture.sets {
+            #expect(FrequentRecords.pick(set.copyRecords, today: set.today) == set.expected, "\(set.name)")
+        }
     }
 
     @Test("период — 30 дней по сегодняшний включительно")

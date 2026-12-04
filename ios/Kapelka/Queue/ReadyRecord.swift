@@ -47,9 +47,18 @@ extension CopyRecord {
 /// balances and the list at once, as the edits are (раздел 3). The server's answer puts the real record in the copy
 /// (`QueueCopyHooks.captured`) and the capture stops waiting — the overlay drops it in the same read.
 enum ReadyRecordsOverlay {
-    /// What waits: pending and «Не уходит» (the server may have written it). A refused one wrote nothing.
+    /// What waits: pending and «Не уходит» (the server may have written it). A refused one wrote nothing; one taken
+    /// back (`Capture.undone`) goes only to be deleted.
     static func waiting(_ captures: [Capture]) -> [Capture] {
-        captures.filter { $0.record != nil && ($0.state == .pending || $0.state == .stuck) }
+        captures.filter { $0.record != nil && !$0.undone && ($0.state == .pending || $0.state == .stuck) }
+    }
+
+    /// `records(_:)` without those the copy holds already: a synchronisation may bring the server's record with the
+    /// chip's `clientId` before the queue hears the answer, and Home must not count it twice.
+    static func records(_ captures: [Capture], besides copy: [CopyRecord]) -> [CopyRecord] {
+        guard !captures.isEmpty else { return [] }
+        let inCopy = Set(copy.lazy.compactMap { $0.clientId?.lowercased() })
+        return records(captures.filter { !inCopy.contains($0.clientId.uuidString.lowercased()) })
     }
 
     /// The records of `waiting` as the copy would hold them, dated by the day of the tap in Tashkent, as the server

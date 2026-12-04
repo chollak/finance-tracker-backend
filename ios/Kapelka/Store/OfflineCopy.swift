@@ -40,7 +40,7 @@ struct OfflineCopy: Sendable {
     func records() async throws(StoreError) -> [CopyRecord] {
         let records = try await store.records()
         let state = await queue.state()
-        let ready = ReadyRecordsOverlay.records(ReadyRecordsOverlay.waiting(state.captures).reversed())
+        let ready = ReadyRecordsOverlay.records(ReadyRecordsOverlay.waiting(state.captures).reversed(), besides: records)
         return ready + CopyOverlay.apply(state.operations, to: records)
     }
 
@@ -87,14 +87,8 @@ struct OfflineCopy: Sendable {
         // A ready record still in the queue (#655) leaves the queue: it was never sent. One whose request is out now
         // may be written already — not deleted, as a waiting phrase is not
         if let clientId = CopyRecord.queuedClientId(id) {
-            do {
-                guard try await queue.remove(clientId) != nil else { throw CopyEditFailure.notEditable }
-                return
-            } catch let failure as CopyEditFailure {
-                throw failure
-            } catch {
-                throw .unavailable
-            }
+            try await unwrite(clientId)
+            return
         }
         let (record, owner) = try await editable(id)
         guard !record.isArchived else { throw .notEditable }
@@ -114,30 +108,22 @@ struct OfflineCopy: Sendable {
     /// «Отменить» of a quick chip (#655): waiting, it leaves the queue; its request out now — its answer is waited for
     /// first; written, its records are deleted as a swipe deletes them; refused, nothing was written.
     func unwrite(_ clientId: UUID) async throws(CopyEditFailure) {
-        if try await removeWaiting(clientId) { return }
-        if await queue.state().sendingId == clientId {
-            await queue.flush()
-            if try await removeWaiting(clientId) { return }
-        }
-        guard let capture = await queue.state().captures.first(where: { $0.clientId == clientId }) else { return }
-        switch capture.state {
-        case .sent:
-            for record in capture.reply?.liveRecords ?? [] {
-                try await delete(record.id)
-            }
-        case .pending, .stuck:
-            // Out again between the two reads: what it becomes is not known yet
-            throw .unavailable
-        case .rejected:
-            return
-        }
-    }
-
-    private func removeWaiting(_ clientId: UUID) async throws(CopyEditFailure) -> Bool {
+        let taken: CaptureQueue.TakenBack
         do {
-            return try await queue.remove(clientId) != nil
+            taken = try await queue.takeBack(clientId)
         } catch {
             throw .unavailable
+        }
+        switch taken {
+        case .removed, .nothing:
+            return
+        case .afterSending:
+            guard sendsAtOnce else { return }
+            Task { [queue] in await queue.flush() }
+        case let .written(ids):
+            for id in ids {
+                try await delete(id)
+            }
         }
     }
 
@@ -237,9 +223,19 @@ struct OfflineCopy: Sendable {
                 } catch {
                     logger.error("Phrase's records not put in the copy: \(String(describing: error), privacy: .public)")
                 }
+                return await deletions(of: capture, reply, store: store)
             },
             operationsDrained: sync
         )
+    }
+
+    /// A chip taken back while the server may have written it (#655): its answer's records are deleted, as a swipe
+    /// deletes them. Without a copy's owner there is no session to delete with: nothing.
+    private static func deletions(of capture: Capture, _ reply: CaptureReply, store: LocalStore) async -> [RecordOperation] {
+        guard capture.undone, let owner = try? await store.meta().owner else { return [] }
+        return reply.liveRecords.map { record in
+            RecordOperation(id: UUID(), recordId: record.id, owner: owner, action: .delete, queuedAt: Date())
+        }
     }
 
     private static func answered(_ operation: RecordOperation, _ outcome: OperationOutcome, store: LocalStore) async {

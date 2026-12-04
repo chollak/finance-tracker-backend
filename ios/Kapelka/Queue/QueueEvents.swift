@@ -34,7 +34,7 @@ enum QueueEvents {
         // is
         for capture in new.captures {
             let attemptsBefore = earlier[capture.clientId]
-            if capture.record != nil, capture.state != .rejected { continue }
+            if capture.record != nil, capture.state != .rejected || capture.undone { continue }
             let answered = capture.attempts > (attemptsBefore ?? 0)
             switch capture.state {
             case .sent where answered:

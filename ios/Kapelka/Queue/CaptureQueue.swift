@@ -150,6 +150,51 @@ actor CaptureQueue {
         return capture
     }
 
+    /// What became of a ready record taken back (#655, `takeBack`).
+    enum TakenBack: Equatable {
+        /// It never left the phone: out of the queue, nothing was written.
+        case removed
+        /// It may be on the server: it goes once more and what the answer names is deleted then (`Capture.undone`).
+        case afterSending
+        /// Written: these records of its answer are to be deleted.
+        case written([String])
+        /// Refused, or not in the queue any more: nothing to take back.
+        case nothing
+    }
+
+    /// «Отменить» of a quick chip and the swipe on its waiting row (#655). One that may be on the server — a timeout,
+    /// a 5xx, the connection lost on the way, or its request out right now — is not just dropped: the server may hold
+    /// it, and the next synchronisation would bring back what the person saw taken back. It goes once more instead,
+    /// with the same `clientId`, and its answer's records are deleted (`QueueCopyHooks.captured`). «Не уходит» gets
+    /// that one more go too.
+    func takeBack(_ clientId: UUID) throws -> TakenBack {
+        guard loadIfNeeded() else { throw QueueError.unavailable }
+        guard let index = current.captures.firstIndex(where: { $0.clientId == clientId && $0.record != nil }) else {
+            return .nothing
+        }
+        let capture = current.captures[index]
+        switch capture.state {
+        case .sent:
+            return .written(capture.reply?.liveRecords.map(\.id) ?? [])
+        case .rejected:
+            return .nothing
+        case .pending, .stuck:
+            guard capture.mayBeOnServer || current.sendingId == clientId else {
+                _ = try remove(clientId)
+                return .removed
+            }
+            var next = current
+            next.captures[index].undone = true
+            if capture.state == .stuck {
+                next.captures[index].state = .pending
+                next.captures[index].internalErrors = 0
+            }
+            try store.save(next)
+            publish(next)
+            return .afterSending
+        }
+    }
+
     /// Deletes a waiting record, so it is never sent: the record as it left, with whether the server may have written
     /// it already (FT-256); `nil` when it does not wait any more. One whose request is out right now is not deleted: a
     /// timeout or a lost connection does not say whether the server wrote it, and the phone must not hide a record that
@@ -363,7 +408,12 @@ actor CaptureQueue {
                 if outcome == .tokenRefused, generation != settingsGeneration { continue }
                 let goOn = apply(outcome, to: capture.clientId)
                 if case let .sent(reply) = outcome {
-                    await hooks.captured(capture, reply)
+                    // As it is now: taken back while its request was out, its records are deleted (#655)
+                    let sent = current.captures.first { $0.clientId == capture.clientId } ?? capture
+                    let deletions = await hooks.captured(sent, reply)
+                    for deletion in deletions {
+                        _ = try? addOperation(deletion)
+                    }
                 }
                 guard goOn else { break passing }
             case let .operation(operation):

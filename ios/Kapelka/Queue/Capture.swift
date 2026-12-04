@@ -47,6 +47,10 @@ struct Capture: Codable, Equatable, Identifiable, Sendable {
     var internalErrors = 0
     var reply: CaptureReply?
     var rejection: String?
+    /// A ready record (#655) the person took back while the server may have written it already (`mayBeOnServer`): it
+    /// goes once more — a repeat with its `clientId` answers with the first record — and what the answer names is
+    /// deleted then. Meanwhile it is counted nowhere.
+    var undone = false
 
     var id: UUID { clientId }
 
@@ -80,6 +84,7 @@ struct Capture: Codable, Equatable, Identifiable, Sendable {
         rejection = try container.decodeIfPresent(String.self, forKey: .rejection)
         payment = try container.decodeIfPresent(Payment.self, forKey: .payment)
         record = try container.decodeIfPresent(ReadyRecord.self, forKey: .record)
+        undone = try container.decodeIfPresent(Bool.self, forKey: .undone) ?? false
     }
 }
 

@@ -6,7 +6,7 @@ import { Transaction } from '../src/modules/transaction/domain/transactionEntity
 
 /**
  * #655: the iOS app counts the quick chips from the copy on the phone by the server's rule (`FREQUENT_RECORDS_RULE`).
- * One set of records, `tests/fixtures/frequentRecords.json`: the server picks `expected` from it here, and
+ * Sets of records, `tests/fixtures/frequentRecords.json`: the server picks each set's `expected` here, and
  * `ios/KapelkaTests/QuickChipsTests.swift` holds the phone to the same answer — a change of the rule on one side fails
  * the other's test until both agree.
  */
@@ -26,7 +26,14 @@ interface FixtureRecord {
   isArchived?: boolean;
 }
 
-const fixture: { today: string; records: FixtureRecord[]; expected: unknown[] } = JSON.parse(
+interface FixtureSet {
+  name: string;
+  today: string;
+  records: FixtureRecord[];
+  expected: unknown[];
+}
+
+const fixture: { sets: FixtureSet[] } = JSON.parse(
   fs.readFileSync(path.join(__dirname, 'fixtures', 'frequentRecords.json'), 'utf8')
 );
 
@@ -63,10 +70,10 @@ function repositoryOf(records: readonly FixtureRecord[]): TransactionRepository 
 }
 
 describe('the quick chips of the server and of the phone (#655)', () => {
-  it('the server picks the expected frequent expenses from the shared set', async () => {
-    const result = await new GetFrequentRecordsUseCase(repositoryOf(fixture.records)).execute({ userId: 'user', today: fixture.today });
+  it.each(fixture.sets.map(set => [set.name, set] as const))('the server picks the expected chips: %s', async (_name, set) => {
+    const result = await new GetFrequentRecordsUseCase(repositoryOf(set.records)).execute({ userId: 'user', today: set.today });
 
     expect(result.success).toBe(true);
-    expect(result.success && result.data.items).toEqual(fixture.expected);
+    expect(result.success && result.data.items).toEqual(set.expected);
   });
 });

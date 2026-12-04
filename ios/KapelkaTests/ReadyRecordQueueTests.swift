@@ -93,4 +93,77 @@ struct ReadyRecordQueueTests {
         #expect(CaptureRow.needingAttention(state.captures, sendingId: nil, now: now, calendar: .current).isEmpty)
         #expect(QueueStatus.awaitingAmounts(state) == 0)
     }
+
+    /// The `clientId` of each phrase request sent, in order.
+    private static func sentClientIds(_ transport: FakeTransport) async throws -> [String] {
+        try await transport.requests.map { request in
+            let data = try #require(request.httpBody)
+            let body = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+            return try #require(body["clientId"] as? String)
+        }
+    }
+
+    @Test(
+        "может быть на сервере: «Отменить» и свайп не выбрасывают чип — повтор тем же clientId, записанное удаляется",
+        arguments: [false, true]
+    )
+    func takenBackAfterTimeout(swipe: Bool) async throws {
+        let harness = try OfflineHarness(
+            phrases: [.failure(.timedOut), .http(200, body: CaptureReplyBodies.coffee)],
+            edits: [Self.offline]
+        )
+        try await harness.seeded()
+        let capture = try await harness.queue.addRecord(Self.coffee)
+        await harness.queue.flush()
+        #expect(await harness.queue.state().captures.first?.mayBeOnServer == true)
+
+        if swipe {
+            try await harness.copy.delete(CopyRecord.queuedId(capture.clientId))
+        } else {
+            try await harness.copy.unwrite(capture.clientId)
+        }
+
+        // Not counted any more, but not dropped: the server may hold it
+        #expect(try await harness.copy.records().map(\.id) == ["rec-1"])
+        #expect(await harness.queue.state().captures.map(\.undone) == [true])
+
+        await harness.queue.flush()
+
+        let ids = try await Self.sentClientIds(harness.queues.transport)
+        #expect(ids == [capture.clientId.uuidString.lowercased(), capture.clientId.uuidString.lowercased()])
+        let operations = await harness.queue.state().operations
+        #expect(operations.map(\.recordId) == [CaptureReplyBodies.coffeeId])
+        #expect(operations.map(\.action) == [.delete])
+    }
+
+    @Test("без связи ни разу не ушёл: «Отменить» просто убирает его из очереди")
+    func neverSentTakenBack() async throws {
+        let harness = try OfflineHarness(phrases: [.failure(.notConnectedToInternet)])
+        try await harness.seeded()
+        let capture = try await harness.queue.addRecord(Self.coffee)
+        await harness.queue.flush()
+        #expect(await harness.queue.state().captures.first?.mayBeOnServer == false)
+
+        try await harness.copy.unwrite(capture.clientId)
+
+        // Never left the phone: simply out of the queue
+        #expect(await harness.queue.state().captures.isEmpty)
+    }
+
+    @Test("синк принёс запись сервера с clientId чипа раньше ответа очереди — на главной и в «Записях» она одна")
+    func countedOnce() async throws {
+        let harness = try OfflineHarness(phrases: [Self.offline])
+        try await harness.seeded()
+        let capture = try await harness.queue.addRecord(Self.coffee)
+        await harness.queue.flush()
+        #expect(try await harness.copy.records().count == 2)
+
+        await harness.server.put(CopyFixtures.record(
+            "srv-1", seq: 0, amountMinor: 2_500_000, categoryId: CopyFixtures.cafe, description: "Кофе",
+            clientId: capture.clientId.uuidString.lowercased()
+        ))
+        #expect(await harness.sync.sync(.pull) == .synced)
+
+        #expect(Set(try await harness.copy.records().map(\.id)) == ["srv-1", "rec-1"])
+    }
 }
