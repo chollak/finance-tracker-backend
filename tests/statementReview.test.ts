@@ -483,6 +483,48 @@ describe('reviewStatement (#625)', () => {
         const rows = [payme('2026-11-10', 2000000), payme('2026-11-11', 2000000), payme('2026-11-11', 2000000)];
         expect(groupsOf(rows, bank).sort()).toEqual(['bank_statement_copy', 'bank_statement_copy', 'maybe_bank_copy']);
       });
+
+      it('is a copy only of a bank row of the same direction', () => {
+        const refund = op({ source: 'payme', externalId: 'payme:0123456789abcdef0123:refund', occurredAt: '2026-11-10T12:00:00+05:00', amountMinor: 2000000, direction: 'credit' });
+        expect(groupsOf([refund])).toEqual(['maybe_bank_copy']);
+      });
+
+      describe('written before (the ledger of #626)', () => {
+        it('Q1: a Payme row written before is already there, not a question, when the bank statement comes later', () => {
+          const written = payme('2026-11-17', 4000000);
+          const review = reviewStatement(
+            { operations: [...bankRows(), written], cards: CARDS },
+            data({ links: new Map([[written.externalId, { kind: 'record', targetId: 'r-payme' }]]) })
+          );
+          expect(review.already).toEqual([
+            { operation: written, accountId: 'a-tbc', match: { kind: 'record', id: 'r-payme', source: null, by: 'external_id' } },
+          ]);
+          expect(review.ask).toEqual([]);
+        });
+
+        it('Q2: a bank row whose Payme copy was written before is already there through the copy: nothing new', () => {
+          const bank = bankRows();
+          const copy = payme('2026-11-11', 2000000);
+          const review = reviewStatement(
+            { operations: [...bank, copy], cards: CARDS },
+            data({ links: new Map([[copy.externalId, { kind: 'record', targetId: 'r-payme' }]]) })
+          );
+          const viaCopy = review.already.filter(item => item.match.id === 'r-payme').map(item => item.operation);
+          expect(viaCopy).toEqual([bank[1], copy]);
+          expect(review.new.map(item => item.operation)).toEqual([bank[0], bank[2]]);
+          expect(review.skip).toEqual([]);
+        });
+
+        it('an operation in the ledger is already there whatever its state', () => {
+          const pending = op({ status: 'pending' });
+          const review = reviewStatement(
+            { operations: [pending], cards: CARDS },
+            data({ links: new Map([[pending.externalId, { kind: 'record', targetId: 'r1' }]]), records: [record('r1')] })
+          );
+          expect(review.already).toEqual([expect.objectContaining({ match: { kind: 'record', id: 'r1', source: 'apple_pay', by: 'external_id' } })]);
+          expect(review.skip).toEqual([]);
+        });
+      });
     });
 
     it('Payme rows of the other cards are not copies', () => {

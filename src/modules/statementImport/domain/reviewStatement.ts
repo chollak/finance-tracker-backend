@@ -61,8 +61,7 @@ export function reviewStatement(request: StatementReviewRequest, data: ReviewDat
     account: operation.cardLast4 ? accountOfCard.get(operation.cardLast4) ?? null : null,
   }));
 
-  leaveOut(rows, decisions);
-  const used = takeLinked(rows, decisions, data);
+  const used = leaveOut(rows, decisions, data);
   for (const row of open(rows, decisions)) {
     if (!row.account) decisions.set(row.index, { group: 'ask', accountId: null, reason: 'no_account', category: null });
     else if (row.account.currency !== row.operation.currency) {
@@ -91,7 +90,13 @@ function indexOf(rows: readonly Row[]): (index: number) => Row {
 }
 
 /**
- * Not posted, declined, a Payme copy of a bank statement's row, an operation sent twice.
+ * The rows decided before any matching, in this order:
+ * 1. an operation sent twice — `duplicate`;
+ * 2. an operation an earlier commit wrote (#626, the ledger) — `already` by `external_id`, whatever its state or source;
+ *    and a bank row whose Payme copy (below) the ledger holds — `already` through the copy's link: the purchase is
+ *    written once, whichever file brought it first;
+ * 3. a Payme copy of a bank row — `bank_statement_copy`; not posted or declined — `pending`, `not_completed`;
+ * 4. a Payme row with no bank row of its own near the bank statement's days — `maybe_bank_copy`.
  *
  * Payme repeats the rows of a card whose bank (TBC) statement is loaded too, dated by their posting rather than the
  * purchase. A Payme row is a copy only when a bank row of its own is found: the same card, direction and amount, dated
@@ -99,8 +104,10 @@ function indexOf(rows: readonly Row[]): (index: number) => Row {
  * A Payme row with no such bank row, dated within the bank statement's days or `postingDays` around them, may be a
  * posting of a purchase the bank statement does not hold (bought before it began) or a purchase of its own — the user
  * is asked. Further away it is the card's own row, matched as any other.
+ *
+ * Returns the records and moves the ledger holds: they close no other row.
  */
-function leaveOut(rows: readonly Row[], decisions: Map<number, Decision>): void {
+function leaveOut(rows: readonly Row[], decisions: Map<number, Decision>, data: ReviewData): Used {
   const seen = new Set<string>();
   const live: Row[] = [];
   for (const row of rows) {
@@ -108,9 +115,28 @@ function leaveOut(rows: readonly Row[], decisions: Map<number, Decision>): void 
     else live.push(row);
     seen.add(row.operation.externalId);
   }
+
+  const used: Used = { records: new Set(), moves: new Set() };
+  for (const link of data.links.values()) (link.kind === 'record' ? used.records : used.moves).add(link.targetId);
+  // A record deleted since is still written by the ledger: already, with no source to name
+  const sources = new Map(data.records.map(record => [record.id, record.source ?? null]));
+  const alreadyBy = (row: Row, link: ImportedTarget) => decisions.set(row.index, {
+    group: 'already', accountId: row.account?.id ?? null,
+    match: { kind: link.kind, id: link.targetId, source: link.kind === 'record' ? sources.get(link.targetId) ?? null : null, by: 'external_id' },
+  });
   const copies = paymeCopies(live);
+  const rowOf = indexOf(live);
+  for (const row of live) {
+    const link = data.links.get(row.operation.externalId);
+    if (link) alreadyBy(row, link);
+  }
+  for (const [payme, bank] of copies) {
+    const link = data.links.get(rowOf(payme).operation.externalId);
+    if (link && !decisions.has(bank)) alreadyBy(rowOf(bank), link);
+  }
+
   const periods = bankPeriods(live);
-  for (const { index, operation, moment, account } of live) {
+  for (const { index, operation, moment, account } of open(live, decisions)) {
     const period = operation.source === 'payme' && operation.cardLast4 !== null ? periods.get(operation.cardLast4) : undefined;
     const reason: SkipReason | null = copies.has(index) ? 'bank_statement_copy'
       : operation.status === 'pending' ? 'pending'
@@ -122,13 +148,14 @@ function leaveOut(rows: readonly Row[], decisions: Map<number, Decision>): void 
       decisions.set(index, { group: 'ask', accountId: account?.id ?? null, reason: 'maybe_bank_copy', category: null });
     }
   }
+  return used;
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const dayNumber = (day: string) => Date.parse(`${day}T00:00:00Z`) / DAY_MS;
 
-/** The Payme rows a bank row of their own was found for (see `leaveOut`), by index. */
-function paymeCopies(rows: readonly Row[]): Set<number> {
+/** The Payme rows a bank row of their own was found for (see `leaveOut`): Payme row's index → the bank row's. */
+function paymeCopies(rows: readonly Row[]): Map<number, number> {
   const bank = rows.filter(row => row.operation.source === 'tbc' && row.operation.cardLast4 !== null);
   const edges: Edge[] = [];
   for (const payme of rows) {
@@ -141,7 +168,7 @@ function paymeCopies(rows: readonly Row[]): Set<number> {
       edges.push({ operation: payme.index, candidate: String(row.index), closeness: { by: 'time', gapMs: Math.abs(payme.moment.ms - row.moment.ms) } });
     }
   }
-  return new Set(assignClosest(edges).keys());
+  return new Map([...assignClosest(edges)].map(([payme, edge]) => [payme, Number(edge.candidate)]));
 }
 
 /** The first and the last day of the bank's (TBC) rows of each card. */
@@ -161,23 +188,6 @@ function bankPeriods(rows: readonly Row[]): Map<string, { from: string; to: stri
 interface Used {
   records: Set<string>;
   moves: Set<string>;
-}
-
-/** Operations an earlier commit of the statement wrote (#626): already there, and what they wrote closes nothing else. */
-function takeLinked(rows: readonly Row[], decisions: Map<number, Decision>, data: ReviewData): Used {
-  const used: Used = { records: new Set(), moves: new Set() };
-  const sources = new Map(data.records.map(record => [record.id, record.source ?? null]));
-  for (const link of data.links.values()) (link.kind === 'record' ? used.records : used.moves).add(link.targetId);
-  for (const row of open(rows, decisions)) {
-    const link = data.links.get(row.operation.externalId);
-    if (!link) continue;
-    // A record deleted since is still written by the ledger: already, with no source to name
-    const source = link.kind === 'record' ? sources.get(link.targetId) ?? null : null;
-    decisions.set(row.index, {
-      group: 'already', accountId: row.account?.id ?? null, match: { kind: link.kind, id: link.targetId, source, by: 'external_id' },
-    });
-  }
-  return used;
 }
 
 const by = (closeness: { by: MatchedBy }) => closeness.by;

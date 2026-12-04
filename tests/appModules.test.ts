@@ -371,5 +371,37 @@ describe('the app as createModules() assembles it (#294)', () => {
     } finally {
       await modules.statementImportModule.close();
     }
+    // 600 records written twice: well under a second alone, more under the load of the whole verify
+  }, 20_000);
+
+  it('Payme written first, then the bank statement with the same Payme rows: nothing new, nothing written twice (#625, #626)', async () => {
+    const card = await accountNamed('Карта');
+    const cafe = ((await ok('GET', '/categories')) as Array<{ id: string; name: string; type: string }>)
+      .find(category => category.name === 'Кафе' && category.type === 'expense')!;
+    const operation = (source: 'tbc' | 'payme', externalId: string, occurredAt: string) => ({
+      source, externalId, cardLast4: '0042', occurredAt, amountMinor: 3300000, currency: 'UZS', direction: 'debit', kind: 'purchase',
+      merchant: 'DEMO SHOP', pending: false, status: 'completed', statusLabel: '',
+    });
+    // The purchase at 10:00, Payme dates it by its posting the next day
+    const purchase = `${today}T10:00:00+05:00`;
+    const payme = operation('payme', 'payme:0123456789abcdef0123:1', `${today}T23:30:00+05:00`);
+    const bank = operation('tbc', 'tbc:7100000001', purchase);
+    const cards = [{ cardLast4: '0042', accountId: card.id }];
+    try {
+      const first = await ok('POST', '/statements/review', { operations: [payme], cards });
+      expect(first.new).toHaveLength(0);
+      expect(first.ask).toEqual([expect.objectContaining({ reason: 'no_category' })]);
+      await ok('POST', '/statements/commit', {
+        records: [{ externalId: payme.externalId, type: 'expense', amountMinor: 3300000, accountId: card.id, categoryId: cafe.id, occurredAt: payme.occurredAt, merchant: 'DEMO SHOP' }],
+      });
+
+      const again = await ok('POST', '/statements/review', { operations: [bank, payme], cards });
+      expect(again.new).toEqual([]);
+      expect(again.ask).toEqual([]);
+      expect(again.already.map((item: { operation: { externalId: string }; match: { by: string } }) => [item.operation.externalId, item.match.by]))
+        .toEqual([[bank.externalId, 'external_id'], [payme.externalId, 'external_id']]);
+    } finally {
+      await modules.statementImportModule.close();
+    }
   });
 });
