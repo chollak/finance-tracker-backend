@@ -1,7 +1,7 @@
 import { DateTimeParts } from '../statementCells';
 import { ReceiptDocument } from './receiptDocument';
 
-/** The banks whose receipts Kapelka reads (#629). TBC joins with a rule file of its own once a sample is seen. */
+/** The banks whose receipts Kapelka reads (#629, TBC #648). */
 export type ReceiptBank = 'payme' | 'uzum' | 'alif' | 'tbc';
 
 export const RECEIPT_BANKS: readonly ReceiptBank[] = ['payme', 'uzum', 'alif', 'tbc'];
@@ -20,8 +20,11 @@ export interface ReceiptFields {
   bank: ReceiptBank;
   /** The bank's own number of the receipt or transaction; null when the receipt has none — the id is made of its fields. */
   receiptId: string | null;
-  /** `transfer` — card to card (`from` and maybe `to`); `payment` — for a service or in a shop (`merchant`). */
-  kind: 'transfer' | 'payment';
+  /**
+   * `transfer` — card to card (`from` and maybe `to`); `own_transfer` — the same between the user's own cards, as the
+   * bank says (TBC, #648); `payment` — for a service or in a shop (`merchant`).
+   */
+  kind: 'transfer' | 'own_transfer' | 'payment';
   /** Local Tashkent time, as every bank in Uzbekistan writes its receipts. */
   occurredAt: DateTimeParts;
   /** What reached the other side, in minor units of sums. */
