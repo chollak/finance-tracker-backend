@@ -11,7 +11,7 @@ enum QueueStatus {
         if pending > 0 { return "В очереди: \(pending) — \(whyLater(state, now: now))" }
         // Not sent by itself: «Всё отправлено» would hide it (#610)
         let stuck = state.captures.count { $0.state == .stuck }
-        return stuck > 0 ? "Не уходит: \(stuck) — отправьте ещё раз или уберите на «Записать»" : "Всё отправлено"
+        return stuck > 0 ? "Не уходит: \(stuck) — отправьте ещё раз или уберите в «Записать…»" : "Всё отправлено"
     }
 
     /// Why a record goes later, by the reason the queue kept (`QueueWait`), as the card on «Записать» says it (FT-252,
@@ -39,6 +39,12 @@ enum QueueStatus {
 
     static func pendingCount(_ state: QueueState) -> Int {
         state.captures.count { $0.state == .pending }
+    }
+
+    /// What waits without its amount in the sums of Home: phrases and payments. A ready record (#655) is in them
+    /// already (`ReadyRecordsOverlay`).
+    static func awaitingAmounts(_ state: QueueState) -> Int {
+        state.captures.count { $0.state == .pending && $0.record == nil }
     }
 
     /// On the screen and in the notification of FT-253 alike.

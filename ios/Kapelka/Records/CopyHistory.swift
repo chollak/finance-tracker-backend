@@ -25,15 +25,18 @@ struct CopyVersion: Equatable, Sendable {
     let operations: [RecordOperation]
     let notes: [OperationNote]
     let meta: CopyMeta
+    /// The ready records waiting in the queue, laid over the copy (#655, `ReadyRecordsOverlay`).
+    var readyRecords: [Capture] = []
 
     /// The same rows: only the meta differs — «Обновлено …» changes, the list does not.
     func sameRows(as other: CopyVersion) -> Bool {
         revision == other.revision && operations == other.operations && notes == other.notes
+            && readyRecords == other.readyRecords
     }
 
     /// The version without the meta: what Home counts from — it shows no moment of a synchronisation.
     var rows: CopyVersion {
-        CopyVersion(revision: revision, operations: operations, notes: notes, meta: CopyMeta())
+        CopyVersion(revision: revision, operations: operations, notes: notes, meta: CopyMeta(), readyRecords: readyRecords)
     }
 }
 
@@ -44,7 +47,10 @@ extension OfflineCopy {
         let revision = await store.revision
         // Unreadable before the first unlock: no meta — the version never matches a read copy's
         let meta = (try? await store.meta()) ?? CopyMeta()
-        return CopyVersion(revision: revision, operations: queued.operations, notes: queued.notes, meta: meta)
+        return CopyVersion(
+            revision: revision, operations: queued.operations, notes: queued.notes, meta: meta,
+            readyRecords: ReadyRecordsOverlay.waiting(queued.captures)
+        )
     }
 
     /// One read of everything the history shows. A copy that cannot be read yet (before the first unlock) is no copy.

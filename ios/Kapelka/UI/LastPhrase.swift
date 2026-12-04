@@ -124,9 +124,9 @@ struct LastPhrase: Equatable, Sendable {
     /// After a lost answer: neither «без суммы» nor what the server refused comes again (#558).
     static let repeatedFootnote = "Первый ответ потерялся — не знаю, всё ли из фразы записано"
 
-    /// The last phrase in the queue, payments left out: added last, so the newest.
+    /// The last phrase in the queue, payments and ready records (#655) left out: added last, so the newest.
     static func capture(in state: QueueState) -> Capture? {
-        state.captures.last { $0.payment == nil }
+        state.captures.last(where: \.isPhrase)
     }
 
     /// The phrase the card shows: the queue's last one, unless it or a newer one was taken off the phone (`nil` then).

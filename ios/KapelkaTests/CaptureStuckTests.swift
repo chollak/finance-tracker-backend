@@ -267,6 +267,6 @@ struct CaptureStuckTests {
         state.captures = [Self.stuck("кофе 25к")]
 
         #expect(QueueStatus.afterSending(state, configured: true, now: Self.inputTime)
-            == "Не уходит: 1 — отправьте ещё раз или уберите на «Записать»")
+            == "Не уходит: 1 — отправьте ещё раз или уберите в «Записать…»")
     }
 }

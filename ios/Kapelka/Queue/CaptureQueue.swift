@@ -131,6 +131,25 @@ actor CaptureQueue {
         return capture
     }
 
+    /// Writes a ready record to disk (#655): a quick chip. It waits and goes like a phrase, with its own route.
+    @discardableResult
+    func addRecord(_ record: ReadyRecord) throws -> Capture {
+        guard loadIfNeeded() else { throw QueueError.unavailable }
+        let capture = Capture(
+            clientId: UUID(),
+            text: record.line,
+            capturedAt: now(),
+            timeZoneIdentifier: timeZone().identifier,
+            record: record
+        )
+        var next = current
+        next.captures.append(capture)
+        next = Self.trimmed(next)
+        try store.save(next)
+        publish(next)
+        return capture
+    }
+
     /// Deletes a waiting record, so it is never sent: the record as it left, with whether the server may have written
     /// it already (FT-256); `nil` when it does not wait any more. One whose request is out right now is not deleted: a
     /// timeout or a lost connection does not say whether the server wrote it, and the phone must not hide a record that

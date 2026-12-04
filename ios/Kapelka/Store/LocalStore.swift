@@ -100,6 +100,19 @@ actor LocalStore {
             .map(Self.record)
     }
 
+    /// The records of the days from `day` (`YYYY-MM-DD`) on, not deleted or archived, newest first: what the quick
+    /// chips count from (#655) — the server's `getByUserIdAndDateRange`, without reading the whole history.
+    func records(from day: String) throws(StoreError) -> [CopyRecord] {
+        try database().query(
+            """
+            SELECT \(Self.recordColumns) FROM records
+            WHERE substr(date, 1, 10) >= ? AND deleted_at IS NULL AND is_archived = 0
+            ORDER BY date DESC, created_at DESC, id DESC
+            """,
+            [.text(day)]
+        ).map(Self.record)
+    }
+
     func record(_ id: String) throws(StoreError) -> CopyRecord? {
         try database().query("SELECT \(Self.recordColumns) FROM records WHERE id = ?", [.text(id)]).first.map(Self.record)
     }

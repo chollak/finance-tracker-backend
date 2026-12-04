@@ -24,7 +24,8 @@ struct Capture: Codable, Equatable, Identifiable, Sendable {
 
     /// `clientId` of `POST /api/quick-capture`: a repeat with it writes nothing new (FT-106).
     let clientId: UUID
-    /// The phrase; empty for a payment: it has no phrase and goes out as fields (`CaptureClient`, `PaymentBody`).
+    /// The phrase; empty for a payment: it has no phrase and goes out as fields (`CaptureClient`, `PaymentBody`). A
+    /// ready record keeps its line here (`ReadyRecord.line`), for the rows and the journal; it goes out as fields too.
     let text: String
     /// The moment of input; the server counts «сегодня» and «вчера» from it (FT-175).
     let capturedAt: Date
@@ -32,6 +33,8 @@ struct Capture: Codable, Equatable, Identifiable, Sendable {
     let timeZoneIdentifier: String
     /// A payment from Wallet (FT-179), sent to `POST /api/quick-capture/payment`; `nil` for a phrase.
     let payment: Payment?
+    /// A ready record (#655), sent to `POST /api/quick-capture/record`; `nil` for a phrase or a payment.
+    let record: ReadyRecord?
     var state: State = .pending
     var attempts = 0
     /// The server may have written it already (FT-256): a request got no answer to trust after it had left the phone —
@@ -47,12 +50,16 @@ struct Capture: Codable, Equatable, Identifiable, Sendable {
 
     var id: UUID { clientId }
 
-    init(clientId: UUID, text: String, capturedAt: Date, timeZoneIdentifier: String, payment: Payment? = nil) {
+    init(
+        clientId: UUID, text: String, capturedAt: Date, timeZoneIdentifier: String, payment: Payment? = nil,
+        record: ReadyRecord? = nil
+    ) {
         self.clientId = clientId
         self.text = text
         self.capturedAt = capturedAt
         self.timeZoneIdentifier = timeZoneIdentifier
         self.payment = payment
+        self.record = record
     }
 
     // A missing key takes its default: a record that does not decode is left out of the queue (`QueueState`), and
@@ -72,6 +79,7 @@ struct Capture: Codable, Equatable, Identifiable, Sendable {
         reply = try container.decodeIfPresent(CaptureReply.self, forKey: .reply)
         rejection = try container.decodeIfPresent(String.self, forKey: .rejection)
         payment = try container.decodeIfPresent(Payment.self, forKey: .payment)
+        record = try container.decodeIfPresent(ReadyRecord.self, forKey: .record)
     }
 }
 
