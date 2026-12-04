@@ -1,0 +1,185 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// Step 1, board «Выписка · файлы и карты»: the files chosen in «Файлы» (`UIDocumentPicker` through `fileImporter`,
+/// several at once), what the server read in each, and the account of every card the files name — remembered by its
+/// last four digits, so the next statement asks only about a new card.
+struct StatementFilesScreen: View {
+    let flow: StatementFlow
+    let close: () -> Void
+
+    @State private var picking = false
+
+    /// The xlsx of TBC and Payme; the system knows the type by its name, older ones by the extension.
+    static let types: [UTType] = [UTType("org.openxmlformats.spreadsheetml.sheet") ?? UTType(filenameExtension: "xlsx") ?? .data]
+
+    var body: some View {
+        VStack(spacing: 0) {
+            StatementHeader(title: "Сверка по выписке", subtitle: "Шаг 1 из 2 · файлы и счета", back: close)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    filesSection
+                    if !flow.cards.isEmpty {
+                        cardsSection
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 16)
+            }
+        }
+        .background(PastelColor.background.color.ignoresSafeArea())
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            StatementBottom(
+                note: note,
+                title: flow.isBusy ? "Сверяю…" : "Проверить \(StatementText.operationsToDo(flow.operations.count))",
+                enabled: flow.canReview
+            ) {
+                Task { await flow.startReview() }
+            }
+        }
+        .fileImporter(isPresented: $picking, allowedContentTypes: Self.types, allowsMultipleSelection: true) { result in
+            guard case let .success(urls) = result, !urls.isEmpty else { return }
+            Task { await flow.add(urls) }
+        }
+    }
+
+    private var note: String? {
+        if let problem = flow.problem { return problem }
+        if flow.files.isEmpty { return "Добавьте выписку TBC или выгрузку Payme — файл xlsx" }
+        if flow.isReading { return "Читаю файлы…" }
+        if let card = flow.cardWithoutAccount { return "Выберите счёт для карты ····\(card)" }
+        if flow.operations.isEmpty { return "В файлах нет операций" }
+        return nil
+    }
+
+    // MARK: - Files
+
+    @ViewBuilder private var filesSection: some View {
+        StatementLabel(text: "Файлы")
+        if !flow.files.isEmpty {
+            StatementCard {
+                ForEach(Array(flow.files.enumerated()), id: \.element.id) { index, file in
+                    if index > 0 { StatementDivider() }
+                    fileRow(file)
+                }
+            }
+        }
+        Button {
+            picking = true
+        } label: {
+            Label("Добавить файл", systemImage: "plus")
+                .labelStyle(.titleAndIcon)
+        }
+        .buttonStyle(.pastelSecondary)
+        .disabled(flow.isBusy)
+    }
+
+    private func fileRow(_ file: StatementFlow.File) -> some View {
+        StatementRow(mark: .symbol("doc.text"), title: file.name, caption: Self.caption(of: file)) {
+            if file.state == .reading {
+                ProgressView()
+            } else {
+                Button {
+                    flow.remove(file.id)
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(PastelColor.ink.color)
+                        .frame(width: 44, height: 44)
+                }
+                .accessibilityLabel("Убрать файл")
+                .disabled(flow.isBusy)
+            }
+        }
+    }
+
+    /// «Выписка TBC · 18 ноя – 2 дек · 52 строки», «Payme · 3 карты · 41 строка».
+    static func caption(of file: StatementFlow.File) -> String {
+        switch file.state {
+        case .reading:
+            return "Читаю…"
+        case let .failed(message):
+            return message
+        case let .read(parsed):
+            let days = parsed.operations.map(\.day).sorted()
+            let cards = Set(parsed.operations.compactMap(\.cardLast4)).count
+            let middle = cards > 1 ? StatementText.cards(cards) : StatementText.span(from: days.first, to: days.last)
+            var parts = [StatementText.source(parsed.source), middle, StatementText.rows(parsed.operations.count)]
+            if !parsed.warnings.isEmpty {
+                parts.append("не прочитал \(StatementText.rows(parsed.warnings.count))")
+            }
+            return parts.filter { !$0.isEmpty }.joined(separator: " · ")
+        }
+    }
+
+    // MARK: - Cards
+
+    @ViewBuilder private var cardsSection: some View {
+        StatementLabel(text: "Карты → счета Kapelka")
+            .padding(.top, 8)
+        StatementCard {
+            ForEach(Array(flow.cards.enumerated()), id: \.element.id) { index, card in
+                if index > 0 { StatementDivider() }
+                StatementRow(
+                    mark: .symbol("creditcard"),
+                    title: "····\(card.last4)",
+                    caption: "\(card.sources.map(StatementText.sourceShort).joined(separator: ", ")) · "
+                        + StatementText.operations(card.count)
+                ) {
+                    accountMenu(for: card.last4)
+                }
+            }
+        }
+        Text(cardsFooter)
+            .font(.footnote.weight(.medium))
+            .foregroundStyle(PastelColor.muted.color)
+            .padding(.horizontal, 4)
+    }
+
+    private var cardsFooter: String {
+        var text = "Счёт для карты выбирается один раз — дальше подставлю сам."
+        let both = flow.cards.filter { $0.sources.contains("tbc") && $0.sources.contains("payme") }
+        if !both.isEmpty {
+            let names = both.map { "····\($0.last4)" }.joined(separator: ", ")
+            text += " Payme по \(names) повторяет выписку TBC: эти строки только сверю с записанным."
+        }
+        return text
+    }
+
+    private func accountMenu(for card: String) -> some View {
+        let chosen = flow.choices[card]
+        return Menu {
+            ForEach(flow.book.usable) { balance in
+                Button {
+                    flow.choose(balance.id, for: card)
+                } label: {
+                    if balance.id == chosen {
+                        Label(balance.account.name, systemImage: "checkmark")
+                    } else {
+                        Text(balance.account.name)
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Text(chosen.map { flow.book.name(of: $0) } ?? "Выбрать счёт")
+                    .lineLimit(1)
+                Image(systemName: "chevron.down")
+                    .font(.caption.weight(.bold))
+            }
+            .font(.subheadline.weight(.bold))
+            .foregroundStyle(PastelColor.ink.color)
+            .padding(.horizontal, 16)
+            .frame(minHeight: 44)
+            .background {
+                if chosen == nil {
+                    Capsule().strokeBorder(PastelColor.ink.color, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
+                } else {
+                    Capsule().fill(PastelColor.track.color)
+                }
+            }
+        }
+        .disabled(flow.isBusy)
+        .accessibilityLabel(chosen.map { "Счёт карты: \(flow.book.name(of: $0))" } ?? "Выбрать счёт для карты")
+    }
+}

@@ -8,6 +8,8 @@ struct RootView: View {
     @State private var navigation = AppNavigation()
     /// The sign-in over the history from the copy (#499).
     @State private var showsSignIn = false
+    /// «Сверка по выписке» over the tabs (#628): a new flow each time it opens.
+    @State private var statement: StatementFlow?
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -61,8 +63,16 @@ struct RootView: View {
                 model: model,
                 openSettings: openSettings,
                 openRecords: { navigation.tab = .records },
-                openCapture: { navigation.tab = .capture }
+                openCapture: { navigation.tab = .capture },
+                openStatement: model.services.statements == nil ? nil : { statement = model.makeStatementFlow() }
             )
+            .fullScreenCover(isPresented: Binding(get: { statement != nil }, set: { if !$0 { statement = nil } })) {
+                if let statement {
+                    StatementFlowView(flow: statement, accountPage: model.statementAccountPage) {
+                        self.statement = nil
+                    }
+                }
+            }
         } else {
             SignInTab(model: model, title: "Главная", openSettings: openSettings)
         }
