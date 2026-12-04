@@ -206,8 +206,9 @@ function matchMoves(rows: readonly Row[], decisions: Map<number, Decision>, move
       const debit = row.operation.direction === 'debit';
       const accountId = debit ? move.fromAccountId : move.toAccountId;
       const amount = debit ? move.fromAmountMinor : move.toAmountMinor;
+      if (accountId !== row.account?.id || amount === null) continue;
       const amountGapMinor = amountGapOf(amount, row.operation.amountMinor);
-      if (accountId !== row.account?.id || amountGapMinor === null) continue;
+      if (amountGapMinor === null) continue;
       const closeness = closenessOf(row.moment, { date: move.date, createdAt: new Date(move.createdAt).toISOString() });
       if (closeness) edges.push({ operation: row.index, candidate: `${move.id}:${debit ? 'from' : 'to'}`, closeness, amountGapMinor });
     }
