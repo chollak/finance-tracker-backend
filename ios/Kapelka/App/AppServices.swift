@@ -30,6 +30,8 @@ struct AppServices: Sendable {
     /// «Сверка по выписке» (#628): `parse`, `review` and `commit` with the session of the sign-in; `nil` in the tests'
     /// services, which do not open it.
     var statements: StatementClient?
+    /// «Сверить остаток» (#640): the adjustment with the session of the sign-in; `nil` in the tests' services.
+    var balance: BalanceClient?
     /// Which account each card of a statement goes to, by its last four digits (#628).
     var statementCards = StatementCardMemory()
 
@@ -138,7 +140,8 @@ struct AppServices: Sendable {
             sessionEnds: sessionEnds,
             copy: copy,
             balanceCheck: balanceCheck,
-            statements: StatementClient(configuration: access, transport: transport, signedOut: sessionEnded)
+            statements: StatementClient(configuration: access, transport: transport, signedOut: sessionEnded),
+            balance: BalanceClient(configuration: access, transport: transport, signedOut: sessionEnded)
         )
     }
 

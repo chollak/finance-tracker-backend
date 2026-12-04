@@ -117,6 +117,10 @@ final class StatementFlow {
     private(set) var problem: String?
     private(set) var done: Done?
 
+    /// «Сверить» of «Готово» (#640): the balances checked in the app and the adjustments written; `nil` — the tests that
+    /// take none.
+    let balanceChecks: BalanceChecks?
+
     private let client: StatementClient
     private let memory: StatementCardMemory
     private let loadBook: @Sendable () async -> StatementBook
@@ -130,8 +134,10 @@ final class StatementFlow {
         loadBook: @escaping @Sendable () async -> StatementBook,
         synced: @escaping @Sendable () async -> Void,
         receipts: ReceiptQueue = ReceiptQueue(),
-        inbox: SharedInbox = .app
+        inbox: SharedInbox = .app,
+        balance: BalanceAdjuster? = nil
     ) {
+        balanceChecks = balance.map(BalanceChecks.init)
         self.client = client
         self.memory = memory
         self.loadBook = loadBook

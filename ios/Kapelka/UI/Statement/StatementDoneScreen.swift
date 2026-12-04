@@ -1,8 +1,9 @@
 import SwiftUI
 
 /// The end, board «Выписка · готово»: how many operations went in, the expenses, income and moves with their sums, and
-/// «Сверьте остаток» for every account the commit named, with its balance in Kapelka after it. The app has no balance
-/// correction of its own yet: «Сверить» opens the account in the Mini App, where «Сверить остаток» writes it (#628).
+/// «Сверьте остаток» for every account the commit named, with its balance in Kapelka after it. «Сверить» opens the
+/// balance check of the app (#640) — the balance in the bank typed, the difference written as an adjustment, with
+/// «Вернуть»; an app without its client opens the account in the Mini App instead (#628).
 struct StatementDoneScreen: View {
     let done: StatementFlow.Done
     /// «Выписка TBC и Payme · 18 ноя – 2 дек».
@@ -10,11 +11,22 @@ struct StatementDoneScreen: View {
     /// The first day of the statement: an account opened after it does not count the days before (FT-163).
     let firstDay: String?
     let book: StatementBook
+    /// The balance check of the app, kept by the flow; `nil` — «Сверить» opens the Mini App.
+    var checks: BalanceChecks?
     /// The account in the Mini App; `nil` without the server's address.
     let accountPage: (String) -> URL?
     let close: () -> Void
 
+    @State private var checking: BalanceCorrection?
     @Environment(\.openURL) private var openURL
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// A row's text beside its sum or button; with accessibility type one under the other, or the label breaks letter
+    /// by letter.
+    private var rowLayout: AnyLayout {
+        typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
+    }
 
     var body: some View {
         ScrollView {
@@ -24,7 +36,9 @@ struct StatementDoneScreen: View {
                 if !done.committed.accounts.isEmpty {
                     StatementGroupHeading(
                         title: "Сверьте остаток",
-                        caption: "Другая сумма в банке — «Сверить» откроет счёт в Mini App, там её и запишите"
+                        caption: checks == nil
+                            ? "Другая сумма в банке — «Сверить» откроет счёт в Mini App, там её и запишите"
+                            : "Другая сумма в банке — «Сверить» и введите её: разница запишется корректировкой"
                     )
                     .padding(.top, 8)
                     accounts
@@ -37,6 +51,12 @@ struct StatementDoneScreen: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             StatementBottom(note: nil, title: "Готово", enabled: true, action: close)
         }
+        .sheet(item: $checking) { correction in
+            BalanceCorrectionSheet(correction: correction) { adjustment in
+                checks?.saved(adjustment, for: correction.target.id)
+            }
+        }
+        .sensoryFeedback(.success, trigger: checks?.savedCount ?? 0)
     }
 
     private var count: Int {
@@ -95,7 +115,7 @@ struct StatementDoneScreen: View {
         return StatementCard {
             ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
                 if index > 0 { StatementDivider() }
-                HStack(spacing: 12) {
+                rowLayout {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(line.0)
                             .font(.body.weight(.bold))
@@ -104,11 +124,11 @@ struct StatementDoneScreen: View {
                             .font(.footnote.weight(.medium))
                             .foregroundStyle(PastelColor.muted.color)
                     }
-                    Spacer(minLength: 8)
+                    if !typeSize.isAccessibilitySize { Spacer(minLength: 8) }
                     StatementAmount(text: line.2, isIncome: line.0 == "Доходы")
                 }
                 .padding(.vertical, 12)
-                .frame(minHeight: 60)
+                .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
                 .accessibilityElement(children: .combine)
             }
         }
@@ -118,30 +138,66 @@ struct StatementDoneScreen: View {
         StatementCard {
             ForEach(Array(done.committed.accounts.enumerated()), id: \.element.id) { index, account in
                 if index > 0 { StatementDivider() }
-                HStack(spacing: 12) {
+                rowLayout {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(account.name)
                             .font(.body.weight(.bold))
                             .foregroundStyle(PastelColor.ink.color)
-                        Text("В Kapelka \(MoneyText.format(minor: account.balanceMinor, currency: account.currency))")
+                        Text("В Kapelka \(MoneyText.format(minor: balance(of: account), currency: account.currency))")
                             .font(.footnote.weight(.medium))
+                            .monospacedDigit()
                             .foregroundStyle(PastelColor.muted.color)
+                        if let line = checks?.line(of: account.id, currency: account.currency) {
+                            Text(line)
+                                .font(.footnote.weight(.semibold))
+                                .monospacedDigit()
+                                .foregroundStyle(PastelColor.ink.color)
+                        }
+                        if let problem = checks?.problems[account.id] {
+                            Text(problem)
+                                .font(.footnote.weight(.medium))
+                                .foregroundStyle(.red)
+                        }
                         if let opened = openedLater(account.id) {
                             Text("Счёт открыт \(StatementText.day(opened)): дни до этого в остаток не входят")
                                 .font(.footnote.weight(.medium))
                                 .foregroundStyle(PastelColor.muted.color)
                         }
                     }
-                    Spacer(minLength: 8)
-                    if let page = accountPage(account.id) {
-                        Button("Сверить") { openURL(page) }
-                            .buttonStyle(.pastelSecondary)
-                            .accessibilityHint("Откроет счёт в Mini App")
-                    }
+                    if !typeSize.isAccessibilitySize { Spacer(minLength: 8) }
+                    action(for: account)
                 }
                 .padding(.vertical, 12)
-                .frame(minHeight: 60)
+                .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
             }
+        }
+    }
+
+    private func balance(of account: StatementCommitted.Account) -> Int {
+        checks?.balance(of: account.id, counted: account.balanceMinor) ?? account.balanceMinor
+    }
+
+    /// «Сверить» — the sheet of the app; «Вернуть» once an adjustment is written; the Mini App without the app's client.
+    @ViewBuilder private func action(for account: StatementCommitted.Account) -> some View {
+        if let checks {
+            if checks.adjusted[account.id]?.isWritten == true {
+                Button("Вернуть") { Task { await checks.undo(account.id) } }
+                    .buttonStyle(.pastelSecondary)
+                    .disabled(checks.undoing.contains(account.id))
+                    .accessibilityHint("Удалит корректировку, остаток станет прежним")
+            } else {
+                Button("Сверить") {
+                    checking = checks.correction(for: BalanceTarget(
+                        id: account.id, name: account.name, currency: account.currency, balanceMinor: balance(of: account)
+                    ))
+                }
+                .buttonStyle(.pastelSecondary)
+                .accessibilityHint("Ввести остаток, как в банке")
+            }
+        } else if let page = accountPage(account.id) {
+            Button("Сверить") { openURL(page) }
+                .buttonStyle(.pastelSecondary)
+                .accessibilityHint("Откроет счёт в Mini App")
         }
     }
 
