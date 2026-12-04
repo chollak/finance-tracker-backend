@@ -176,6 +176,46 @@ describe('reviewStatement (#625)', () => {
       expect(review.new.map(item => item.operation.externalId)).toEqual([first.externalId]);
     });
 
+    it('a match by time comes before a closer match by day', () => {
+      // The record of 14:30 is 20 minutes from the purchase of 14:50 — but written before it, so only by its day; it is
+      // 2.5 hours after the purchase of 12:00, within the window
+      const afternoon = op({ occurredAt: '2026-11-21T14:50:00+05:00' });
+      const noon = op({ occurredAt: '2026-11-21T12:00:00+05:00' });
+      const review = reviewStatement(
+        { operations: [afternoon, noon], cards: CARDS },
+        data({ records: [record('r1', { createdAt: at('2026-11-21T14:30:00+05:00') })] })
+      );
+      expect(review.already.map(item => [item.operation.externalId, item.match.by])).toEqual([[noon.externalId, 'time']]);
+    });
+
+    it('by day, a record written after the purchase before one written before it', () => {
+      // Coffee at 09:00 and at 19:00, one record in the bot at 14:30: the morning's, though the evening is closer
+      const morning = op({ occurredAt: '2026-11-21T09:00:00+05:00' });
+      const evening = op({ occurredAt: '2026-11-21T19:00:00+05:00' });
+      const review = reviewStatement(
+        { operations: [morning, evening], cards: CARDS },
+        data({ records: [record('r1', { source: 'telegram', createdAt: at('2026-11-21T14:30:00+05:00') })] })
+      );
+      expect(review.already.map(item => item.operation.externalId)).toEqual([morning.externalId]);
+      expect(review.new.map(item => item.operation.externalId)).toEqual([evening.externalId]);
+    });
+
+    it('at an equal gap, the purchase with nowhere else to go takes the record', () => {
+      // 23:50 and 00:20 are both 15 minutes from the record of 00:05; only 23:50 has another record, of its day
+      const lateNight = op({ occurredAt: '2026-11-21T23:50:00+05:00' });
+      const afterMidnight = op({ occurredAt: '2026-11-22T00:20:00+05:00' });
+      const records = [
+        record('r-midnight', { date: '2026-11-22', createdAt: at('2026-11-22T00:05:00+05:00') }),
+        record('r-evening', { date: '2026-11-21', createdAt: at('2026-11-21T20:00:00+05:00'), source: 'telegram' }),
+      ];
+      const review = reviewStatement({ operations: [lateNight, afterMidnight], cards: CARDS }, data({ records }));
+      expect(review.already.map(item => [item.operation.externalId, item.match.id])).toEqual([
+        [lateNight.externalId, 'r-evening'],
+        [afterMidnight.externalId, 'r-midnight'],
+      ]);
+      expect(review.new).toEqual([]);
+    });
+
     it('matches a purchase in dollars by its dollar amount when the record kept dollars', () => {
       const dollars = op({ amountMinor: 5800000, originalAmount: 4.5, originalCurrency: 'USD' });
       const review = reviewStatement(
@@ -256,6 +296,17 @@ describe('reviewStatement (#625)', () => {
         data({ records: [record('r1', { merchant: 'EVOS', amountMinor: 6400000, categoryId: 'c-cafe' })] })
       );
       expect(review.already).toHaveLength(1);
+      expect(review.new[0].category).toMatchObject({ id: 'c-cafe', by: 'history', sure: false });
+    });
+
+    it('one record is one record, though the bank adds the number of the branch', () => {
+      // «Makro» and «MAKRO 12» are one merchant: the record found is not counted twice
+      const found = op({ merchant: 'MAKRO 12', amountMinor: 6400000 });
+      const another = op({ merchant: 'MAKRO 15', amountMinor: 3000000, occurredAt: '2026-11-22T13:00:00+05:00' });
+      const review = reviewStatement(
+        { operations: [found, another], cards: CARDS },
+        data({ records: [record('r1', { merchant: 'Makro', amountMinor: 6400000, categoryId: 'c-cafe' })] })
+      );
       expect(review.new[0].category).toMatchObject({ id: 'c-cafe', by: 'history', sure: false });
     });
 
@@ -383,9 +434,38 @@ describe('reviewStatement (#625)', () => {
       expect(review.already).toEqual([]);
     });
 
-    it('Payme rows of a card whose bank statement is loaded too, not of the other cards', () => {
+    describe('Payme rows of a card whose bank statement is loaded too', () => {
+      // The bank's rows of 4821 cover 03.11–16.11
+      const bankRows = () => [
+        op({ occurredAt: '2026-11-03T10:00:00+05:00' }),
+        op({ occurredAt: '2026-11-16T18:00:00+05:00' }),
+      ];
+      const payme = (day: string) => op({ source: 'payme', externalId: `payme:0123456789abcdef0123:${day}`, occurredAt: `${day}T12:00:00+05:00` });
+      const groupOf = (day: string) => {
+        const row = payme(day);
+        const review = reviewStatement({ operations: [...bankRows(), row], cards: CARDS }, data());
+        const skip = review.skip.find(item => item.operation === row);
+        const ask = review.ask.find(item => item.operation === row);
+        return skip?.reason ?? ask?.reason ?? (review.new.some(item => item.operation === row) ? 'new' : 'other');
+      };
+
+      it('are copies within the days the bank\'s rows cover, edges included', () => {
+        expect(['2026-11-03', '2026-11-10', '2026-11-16'].map(groupOf)).toEqual(['bank_statement_copy', 'bank_statement_copy', 'bank_statement_copy']);
+      });
+
+      it('in the three days after its last day may be the posting of its last purchases: asked', () => {
+        expect(MATCH_WINDOW.postingDays).toBe(3);
+        expect(['2026-11-17', '2026-11-19'].map(groupOf)).toEqual(['maybe_bank_copy', 'maybe_bank_copy']);
+      });
+
+      it('before it and later than that are the card\'s own rows, matched as any other', () => {
+        expect(['2026-11-02', '2026-11-20', '2026-12-01'].map(groupOf)).toEqual(['new', 'new', 'new']);
+      });
+    });
+
+    it('Payme rows of the other cards are not copies', () => {
       const bank = op();
-      const copy = op({ source: 'payme', externalId: 'payme:0123456789abcdef0123:1', occurredAt: '2026-11-22T00:00:00+05:00' });
+      const copy = op({ source: 'payme', externalId: 'payme:0123456789abcdef0123:1', occurredAt: '2026-11-21T23:00:00+05:00' });
       const uzcard = op({ source: 'payme', externalId: 'payme:0123456789abcdef9999:1', cardLast4: '0937', merchant: 'YANDEX GO', amountMinor: 2750000 });
       const review = reviewStatement(
         { operations: [bank, copy, uzcard], cards: CARDS },

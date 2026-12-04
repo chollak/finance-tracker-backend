@@ -3,6 +3,8 @@ import { AccountMove } from '../../account/domain/accountMove';
 import { Category } from '../../category/domain/category';
 import { RecordSource } from '../../transaction/domain/recordSource';
 import { Transaction } from '../../transaction/domain/transactionEntity';
+import { merchantKey } from '../../voiceProcessing/domain/lessonWords';
+import { addDaysToDateOnly } from '../../../shared/domain/dates/dateOnly';
 import { addToHistory, guessCategory, MerchantHistory, RecordType } from './categoryGuessing';
 import { assignClosest, closenessOf, Edge, MATCH_WINDOW, OperationMoment } from './operationMatching';
 import { StatementLink } from './reviewSources';
@@ -88,19 +90,41 @@ function indexOf(rows: readonly Row[]): (index: number) => Row {
   };
 }
 
-/** Not posted, declined, a Payme copy of a card whose bank statement is loaded, an operation sent twice. */
+/**
+ * Not posted, declined, a Payme copy of a card whose bank statement is loaded, an operation sent twice. Payme repeats a
+ * card's rows dated by their posting, so a Payme row is a copy only within the days the bank's rows of the card cover;
+ * the days just after them (`MATCH_WINDOW.postingDays`) may hold the posting of the bank's last purchases or a purchase
+ * of its own — the user is asked; further on the row is the card's own, matched as any other.
+ */
 function leaveOut(rows: readonly Row[], decisions: Map<number, Decision>): void {
-  const bankCards = new Set(rows.filter(row => row.operation.source === 'tbc').map(row => row.operation.cardLast4));
+  const periods = bankPeriods(rows);
   const seen = new Set<string>();
-  for (const { index, operation } of rows) {
+  for (const { index, operation, moment, account } of rows) {
+    const period = operation.source === 'payme' && operation.cardLast4 !== null ? periods.get(operation.cardLast4) : undefined;
     const reason: SkipReason | null = seen.has(operation.externalId) ? 'duplicate'
-      : operation.source === 'payme' && operation.cardLast4 !== null && bankCards.has(operation.cardLast4) ? 'bank_statement_copy'
+      : period && moment.day >= period.from && moment.day <= period.to ? 'bank_statement_copy'
       : operation.status === 'pending' ? 'pending'
       : operation.status === 'other' ? 'not_completed'
       : null;
     seen.add(operation.externalId);
     if (reason) decisions.set(index, { group: 'skip', reason });
+    else if (period && moment.day > period.to && moment.day <= addDaysToDateOnly(period.to, MATCH_WINDOW.postingDays)) {
+      decisions.set(index, { group: 'ask', accountId: account?.id ?? null, reason: 'maybe_bank_copy', category: null });
+    }
   }
+}
+
+/** The first and the last day of the bank's (TBC) rows of each card. */
+function bankPeriods(rows: readonly Row[]): Map<string, { from: string; to: string }> {
+  const periods = new Map<string, { from: string; to: string }>();
+  for (const { operation, moment } of rows) {
+    if (operation.source !== 'tbc' || operation.cardLast4 === null) continue;
+    const known = periods.get(operation.cardLast4);
+    periods.set(operation.cardLast4, known
+      ? { from: moment.day < known.from ? moment.day : known.from, to: moment.day > known.to ? moment.day : known.to }
+      : { from: moment.day, to: moment.day });
+  }
+  return periods;
 }
 
 /** What records and moves are taken: by an earlier commit or by an operation of this statement. */
@@ -204,7 +228,11 @@ function matchRecords(rows: readonly Row[], decisions: Map<number, Decision>, re
   return history;
 }
 
-const merchantDiffers = (a: string, b: string | undefined) => a.trim().toLowerCase() !== (b ?? '').trim().toLowerCase();
+/**
+ * The bank names the shop differently from the record — compared as the history keys them (`merchantKey`): «MAKRO 12»
+ * found by the record «Makro» is the same merchant, and counting it again would make one record look like two.
+ */
+const merchantDiffers = (a: string, b: string | undefined) => merchantKey(a) !== merchantKey(b ?? '');
 
 /** A debit of one card and a credit of another for the same amount within minutes: one transfer between them. */
 function pairTransfers(rows: readonly Row[], decisions: Map<number, Decision>): void {

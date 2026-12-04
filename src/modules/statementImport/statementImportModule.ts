@@ -37,6 +37,8 @@ export class StatementImportModule {
 
   /** The review of a statement (#625); undefined until its sources are wired. */
   getReviewStatementUseCase(): ReviewStatementUseCase | undefined {
-    return this.reviewSources ? new ReviewStatementUseCase(this.reviewSources, this.links) : undefined;
+    // Read on every review, not when the routes are built: links wired later are not missed
+    const links: StatementLinks = { linksOf: (userId, externalIds) => this.links.linksOf(userId, externalIds) };
+    return this.reviewSources ? new ReviewStatementUseCase(this.reviewSources, links) : undefined;
   }
 }

@@ -11,11 +11,14 @@ import { MatchedBy } from './statementReview';
  * - `afterMs` — up to 3 hours after it: Apple Pay arrives within seconds, the offline queue or a phrase in the bot
  *   comes later; further on, a record of the same day is still found by its day.
  * - `pairMs` — a debit of one card and a credit of another are one transfer when 10 minutes apart at most.
+ * - `postingDays` — how long after the last day of a card's bank statement a Payme row may still be the posting of one
+ *   of its purchases: such a row is asked about, not left out nor matched.
  */
 export const MATCH_WINDOW = {
   beforeMs: 15 * 60 * 1000,
   afterMs: 3 * 60 * 60 * 1000,
   pairMs: 10 * 60 * 1000,
+  postingDays: 3,
 } as const;
 
 /** What of an operation the matching reads: its day and moment. */
@@ -37,6 +40,11 @@ export interface Closeness {
   by: Exclude<MatchedBy, 'external_id'>;
   /** How far the moment of writing is from the bank's; Infinity when unknown. */
   gapMs: number;
+  /**
+   * A match by day written before the operation, further than the window allows: almost surely another payment of
+   * the same amount, so it comes after every record of that day written after the operation.
+   */
+  writtenBefore?: boolean;
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -58,7 +66,9 @@ export function closenessOf(operation: OperationMoment, candidate: CandidateMome
   if (offset !== null && offset >= -MATCH_WINDOW.beforeMs && offset <= MATCH_WINDOW.afterMs) {
     return { by: 'time', gapMs: Math.abs(offset) };
   }
-  if (dayGap === 0) return { by: 'day', gapMs: offset === null ? Infinity : Math.abs(offset) };
+  if (dayGap === 0) {
+    return offset === null ? { by: 'day', gapMs: Infinity } : { by: 'day', gapMs: Math.abs(offset), writtenBefore: offset < 0 };
+  }
   return null;
 }
 
@@ -71,14 +81,20 @@ export interface Edge {
 }
 
 /**
- * Pairs operations and candidates, closest first: a match by time before any by day, a smaller gap before a larger.
- * Each operation and each candidate is taken once, so two equal purchases each find their own record, and two
- * purchases with one record leave the farther one unmatched. Ties go to the earlier operation, then the smaller key.
+ * Pairs operations and candidates, closest first: a match by time before any by day, by day a record written after the
+ * operation before one written before it, a smaller gap before a larger. Each operation and each candidate is taken
+ * once, so two equal purchases each find their own record, and two purchases with one record leave the farther one
+ * unmatched. At an equal gap the operation with fewer candidates goes first — it has nowhere else to go (a purchase
+ * at 23:50 and one at 00:20 both 15 minutes from the record of 00:05, only the first has another record); then the
+ * earlier operation, then the smaller key.
  */
 export function assignClosest(edges: readonly Edge[]): Map<number, Edge> {
+  const choices = new Map<number, number>();
+  for (const edge of edges) choices.set(edge.operation, (choices.get(edge.operation) ?? 0) + 1);
   const ordered = [...edges].sort((a, b) =>
     rank(a) - rank(b)
     || a.closeness.gapMs - b.closeness.gapMs
+    || choices.get(a.operation)! - choices.get(b.operation)!
     || a.operation - b.operation
     || (a.candidate < b.candidate ? -1 : a.candidate > b.candidate ? 1 : 0));
   const taken = new Set<string>();
@@ -91,4 +107,4 @@ export function assignClosest(edges: readonly Edge[]): Map<number, Edge> {
   return assigned;
 }
 
-const rank = (edge: Edge) => (edge.closeness.by === 'time' ? 0 : 1);
+const rank = (edge: Edge) => (edge.closeness.by === 'time' ? 0 : edge.closeness.writtenBefore ? 2 : 1);
