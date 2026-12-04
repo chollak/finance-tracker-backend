@@ -186,7 +186,7 @@ This project follows **Clean Architecture** principles with clear separation bet
 
 1. **TransactionModule** - CRUD operations for transactions + analytics; gets its categories through the `CategoryResolver` port
 2. **VoiceProcessingModule** - AI-powered voice/text processing (depends on TransactionModule; the user's categories go into the prompt)
-3. **QuickCaptureModule** - `POST /api/quick-capture` over the text pipeline, and `POST /api/quick-capture/payment` for an Apple Pay payment sent ready — amount as is, only the category chosen (FT-176) (depends on VoiceProcessingModule)
+3. **QuickCaptureModule** - `POST /api/quick-capture` over the text pipeline, `POST /api/quick-capture/payment` for an Apple Pay payment sent ready — amount as is, only the category chosen (FT-176), and `POST /api/quick-capture/record` for a ready record of the iOS app — a quick chip, written exactly as it came (#655) (depends on VoiceProcessingModule)
 4. **CategoryModule** - User categories (FT-099): 8 + 8 starters per user, rename, colour, hide; resolves the category of every record
 5. **UserModule** - User management (telegramId → UUID resolution) and settings (FT-098)
 6. **SubscriptionModule** - Premium subscriptions with Telegram Stars payments

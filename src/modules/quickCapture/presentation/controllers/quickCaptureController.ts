@@ -3,6 +3,7 @@ import { QuickCaptureService } from '../../application/quickCaptureService';
 import { CAPTURE_SOURCES, isCaptureSource } from '../../domain/quickCaptureTypes';
 import { parseCapturedAt } from '../../domain/capturedAt';
 import { readPayment } from './paymentRequest';
+import { readReadyRecord } from './readyRecordRequest';
 import { MAX_CAPTURE_TEXT_LENGTH } from '../../../voiceProcessing/domain/captureTextLimit';
 import { isClientId } from '../../../transaction/domain/clientId';
 import { handleControllerError, handleControllerSuccess } from '../../../../shared/infrastructure/utils/controllerHelpers';
@@ -14,7 +15,8 @@ import { aiRateLimiter, standardRateLimiter } from '../../../../delivery/web/exp
 
 /**
  * Mounted at `/quick-capture` inside buildServer, so the public routes are POST /api/quick-capture (a phrase),
- * POST /api/quick-capture/payment (a card payment from Apple Pay, FT-176) and GET /api/quick-capture/ping (the token's
+ * POST /api/quick-capture/payment (a card payment from Apple Pay, FT-176), POST /api/quick-capture/record (a ready record
+ * of the iOS app — a quick chip, #655) and GET /api/quick-capture/ping (the token's
  * check, #464).
  */
 export function createQuickCaptureRouter(
@@ -106,6 +108,31 @@ export function createQuickCaptureRouter(
 
       const result = await quickCaptureService.capturePayment({
         ...payment.data,
+        userId: userModule ? await resolveUserIdToUUID(userId, userModule) : userId,
+        userName: typeof userName === 'string' ? userName : undefined,
+      });
+      handleControllerSuccess(result, res, 200, 'Quick capture processed');
+    } catch (error) {
+      handleControllerError(error, res);
+    }
+  });
+
+  // A ready record of the iOS app (#655): a quick chip, «Повторить» (#663). The same token, owner and limit as a phrase;
+  // the record is `ios_shortcut`, set by the service
+  router.post('/record', allowShortcutCapture, async (req: Request, res: Response) => {
+    try {
+      const body = req.body && typeof req.body === 'object' ? req.body : {};
+      const record = readReadyRecord(body);
+      if (!record.success) return handleControllerError(record.error, res);
+
+      // Set by the auth middleware (signed-in user or Shortcut owner); kept as a guard against a misconfigured route
+      const { userId, userName } = body;
+      if (!userId || typeof userId !== 'string') {
+        return handleControllerError(ErrorFactory.validation('User ID is required', 'userId'), res);
+      }
+
+      const result = await quickCaptureService.captureRecord({
+        ...record.data,
         userId: userModule ? await resolveUserIdToUUID(userId, userModule) : userId,
         userName: typeof userName === 'string' ? userName : undefined,
       });
