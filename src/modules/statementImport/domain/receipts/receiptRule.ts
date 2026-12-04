@@ -22,7 +22,7 @@ export interface ReceiptFields {
   receiptId: string | null;
   /**
    * `transfer` — card to card (`from` and maybe `to`); `own_transfer` — the same between the user's own cards, as the
-   * bank says (TBC, #648); `payment` — for a service or in a shop (`merchant`).
+   * bank says (TBC, #648) or the holder's name on both sides (Uzum Bank, #650); `payment` — for a service or in a shop (`merchant`).
    */
   kind: 'transfer' | 'own_transfer' | 'payment';
   /** Local Tashkent time, as every bank in Uzbekistan writes its receipts. */
@@ -31,6 +31,8 @@ export interface ReceiptFields {
   amountMinor: number;
   /** What left the card with the fee, when the receipt writes it; above `amountMinor` — the difference is the fee. */
   totalMinor: number | null;
+  /** What the recipient's card got, when the receipt writes it apart from what was sent (Uzum Bank, #650); else `amountMinor`. */
+  creditMinor?: number;
   from: ReceiptCard | null;
   to: ReceiptCard | null;
   /** The shop or service of a payment; '' for a transfer. */

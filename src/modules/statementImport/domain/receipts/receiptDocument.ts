@@ -138,6 +138,12 @@ export function amountOfText(value: string): number | null {
   return Number.isSafeInteger(minor) ? minor : null;
 }
 
+/** An amount in sums (`amountOfText`); null when the text names another currency («10.00 USD») — an operation is in sums. */
+export function sumsOfText(value: string): number | null {
+  const currency = /(?<![A-Za-z])([A-Z]{3})(?![A-Za-z])/.exec(value)?.[1];
+  return currency === undefined || currency === 'UZS' ? amountOfText(value) : null;
+}
+
 const DATE_TIME = /(\d{1,2})[./-](\d{1,2})[./-](\d{4}),?\s+(\d{1,2})[:.](\d{2})(?:[:.](\d{2}))?/;
 
 /** A local date and time anywhere in the text: `12/11/2026, 14:05:33`, `03.12.2026 09:15:04`, `05.12.2026 18:40`. */
