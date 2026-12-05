@@ -10,6 +10,15 @@ enum StatementAnswer: Equatable, Sendable {
     /// Not written: the row repeats one of the bank's statement (`maybe_bank_copy`), or the user knows it is written
     /// otherwise — a row of «Нужен ответ» or of «Новые» (#643).
     case skip
+
+    /// The accounts the answer writes to: they must stay visible and in сум until the commit.
+    var accountIds: [String] {
+        switch self {
+        case let .record(_, _, accountId): [accountId]
+        case let .move(other): [other]
+        case .skip: []
+        }
+    }
 }
 
 /// The user's changes over the review: another category for a new row, the answers to the questions.
@@ -18,6 +27,27 @@ struct StatementDecisions: Equatable, Sendable {
     var categories: [String: String] = [:]
     /// `externalId` of a row of «Нужен ответ» → the answer; of a row of «Новые» — only `.skip`.
     var answers: [String: StatementAnswer] = [:]
+
+    /// What still holds when the review is asked again — back to the files and «Проверить» (#639): another category
+    /// and «Не записывать» of a row still new and of the same type; the answer of a question still asked for the same
+    /// reason on the same account. A row that moved to another group, or whose card got another account, is asked anew.
+    func carried(from old: StatementReview, to new: StatementReview) -> StatementDecisions {
+        let oldNew = Dictionary(old.new.map { ($0.operation.externalId, $0) }) { first, _ in first }
+        let oldAsk = Dictionary(old.ask.map { ($0.operation.externalId, $0) }) { first, _ in first }
+        var kept = StatementDecisions()
+        for item in new.new {
+            let id = item.operation.externalId
+            guard let before = oldNew[id], before.type == item.type else { continue }
+            kept.categories[id] = categories[id]
+            if answers[id] == .skip { kept.answers[id] = .skip }
+        }
+        for item in new.ask {
+            let id = item.operation.externalId
+            guard let before = oldAsk[id], before.reason == item.reason, before.accountId == item.accountId else { continue }
+            kept.answers[id] = answers[id]
+        }
+        return kept
+    }
 }
 
 /// The body of `POST /api/statements/commit` (#626).

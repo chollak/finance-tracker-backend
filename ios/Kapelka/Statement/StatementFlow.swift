@@ -110,6 +110,8 @@ final class StatementFlow {
     /// «Записать» is pressed again.
     private(set) var filledPayments: [String: Capture] = [:]
     private(set) var book = StatementBook()
+    /// The copy on the phone had no accounts (the first run): it is being brought up to the server (#639).
+    private(set) var isLoadingBook = false
     private(set) var review: StatementReview?
     private(set) var decisions = StatementDecisions()
     private(set) var isBusy = false
@@ -150,7 +152,25 @@ final class StatementFlow {
 
     func load() async {
         book = await loadBook()
+        if book.accounts.isEmpty {
+            // The first run: the copy on the phone has not come yet — bring it up once and read it again (#639)
+            isLoadingBook = true
+            await synced()
+            book = await loadBook()
+            isLoadingBook = false
+        }
         rememberedChoices()
+    }
+
+    /// Why a card cannot be given an account (#639): the accounts are still loading, the copy has none, or none is
+    /// visible and in сум. `nil` — there are accounts to choose from.
+    var accountsNote: String? {
+        guard book.usable.isEmpty else { return nil }
+        if isLoadingBook { return "Загружаю счета с сервера…" }
+        if book.accounts.isEmpty {
+            return "Счета ещё не загружены на телефон — нужна связь с сервером. Закройте сверку и откройте снова, когда связь будет"
+        }
+        return "Нет видимого счёта в сумах — добавьте его в Mini App"
     }
 
     /// Every operation of the files read, in their order.
@@ -349,17 +369,46 @@ final class StatementFlow {
         let present = Set(cards.map(\.last4)).subtracting(notMine)
         do {
             let review = try await client.review(operations: reviewOperations, cards: choices.filter { present.contains($0.key) })
+            // Back to the files and «Проверить» again keeps the answers that still hold (#639)
+            decisions = self.review.map { decisions.carried(from: $0, to: review) } ?? StatementDecisions()
             self.review = review
-            decisions = StatementDecisions()
             payments = await paymentsOf(review)
-            otherPayments = []
+            otherPayments = otherPayments.intersection(payments.keys)
             filledPayments = [:]
             step = .review
         } catch {
             problem = error.message
-            if error == .accountGone {
-                await load()
+            if error == .accountGone || error == .accountUnusable {
+                await accountsChanged(error)
             }
+        }
+    }
+
+    /// An account of the statement cannot take it any more — deleted, hidden or not in сум since the copy was read
+    /// (#639). The copy comes up to the server and is read again; a card whose account went waits for another on the
+    /// screen of files, an answer naming one is taken back, and the line over the button says which to choose.
+    private func accountsChanged(_ failure: StatementFailure) async {
+        await synced()
+        book = await loadBook()
+        let usable = Set(book.usable.map(\.id))
+        let lostCards = choices.filter { !usable.contains($0.value) }.map(\.key).sorted()
+        for card in lostCards { choices[card] = nil }
+        let lostAnswers = decisions.answers.filter { $0.value.accountIds.contains { !usable.contains($0) } }.map(\.key)
+        for id in lostAnswers { decisions.answers[id] = nil }
+        let lostTransfer = review?.transfer.contains { !usable.contains($0.fromAccountId) || !usable.contains($0.toAccountId) } ?? false
+        if step == .review, !lostCards.isEmpty || lostTransfer {
+            step = .files
+        }
+        if let card = lostCards.first {
+            problem = "Счёт карты ····\(card) скрыт, удалён или не в сумах — выберите другой"
+        } else if !lostAnswers.isEmpty {
+            problem = lostAnswers.count == 1
+                ? "Счёт в одном ответе скрыт, удалён или не в сумах — ответьте на вопрос ещё раз"
+                : "Счета в \(lostAnswers.count) ответах скрыты, удалены или не в сумах — ответьте на вопросы ещё раз"
+        } else if lostTransfer {
+            problem = "Счёт перевода между счетами скрыт или не в сумах — нажмите «Проверить» ещё раз"
+        } else {
+            problem = failure.message
         }
     }
 
@@ -471,6 +520,9 @@ final class StatementFlow {
                     part = rest
                 } catch {
                     problem = error.message
+                    if error == .accountGone || error == .accountUnusable {
+                        await accountsChanged(error)
+                    }
                     return
                 }
             }

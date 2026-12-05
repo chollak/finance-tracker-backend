@@ -60,7 +60,7 @@ struct StatementFilesScreen: View {
         if let problem = flow.problem { return problem }
         if flow.files.isEmpty { return "Добавьте выписку TBC или выгрузку Payme — файл xlsx, или чек банка — PDF или фото" }
         if flow.isReading { return "Читаю файлы…" }
-        if let card = flow.cardWithoutAccount { return "Выберите счёт для карты ····\(card)" }
+        if let card = flow.cardWithoutAccount { return flow.accountsNote ?? "Выберите счёт для карты ····\(card)" }
         if flow.operations.isEmpty { return "В файлах нет операций" }
         if flow.reviewOperations.isEmpty { return "Все карты — не ваши: записывать нечего" }
         return nil
@@ -96,7 +96,10 @@ struct StatementFilesScreen: View {
     }
 
     private func fileRow(_ file: StatementFlow.File) -> some View {
-        StatementRow(mark: .symbol(file.isReceipt ? "doc.plaintext" : "doc.text"), title: file.name, caption: Self.caption(of: file)) {
+        // A file's name has no spaces to break at («446613******4821_03.12.2026_uzum.pdf», #639): one line, cut in the
+        // middle, so its start and its extension stay
+        StatementRow(mark: .symbol(file.isReceipt ? "doc.plaintext" : "doc.text"), title: file.name, caption: Self.caption(of: file),
+                     titleInOneLine: true) {
             if file.state == .reading {
                 ProgressView()
             } else {
@@ -157,7 +160,10 @@ struct StatementFilesScreen: View {
                     mark: .symbol("creditcard"),
                     title: "····\(card.last4)",
                     caption: "\(card.sources.map(StatementText.sourceShort).joined(separator: ", ")) · "
-                        + StatementText.operations(card.count)
+                        + StatementText.operations(card.count),
+                    // «····4821» never breaks between its digits; with large type the menu goes under the text
+                    titleInOneLine: true,
+                    stacksAtLargeType: true
                 ) {
                     accountMenu(for: card.last4)
                 }
@@ -186,6 +192,10 @@ struct StatementFilesScreen: View {
         let chosen = flow.choices[card]
         let notMine = flow.notMine.contains(card)
         return Menu {
+            if flow.book.usable.isEmpty {
+                // The copy has not come yet, or no account is visible and in сум (#639): the menu says why it is empty
+                Text(flow.accountsNote ?? "Нет счетов")
+            }
             ForEach(flow.book.usable) { balance in
                 Button {
                     flow.choose(balance.id, for: card)
