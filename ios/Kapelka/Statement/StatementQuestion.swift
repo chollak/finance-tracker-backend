@@ -35,6 +35,9 @@ struct StatementQuestion: Identifiable, Equatable {
     let start: Choice
     /// An answer was given (or another category chosen): «Снять ответ» takes it back.
     let canClear: Bool
+    /// The category the sheet starts with as a guess — the server's hint of a question not answered, or a new row's
+    /// category the server is not sure of: its tile is dashed until tapped (`docs/pastel/components/Picker.md`, #639).
+    var guess: String? = nil
 
     var id: String { operation.externalId }
 
@@ -65,7 +68,7 @@ struct StatementQuestion: Identifiable, Equatable {
         }
         return StatementQuestion(
             operation: item.operation, accountId: item.accountId, reason: item.reason, options: options,
-            asksAccount: asksAccount, start: start, canClear: answer != nil
+            asksAccount: asksAccount, start: start, canClear: answer != nil, guess: answer == nil ? item.category?.id : nil
         )
     }
 
@@ -74,7 +77,8 @@ struct StatementQuestion: Identifiable, Equatable {
         StatementQuestion(
             operation: item.operation, accountId: item.accountId, reason: nil, options: [.record, .skip], asksAccount: false,
             start: Choice(option: skipped ? .skip : .record, categoryId: categoryId ?? item.category.id),
-            canClear: skipped || categoryId != nil
+            canClear: skipped || categoryId != nil,
+            guess: categoryId == nil && !item.category.sure ? item.category.id : nil
         )
     }
 

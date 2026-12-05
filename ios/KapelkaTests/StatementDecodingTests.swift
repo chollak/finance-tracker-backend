@@ -106,6 +106,11 @@ struct StatementDecodingTests {
          StatementFailure.unreadable(reason: "unknown_format")),
         (400, #"{"success":false,"error":{"code":"STATEMENT_UNREADABLE","message":"x"}}"#, .unreadable(reason: nil)),
         (400, #"{"success":false,"error":{"code":"VALIDATION_ERROR","message":"x","context":{"field":"operations[0].kind"}}}"#, .refused),
+        // #639: a hidden account or one not in сум — the user picks another, not «Сервер не принял запрос»
+        (400, #"{"success":false,"error":{"code":"VALIDATION_ERROR","message":"x","context":{"field":"accountId"}}}"#, .accountUnusable),
+        (400, #"{"success":false,"error":{"code":"VALIDATION_ERROR","message":"x","context":{"field":"currency"}}}"#, .accountUnusable),
+        (400, #"{"success":false,"error":{"code":"VALIDATION_ERROR","message":"x","context":{"field":"moves[2].toAccountId"}}}"#, .accountUnusable),
+        (400, #"{"success":false,"error":{"code":"VALIDATION_ERROR","message":"x","context":{"field":"moves[0].date"}}}"#, .refused),
         (409, StatementBodies.conflict("tbc:9", reason: "in_two_moves"), .conflict(reason: "in_two_moves", externalId: "tbc:9")),
         (409, #"{"success":false,"error":{"code":"CONFLICT","message":"x"}}"#, .refused),
         (413, #"{"success":false,"error":"Payload too large","code":"PAYLOAD_TOO_LARGE"}"#, .tooLarge),

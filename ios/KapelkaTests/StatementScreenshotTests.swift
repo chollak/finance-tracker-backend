@@ -63,8 +63,9 @@ struct StatementScreenshotTests {
                       category: B.category("shop", "Покупки", color: "butter"))
         }
         let ask = [
+            // The board's hint: «Другое», dashed until tapped (#639)
             B.askItem(op("tbc:20", "Перевод на ····5512", 50_000_000, kind: "card_transfer", at: "2026-11-24T18:12:00+05:00"),
-                      reason: "card_transfer"),
+                      reason: "card_transfer", category: B.category("other", "Другое", color: "mist", sure: false)),
             B.askItem(op("tbc:21", "OOO ALFA TRADE", 4_000_000, at: "2026-11-28T12:00:00+05:00"), reason: "no_category"),
             B.askItem(op("tbc:22", "Перевод с ····3390", 120_000_000, credit: true, kind: "card_transfer",
                          at: "2026-11-30T11:27:00+05:00"), reason: "card_transfer"),
@@ -73,7 +74,7 @@ struct StatementScreenshotTests {
             B.transferItem([op("tbc:30", "", 50_000_000, kind: "own_transfer", at: "2026-11-26T10:02:00+05:00")],
                            from: "card", to: "uzcard", amount: 50_000_000),
             B.transferItem([op("tbc:31", "", 40_000_000, credit: true, kind: "deposit_transfer", at: "2026-12-01T09:30:00+05:00")],
-                           from: "deposit", to: "card", amount: 40_000_000, reason: "deposit"),
+                           from: "deposit", to: "card", amount: 40_000_000, reason: "deposit", at: "2026-12-01T09:30:00+05:00"),
         ]
         let already = (0..<3).map { index in
             #"{"operation":\#(op("tbc:a\(index)", "Apple Pay \(index)", 2_000_000, at: "2026-11-19T10:00:00+05:00")),"accountId":"card","match":{"kind":"record","id":"r\#(index)","source":"apple_pay","by":"time"}}"#
@@ -90,7 +91,7 @@ struct StatementScreenshotTests {
         return B.review(already: already, new: new, transfer: transfer, ask: ask, skip: skip, summary: summary)
     }()
 
-    private func flow(_ replies: [FakeTransport.Reply]) -> StatementFlow {
+    private func flow(_ replies: [FakeTransport.Reply], book: StatementBook = Self.book) -> StatementFlow {
         let settings = TestSettings()
         let suite = "statement-shots-\(UUID().uuidString)"
         let memory = StatementCardMemory(defaults: UserDefaults(suiteName: suite)!)
@@ -98,22 +99,23 @@ struct StatementScreenshotTests {
         return StatementFlow(
             client: StatementClient(configuration: { settings.recordsAccess }, transport: FakeTransport(replies)),
             memory: memory,
-            loadBook: { Self.book },
+            loadBook: { book },
             synced: {}
         )
     }
 
-    private func files() async throws -> StatementFlow {
+    private func files(book: StatementBook = Self.book) async throws -> StatementFlow {
         let tbc = (0..<52).map { Self.op("tbc:f\($0)", "Shop", 1_000_000, at: $0 < 26 ? "2026-11-18T10:00:00+05:00" : "2026-12-02T10:00:00+05:00") }
         let payme = (0..<41).map { index in
             Self.op("payme:f\(index):1", "Shop", 1_000_000, card: index < 12 ? "4821" : index < 30 ? "0937" : "7710",
                     source: "payme", at: "2026-11-20T10:00:00+05:00")
         }
         let flow = flow([.http(200, body: B.parsed(tbc)), .http(200, body: B.parsed(source: "payme", payme)),
-                         .http(200, body: Self.review), .http(200, body: B.committed())])
+                         .http(200, body: Self.review), .http(200, body: B.committed())], book: book)
         await flow.load()
         let folder = FileManager.default.temporaryDirectory
-        let urls = ["Statement.xlsx", "18.11.2026-02.12.2026.xlsx"].map { folder.appending(path: $0) }
+        let urls = ["Statement_TBC_446613******4821_18.11.2026-02.12.2026.xlsx", "18.11.2026-02.12.2026.xlsx"]
+            .map { folder.appending(path: $0) }
         for url in urls { try Data("PK".utf8).write(to: url) }
         await flow.add(urls)
         return flow
@@ -146,7 +148,7 @@ struct StatementScreenshotTests {
             ("StatementReview", 844, AnyView(StatementReviewScreen(flow: reviewed, review: review, close: {}))),
             ("StatementReviewEnd", 1_500, AnyView(StatementReviewScreen(flow: reviewed, review: review, close: {}))),
             ("StatementQuestion", 844, AnyView(StatementQuestionSheet(
-                question: .ask(transferAsk, answer: .record(type: .expense, categoryId: "other", accountId: "card")),
+                question: .ask(transferAsk, answer: nil),
                 book: Self.book, done: { _ in }, close: {}))),
             ("StatementQuestionIncome", 844, AnyView(StatementQuestionSheet(
                 question: .ask(incomeAsk, answer: .move(otherAccountId: "cash")), book: Self.book, done: { _ in }, close: {}))),
@@ -162,6 +164,23 @@ struct StatementScreenshotTests {
         for (name, height, view) in screens {
             for style in [UIUserInterfaceStyle.light, .dark] {
                 try await shot(view, style: style, height: height,
+                               to: folder.appending(path: "\(name)\(style == .dark ? "Dark" : "").png"))
+            }
+        }
+
+        // #639: the first run, the copy without accounts — the line over the button says why no card has one; and the
+        // screens it changed in an accessibility size
+        let noAccounts = try await files(book: StatementBook())
+        let large: [(String, CGFloat, AnyView)] = [
+            ("StatementFilesNoAccounts", 844, AnyView(StatementFilesScreen(flow: noAccounts, close: {}))),
+            ("StatementFilesLarge", 1_600, AnyView(StatementFilesScreen(flow: start, close: {}))),
+            ("StatementQuestionLarge", 1_800, AnyView(StatementQuestionSheet(
+                question: .ask(transferAsk, answer: nil), book: Self.book, done: { _ in }, close: {}))),
+            ("StatementFilesNoAccountsLarge", 1_600, AnyView(StatementFilesScreen(flow: noAccounts, close: {}))),
+        ]
+        for (name, height, view) in large {
+            for style in [UIUserInterfaceStyle.light, .dark] {
+                try await shot(view, style: style, height: height, type: name.hasSuffix("Large") ? .accessibility2 : .large,
                                to: folder.appending(path: "\(name)\(style == .dark ? "Dark" : "").png"))
             }
         }
@@ -224,12 +243,13 @@ struct StatementScreenshotTests {
         }
     }
 
-    private func shot(_ view: AnyView, style: UIUserInterfaceStyle, height: CGFloat, to file: URL) async throws {
+    private func shot(_ view: AnyView, style: UIUserInterfaceStyle, height: CGFloat, type: DynamicTypeSize = .large,
+                      to file: URL) async throws {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         window.frame = CGRect(x: 0, y: 0, width: 390, height: height)
         window.overrideUserInterfaceStyle = style
-        window.rootViewController = UIHostingController(rootView: view.tint(.primary))
+        window.rootViewController = UIHostingController(rootView: view.tint(.primary).environment(\.dynamicTypeSize, type))
         window.isHidden = false
         try await Task.sleep(for: .milliseconds(800))
         let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in

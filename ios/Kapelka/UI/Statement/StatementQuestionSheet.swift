@@ -12,6 +12,9 @@ struct StatementQuestionSheet: View {
     let close: () -> Void
 
     @State private var choice: StatementQuestion.Choice
+    /// The guessed category tapped: its tile is no longer dashed.
+    @State private var guessConfirmed = false
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     init(question: StatementQuestion, book: StatementBook, done: @escaping (StatementAnswer) -> Void,
          clear: @escaping () -> Void = {}, close: @escaping () -> Void) {
@@ -169,10 +172,13 @@ struct StatementQuestionSheet: View {
 
     private var categories: some View {
         let categories = book.categories(of: question.type)
-        return LazyVGrid(columns: [GridItem(.adaptive(minimum: 80), spacing: 8)], spacing: 8) {
+        return LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 150 : 80), spacing: 8)], spacing: 8) {
             ForEach(categories) { category in
                 let selected = choice.categoryId == category.id
+                let guessed = selected && category.id == question.guess && !guessConfirmed
                 Button {
+                    // A tap on the guessed tile confirms it, as in the category picker
+                    if category.id == question.guess { guessConfirmed = true }
                     choice.categoryId = category.id
                 } label: {
                     Text(category.name)
@@ -186,7 +192,12 @@ struct StatementQuestionSheet: View {
                         .background(PastelColor.pastel(category.color).color,
                                     in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                         .overlay {
-                            if selected {
+                            if guessed {
+                                // A guess: dashed 2 pt `ink`, 2 pt off the tile (`Picker.md`)
+                                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                    .strokeBorder(PastelColor.ink.color, style: StrokeStyle(lineWidth: 2, dash: [5, 4]))
+                                    .padding(-2)
+                            } else if selected {
                                 RoundedRectangle(cornerRadius: 16, style: .continuous)
                                     .strokeBorder(PastelColor.ink.color, lineWidth: 2)
                             }
@@ -194,6 +205,7 @@ struct StatementQuestionSheet: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(selected ? .isSelected : [])
+                .accessibilityValue(guessed ? "Предположение" : "")
             }
         }
     }

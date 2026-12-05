@@ -18,6 +18,9 @@ enum StatementFailure: Error, Equatable, Sendable {
     case conflict(reason: String, externalId: String)
     /// 404 `resource: account`: an account chosen for a card is gone or not the user's.
     case accountGone
+    /// 400 `VALIDATION_ERROR` on an account (`field`: `accountId`, `currency`, `moves[i].fromAccountId|toAccountId`): the
+    /// account was hidden or is not in сум — hidden or changed since the copy on the phone was read (#639).
+    case accountUnusable
     /// Any other 4xx: the server refused the request itself.
     case refused
 
@@ -36,6 +39,7 @@ enum StatementFailure: Error, Equatable, Sendable {
         case .tooLarge: "Файл больше 5 МБ — выгрузите выписку за меньший срок"
         case .conflict: "Операция выписки уже записана по-другому"
         case .accountGone: "Счёт одной из карт удалён или скрыт — выберите другой"
+        case .accountUnusable: "Счёт скрыт или не в сумах — выберите другой"
         case .refused: "Сервер не принял запрос"
         }
     }
@@ -162,6 +166,8 @@ struct StatementClient: Sendable {
             return .tooLarge
         case 400 where error.code == "STATEMENT_UNREADABLE":
             return .unreadable(reason: error.context.string("reason"))
+        case 400 where error.code == "VALIDATION_ERROR" && isAccountField(error.context.string("field")):
+            return .accountUnusable
         case 409:
             guard let reason = error.context.string("reason"), let externalId = error.context.string("externalId") else {
                 return .refused
@@ -178,6 +184,13 @@ struct StatementClient: Sendable {
         default:
             return .later(.noAnswer)
         }
+    }
+
+    /// The fields the server names when an account cannot take the statement: a record's `accountId` (hidden) or
+    /// `currency` (the account is not in сум), a move's `moves[i].fromAccountId` / `toAccountId`.
+    private static func isAccountField(_ field: String?) -> Bool {
+        guard let field else { return false }
+        return field == "accountId" || field == "currency" || field.hasSuffix(".fromAccountId") || field.hasSuffix(".toAccountId")
     }
 
     /// `code` and `context` of either shape; empty when the body is neither.
