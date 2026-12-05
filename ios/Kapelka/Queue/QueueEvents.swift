@@ -30,8 +30,11 @@ enum QueueEvents {
         var rejected: [Capture] = []
         var waiting: [Capture] = []
         var triedAgain = false
+        // A ready record (#655) answered its tap at once — the haptic and the bar: written or waiting is no news; refused
+        // is
         for capture in new.captures {
             let attemptsBefore = earlier[capture.clientId]
+            if capture.record != nil, capture.state != .rejected || capture.undone { continue }
             let answered = capture.attempts > (attemptsBefore ?? 0)
             switch capture.state {
             case .sent where answered:

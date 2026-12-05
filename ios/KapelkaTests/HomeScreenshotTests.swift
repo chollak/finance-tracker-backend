@@ -8,7 +8,8 @@ import UIKit
 private let screenshotsFolder = ProcessInfo.processInfo.environment["KAPELKA_SCREENSHOTS"].map { URL(fileURLWithPath: $0) }
 
 /// Screenshots of «Главная» to hold against the boards of the Mini App (#482): «Главная», «Главная · тёмная», «без
-/// связи», «после первого запуска» — 390 pt, light and dark, the usual type and the large. They run only when asked:
+/// связи», «после первого запуска» — 390 pt, light and dark, the usual type and the large; the field «Записать…» over
+/// the tab bar (#655). They run only when asked:
 ///
 ///   TEST_RUNNER_KAPELKA_SCREENSHOTS=/private/tmp/482-shots ios/scripts/test.sh -only-testing:KapelkaTests/HomeScreenshotTests
 @MainActor
@@ -98,9 +99,9 @@ struct HomeScreenshotTests {
         let screen = TabView {
             HomeScreen(state: .ready(summary), refresh: {}, openSettings: {}, openRecords: {}, openCapture: {})
                 .tabItem { Label("Главная", systemImage: "house") }
-            Color.clear.tabItem { Label("Записать", systemImage: "mic") }
             Color.clear.tabItem { Label("Записи", systemImage: "list.bullet") }
         }
+        .captureAccessory { CaptureAccessoryField(phase: .idle, openField: {}, toggleVoice: {}) }
         .tint(.primary)
         .environment(\.dynamicTypeSize, type)
         window.rootViewController = UIHostingController(rootView: screen)

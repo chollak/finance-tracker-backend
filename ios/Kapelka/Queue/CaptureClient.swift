@@ -41,7 +41,8 @@ protocol CaptureSending: Sendable {
     func send(_ capture: Capture) async -> SendOutcome
 }
 
-/// `POST /api/quick-capture` for a phrase and `POST /api/quick-capture/payment` for a payment, with the Shortcut token
+/// `POST /api/quick-capture` for a phrase, `POST /api/quick-capture/payment` for a payment and
+/// `POST /api/quick-capture/record` for a ready record (#655), with the Shortcut token
 /// (`docs/QUICK_CAPTURE_API.md`).
 struct CaptureClient: CaptureSending {
     /// The server parses with OpenAI: up to 20 s and one retry (FT-145), so a short timeout would only cause repeats.
@@ -113,7 +114,8 @@ struct CaptureClient: CaptureSending {
         to configuration: ServerConfiguration,
         accountName: String? = nil
     ) throws -> URLRequest {
-        let path = capture.payment == nil ? "api/quick-capture" : "api/quick-capture/payment"
+        let path = capture.payment != nil ? "api/quick-capture/payment"
+            : capture.record != nil ? "api/quick-capture/record" : "api/quick-capture"
         var request = URLRequest(url: configuration.baseURL.appending(path: path))
         request.httpMethod = "POST"
         request.timeoutInterval = timeout
@@ -122,6 +124,8 @@ struct CaptureClient: CaptureSending {
         request.signIn(with: configuration)
         if let payment = capture.payment {
             request.httpBody = try JSONEncoder().encode(try PaymentBody(capture, payment, accountName: accountName))
+        } else if let record = capture.record {
+            request.httpBody = try JSONEncoder().encode(ReadyRecordBody(capture, record))
         } else {
             request.httpBody = try JSONEncoder().encode(RequestBody(capture))
         }
@@ -196,6 +200,29 @@ private struct PaymentBody: Encodable {
 }
 
 struct PaymentNotSendable: Error {}
+
+/// The fields of a ready record (`docs/QUICK_CAPTURE_API.md`, «Ready records», #655). A `nil` account is not sent.
+private struct ReadyRecordBody: Encodable {
+    let amountMinor: Int
+    let currency: String
+    let type: String
+    let categoryId: String
+    let note: String
+    let accountId: String?
+    let clientId: String
+    let capturedAt: String
+
+    init(_ capture: Capture, _ record: ReadyRecord) {
+        amountMinor = record.amountMinor
+        currency = record.currency
+        type = record.type.rawValue
+        categoryId = record.categoryId
+        note = record.note
+        accountId = record.accountId
+        clientId = capture.clientId.uuidString.lowercased()
+        capturedAt = CapturedAt.string(capture)
+    }
+}
 
 /// The moment of input with the offset the phone had then: `2026-10-29T14:32:05+05:00` (FT-175).
 private enum CapturedAt {

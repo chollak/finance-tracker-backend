@@ -35,9 +35,13 @@ struct OfflineCopy: Sendable {
 
     /// Every record of the copy, newest first, with the waiting edits, deletions and «Вернуть» laid over it (раздел
     /// 3, «Что видит экран»): a refusal of the server takes the change back by itself.
+    /// The ready records still in the queue come first, newest first (#655): a chip tapped without a connection
+    /// counts at once.
     func records() async throws(StoreError) -> [CopyRecord] {
         let records = try await store.records()
-        return CopyOverlay.apply(await queue.state().operations, to: records)
+        let state = await queue.state()
+        let ready = ReadyRecordsOverlay.records(ReadyRecordsOverlay.waiting(state.captures).reversed(), besides: records)
+        return ready + CopyOverlay.apply(state.operations, to: records)
     }
 
     /// The copy's accounts, hidden ones too. Every screen that reads them — «Записи», «Главная», the card of «Записать»
@@ -53,6 +57,10 @@ struct OfflineCopy: Sendable {
     }
 
     func record(_ id: String) async throws(StoreError) -> CopyRecord? {
+        if let clientId = CopyRecord.queuedClientId(id) {
+            let waiting = ReadyRecordsOverlay.waiting(await queue.state().captures).filter { $0.clientId == clientId }
+            return ReadyRecordsOverlay.records(waiting).first
+        }
         guard let record = try await store.record(id) else { return nil }
         return CopyOverlay.apply(await queue.state().operations, to: [record]).first
     }
@@ -71,6 +79,8 @@ struct OfflineCopy: Sendable {
     func edit(
         _ id: String, _ changes: [EditField: EditValue], seen: [EditField: EditValue] = [:]
     ) async throws(CopyEditFailure) {
+        // A ready record still in the queue has no server id to edit yet (#655)
+        guard CopyRecord.queuedClientId(id) == nil else { throw .notEditable }
         let (record, owner) = try await editable(id)
         guard record.isShownInHistory else { throw .notEditable }
         let current = record.editValues
@@ -80,6 +90,12 @@ struct OfflineCopy: Sendable {
     }
 
     func delete(_ id: String) async throws(CopyEditFailure) {
+        // A ready record still in the queue (#655) leaves the queue: it was never sent. One whose request is out now
+        // may be written already — not deleted, as a waiting phrase is not
+        if let clientId = CopyRecord.queuedClientId(id) {
+            try await unwrite(clientId)
+            return
+        }
         let (record, owner) = try await editable(id)
         guard !record.isArchived else { throw .notEditable }
         guard !record.isDeleted else { return }
@@ -88,10 +104,33 @@ struct OfflineCopy: Sendable {
 
     /// «Вернуть».
     func restore(_ id: String) async throws(CopyEditFailure) {
+        guard CopyRecord.queuedClientId(id) == nil else { throw .notInCopy }
         let (record, owner) = try await editable(id)
         guard !record.isArchived else { throw .notEditable }
         guard record.isDeleted else { return }
         try await enqueue(RecordOperation(id: UUID(), recordId: id, owner: owner, action: .restore, queuedAt: now()))
+    }
+
+    /// «Отменить» of a quick chip (#655): waiting, it leaves the queue; its request out now — its answer is waited for
+    /// first; written, its records are deleted as a swipe deletes them; refused, nothing was written.
+    func unwrite(_ clientId: UUID) async throws(CopyEditFailure) {
+        let taken: CaptureQueue.TakenBack
+        do {
+            taken = try await queue.takeBack(clientId)
+        } catch {
+            throw .unavailable
+        }
+        switch taken {
+        case .removed, .nothing:
+            return
+        case .afterSending:
+            guard sendsAtOnce else { return }
+            Task { [queue] in await queue.flush() }
+        case let .written(ids):
+            for id in ids {
+                try await delete(id)
+            }
+        }
     }
 
     private func editable(_ id: String) async throws(CopyEditFailure) -> (CopyRecord, String) {
@@ -190,9 +229,19 @@ struct OfflineCopy: Sendable {
                 } catch {
                     logger.error("Phrase's records not put in the copy: \(String(describing: error), privacy: .public)")
                 }
+                return await deletions(of: capture, reply, store: store)
             },
             operationsDrained: sync
         )
+    }
+
+    /// A chip taken back while the server may have written it (#655): its answer's records are deleted, as a swipe
+    /// deletes them. Without a copy's owner there is no session to delete with: nothing.
+    private static func deletions(of capture: Capture, _ reply: CaptureReply, store: LocalStore) async -> [RecordOperation] {
+        guard capture.undone, let owner = try? await store.meta().owner else { return [] }
+        return reply.liveRecords.map { record in
+            RecordOperation(id: UUID(), recordId: record.id, owner: owner, action: .delete, queuedAt: Date())
+        }
     }
 
     private static func answered(_ operation: RecordOperation, _ outcome: OperationOutcome, store: LocalStore) async {

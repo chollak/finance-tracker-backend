@@ -1,14 +1,18 @@
 import SwiftUI
 
-/// The tab «Записать» (FT-178, FT-220): the microphone and what it heard, a field for typing, the card of the last
-/// phrase (FT-252) and what else in the queue needs attention. A written record goes to «Записи». «Записать трату»
-/// from the Action Button lands here already listening (`RootView`). Drawn by `CaptureScreen` (#652) from what this
-/// view reads off the model, so the screenshots take the screen without the app's services.
+/// The capture sheet (FT-178, FT-220, #655): the microphone and what it heard, a field for typing, the quick chips, the
+/// card of the last phrase (FT-252) and what else in the queue needs attention. A written record goes to «Записи».
+/// «Записать трату» from the Action Button opens it already listening (`RootView`). Drawn by `CaptureScreen` (#652)
+/// from what this view reads off the model, so the screenshots take the screen without the app's services.
 struct CaptureView: View {
     let model: AppModel
     let openSettings: () -> Void
     /// A tap on a written record of the card: «Записи», scrolled to it (FT-254).
     let open: (OpenTarget) -> Void
+    /// «Закрыть», and the sheet goes down after a chip wrote its expense.
+    var close: () -> Void = {}
+    /// The sheet opened from the field «Записать…»: the keyboard comes up.
+    var focusesField = false
 
     var body: some View {
         let phrase = model.lastPhrase
@@ -23,7 +27,10 @@ struct CaptureView: View {
                 configured: model.isConfigured,
                 tokenRefused: model.queueState.tokenRefused
             ),
-            actions: actions
+            actions: actions,
+            close: close,
+            chips: model.quickChips.chips,
+            focusesField: focusesField
         ) {
             // «Удалено N · Вернуть» of the card's «Удалить» — the bar of «Записи», here too
             CaptureNoticeBar(list: model.records)
@@ -42,7 +49,13 @@ struct CaptureView: View {
             dismiss: { await model.dismiss($0) },
             deleteFromCard: { deletion in Task { await model.card.delete(deletion) } },
             open: open,
-            openSettings: openSettings
+            openSettings: openSettings,
+            writeChip: { [close] chip in
+                Task {
+                    // Down only once it is on the phone: the bar «Записано» with «Отменить» shows on the tab under it
+                    if await model.writeChip(chip) { close() }
+                }
+            }
         )
     }
 }
@@ -63,6 +76,8 @@ struct CaptureActions {
     var deleteFromCard: @MainActor (LastPhrase.Deletion) -> Void = { _ in }
     var open: (OpenTarget) -> Void = { _ in }
     var openSettings: () -> Void = {}
+    /// A quick chip (#655): the expense written at once.
+    var writeChip: @MainActor (QuickChip) -> Void = { _ in }
 }
 
 /// `recordsNoticeBar` of «Записи» as a view: on «Записать» it sits over the field, not under it.
@@ -75,7 +90,8 @@ struct CaptureNoticeBar: View {
                 RecordsNoticeView(
                     notice: notice,
                     restore: { Task { await list.restoreDeleted() } },
-                    dismiss: list.dismissNotice
+                    dismiss: list.dismissNotice,
+                    undoWrite: { Task { await list.undoWritten() } }
                 )
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }

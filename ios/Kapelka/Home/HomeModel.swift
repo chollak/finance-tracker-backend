@@ -43,6 +43,7 @@ final class HomeModel {
     @ObservationIgnored private let probe: OffMainProbe?
     @ObservationIgnored private var queued = 0
     @ObservationIgnored private var operations: [RecordOperation] = []
+    @ObservationIgnored private var readyRecords: [Capture] = []
     @ObservationIgnored private var counted: Source?
     /// The reads run one after another; calls during one join it with one more pass after it.
     @ObservationIgnored private var reading: Task<Void, Never>?
@@ -70,8 +71,11 @@ final class HomeModel {
 
     /// The queue changed: its phrases waiting, and its operations — laid over the copy.
     func queueChanged(_ state: QueueState) async {
-        let pending = QueueStatus.pendingCount(state)
-        guard pending != queued || state.operations != operations else { return }
+        let pending = QueueStatus.awaitingAmounts(state)
+        // A ready record (#655) changes the copy's version (`CopyVersion.readyRecords`): read again for it too
+        let ready = ReadyRecordsOverlay.waiting(state.captures)
+        guard pending != queued || state.operations != operations || ready != readyRecords else { return }
+        readyRecords = ready
         queued = pending
         operations = state.operations
         await reload()

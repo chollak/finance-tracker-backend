@@ -41,6 +41,12 @@ struct CaptureScreenTests {
         #expect(CaptureVoiceHeader.caption(.finishing, transcript: "") == CaptureVoiceHeader.prompt)
     }
 
+    @Test("микрофон запрещён: подсказка зовёт в поле, а не к микрофону — над карточкой «Пока — текстом» (#655)")
+    func captionWithoutMicrophone() {
+        #expect(CaptureVoiceHeader.caption(.idle, transcript: "", problem: .microphoneDenied) == CaptureVoiceHeader.typedPrompt)
+        #expect(CaptureVoiceHeader.caption(.idle, transcript: "", problem: nil) == CaptureVoiceHeader.prompt)
+    }
+
     @Test("«Отправить сейчас» в списке: что-то ждёт, карточка его не даёт, настроено и токен не отклонён")
     func listSendNow() {
         let waiting = CaptureRow(id: .init(), kind: .waiting, status: "Ждёт", text: "кофе", reason: nil)

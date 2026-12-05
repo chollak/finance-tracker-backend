@@ -49,6 +49,7 @@ enum JournalText {
     /// «в очереди · <clientId> · KORZINKA 24 · 25 000,00 UZS»; a phrase by its `clientId` only.
     static func queued(_ capture: Capture) -> String {
         let id = capture.clientId.uuidString
+        if let record = capture.record { return "в очереди · \(id) · \(record.line)" }
         guard let payment = capture.payment else { return "\(phraseQueued) · \(id)" }
         return "в очереди · \(id) · \(payment.line)"
     }

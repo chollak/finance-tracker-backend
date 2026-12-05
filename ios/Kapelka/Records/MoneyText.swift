@@ -33,6 +33,14 @@ enum MoneyText {
         return "\(prefix)\(body)\(nonBreakingSpace)\(unit(currency))"
     }
 
+    /// The number alone, without sign or unit: «25 000», «9,99» — a quick chip (#655), as the board draws it.
+    static func bare(minor: Int, currency: String) -> String {
+        let magnitude = minor.magnitude
+        guard currency != "UZS" else { return grouped((magnitude + 50) / 100) }
+        let cents = magnitude % 100
+        return "\(grouped(magnitude / 100)),\(cents < 10 ? "0" : "")\(cents)"
+    }
+
     /// «сум» for сумы; «USD» and any other code as it is.
     static func unit(_ currency: String) -> String {
         currency == "UZS" ? "сум" : currency

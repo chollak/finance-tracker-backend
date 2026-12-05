@@ -67,7 +67,7 @@ export function createModules() {
 
   // Shared quick-capture boundary: wraps the existing text pipeline for API/Telegram/Mini App clients
   // A repeated clientId returns the records the first capture wrote (FT-106)
-  const quickCaptureModule = QuickCaptureModule.create(voiceModule, transactionModule);
+  const quickCaptureModule = QuickCaptureModule.create(voiceModule, transactionModule, transactionModule.getCreateTransactionUseCase());
 
   // Which records each bot confirmation shows: «Изменить», «Вернуть» and /undo survive a restart (FT-122)
   const botMessageModule = BotMessageModule.create();

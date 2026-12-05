@@ -66,6 +66,32 @@ export interface PaymentCaptureRequest {
   capturedAt?: Date;
 }
 
+/** How long the strings of a ready record may be: the ids the phone takes from its copy, the note. */
+export const READY_RECORD_LIMITS = { id: 64, note: 200 } as const;
+
+/**
+ * A record the iOS app sends ready (#655): a quick chip of a frequent expense, «Повторить» (#663). Every field is the
+ * user's own choice from the copy on the phone, so it is written exactly as it came — no parser, no category guess.
+ */
+export interface ReadyRecordCaptureRequest {
+  userId: string;
+  userName?: string;
+  /** In minor units of `currency` (100 per сум or dollar); сумы whole. */
+  amountMinor: number;
+  currency: RecordCurrency;
+  type: 'expense' | 'income';
+  /** The user's category of that type, hidden ones too: it was chosen, not guessed. */
+  categoryId: string;
+  /** May be empty. */
+  note: string;
+  /** None: the default account of the currency. */
+  accountId?: string;
+  /** Required: the phone's queue repeats the record until it gets an answer. */
+  clientId: string;
+  /** When it was tapped, by the phone; the record is dated by its day (FT-175). */
+  capturedAt?: Date;
+}
+
 /** Port to the transaction module: the records a capture with this client id created (FT-106). */
 export interface CaptureReplay {
   findByClientId(userId: string, clientId: string): Promise<Transaction[]>;

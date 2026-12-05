@@ -21,7 +21,8 @@ private struct RecordsNoticeBarModifier: ViewModifier {
                     RecordsNoticeView(
                         notice: notice,
                         restore: { Task { await list.restoreDeleted() } },
-                        dismiss: list.dismissNotice
+                        dismiss: list.dismissNotice,
+                        undoWrite: { Task { await list.undoWritten() } }
                     )
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
@@ -39,6 +40,8 @@ struct RecordsNoticeView: View {
     let notice: RecordsNotice
     let restore: () -> Void
     let dismiss: () -> Void
+    /// «Отменить» of a quick chip (#655).
+    var undoWrite: () -> Void = {}
 
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -48,8 +51,11 @@ struct RecordsNoticeView: View {
                 Text(message)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            if let written = notice.written {
+                actionRow(written.label, button: "Отменить", busy: written.isUndoing, action: undoWrite)
+            }
             if let undo = notice.undo {
-                undoRow(undo)
+                actionRow(undo.label, button: "Вернуть", busy: undo.isRestoring, action: restore)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -62,20 +68,21 @@ struct RecordsNoticeView: View {
         .accessibilityAction(.escape, dismiss)
     }
 
-    private func undoRow(_ undo: RecordsNotice.Undo) -> some View {
+    /// «Удалено · Вернуть», «Записано: Кофе · 25 000 сум · Отменить» (#655).
+    private func actionRow(_ label: String, button: String, busy: Bool, action: @escaping () -> Void) -> some View {
         let layout = RecordRowLayout.stacks(at: typeSize)
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
             : AnyLayout(HStackLayout(spacing: 12))
         return layout {
-            Text(undo.label)
+            Text(label)
                 .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 8) {
-                if undo.isRestoring {
+                if busy {
                     ProgressView()
                 }
-                Button("Вернуть", action: restore)
+                Button(button, action: action)
                     .buttonStyle(.pastelSecondary)
-                    .disabled(undo.isRestoring)
+                    .disabled(busy)
             }
         }
     }

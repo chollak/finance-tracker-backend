@@ -15,7 +15,8 @@ Quick Capture is the shared application boundary that turns one line of natural-
 transactions/debts and a ready-to-render acknowledgement. It is a thin wrapper around the existing text pipeline
 (`ProcessTextInputUseCase`) — parsing, the conservative transfer/savings/withdrawal safeguards and persistence all stay
 inside that use case. A card payment from Apple Pay comes ready and is not parsed: it has a route of its own,
-[Payments](#payments-post-apiquick-capturepayment) (FT-176).
+[Payments](#payments-post-apiquick-capturepayment) (FT-176). A record the iOS app sends ready — a quick chip of a
+frequent expense — is not parsed either: [Ready records](#ready-records-post-apiquick-capturerecord) (#655).
 
 ---
 
@@ -519,6 +520,35 @@ For the queue of FT-161: `400` — an error at the record, it is not sent again;
 - **Timeout.** A payment whose category goes to the AI waits for it: up to `OPENAI_TIMEOUT_MS` (20 s) and one retry,
   so the worst answer comes after about 40 s. The client's request timeout must be longer — 60 s; a timeout is
   «later», and the repeat with the same `clientId` writes nothing new.
+
+## Ready records (`POST /api/quick-capture/record`)
+
+A record the iOS app sends ready (#655): a quick chip of a frequent expense («Кофе 25 000» over the field «Записать…»)
+and, with #663, «Повторить» of a record. Every field is the user's own choice from the copy on the phone, so the record
+is written exactly as it came — no parser, no category guess, no AI call. The same token, owner, AI limit, `clientId`
+repeats and `capturedAt` rules as a phrase and a payment; the records are `ios_shortcut`, set by the server.
+
+### Request
+
+| Field | | |
+|---|---|---|
+| `amountMinor` | required | A whole number of minor units: `2500000` for 25 000 сум, `450` for $4.50. Сумы are rounded to whole сум (FT-185); 1…1 000 000 000. |
+| `currency` | required | `UZS` or `USD`. |
+| `type` | optional | `expense` (default) or `income`. `semanticType` is the same. |
+| `categoryId` | required | The user's category, hidden ones too: it was chosen, not guessed. |
+| `note` | optional | Up to 200 characters; runs of spaces made one. The record's `description`. |
+| `accountId` | optional | The user's account; without it the default account of the currency. |
+| `clientId` | required | As for a payment: the queue repeats the record until it gets an answer. |
+| `capturedAt` | optional | The moment of the tap; the record is dated by its day (FT-175). |
+
+`needsReview` is `false`: nothing was assumed. The answer is the same `QuickCaptureResult` as a phrase's (`status:
+saved`, `text` — the note); a repeat of a `clientId` answers with the record the first one wrote, `repeated: true`.
+
+### Errors
+
+`400 VALIDATION_ERROR` with `context.field` for each field above, in that order, and for a `categoryId` or `accountId`
+that is not the user's any more (deleted since the phone saw it) — `400`, not `404`: the phone's queue refuses a record
+on `400` once, and sends anything else again. `401`/`403` as for a phrase.
 
 ---
 

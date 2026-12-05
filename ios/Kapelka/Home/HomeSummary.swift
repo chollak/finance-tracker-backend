@@ -101,7 +101,7 @@ struct HomeSummary: Equatable, Sendable {
 
     static let recentLimit = 5
     static let firstRecordHint =
-        "Пока пусто. Скажите или напишите «такси 18к» на вкладке «Записать» — Kapelka сама поймёт сумму и категорию."
+        "Пока пусто. Скажите или напишите «такси 18к» в поле «Записать…» внизу — Kapelka сама поймёт сумму и категорию."
     static let shareHint = "Здесь появится, какую часть дохода вы потратили за месяц."
 }
 
