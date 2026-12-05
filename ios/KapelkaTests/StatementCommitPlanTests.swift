@@ -85,6 +85,61 @@ struct StatementCommitPlanTests {
         #expect(emoji.count == 100)
     }
 
+    @Test("тело записи режет магазин до 200 — иначе сервер отвечает 400 на весь запрос (#639)")
+    func bodyCutsMerchant() throws {
+        let long = String(repeating: "Ш", count: 149) + " " + String(repeating: "😀", count: 100)
+        let json = StatementBodies.review(new: [StatementBodies.newItem(
+            StatementBodies.operation("tbc:1", merchant: "  \(long)  "), category: StatementBodies.category("food", "Продукты")
+        )])
+        let body = StatementCommitPlan.body(try StatementBodies.decode(StatementReview.self, data: json), StatementDecisions())
+        let merchant = try #require(body.records.first?.merchant)
+        #expect(merchant.utf16.count <= StatementCommitPlan.textLimit)
+        #expect(merchant.hasPrefix(String(repeating: "Ш", count: 149)))
+        // An emoji is never split in half: what is left is whole letters
+        #expect(merchant.utf16.count == 200)
+    }
+
+    /// One review of a new row `tbc:1` and a question `tbc:2`, as the server may give it on «Проверить» again.
+    private func carryReview(newType: String = "expense", askAccount: String? = "card", askReason: String = "card_transfer")
+        throws -> StatementReview {
+        try StatementBodies.decode(StatementReview.self, data: StatementBodies.review(
+            new: [StatementBodies.newItem(StatementBodies.operation("tbc:1", direction: newType == "income" ? "credit" : "debit"),
+                                          type: newType, category: StatementBodies.category("food", "Продукты"))],
+            ask: [StatementBodies.askItem(StatementBodies.operation("tbc:2", kind: "card_transfer"), account: askAccount,
+                                          reason: askReason)]
+        ))
+    }
+
+    private var answered: StatementDecisions {
+        StatementDecisions(categories: ["tbc:1": "cafe"],
+                           answers: ["tbc:1": .skip, "tbc:2": .move(otherAccountId: "uzcard")])
+    }
+
+    @Test("снова «Проверить»: та же сверка — все ответы на месте (#639)")
+    func carriedSame() throws {
+        let review = try carryReview()
+        #expect(answered.carried(from: review, to: review) == answered)
+    }
+
+    @Test("снова «Проверить»: вопрос на другом счёте или по другой причине — ответ не переносится (#639)")
+    func carriedAskChanged() throws {
+        let old = try carryReview()
+        let otherAccount = answered.carried(from: old, to: try carryReview(askAccount: "humo"))
+        #expect(otherAccount.answers["tbc:2"] == nil)
+        #expect(otherAccount.categories["tbc:1"] == "cafe")
+        let otherReason = answered.carried(from: old, to: try carryReview(askReason: "no_counterpart"))
+        #expect(otherReason.answers["tbc:2"] == nil)
+        #expect(otherReason.answers["tbc:1"] == .skip)
+    }
+
+    @Test("снова «Проверить»: новая строка другого типа — ни категории, ни «Не записывать» (#639)")
+    func carriedNewTypeChanged() throws {
+        let carried = answered.carried(from: try carryReview(), to: try carryReview(newType: "income"))
+        #expect(carried.categories["tbc:1"] == nil)
+        #expect(carried.answers["tbc:1"] == nil)
+        #expect(carried.answers["tbc:2"] == .move(otherAccountId: "uzcard"))
+    }
+
     @Test("больше 2000 позиций — несколько запросов, записи первыми, ничего не теряется")
     func chunks() {
         let record = { (index: Int) in
@@ -164,6 +219,15 @@ struct StatementCommitPlanTests {
         #expect(category.options == [.record, .skip])
         #expect(category.start.option == .record)
         #expect(!category.asksAccount)
+
+        // #639: the server's hint of a question not answered is a guess — dashed; an answer is not
+        let hinted = try StatementBodies.decode(StatementReview.self, data: StatementBodies.review(ask: [StatementBodies.askItem(
+            StatementBodies.operation("tbc:20", kind: "card_transfer"), reason: "card_transfer",
+            category: StatementBodies.category("other", "Другое", color: "mist", sure: false)
+        )])).ask[0]
+        #expect(StatementQuestion.ask(hinted, answer: nil).guess == "other")
+        #expect(StatementQuestion.ask(hinted, answer: .record(type: .expense, categoryId: "other", accountId: "card")).guess == nil)
+        #expect(transfer.guess == nil)
     }
 
     @Test("новая строка: другая категория или «Не записывать»; снять можно только данный ответ (#643)")
@@ -182,6 +246,12 @@ struct StatementCommitPlanTests {
         let skipped = StatementQuestion.new(item, categoryId: nil, skipped: true)
         #expect(skipped.start == .init(option: .skip, categoryId: "food"))
         #expect(skipped.canClear)
+
+        // #639: a sure category is no guess; one the server is not sure of is dashed until chosen
+        #expect(guessed.guess == nil)
+        let unsure = try review().new[1]
+        #expect(StatementQuestion.new(unsure, categoryId: nil, skipped: false).guess == "cafe")
+        #expect(StatementQuestion.new(unsure, categoryId: "home", skipped: false).guess == nil)
     }
 
     @Test("«Не записывать» у новой строки и у вопроса: в тело не идут (#643)")

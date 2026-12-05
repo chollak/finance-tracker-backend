@@ -39,11 +39,21 @@ final class CardAccountsForm {
     private var issues: [String: CardAccountIssue] = [:]
     /// `load()` has run in this opening.
     private var asked = false
+    /// The cards as the sheet opened with them, brought to the list as the rows are: a rename the list brings is not a
+    /// change of the owner's.
+    private var opened: [CardAccount]
     private let accounts: @Sendable () async -> Result<[RecordAccount], RecordsFailure>
 
     init(cards: [CardAccount], accounts: @escaping @Sendable () async -> Result<[RecordAccount], RecordsFailure>) {
         rows = cards
+        opened = cards
         self.accounts = accounts
+    }
+
+    /// A card's account or currency changed, or a card swiped away, and not saved: a swipe down asks «Отменить
+    /// правки?» (#664).
+    var isChanged: Bool {
+        rows != opened || !removed.isEmpty
     }
 
     /// As the sheet opens: once per opening (#433). The sheet's `.task` runs again when the screen comes back — from
@@ -63,6 +73,7 @@ final class CardAccountsForm {
             // The rows of this moment: a card swiped away meanwhile stays away, a name typed before «Повторить» counts
             let resolved = rows.map { CardAccountChoice.resolve($0, in: all) }
             rows = resolved.map(\.card)
+            opened = opened.map { CardAccountChoice.resolve($0, in: all).card }
             issues = Dictionary(
                 resolved.compactMap { row in row.issue.map { (row.card.card, $0) } },
                 uniquingKeysWith: { first, _ in first }

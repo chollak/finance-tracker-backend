@@ -545,9 +545,11 @@ final class RecordsList {
         }
     }
 
-    /// One change of the card, shown at once and sent by the queue.
-    func update(_ id: String, _ changes: [EditField: EditValue]) async throws(RecordsFailure) {
-        try await edit(id, changes)
+    /// One change of the card, shown at once and sent by the queue; `seen` — the record as the card saw it (#664).
+    func update(
+        _ id: String, _ changes: [EditField: EditValue], seen: [EditField: EditValue] = [:]
+    ) async throws(RecordsFailure) {
+        try await edit(id, changes, seen: seen)
     }
 
     // MARK: «!» (FT-254)
@@ -560,9 +562,11 @@ final class RecordsList {
 
     /// One edit of a record into the queue: on screen at once. A record gone meanwhile leaves the list with a word on
     /// the bar.
-    private func edit(_ id: String, _ changes: [EditField: EditValue]) async throws(RecordsFailure) {
+    private func edit(
+        _ id: String, _ changes: [EditField: EditValue], seen: [EditField: EditValue] = [:]
+    ) async throws(RecordsFailure) {
         do {
-            try await copy.edit(id, changes)
+            try await copy.edit(id, changes, seen: seen)
         } catch {
             let failure = editFailure(error)
             feedback(.editFailed)
