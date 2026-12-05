@@ -31,7 +31,8 @@ final class SettingsDraft {
         self.hasToken = hasToken
     }
 
-    /// An address or a token typed and not saved: a swipe down does not close the sheet over them (`ios/UX.md`).
+    /// An address or a token typed and not saved: a swipe down asks «Отменить правки?» (`ios/UX.md`, #664). The cards
+    /// count on their own (`CardAccountsForm.isChanged`).
     var isChanged: Bool {
         address != savedAddress || !token.isEmpty
     }

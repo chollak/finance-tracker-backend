@@ -2,8 +2,9 @@ import SwiftUI
 
 /// The record card (#653) as a system sheet: a grouped `List` on Pastel's grey with its own `NavigationStack`, so the
 /// amount, the category, the account, the date and the note open inside the card — never a sheet over the sheet.
-/// «Отмена» on the left, «Готово» on the right; with changes not saved a swipe down does not close it. Half a screen
-/// can be dragged to; it opens whole — the fields and «Удалить операцию» need it — and a choice always takes the whole.
+/// «Отмена» on the left, «Готово» on the right; with changes not saved a swipe down asks «Отменить правки?» (#664).
+/// Half a screen can be dragged to; it opens whole — the fields and «Удалить операцию» need it — and a choice always
+/// takes the whole.
 struct RecordCardSheet: View {
     let card: RecordCard
 
@@ -20,7 +21,7 @@ struct RecordCardSheet: View {
         }
         .presentationDetents(RecordCardLayout.detents(at: typeSize), selection: $detent)
         .presentationDragIndicator(.visible)
-        .interactiveDismissDisabled(card.isChanged)
+        .confirmsDiscardingChanges(card.isChanged, discard: card.close)
         .sensoryFeedback(.selection, trigger: card.choices)
         .onAppear {
             if let step = card.firstStep, path.isEmpty {
