@@ -65,11 +65,17 @@ struct OfflineCopy: Sendable {
 
     // MARK: - Edits
 
-    /// An edit of the record as the screen shows it; a field equal to what is shown is not sent.
-    func edit(_ id: String, _ changes: [EditField: EditValue]) async throws(CopyEditFailure) {
+    /// An edit of the record as the screen shows it; a field equal to what is shown is not sent. `seen` — the fields as
+    /// a screen open for a while saw them, the record card (#664): `expected` carries them, so a field that a
+    /// synchronisation changed meanwhile and the screen changed too is the server's conflict, not a silent overwrite.
+    func edit(
+        _ id: String, _ changes: [EditField: EditValue], seen: [EditField: EditValue] = [:]
+    ) async throws(CopyEditFailure) {
         let (record, owner) = try await editable(id)
         guard record.isShownInHistory else { throw .notEditable }
-        guard let edit = CopyEdit.make(over: record, changes: changes) else { return }
+        let current = record.editValues
+        let needed = changes.filter { current[$0.key] != $0.value }
+        guard let edit = CopyEdit.make(over: record.applying(seen), changes: needed) else { return }
         try await enqueue(RecordOperation(id: UUID(), recordId: id, owner: owner, action: .edit(edit), queuedAt: now()))
     }
 

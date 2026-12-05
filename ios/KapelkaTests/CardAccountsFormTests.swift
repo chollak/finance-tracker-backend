@@ -385,6 +385,51 @@ struct CardAccountsFormTests {
         #expect(form.rows == [CardAccount(card: "Humo", account: "", currency: .usd)])
         #expect(form.removed == ["TBC Uzbekistan"])
     }
+
+    // MARK: - Несохранённые правки (#664)
+
+    @Test("лист только открылся и список пришёл — правок нет, даже если счёт переименован на сервере")
+    func openedIsNotChanged() async {
+        let form = form([CardAccount(card: "TBC Uzbekistan", account: "Карта", accountId: "acc-card")])
+        #expect(!form.isChanged)
+
+        await form.load()
+
+        #expect(form.rows.first?.account == "Карта TBC")
+        #expect(!form.isChanged)
+    }
+
+    @Test("выбор счёта, валюта, свайп карты — правка; выбор обратно — снова без правок")
+    func choicesAreChanges() async {
+        let form = form([
+            CardAccount(card: "TBC Uzbekistan", account: "Карта TBC", accountId: "acc-card", accountCurrency: "UZS"),
+            CardAccount(card: "Humo", account: ""),
+        ])
+        await form.load()
+
+        form.choose(.account("acc-usd"), for: "TBC Uzbekistan")
+        #expect(form.isChanged)
+        form.choose(.account("acc-card"), for: "TBC Uzbekistan")
+        #expect(!form.isChanged)
+
+        form.setCurrency(.usd, for: "Humo")
+        #expect(form.isChanged)
+        form.setCurrency(nil, for: "Humo")
+        #expect(!form.isChanged)
+
+        form.remove(at: IndexSet(integer: 1))
+        #expect(form.isChanged)
+    }
+
+    @Test("список не пришёл — имя, введённое руками, тоже правка")
+    func typedIsChange() async {
+        let form = form([CardAccount(card: "Humo", account: "")], answers: [.failure(.later(.offline))])
+        await form.load()
+
+        form.type("Доллары", for: "Humo")
+
+        #expect(form.isChanged)
+    }
 }
 
 /// The server's answers to «список счетов», in order; the last one repeats.

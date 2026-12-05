@@ -76,7 +76,7 @@ final class RecordCard: Identifiable {
 
     // MARK: What the card shows
 
-    /// Something differs from the record: «Отмена» asks nothing, but a swipe down does not lose it.
+    /// Something differs from the record: «Отмена» asks nothing, a swipe down asks «Отменить правки?» (#664).
     var isChanged: Bool { draft != original }
 
     /// «Готово» saves: a category is chosen after «Расход / Доход».
@@ -266,7 +266,7 @@ final class RecordCard: Identifiable {
         problem = nil
         defer { isSaving = false }
         do {
-            try await list.update(id, changes)
+            try await list.update(id, changes, seen: record.seenValues)
         } catch {
             guard error == .recordGone else {
                 problem = "Не сохранил: \(error.reason)"
@@ -282,8 +282,27 @@ final class RecordCard: Identifiable {
         await list.delete(id)
     }
 
-    /// «Отмена», «Готово» or a swipe down.
+    /// «Отмена», «Готово» or «Отменить правки» after a swipe down.
     func close() {
         list.closeCard(id)
+    }
+}
+
+extension Record {
+    /// The fields as the card saw them when it opened (#664): `expected` of its edit. A synchronisation that changes
+    /// the record while the card is open does not move them, so a field changed in both places is the server's
+    /// conflict. The meaning (`semanticType`) is not on the screen's record: the copy's current one stands for it.
+    var seenValues: [EditField: EditValue] {
+        [
+            .amountMinor: .int(amountMinor),
+            .currency: .string(currency),
+            .accountId: .string(accountId ?? ""),
+            .type: .string(type.rawValue),
+            .categoryId: .string(categoryId ?? ""),
+            .needsReview: .bool(needsReview),
+            .description: .string(description),
+            .merchant: .string(merchant ?? ""),
+            .date: .string(date),
+        ]
     }
 }
