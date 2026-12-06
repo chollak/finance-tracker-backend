@@ -37,6 +37,34 @@ struct RecordsClientTests {
         #expect(request.timeoutInterval == RecordsClient.timeout)
     }
 
+    @Test("новая категория: POST /api/categories с сессией; ответ — категория для копии (#711)")
+    func addCategory() async throws {
+        let answer = #"{"success":true,"data":{"id":"wife","userId":"u","type":"expense","name":"Жена","color":"rose","isHidden":false,"isOther":false,"sortOrder":90,"presetKey":null,"parentId":"family"}}"#
+        let (client, transport) = client([.http(201, body: answer)])
+        let added = try await client.addCategory(NewCategory(type: .expense, name: "Жена", color: "rose", parentId: "family"))
+        #expect(added.id == "wife")
+        #expect(added.parentId == "family")
+        #expect(added.sortOrder == 90)
+
+        let request = try #require(await transport.requests.first)
+        #expect(request.httpMethod == "POST")
+        #expect(request.url?.absoluteString == "\(base)/api/categories")
+        #expect(request.value(forHTTPHeaderField: "Cookie") == "daftar_session=\(TestSettings.session)")
+        let body = try #require(request.httpBody.flatMap { try JSONSerialization.jsonObject(with: $0) as? [String: String] })
+        #expect(body == ["type": "expense", "name": "Жена", "color": "rose", "parentId": "family"])
+    }
+
+    @Test("новая категория без родителя — parentId не уходит; 409 — «сервер не принял запрос»")
+    func addTopCategory() async throws {
+        let (client, transport) = client([.http(409, body: #"{"success":false,"error":{"code":"CONFLICT","message":"x"}}"#)])
+        await #expect(throws: RecordsFailure.refused) {
+            try await client.addCategory(NewCategory(type: .income, name: "Аренда", color: "sky", parentId: nil))
+        }
+        let request = try #require(await transport.requests.first)
+        let body = try #require(request.httpBody.flatMap { try JSONSerialization.jsonObject(with: $0) as? [String: String] })
+        #expect(body["parentId"] == nil)
+    }
+
     @Test("без входа — запрос не уходит, «нужно войти»")
     func signedOut() async throws {
         let transport = FakeTransport()

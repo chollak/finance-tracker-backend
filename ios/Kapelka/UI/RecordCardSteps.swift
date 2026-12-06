@@ -109,33 +109,50 @@ private struct RecordAmountStep: View {
 }
 
 /// «Категория расхода» / «Категория дохода» (board «Карточка · выбор категории»): the visible categories of the type with
-/// their colour, the chosen one checked. A tap chooses and goes back.
+/// their colour, each subcategory under its parent (#711), the chosen one checked. A tap chooses and goes back.
+/// «Новая категория» on top adds one — a subcategory too — and chooses it.
 private struct RecordCategoryStep: View {
     let card: RecordCard
     let back: () -> Void
 
+    @Environment(\.addCategory) private var addCategory
+    @State private var adding = false
+
     var body: some View {
         List {
-            ForEach(card.categories) { category in
+            if addCategory != nil {
+                Button {
+                    adding = true
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "plus")
+                            .font(.footnote.weight(.heavy))
+                            .foregroundStyle(PastelColor.ink.color)
+                            .frame(width: 28, height: 28)
+                            .background(PastelColor.track.color, in: Circle())
+                            .accessibilityHidden(true)
+                        Text("Новая категория")
+                            .fontWeight(.semibold)
+                            .foregroundStyle(PastelColor.ink.color)
+                    }
+                }
+            }
+            ForEach(CategoryTree.rows(card.categories)) { row in
+                let category = row.category
                 let chosen = category.id == card.draft.categoryId
                 Button {
-                    if card.savesCategoryAtOnce {
-                        // Not tied to the screen: the card closes itself once the copy took it
-                        Task { await card.chooseCategoryAndSave(category.id) }
-                    } else {
-                        card.chooseCategory(category.id)
-                        back()
-                    }
+                    choose(category.id)
                 } label: {
                     HStack(spacing: 12) {
                         Circle()
                             .fill(PastelColor.pastel(category.color).color)
-                            .frame(width: 28, height: 28)
+                            .frame(width: row.isChild ? 22 : 28, height: row.isChild ? 22 : 28)
                             .overlay {
                                 Text(category.name.prefix(1))
                                     .font(.caption.weight(.heavy))
                                     .foregroundStyle(PastelColor.pastelInk.color)
                             }
+                            .padding(.leading, row.isChild ? 24 : 0)
                             .accessibilityHidden(true)
                         Text(category.name)
                             .foregroundStyle(PastelColor.ink.color)
@@ -153,6 +170,7 @@ private struct RecordCategoryStep: View {
                         }
                     }
                 }
+                .accessibilityLabel(row.parentName.map { "\($0), \(category.name)" } ?? category.name)
                 .accessibilityAddTraits(chosen ? .isSelected : [])
             }
         }
@@ -160,6 +178,29 @@ private struct RecordCategoryStep: View {
         .background(PastelColor.background.color.ignoresSafeArea())
         .navigationTitle(card.draft.type == .expense ? "Категория расхода" : "Категория дохода")
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $adding) {
+            if let addCategory {
+                NewCategorySheet(
+                    type: card.draft.type,
+                    categories: card.allCategories,
+                    parentId: card.category.flatMap { $0.parentId ?? ($0.isOther ? nil : $0.id) },
+                    add: addCategory
+                ) { category in
+                    card.took(category)
+                    choose(category.id)
+                }
+            }
+        }
+    }
+
+    private func choose(_ categoryId: String) {
+        if card.savesCategoryAtOnce {
+            // Not tied to the screen: the card closes itself once the copy took it
+            Task { await card.chooseCategoryAndSave(categoryId) }
+        } else {
+            card.chooseCategory(categoryId)
+            back()
+        }
     }
 }
 

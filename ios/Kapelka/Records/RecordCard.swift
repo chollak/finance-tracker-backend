@@ -101,7 +101,22 @@ final class RecordCard: Identifiable {
     var unit: String { MoneyText.unit(draft.currency) }
 
     var category: CopyCategory? {
-        draft.categoryId.flatMap { id in list.copyCategories.first { $0.id == id } }
+        draft.categoryId.flatMap { id in allCategories.first { $0.id == id } }
+    }
+
+    /// Added by «Новая категория» (#711) and not in the copy yet: the copy takes them with its next synchronisation.
+    private(set) var added: [CopyCategory] = []
+
+    /// The copy's categories and the ones just added.
+    var allCategories: [CopyCategory] {
+        let copy = list.copyCategories
+        return copy + added.filter { new in !copy.contains { $0.id == new.id } }
+    }
+
+    /// A category «Новая категория» added: listed until the copy has it.
+    func took(_ category: CopyCategory) {
+        guard !allCategories.contains(where: { $0.id == category.id }) else { return }
+        added.append(category)
     }
 
     var account: CopyAccount? {
@@ -124,7 +139,7 @@ final class RecordCard: Identifiable {
 
     /// The visible categories of the draft's type, and the record's own when it is hidden — never a list without it.
     var categories: [CopyCategory] {
-        list.copyCategories.filter { $0.type == draft.type && (!$0.isHidden || $0.id == record.categoryId) }
+        allCategories.filter { $0.type == draft.type && (!$0.isHidden || $0.id == record.categoryId) }
     }
 
     /// The visible accounts, and the record's own when it is hidden.

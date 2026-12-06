@@ -3,7 +3,8 @@ import Foundation
 /// The tables of the copy (`ios-offline-sync.md`, раздел 1). `user_version` names the schema: a file of an older
 /// schema is emptied and loaded again — it is only a copy of the server.
 enum StoreSchema {
-    static let version = 1
+    /// 2: `categories.parent_id` (subcategories): the copy is loaded again once.
+    static let version = 2
 
     /// The tables whose rows are the user's: emptied by «Выйти», another account and a full load.
     static let dataTables = ["records", "accounts", "moves", "categories", "settings", "usd_rate"]
@@ -67,6 +68,7 @@ enum StoreSchema {
           is_other INTEGER NOT NULL DEFAULT 0,
           sort_order INTEGER NOT NULL DEFAULT 0,
           preset_key TEXT,
+          parent_id TEXT,
           seq INTEGER NOT NULL DEFAULT 0
         );
         CREATE TABLE IF NOT EXISTS settings (id INTEGER PRIMARY KEY CHECK (id = 1), json TEXT NOT NULL);

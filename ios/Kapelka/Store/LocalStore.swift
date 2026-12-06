@@ -156,14 +156,14 @@ actor LocalStore {
 
     func categories() throws(StoreError) -> [CopyCategory] {
         try database().query("""
-            SELECT id, type, name, color, is_hidden, is_other, sort_order, preset_key, seq
+            SELECT id, type, name, color, is_hidden, is_other, sort_order, preset_key, seq, parent_id
             FROM categories ORDER BY type, sort_order, id
             """).compactMap { row in
             guard let type = row[1].text.flatMap(Record.Kind.init(rawValue:)) else { return nil }
             return CopyCategory(
                 id: row[0].text ?? "", type: type, name: row[2].text ?? "", color: row[3].text ?? "mist",
                 isHidden: row[4].bool, isOther: row[5].bool, sortOrder: row[6].int ?? 0, presetKey: row[7].text,
-                seq: row[8].int ?? 0
+                seq: row[8].int ?? 0, parentId: row[9].text
             )
         }
     }
@@ -395,13 +395,14 @@ actor LocalStore {
         for category in page.categories {
             try database.run(
                 """
-                INSERT OR REPLACE INTO categories (id, type, name, color, is_hidden, is_other, sort_order, preset_key, seq)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT OR REPLACE INTO categories (
+                  id, type, name, color, is_hidden, is_other, sort_order, preset_key, seq, parent_id
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 [
                     .text(category.id), .text(category.type.rawValue), .text(category.name), .text(category.color),
                     .flag(category.isHidden), .flag(category.isOther), .int(category.sortOrder),
-                    .optional(category.presetKey), .int(category.seq),
+                    .optional(category.presetKey), .int(category.seq), .optional(category.parentId),
                 ]
             )
         }

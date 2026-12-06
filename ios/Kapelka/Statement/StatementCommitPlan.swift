@@ -27,6 +27,16 @@ struct StatementDecisions: Equatable, Sendable {
     var categories: [String: String] = [:]
     /// `externalId` of a row of «Нужен ответ» → the answer; of a row of «Новые» — only `.skip`.
     var answers: [String: StatementAnswer] = [:]
+    /// `externalId` → the user's comment («сидел с коллегами», #712): the record's or the move's note.
+    var notes: [String: String] = [:]
+
+    /// The comment of a row as it is written: trimmed, at most the server's limit; `nil` when empty.
+    func note(_ externalId: String) -> String? {
+        guard let text = notes[externalId]?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else {
+            return nil
+        }
+        return StatementCommitPlan.cut(text)
+    }
 
     /// What still holds when the review is asked again — back to the files and «Проверить» (#639): another category
     /// and «Не записывать» of a row still new and of the same type; the answer of a question still asked for the same
@@ -39,12 +49,14 @@ struct StatementDecisions: Equatable, Sendable {
             let id = item.operation.externalId
             guard let before = oldNew[id], before.type == item.type else { continue }
             kept.categories[id] = categories[id]
+            kept.notes[id] = notes[id]
             if answers[id] == .skip { kept.answers[id] = .skip }
         }
         for item in new.ask {
             let id = item.operation.externalId
             guard let before = oldAsk[id], before.reason == item.reason, before.accountId == item.accountId else { continue }
             kept.answers[id] = answers[id]
+            kept.notes[id] = notes[id]
         }
         return kept
     }
@@ -101,7 +113,8 @@ enum StatementCommitPlan {
         for item in review.new where decisions.answers[item.operation.externalId] != .skip {
             body.records.append(record(
                 item.operation, type: item.type, accountId: item.accountId,
-                categoryId: decisions.categories[item.operation.externalId] ?? item.category.id
+                categoryId: decisions.categories[item.operation.externalId] ?? item.category.id,
+                note: decisions.note(item.operation.externalId)
             ))
         }
         for item in review.transfer {
@@ -114,14 +127,18 @@ enum StatementCommitPlan {
             let operation = item.operation
             switch decisions.answers[operation.externalId] {
             case let .record(type, categoryId, accountId)?:
-                body.records.append(record(operation, type: type, accountId: accountId, categoryId: categoryId))
+                body.records.append(record(
+                    operation, type: type, accountId: accountId, categoryId: categoryId,
+                    note: decisions.note(operation.externalId)
+                ))
             case let .move(other)?:
                 guard let own = item.accountId, own != other else { continue }
                 body.moves.append(StatementCommitBody.Move(
                     externalIds: [operation.externalId],
                     fromAccountId: operation.isCredit ? other : own,
                     toAccountId: operation.isCredit ? own : other,
-                    amountMinor: operation.amountMinor, occurredAt: operation.occurredAt, note: nil
+                    amountMinor: operation.amountMinor, occurredAt: operation.occurredAt,
+                    note: decisions.note(operation.externalId)
                 ))
             case .skip?, nil:
                 continue
@@ -149,13 +166,13 @@ enum StatementCommitPlan {
     }
 
     private static func record(
-        _ operation: StatementOperation, type: Record.Kind, accountId: String, categoryId: String
+        _ operation: StatementOperation, type: Record.Kind, accountId: String, categoryId: String, note: String?
     ) -> StatementCommitBody.Record {
         let merchant = operation.merchant.trimmingCharacters(in: .whitespacesAndNewlines)
         return StatementCommitBody.Record(
             externalId: operation.externalId, type: type, amountMinor: operation.amountMinor, accountId: accountId,
             categoryId: categoryId, occurredAt: operation.occurredAt,
-            merchant: merchant.isEmpty ? nil : cut(merchant), note: nil
+            merchant: merchant.isEmpty ? nil : cut(merchant), note: note
         )
     }
 
