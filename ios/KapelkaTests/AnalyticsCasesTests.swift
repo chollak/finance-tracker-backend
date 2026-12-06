@@ -65,9 +65,10 @@ struct AnalyticsCasesFile: Decodable {
         let name: String
         let type: Record.Kind
         let color: String
+        let isHidden: Bool
 
         var copy: CopyCategory {
-            CopyCategory(id: id, type: type, name: name, color: color, isHidden: false, isOther: false, sortOrder: 0,
+            CopyCategory(id: id, type: type, name: name, color: color, isHidden: isHidden, isOther: false, sortOrder: 0,
                          presetKey: nil, seq: 1)
         }
     }

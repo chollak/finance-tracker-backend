@@ -88,6 +88,8 @@ struct AnalyticsFrame: Hashable, Sendable {
     let compared: AnalyticsCompared?
     /// Days of recording, the first record's day and today included; 0 before the first record.
     let trackingDays: Int
+    /// The day of the first record; `nil` before any.
+    let firstDay: Int?
 
     /// The period is still going: never whole (its records are the whole period, a record dated later counts in it).
     var isCurrent: Bool { period.contains(today) }
@@ -108,6 +110,7 @@ struct AnalyticsFrame: Hashable, Sendable {
         // A first record dated later than today makes the current period the first, as `firstMonth` of the server
         first = .containing(min(firstDay ?? today, today), span: period.span)
         trackingDays = firstDay.map { max(0, today - $0 + 1) } ?? 0
+        self.firstDay = firstDay
         let before = period.shifted(-1)
         guard before.from >= first.from else {
             compared = nil

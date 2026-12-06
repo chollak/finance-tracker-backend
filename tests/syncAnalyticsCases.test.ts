@@ -18,7 +18,7 @@ interface AnalyticsCase {
   name: string;
   today: string;
   usdRate: { rateMinor: number; source: 'cbu' | 'own' } | null;
-  categories: Array<{ id: string; name: string; type: 'expense' | 'income'; color: string }>;
+  categories: Array<{ id: string; name: string; type: 'expense' | 'income'; color: string; isHidden: boolean }>;
   transactions: Array<{
     id: string; categoryId: string; type: string; semanticType: string; amountMinor: number; currency: string; date: string;
     createdAt: string; needsReview: boolean; isArchived: boolean; deletedAt: string | null;
@@ -66,8 +66,8 @@ async function write(ds: DataSource, analytics: AnalyticsCase): Promise<void> {
   );
   for (const [index, c] of analytics.categories.entries()) {
     await ds.query(
-      `INSERT INTO categories (id, user_id, type, name, name_key, color, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [c.id, USER, c.type, c.name, c.name.toLowerCase(), c.color, index]
+      `INSERT INTO categories (id, user_id, type, name, name_key, color, is_hidden, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [c.id, USER, c.type, c.name, c.name.toLowerCase(), c.color, c.isHidden ? 1 : 0, index]
     );
   }
   for (const t of analytics.transactions) {

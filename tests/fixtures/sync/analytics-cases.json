@@ -2,7 +2,7 @@
   "about": "Shared examples of analytics «куда уходят деньги» (#656, FT-120): Jest checks GET /api/analytics and GET /api/analytics/categories/:id by them (tests/syncAnalyticsCases.test.ts), XCTest the iOS app's analytics from the copy (AnalyticsCasesTests): a new case is added here, not to one of the sets. Amounts are minor units (tiyin, cents); rates are сум×100 per 1 USD; `today` is the day in Tashkent. `expected` is the server's answer; its `records` — the operations of each category shown, newest first.",
   "cases": [
     {
-      "name": "the middle of October: the same days of September, a past month, the first month, dollars at the rate, review, deleted, archived, own money",
+      "name": "the middle of October: the same days of September, a past month, the first month, dollars at the rate, review, deleted, archived, own money, a debt",
       "today": "2026-10-14",
       "usdRate": {
         "rateMinor": 1285000,
@@ -13,37 +13,50 @@
           "id": "cat-food",
           "name": "Продукты",
           "type": "expense",
-          "color": "mint"
+          "color": "mint",
+          "isHidden": false
         },
         {
           "id": "cat-cafe",
           "name": "Кафе",
           "type": "expense",
-          "color": "rose"
+          "color": "rose",
+          "isHidden": false
         },
         {
           "id": "cat-taxi",
           "name": "Транспорт",
           "type": "expense",
-          "color": "sky"
+          "color": "sky",
+          "isHidden": false
         },
         {
           "id": "cat-gifts",
           "name": "Подарки",
           "type": "expense",
-          "color": "lilac"
+          "color": "lilac",
+          "isHidden": false
         },
         {
           "id": "cat-salary",
           "name": "Зарплата",
           "type": "income",
-          "color": "mint"
+          "color": "mint",
+          "isHidden": false
         },
         {
           "id": "cat-freelance",
           "name": "Фриланс",
           "type": "income",
-          "color": "lilac"
+          "color": "lilac",
+          "isHidden": false
+        },
+        {
+          "id": "cat-old",
+          "name": "Старое",
+          "type": "expense",
+          "color": "sand",
+          "isHidden": true
         }
       ],
       "transactions": [
@@ -407,6 +420,19 @@
           "currency": "UZS",
           "date": "2026-10-07T05:30:00.000Z",
           "createdAt": "2026-10-07T09:00:00.000Z",
+          "needsReview": false,
+          "isArchived": false,
+          "deletedAt": null
+        },
+        {
+          "id": "o16",
+          "categoryId": "cat-food",
+          "type": "expense",
+          "semanticType": "debt",
+          "amountMinor": 20000000,
+          "currency": "UZS",
+          "date": "2026-10-08",
+          "createdAt": "2026-10-08T09:00:00.000Z",
           "needsReview": false,
           "isArchived": false,
           "deletedAt": null
@@ -785,7 +811,7 @@
       ]
     },
     {
-      "name": "the first days of recording: no comparison, «выводы через 4 дня»; no income yet",
+      "name": "the first days of recording: no comparison, «выводы через 4 дня»; a hidden category counts; dollars without a rate are left out; no income yet",
       "today": "2026-10-14",
       "usdRate": null,
       "categories": [
@@ -793,37 +819,50 @@
           "id": "cat-food",
           "name": "Продукты",
           "type": "expense",
-          "color": "mint"
+          "color": "mint",
+          "isHidden": false
         },
         {
           "id": "cat-cafe",
           "name": "Кафе",
           "type": "expense",
-          "color": "rose"
+          "color": "rose",
+          "isHidden": false
         },
         {
           "id": "cat-taxi",
           "name": "Транспорт",
           "type": "expense",
-          "color": "sky"
+          "color": "sky",
+          "isHidden": false
         },
         {
           "id": "cat-gifts",
           "name": "Подарки",
           "type": "expense",
-          "color": "lilac"
+          "color": "lilac",
+          "isHidden": false
         },
         {
           "id": "cat-salary",
           "name": "Зарплата",
           "type": "income",
-          "color": "mint"
+          "color": "mint",
+          "isHidden": false
         },
         {
           "id": "cat-freelance",
           "name": "Фриланс",
           "type": "income",
-          "color": "lilac"
+          "color": "lilac",
+          "isHidden": false
+        },
+        {
+          "id": "cat-old",
+          "name": "Старое",
+          "type": "expense",
+          "color": "sand",
+          "isHidden": true
         }
       ],
       "transactions": [
@@ -878,6 +917,32 @@
           "needsReview": false,
           "isArchived": false,
           "deletedAt": "2026-10-01T10:00:00.000Z"
+        },
+        {
+          "id": "f5",
+          "categoryId": "cat-old",
+          "type": "expense",
+          "semanticType": "expense",
+          "amountMinor": 4000000,
+          "currency": "UZS",
+          "date": "2026-10-13",
+          "createdAt": "2026-10-13T09:00:00.000Z",
+          "needsReview": false,
+          "isArchived": false,
+          "deletedAt": null
+        },
+        {
+          "id": "f6",
+          "categoryId": "cat-cafe",
+          "type": "expense",
+          "semanticType": "expense",
+          "amountMinor": 500,
+          "currency": "USD",
+          "date": "2026-10-13",
+          "createdAt": "2026-10-13T09:00:00.000Z",
+          "needsReview": false,
+          "isArchived": false,
+          "deletedAt": null
         }
       ],
       "queries": [
@@ -897,7 +962,7 @@
               "daysLeft": 3
             },
             "comparable": false,
-            "totalMinor": 16000000,
+            "totalMinor": 20000000,
             "hasUsd": false,
             "previousTotalMinor": null,
             "change": null,
@@ -907,7 +972,18 @@
                 "name": "Продукты",
                 "amountMinor": 12500000,
                 "count": 2,
-                "sharePercent": 78,
+                "sharePercent": 63,
+                "hasUsd": false,
+                "previousMinor": null,
+                "previousCount": null,
+                "change": null
+              },
+              {
+                "categoryId": "cat-old",
+                "name": "Старое",
+                "amountMinor": 4000000,
+                "count": 1,
+                "sharePercent": 20,
                 "hasUsd": false,
                 "previousMinor": null,
                 "previousCount": null,
@@ -918,7 +994,7 @@
                 "name": "Кафе",
                 "amountMinor": 3500000,
                 "count": 1,
-                "sharePercent": 22,
+                "sharePercent": 17,
                 "hasUsd": false,
                 "previousMinor": null,
                 "previousCount": null,
@@ -931,8 +1007,8 @@
               "daysLeft": 3
             },
             "usd": {
-              "present": false,
-              "missingRate": false,
+              "present": true,
+              "missingRate": true,
               "rateMinor": null,
               "source": null
             },
@@ -941,7 +1017,11 @@
                 "f3",
                 "f1"
               ],
+              "cat-old": [
+                "f5"
+              ],
               "cat-cafe": [
+                "f6",
                 "f2"
               ]
             }

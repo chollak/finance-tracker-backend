@@ -43,6 +43,33 @@ struct AnalyticsTests {
         #expect(DayNumber.text(january.shifted(-13).to) == "2025-12-31")
     }
 
+    @Test("сегодня — по Ташкенту: 20:00Z уже следующий день, 18:30Z ещё этот")
+    func todayInTashkent() throws {
+        let iso = ISO8601DateFormatter()
+        let afterMidnight = try #require(iso.date(from: "2026-11-30T20:00:00Z"))
+        let beforeMidnight = try #require(iso.date(from: "2026-11-30T18:30:00Z"))
+        #expect(DayNumber.text(DayNumber.today(at: afterMidnight)) == "2026-12-01")
+        #expect(DayNumber.text(DayNumber.today(at: beforeMidnight)) == "2026-11-30")
+    }
+
+    @Test("среднее — от первой записи: год — с августа, первый месяц — с дня первой записи")
+    func averageFromFirstRecord() throws {
+        let (book, today) = try Self.book()
+        guard case let .data(_, year, _, _, _) = Self.page(book, .expense, .year, at: today, today: today).content else {
+            Issue.record("год пуст")
+            return
+        }
+        // 2 808 500 сум за август–октябрь — 3 месяца
+        #expect(year.average == "В среднем 936\u{00A0}167\u{00A0}сум в месяц")
+        let august = try #require(DayNumber.of("2026-08-10"))
+        guard case let .data(_, days, _, _, _) = Self.page(book, .expense, .month, at: august, today: today).content else {
+            Issue.record("август пуст")
+            return
+        }
+        // 350 000 сум с 3 по 31 августа — 29 дней
+        #expect(days.average == "В среднем 12\u{00A0}069\u{00A0}сум в день")
+    }
+
     @Test("неделя и год идущие: расходы — с теми же днями до них, доходы — с целыми")
     func ongoingWeekAndYear() throws {
         let (book, today) = try Self.book()
@@ -110,7 +137,9 @@ struct AnalyticsTests {
         #expect(hero.compare == nil)
         #expect(hero.insight == "Пока записи за 4 дня — выводы через 3 дня, сравнение в ноябре")
         #expect(legend == nil)
-        #expect(rows.map(\.meta) == ["78%", "22%"])
+        // A hidden category counts, as on the server; dollars without a rate stay out
+        #expect(rows.map(\.name) == ["Продукты", "Старое", "Кафе"])
+        #expect(rows.map(\.meta) == ["63%", "20%", "17%"])
         let income = Self.page(book, .income, .month, at: today, today: today)
         #expect(income.content == .empty(
             title: "В октябре пока нет доходов", text: "Запишите первый доход — он появится здесь сразу.",
@@ -185,9 +214,15 @@ struct AnalyticsTests {
         guard case let .ready(year) = analytics.state else { return }
         #expect(year.stepper.title == "2026")
 
+        // An edit waiting in the queue, without a connection: the sums take it at once
         try await harness.copy.edit("rec-2", [.amountMinor: .int(1_000_000_000)])
         await analytics.reload()
         #expect(analytics.books == 2)
+        guard case let .ready(edited) = analytics.state, case let .data(editedHero, _, _, _, _) = edited.content else {
+            Issue.record("год пуст после правки")
+            return
+        }
+        #expect(editedHero.amount == "10\u{00A0}000\u{00A0}000")
         #expect(probe.onMain == 0)
     }
 }

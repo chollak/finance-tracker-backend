@@ -261,11 +261,13 @@ extension AnalyticsPage {
                 id: bucket.id, date: DayNumber.chartDate(bucket.id), amountMinor: bucket.amountMinor, label: label, value: value
             )
         }
-        // The average of the days (months) gone by: the rest of the current period has not come yet
+        // The average of the days (months) of recording gone by: neither the rest of the current period nor the time
+        // before the first record — the Mini App shows no average, so the server sets no rule for it
         let lastDay = frame.isCurrent ? frame.today : frame.period.to
+        let firstDay = max(frame.period.from, frame.firstDay ?? frame.period.from)
         let elapsed = byMonth
-            ? buckets.filter { $0.id <= lastDay }.count
-            : max(1, min(lastDay, frame.period.to) - frame.period.from + 1)
+            ? buckets.filter { $0.id <= lastDay && $0.to >= firstDay }.count
+            : max(1, min(lastDay, frame.period.to) - firstDay + 1)
         let average = AnalyticsWords.som(total / max(1, elapsed))
         let peak = buckets.max { $0.amountMinor < $1.amountMinor }
         let peakLabel = peak.flatMap { peak in bars.first { $0.id == peak.id }?.label } ?? ""
