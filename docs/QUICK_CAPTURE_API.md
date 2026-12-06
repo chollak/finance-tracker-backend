@@ -537,6 +537,7 @@ repeats and `capturedAt` rules as a phrase and a payment; the records are `ios_s
 | `type` | optional | `expense` (default) or `income`. `semanticType` is the same. |
 | `categoryId` | required | The user's category, hidden ones too: it was chosen, not guessed. |
 | `note` | optional | Up to 200 characters; runs of spaces made one. The record's `description`. |
+| `merchant` | optional | Up to 200 characters; runs of spaces made one, blank is none. «Повторить» (#663) sends the merchant of the record it repeats — «KORZINKA 24» of an Apple Pay payment; a chip sends none. |
 | `accountId` | optional | The user's account; without it the default account of the currency. |
 | `clientId` | required | As for a payment: the queue repeats the record until it gets an answer. |
 | `capturedAt` | optional | The moment of the tap; the record is dated by its day (FT-175). |
