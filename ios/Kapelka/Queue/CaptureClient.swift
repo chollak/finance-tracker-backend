@@ -173,7 +173,6 @@ private struct RequestBody: Encodable {
         text = capture.text
         clientId = capture.clientId.uuidString.lowercased()
         capturedAt = CapturedAt.string(capture)
-        date = record.date
     }
 }
 
@@ -226,6 +225,7 @@ private struct ReadyRecordBody: Encodable {
         accountId = record.accountId
         clientId = capture.clientId.uuidString.lowercased()
         capturedAt = CapturedAt.string(capture)
+        date = record.date
     }
 }
 
