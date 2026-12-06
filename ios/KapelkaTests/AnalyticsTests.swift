@@ -1,0 +1,193 @@
+import Foundation
+import Testing
+@testable import Kapelka
+
+/// Analytics of the phone (#656): the periods of a week and a year, the words of the boards, and the model that counts
+/// them from the copy — off the main thread, once per change of it.
+@MainActor
+@Suite("Аналитика: периоды, слова и модель")
+struct AnalyticsTests {
+    private static func book(_ name: String = "the middle of October") throws -> (AnalyticsBook, Int) {
+        let file = try AnalyticsCasesFile.load()
+        let analytics = try #require(file.cases.first { $0.name.hasPrefix(name) })
+        let book = AnalyticsBook.make(
+            records: analytics.transactions.map(\.copy),
+            categories: analytics.categories.map(\.copy),
+            accounts: [],
+            usdRate: analytics.usdRate.map {
+                .object(["effective": .object(["rateMinor": .number(Double($0.rateMinor)), "source": .string($0.source)])])
+            }
+        )
+        return (book, try #require(DayNumber.of(analytics.today)))
+    }
+
+    private static func page(
+        _ book: AnalyticsBook, _ kind: Record.Kind, _ span: AnalyticsSpan, at day: Int, today: Int
+    ) -> AnalyticsPage {
+        AnalyticsPage.make(AnalyticsReport.make(book, kind: kind, period: .containing(day, span: span), today: today))
+    }
+
+    @Test("дни: туда и обратно, понедельник, високосный февраль")
+    func days() throws {
+        let day = try #require(DayNumber.of("2026-12-06"))
+        #expect(DayNumber.text(day) == "2026-12-06")
+        #expect(DayNumber.weekday(day) == 6)
+        #expect(DayNumber.of("2026-10-07T05:30:00.000Z") == DayNumber.of("2026-10-07"))
+        #expect(DayNumber.of("2026-02-29") == nil)
+        #expect(DayNumber.of("2028-02-29").map(DayNumber.text) == "2028-02-29")
+        let week = AnalyticsPeriod.containing(day, span: .week)
+        #expect(DayNumber.text(week.from) == "2026-11-30")
+        #expect(DayNumber.text(week.to) == "2026-12-06")
+        let january = AnalyticsPeriod.containing(try #require(DayNumber.of("2027-01-15")), span: .month)
+        #expect(DayNumber.text(january.shifted(-1).from) == "2026-12-01")
+        #expect(DayNumber.text(january.shifted(-13).to) == "2025-12-31")
+    }
+
+    @Test("неделя и год идущие: расходы — с теми же днями до них, доходы — с целыми")
+    func ongoingWeekAndYear() throws {
+        let (book, today) = try Self.book()
+        let week = AnalyticsFrame(period: .containing(today, span: .week), today: today, firstDay: book.firstDay, kind: .expense)
+        // 2026-10-14 — среда: с понедельника по среду прошлой недели
+        #expect(week.compared.map { DayNumber.text($0.from) } == "2026-10-05")
+        #expect(week.compared.map { DayNumber.text($0.to) } == "2026-10-07")
+        let income = AnalyticsFrame(period: .containing(today, span: .week), today: today, firstDay: book.firstDay, kind: .income)
+        #expect(income.compared?.isWhole == true)
+        // Год: записи с августа 2026, раньше сравнивать не с чем
+        let year = AnalyticsReport.make(book, kind: .expense, period: .containing(today, span: .year), today: today)
+        #expect(year.frame.compared == nil)
+        #expect(year.frame.canGoBack == false)
+        #expect(year.buckets.count == 12)
+        #expect(year.buckets.map(\.amountMinor).reduce(0, +) == year.totalMinor)
+        #expect(year.buckets[9].amountMinor == 141_850_000)
+        #expect(year.totalMinor == 35_000_000 + 104_000_000 + 141_850_000)
+    }
+
+    @Test("слова досок: итог, сравнение, вывод, легенда, доллары")
+    func words() throws {
+        let (book, today) = try Self.book()
+        let october = Self.page(book, .expense, .month, at: today, today: today)
+        #expect(october.stepper == .init(title: "Октябрь 2026", canGoBack: true, canGoForward: false))
+        guard case let .data(hero, chart, legend, rows, footnote) = october.content else {
+            Issue.record("октябрь пуст")
+            return
+        }
+        #expect(hero.label == "Расходы · 1–14\u{00A0}октября")
+        #expect(hero.amount == "≈\u{00A0}1\u{00A0}418\u{00A0}500")
+        #expect(hero.compare == "↑ 122% к 1–14\u{00A0}сентября · на 778\u{00A0}500\u{00A0}сум больше")
+        #expect(hero.insight == "Кафе: на 183\u{00A0}500\u{00A0}сум больше, чем за 1–14\u{00A0}сентября")
+        #expect(legend == "было за 1–14\u{00A0}сентября")
+        #expect(rows.map(\.meta) == ["↑ 12%", "новое", "↑ 153%", "↑ 175%"])
+        #expect(rows.first?.spoken == "Продукты: 560\u{00A0}000\u{00A0}сум, 40% расходов, на 12% больше, чем за 1–14\u{00A0}сентября")
+        #expect(footnote == "Доллары пересчитаны по курсу ЦБ: 1 USD = 12\u{00A0}850\u{00A0}сум. Коснитесь категории, чтобы увидеть операции.")
+        #expect(chart.bars.count == 31)
+        #expect(chart.title == "По дням")
+
+        guard case let .data(income, _, _, incomeRows, _) = Self.page(book, .income, .month, at: today, today: today).content else {
+            Issue.record("доходы пусты")
+            return
+        }
+        #expect(income.compare == "За весь сентябрь — 13\u{00A0}500\u{00A0}000\u{00A0}сум")
+        #expect(incomeRows.map(\.meta) == ["↑ 157%", "пока нет"])
+
+        let august = Self.page(book, .expense, .month, at: try #require(DayNumber.of("2026-08-10")), today: today)
+        guard case let .data(first, _, _, _, _) = august.content else {
+            Issue.record("август пуст")
+            return
+        }
+        #expect(first.label == "Расходы · август")
+        #expect(first.compare == "Первый месяц учёта — сравнивать пока не с чем")
+        #expect(first.insight == "Больше всего — продукты: 86% расходов")
+        #expect(august.stepper.canGoBack == false)
+    }
+
+    @Test("первые дни и пустой месяц: «выводы через 3 дня, сравнение в ноябре», «Записать доход»")
+    func firstDaysAndEmpty() throws {
+        let (book, today) = try Self.book("the first days")
+        guard case let .data(hero, _, legend, rows, _) = Self.page(book, .expense, .month, at: today, today: today).content else {
+            Issue.record("пусто")
+            return
+        }
+        #expect(hero.compare == nil)
+        #expect(hero.insight == "Пока записи за 4 дня — выводы через 3 дня, сравнение в ноябре")
+        #expect(legend == nil)
+        #expect(rows.map(\.meta) == ["78%", "22%"])
+        let income = Self.page(book, .income, .month, at: today, today: today)
+        #expect(income.content == .empty(
+            title: "В октябре пока нет доходов", text: "Запишите первый доход — он появится здесь сразу.",
+            action: "Записать доход"
+        ))
+        #expect(income.stepper.canGoBack == false)
+    }
+
+    @Test("категория: доля, число, среднее, сравнение и операции по дням")
+    func category() throws {
+        let (book, today) = try Self.book()
+        let report = AnalyticsReport.make(book, kind: .expense, period: .containing(today, span: .month), today: today)
+        let cafe = try #require(AnalyticsCategoryPage.make(book, report: report, key: "cat-cafe"))
+        #expect(cafe.name == "Кафе")
+        #expect(cafe.details == "21% расходов · 4 операции · в среднем 75\u{00A0}875\u{00A0}сум")
+        #expect(cafe.compare == "↑ 153% к 1–14\u{00A0}сентября · на 183\u{00A0}500\u{00A0}сум больше")
+        #expect(cafe.days.map(\.title) == [
+            "Сегодня, 14\u{00A0}октября", "Понедельник, 12\u{00A0}октября", "Пятница, 9\u{00A0}октября",
+            "Пятница, 2\u{00A0}октября",
+        ])
+        #expect(cafe.days.flatMap(\.lines).map(\.id) == ["o7", "o6", "o5", "o4"])
+        #expect(cafe.days[1].total == "\u{2212}128\u{00A0}500\u{00A0}сум")
+        #expect(cafe.chart.bars.map(\.amountMinor).reduce(0, +) == 30_350_000)
+    }
+
+    @Test("модель: копия читается вне main и один раз; плитка дохода открывает доходы месяца; шаги до первой записи")
+    func model() async throws {
+        let harness = try OfflineHarness()
+        try await harness.seeded([
+            CopyFixtures.record("rec-1", seq: 0, date: "2026-11-20"),
+            CopyFixtures.record("rec-2", seq: 0, amountMinor: 900_000_000, type: .income, categoryId: CopyFixtures.salary, date: "2026-12-01"),
+        ])
+        let probe = OffMainProbe()
+        let moment = try #require(ISO8601DateFormatter().date(from: "2026-12-04T07:00:00Z"))
+        let analytics = AnalyticsModel(copy: harness.copy, now: { moment }, probe: probe)
+        await analytics.reload()
+        await analytics.reload()
+        #expect(analytics.books == 1)
+        guard case let .ready(page) = analytics.state else {
+            Issue.record("не прочиталось: \(analytics.state)")
+            return
+        }
+        #expect(page.stepper.title == "Декабрь 2026")
+        #expect(page.content == .empty(
+            title: "В декабре пока нет расходов",
+            text: "Запишите первую трату — аналитика появится сразу.",
+            action: "Записать трату"
+        ))
+
+        await analytics.step(-1)
+        guard case let .ready(november) = analytics.state, case let .data(hero, _, _, _, _) = november.content else {
+            Issue.record("ноябрь пуст")
+            return
+        }
+        #expect(hero.amount == "25\u{00A0}000")
+        await analytics.step(-1)
+        #expect(analytics.period.map { DayNumber.text($0.from) } == "2026-11-01")
+
+        await analytics.open(.income)
+        #expect(analytics.kind == .income)
+        #expect(analytics.period == nil)
+        guard case let .ready(income) = analytics.state, case let .data(incomeHero, _, _, _, _) = income.content else {
+            Issue.record("доходы пусты")
+            return
+        }
+        #expect(incomeHero.amount == "9\u{00A0}000\u{00A0}000")
+
+        let salary = await analytics.category(CopyFixtures.salary)
+        #expect(salary?.days.flatMap(\.lines).map(\.id) == ["rec-2"])
+
+        await analytics.show(span: .year)
+        guard case let .ready(year) = analytics.state else { return }
+        #expect(year.stepper.title == "2026")
+
+        try await harness.copy.edit("rec-2", [.amountMinor: .int(1_000_000_000)])
+        await analytics.reload()
+        #expect(analytics.books == 2)
+        #expect(probe.onMain == 0)
+    }
+}

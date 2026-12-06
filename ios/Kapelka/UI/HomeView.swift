@@ -10,6 +10,8 @@ struct HomeView: View {
     let openRecords: () -> Void
     /// The queue's line: the capture sheet, where the queue is.
     let openCapture: () -> Void
+    /// The month's tiles: «Аналитика» of their kind (#656).
+    var openAnalytics: ((Record.Kind) -> Void)?
     /// «Сверка по выписке» (#628).
     var openStatement: (() -> Void)?
 
@@ -24,7 +26,8 @@ struct HomeView: View {
             openRecords: openRecords,
             openCapture: openCapture,
             openStatement: openStatement,
-            records: model.records
+            records: model.records,
+            openAnalytics: openAnalytics
         )
         .sheet(item: model.records.cardBinding(.home)) { RecordCardSheet(card: $0) }
         .recordsNoticeBar(model.records)
@@ -51,6 +54,8 @@ struct HomeScreen: View {
     var openStatement: (() -> Void)?
     /// A tap on a record opens its card (#653); none in the screenshots — then it opens «Записи».
     var records: RecordsList?
+    /// The month's tiles open «Аналитика» (#656); none in the screenshots.
+    var openAnalytics: ((Record.Kind) -> Void)?
 
     var body: some View {
         NavigationStack {
@@ -87,7 +92,7 @@ struct HomeScreen: View {
         case let .ready(summary):
             VStack(alignment: .leading, spacing: 12) {
                 HomeBalanceCard(card: summary.card)
-                HomeTiles(income: summary.income, expense: summary.expense, note: summary.monthNote)
+                HomeTiles(income: summary.income, expense: summary.expense, note: summary.monthNote, open: openAnalytics)
                 if let queued = summary.queued {
                     HomeQueueLine(text: queued, action: openCapture)
                 }
@@ -116,6 +121,8 @@ struct HomeTiles: View {
     let income: HomeSummary.Tile
     let expense: HomeSummary.Tile
     let note: String?
+    /// A tile opens «Аналитика» of its kind (#656).
+    var open: ((Record.Kind) -> Void)?
 
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -124,8 +131,8 @@ struct HomeTiles: View {
             let layout = typeSize.isAccessibilitySize
                 ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
             layout {
-                tile(income, background: .pastel("mint"), ink: .mintInk)
-                tile(expense, background: .pastel("peach"), ink: .peachInk)
+                tile(income, kind: .income, background: .pastel("mint"), ink: .mintInk)
+                tile(expense, kind: .expense, background: .pastel("peach"), ink: .peachInk)
             }
             if let note {
                 Text(note)
@@ -136,7 +143,18 @@ struct HomeTiles: View {
         }
     }
 
-    private func tile(_ tile: HomeSummary.Tile, background: PastelColor, ink: PastelColor) -> some View {
+    @ViewBuilder
+    private func tile(_ tile: HomeSummary.Tile, kind: Record.Kind, background: PastelColor, ink: PastelColor) -> some View {
+        if let open {
+            Button { open(kind) } label: { tileFace(tile, background: background, ink: ink) }
+                .buttonStyle(.plain)
+                .accessibilityHint("Открыть аналитику")
+        } else {
+            tileFace(tile, background: background, ink: ink)
+        }
+    }
+
+    private func tileFace(_ tile: HomeSummary.Tile, background: PastelColor, ink: PastelColor) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(tile.label)
                 .font(.footnote.weight(.bold))

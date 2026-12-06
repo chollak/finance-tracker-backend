@@ -26,6 +26,10 @@ struct RootView: View {
                 .captureAccessoryBeforeIOS26 { accessory }
                 .tabItem { Label("Записи", systemImage: "list.bullet") }
                 .tag(AppNavigation.Tab.records)
+            analyticsTab
+                .captureAccessoryBeforeIOS26 { accessory }
+                .tabItem { Label("Аналитика", systemImage: "chart.bar") }
+                .tag(AppNavigation.Tab.analytics)
         }
         .captureAccessory { accessory }
         .tint(.primary)
@@ -113,6 +117,7 @@ struct RootView: View {
                 openSettings: openSettings,
                 openRecords: { navigation.tab = .records },
                 openCapture: { navigation.openCapture(.look) },
+                openAnalytics: { navigation.openAnalytics($0) },
                 openStatement: model.services.statements == nil ? nil : { statement = model.makeStatementFlow() }
             )
             .fullScreenCover(isPresented: Binding(get: { statement != nil }, set: { if !$0 { statement = nil } })) {
@@ -124,6 +129,20 @@ struct RootView: View {
             }
         } else {
             SignInTab(model: model, title: "Главная", openSettings: openSettings)
+        }
+    }
+
+    /// «Аналитика» counts from the copy, which comes with the session of the sign-in through the bot (#656).
+    @ViewBuilder private var analyticsTab: some View {
+        if model.auth.isSignedIn {
+            AnalyticsView(
+                model: model,
+                request: navigation.analyticsRequest,
+                openSettings: openSettings,
+                openCapture: { navigation.openCapture(.keyboard) }
+            )
+        } else {
+            SignInTab(model: model, title: "Аналитика", openSettings: openSettings)
         }
     }
 
