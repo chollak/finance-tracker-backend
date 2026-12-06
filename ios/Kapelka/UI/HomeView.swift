@@ -24,7 +24,8 @@ struct HomeView: View {
             openRecords: openRecords,
             openCapture: openCapture,
             openStatement: openStatement,
-            records: model.records
+            records: model.records,
+            confirmReview: { id in await homeModel().confirmReview(id, by: model.records.confirmReview) }
         )
         .sheet(item: model.records.cardBinding(.home)) { RecordCardSheet(card: $0) }
         .recordsNoticeBar(model.records)
@@ -34,7 +35,9 @@ struct HomeView: View {
 
     private func homeModel() -> HomeModel {
         if let home { return home }
-        let made = HomeModel(copy: model.services.copy, memory: model.services.balanceCheck)
+        let made = HomeModel(
+            copy: model.services.copy, memory: model.services.balanceCheck, review: model.services.reviewSeen
+        )
         home = made
         return made
     }
@@ -51,6 +54,10 @@ struct HomeScreen: View {
     var openStatement: (() -> Void)?
     /// A tap on a record opens its card (#653); none in the screenshots — then it opens «Записи».
     var records: RecordsList?
+    /// «Ок» of «Проверить» (#657).
+    var confirmReview: ((String) async -> Void)?
+
+    @State private var showsReview = false
 
     var body: some View {
         NavigationStack {
@@ -88,10 +95,17 @@ struct HomeScreen: View {
             VStack(alignment: .leading, spacing: 12) {
                 HomeBalanceCard(card: summary.card)
                 HomeTiles(income: summary.income, expense: summary.expense, note: summary.monthNote)
+                if !summary.review.isEmpty {
+                    HomeReviewLine(review: summary.review) { showsReview = true }
+                }
                 if let queued = summary.queued {
                     HomeQueueLine(text: queued, action: openCapture)
                 }
                 HomeRecent(days: summary.days, openRecords: openRecords, records: records)
+            }
+            // Here, not on the card: the list stays open with «Всё проверено» after the last «Ок»
+            .navigationDestination(isPresented: $showsReview) {
+                HomeReviewScreen(review: summary.review, records: records, confirm: confirmReview)
             }
         }
     }
