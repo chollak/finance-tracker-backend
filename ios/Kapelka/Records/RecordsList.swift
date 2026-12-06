@@ -73,6 +73,9 @@ final class RecordsList {
     /// Which Apple Pay payments were looked at — an edit, «Ок» of «Проверить» (#657): a new payment leaves it. `nil` —
     /// none kept.
     @ObservationIgnored var reviewMemory: (any ReviewMemory)?
+    /// The user confirmed an account for a record (#717): «Ок» of a record with «!», or another account chosen. The
+    /// app links an Apple Pay payment's card to it (`AppModel`).
+    @ObservationIgnored var accountConfirmed: @MainActor (Record, String) -> Void = { _, _ in }
     /// The marks of the edits of a payment running now (#679): a failed one takes back only a mark none of them kept.
     @ObservationIgnored private var seenHolds = SeenMarkHolds()
 
@@ -580,10 +583,20 @@ final class RecordsList {
     }
 
     /// One change of the card, shown at once and sent by the queue; `seen` — the record as the card saw it (#664).
+    /// A word on the bar from outside the list: a card that learned its account (#717).
+    func say(_ message: String) {
+        bar.say(message)
+    }
+
     func update(
         _ id: String, _ changes: [EditField: EditValue], seen: [EditField: EditValue] = [:]
     ) async throws(RecordsFailure) {
+        let before = record(id: id)
         try await edit(id, changes, seen: seen)
+        // An Apple Pay payment's account chosen by hand: its card learns it (#717)
+        if let before, case let .string(accountId)? = changes[.accountId], !accountId.isEmpty {
+            accountConfirmed(before, accountId)
+        }
     }
 
     // MARK: «!» (FT-254)
@@ -599,6 +612,8 @@ final class RecordsList {
         }
         do {
             try await edit(id, [.needsReview: .bool(false)], seen: [.needsReview: .bool(true)])
+            // «Ок» of a payment whose account was guessed: the account is right, its card learns it (#717)
+            if let accountId = record.accountId { accountConfirmed(record, accountId) }
         } catch {
             if error != .recordGone {
                 bar.say(error.message)

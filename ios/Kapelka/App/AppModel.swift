@@ -55,6 +55,15 @@ final class AppModel {
         self.records = records
         // An edit or «Ок» of a new payment takes it off «Проверить» of Home (#657)
         records.reviewMemory = services.reviewSeen
+        // A payment's account confirmed: its Wallet card, still without one, takes it (#717)
+        records.accountConfirmed = { [cards = services.cards, weak records] record, accountId in
+            guard record.source == HomeReview.applePay, let clientId = record.captureClientId,
+                  let card = cards.card(ofPayment: clientId),
+                  let account = records?.copyAccounts.first(where: { $0.id == accountId }) else { return }
+            if cards.learn(card: card, account: account) {
+                records?.say("Карта «\(card)» теперь пишет на «\(account.name)»")
+            }
+        }
         let quickChips = QuickChipsModel(copy: services.copy)
         self.quickChips = quickChips
         // Another session — or none: «Записи» of the one before leave the screen (#467)
