@@ -69,9 +69,21 @@ enum RegularPayments {
         return found.sorted { ($0.nextDay, $0.name) < ($1.nextDay, $1.name) }
     }
 
-    /// The usual sum of a month in сум: the dollars are left out.
+    /// The usual sum of a month in сум: the dollars are left out — and named under it (`otherCurrencies`).
     static func monthlyMinor(_ payments: [RegularPayment]) -> Int {
         payments.filter { $0.currency == "UZS" }.reduce(0) { $0 + $1.amountMinor }
+    }
+
+    /// What the сум total leaves out, each currency summed: «и ещё 10,99 USD». `nil` when all are in сум — before, the
+    /// dollars dropped out of the total without a word (UX audit 2026-12-06).
+    static func otherCurrencies(_ payments: [RegularPayment]) -> String? {
+        var sums: [String: Int] = [:]
+        for payment in payments where payment.currency != "UZS" {
+            sums[payment.currency, default: 0] += payment.amountMinor
+        }
+        guard !sums.isEmpty else { return nil }
+        let parts = sums.keys.sorted().map { MoneyText.format(minor: sums[$0] ?? 0, currency: $0) }
+        return "и ещё " + parts.joined(separator: ", ")
     }
 
     private static func label(_ record: CopyRecord) -> String {

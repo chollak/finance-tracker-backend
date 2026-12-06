@@ -43,6 +43,22 @@ struct RegularPaymentsTests {
         #expect(RegularPayments.monthLater("2026-12-05") == "2027-01-05")
     }
 
+    @Test("итог в сумах; доллары не пропадают молча — «и ещё 10,99 USD»")
+    func otherCurrencies() {
+        func payment(_ id: String, _ currency: String, _ amount: Int) -> RegularPayment {
+            RegularPayment(
+                id: id, name: id, categoryName: nil, color: "mist", currency: currency, amountMinor: amount,
+                lastMinor: amount, months: 3, lastDay: "2026-11-15", nextDay: "2026-12-15", lastRecordId: id
+            )
+        }
+        let rent = payment("rent", "UZS", 450_000_000)
+        let netflix = payment("netflix", "USD", 1099)
+        let spotify = payment("spotify", "USD", 599)
+        #expect(RegularPayments.monthlyMinor([rent, netflix, spotify]) == 450_000_000)
+        #expect(RegularPayments.otherCurrencies([rent, netflix, spotify]) == "и ещё 16,98\u{00A0}USD")
+        #expect(RegularPayments.otherCurrencies([rent]) == nil)
+    }
+
     @Test("слово «платёж» по числу")
     func words() {
         #expect(RegularPaymentsView.payments(1) == "платёж")

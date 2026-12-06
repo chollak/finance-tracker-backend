@@ -93,6 +93,8 @@ enum JournalText {
             return "нет связи"
         case .noAnswer?:
             return "сервер не ответил"
+        case .serverError?:
+            return "сервер ответил ошибкой"
         case .busy?, nil:
             if QueueStatus.asksToWait(state, now: now) { return "сервер просит подождать" }
             // Only a 429 with a time leaves `notBefore`, any other answer takes it off: the pause is over, and the

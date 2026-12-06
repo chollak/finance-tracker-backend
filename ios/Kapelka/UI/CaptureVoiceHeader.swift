@@ -46,7 +46,7 @@ struct CaptureVoiceHeader: View {
         .animation(.snappy, value: voice.phase)
     }
 
-    /// The words while listening; once the phrase is written the card says «Услышал: …», and the prompt is back. When
+    /// The words while listening; once the phrase is written the card says «„фраза“», and the prompt is back. When
     /// voice will not work now — the card under it says «Пока — текстом» — the prompt asks for the field, not the
     /// microphone (review of PR #661).
     static func caption(_ phase: VoiceCapture.Phase, transcript: String, problem: VoiceProblem? = nil) -> String {

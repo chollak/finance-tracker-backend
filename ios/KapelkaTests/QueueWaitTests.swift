@@ -18,6 +18,9 @@ struct QueueWaitTests {
             (.failure(.cannotConnectToHost), .noAnswer),
             (.http(500, body: "{}"), .noAnswer),
             (.http(502, body: "Bad Gateway"), .noAnswer),
+            // Kapelka's own error with a code: it answered — «ответил ошибкой», not «не ответил» (UX audit 2026-12-06)
+            (.http(502, body: #"{"success":false,"error":"x","code":"EXTERNAL_SERVICE_ERROR"}"#), .serverError),
+            (.http(500, body: #"{"success":false,"error":"x","code":"CONFIGURATION_ERROR"}"#), .serverError),
             // A Wi-Fi login page: not Kapelka's answer
             (.http(200, body: "<html>login</html>"), .noAnswer),
             (.http(429, body: ServerReply.rateLimited, headers: ["Retry-After": "120"]), .busy),

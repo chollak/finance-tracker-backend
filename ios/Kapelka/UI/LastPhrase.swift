@@ -1,12 +1,12 @@
 import Foundation
 
 /// The card «Последняя фраза» on «Записать» (FT-252, decision 2026-10-31 «отклик на каждое действие»): the way of the
-/// last phrase — «Услышал: …», «Отправляю…» — and what became of each of its records, from the answer the queue kept
+/// last phrase — «„фраза“», «Отправляю…» — and what became of each of its records, from the answer the queue kept
 /// (FT-255). It lives until the next phrase and says the same after a restart: the queue and `LastPhraseMarks` are on
 /// disk. Only phrases: a payment answers with a haptic and a notification (FT-251, FT-253). In place of the queue's line
 /// under the microphone; «Требует внимания» does not repeat its phrase.
 struct LastPhrase: Equatable, Sendable {
-    /// One line under «Услышал: …».
+    /// One line under «„фраза“».
     struct Line: Equatable, Identifiable, Sendable {
         enum Kind: Equatable, Sendable {
             /// On the phone or on its way: «Отправляю…» with a `ProgressView`.
@@ -92,7 +92,7 @@ struct LastPhrase: Equatable, Sendable {
 
     /// The phrase's `clientId`; `nil` while the microphone is still writing it to the phone.
     let id: UUID?
-    /// «Услышал: кофе 25к, такси» — what was said or typed.
+    /// «„кофе 25к, такси“» — what was said or typed.
     let heard: String
     let lines: [Line]
     /// Under the lines: what the card cannot know.
@@ -227,6 +227,8 @@ struct LastPhrase: Equatable, Sendable {
             return card(.offline, "Нет связи — уйдёт, когда появится сеть", sendNow: true)
         case .noAnswer?:
             return card(.noAnswer, "Сервер не ответил — уйдёт позже", sendNow: true)
+        case .serverError?:
+            return card(.noAnswer, "Сервер ответил ошибкой — попробую ещё раз позже", sendNow: true)
         case .busy? where QueueStatus.asksToWait(state, now: context.now):
             // 429 without a time: no pause to wait out, so the queue does not send it by itself — the words of
             // «Отправить очередь» (#543), and «Отправить сейчас» tries now
@@ -335,8 +337,9 @@ struct LastPhrase: Equatable, Sendable {
         return note.isEmpty ? record.category : note
     }
 
+    /// The phrase in quotes: typed and said alike — «Услышал» was untrue of a typed one (UX audit 2026-12-06).
     private static func heard(_ text: String) -> String {
-        "Услышал: \(text)"
+        "«\(text)»"
     }
 
     private init(

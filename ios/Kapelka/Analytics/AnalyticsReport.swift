@@ -76,7 +76,8 @@ struct AnalyticsReport: Equatable, Sendable {
     let insight: Insight?
     let usd: Usd
     let buckets: [Bucket]
-    /// The highest bar of this period and of the whole one before: one scale for both (`ios/UX.md` «Аналитика»).
+    /// The highest bar of this period: the scale fits the bars on screen (`ios/UX.md` «Аналитика»). The period before
+    /// is not drawn, and its highest bar — a month's rent — left a quiet week an empty chart (UX audit 2026-12-06).
     let scaleMinor: Int
 
     /// The operations of an expense category take part in the insight from this many in both periods.
@@ -130,7 +131,6 @@ extension AnalyticsReport {
         }
 
         let buckets = Self.buckets(book, kind: kind, period: period)
-        let previousBuckets = Self.buckets(book, kind: kind, period: period.shifted(-1))
         let usdPresent = now.usdPresent || (comparable && before?.usdPresent == true)
         return AnalyticsReport(
             kind: kind,
@@ -149,7 +149,7 @@ extension AnalyticsReport {
                 source: usdPresent ? book.rate?.source : nil
             ),
             buckets: buckets,
-            scaleMinor: (buckets + previousBuckets).map(\.amountMinor).max() ?? 0
+            scaleMinor: buckets.map(\.amountMinor).max() ?? 0
         )
     }
 

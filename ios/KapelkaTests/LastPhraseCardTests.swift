@@ -123,7 +123,7 @@ struct LastPhraseCardTests {
         #expect(texts(card) == ["Удалено с телефона"])
         await refresh(card, parts)
         #expect(await parts.capture.state().captures.isEmpty)
-        #expect(shown(card)?.heard == "Услышал: кофе 25к")
+        #expect(shown(card)?.heard == "«кофе 25к»")
         #expect(shown(card)?.deletion == nil)
 
         let restarted = await self.card(parts)
@@ -131,7 +131,7 @@ struct LastPhraseCardTests {
 
         _ = try await parts.capture.add("такси 18к")
         await refresh(restarted, parts)
-        #expect(shown(restarted)?.heard == "Услышал: такси 18к")
+        #expect(shown(restarted)?.heard == "«такси 18к»")
     }
 
     @Test("ждёт после таймаута — «Удалено с телефона — она уже уходила на сервер», и после перезапуска (FT-256)")
@@ -304,13 +304,13 @@ struct LastPhraseCardTests {
         _ = try await parts.capture.add("кофе 25к")
         await refresh(card, parts)
 
-        #expect(shown(card)?.heard == "Услышал: кофе 25к")
+        #expect(shown(card)?.heard == "«кофе 25к»")
         #expect(shown(card)?.lines.map(\.kind) == [.sending])
     }
 
     // MARK: Voice
 
-    @Test("голос: «Услышал: …» и «Отправляю…», пока фраза пишется на телефон; ответ сервера — «Записал: …»")
+    @Test("голос: фраза в кавычках и «Отправляю…», пока фраза пишется на телефон; ответ сервера — «Записал: …»")
     func voice() async throws {
         defer { cleanUp() }
         let parts = try await parts(capture: [.http(200, body: CaptureReplyBodies.coffee)])
@@ -335,14 +335,14 @@ struct LastPhraseCardTests {
         #expect(await eventually { await speech.isListening })
         speech.hear("кофе 45")
         #expect(await eventually { @MainActor in voice.phase == .saving })
-        #expect(shownNow()?.heard == "Услышал: кофе 45")
+        #expect(shownNow()?.heard == "«кофе 45»")
         #expect(shownNow()?.lines.map(\.text) == ["Отправляю…"])
 
         gate.open()
         #expect(await eventually { @MainActor in voice.phase == .idle })
         await queue.flush()
         await refresh(card, parts)
-        #expect(shownNow()?.heard == "Услышал: кофе 45")
+        #expect(shownNow()?.heard == "«кофе 45»")
         #expect(shownNow()?.lines.map(\.text) == ["Записал: кофе · Кафе · −45\u{00A0}000\u{00A0}сум · Карта"])
     }
 
@@ -417,7 +417,7 @@ struct LastPhraseCardTests {
 
         let card = await card(parts)
         #expect(await parts.capture.state().wait == nil)
-        #expect(shown(card)?.heard == "Услышал: хлеб 5к")
+        #expect(shown(card)?.heard == "«хлеб 5к»")
         #expect(texts(card) == ["Уйдёт позже"])
         #expect(shown(card)?.offersSendNow == true)
 
@@ -441,7 +441,7 @@ struct LastPhraseCardTests {
         _ = try await parts.capture.add("такси 18к")
         await refresh(card, parts)
 
-        #expect(shown(card)?.heard == "Услышал: такси 18к")
+        #expect(shown(card)?.heard == "«такси 18к»")
         #expect(texts(card) == ["Отправляю…"])
         #expect(shown(card)?.offersSendNow == false)
     }

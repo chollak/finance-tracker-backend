@@ -3,7 +3,7 @@ import Charts
 import SwiftUI
 
 /// The bars of a period (#656, Swift Charts, `ios/UX.md` «Аналитика»): a day of a week or a month, a month of a year,
-/// on one scale with the period before. A finger anywhere over the chart picks the bar under it (`chartXSelection`):
+/// on the scale of its own highest bar. A finger anywhere over the chart picks the bar under it (`chartXSelection`):
 /// its day and amount replace the title, the other bars dim. VoiceOver reads it as an audio graph
 /// (`accessibilityChartDescriptor`).
 struct AnalyticsBarChart: View {

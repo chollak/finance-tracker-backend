@@ -31,6 +31,7 @@ enum StatementFailure: Error, Equatable, Sendable {
         case .later(.offline): "Нет связи с сервером. Сверка по выписке работает только при связи — попробуйте, когда она будет"
         case .later(.noAnswer): "Сервер не ответил — попробуйте ещё раз"
         case .later(.busy): "Сервер просит подождать — попробуйте через минуту"
+        case .later(.serverError): "Сервер ответил ошибкой — попробуйте ещё раз"
         case .unreadable("not_xlsx"?): "Не прочитал: это не файл Excel (xlsx)"
         case .unreadable("too_large"?): "Не прочитал: в файле слишком много строк"
         case .unreadable("unknown_format"?): "Не прочитал: это не выписка TBC и не выгрузка Payme"

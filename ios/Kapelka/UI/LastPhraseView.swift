@@ -152,7 +152,9 @@ private struct LastPhraseLineView: View {
                     Text(line.text)
                         .font(.subheadline.weight(.bold))
                         .foregroundStyle((line.kind == .deleted ? PastelColor.muted : .ink).color)
-                        .strikethrough(line.kind == .deleted)
+                        // A record deleted on the server is struck out; the phrase taken off the phone stays readable:
+                        // «уже уходила на сервер, проверьте „Записи“» says what to do (UX audit 2026-12-06)
+                        .strikethrough(line.kind == .deleted && line.id != LastPhrase.removedLineId)
                         .fixedSize(horizontal: false, vertical: true)
                     if !large {
                         explanation

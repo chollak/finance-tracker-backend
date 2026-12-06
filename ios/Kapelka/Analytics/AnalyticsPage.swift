@@ -72,7 +72,7 @@ struct AnalyticsChartData: Equatable, Sendable {
     /// «По дням», «По месяцам».
     let title: String
     let bars: [Bar]
-    /// The top of the scale: the highest bar of this period and of the one before.
+    /// The top of the scale: the highest bar of this period.
     let scaleMinor: Int
     /// «В среднем 109 200 сум в день».
     let average: String

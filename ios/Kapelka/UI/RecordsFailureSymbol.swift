@@ -8,7 +8,7 @@ extension RecordsFailure {
         case .notConfigured: "gearshape"
         case .signedOut: "person.crop.circle.badge.exclamationmark"
         case .later(.offline): "wifi.slash"
-        case .later(.noAnswer): "clock"
+        case .later(.noAnswer), .later(.serverError): "clock"
         case .later(.busy): "hourglass"
         case .refused: "xmark.circle"
         case .recordGone: "trash"
