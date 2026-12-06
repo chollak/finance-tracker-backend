@@ -1,0 +1,45 @@
+# Команды разработки
+
+> Перенесено из `CLAUDE.md` 2026-12-06, чтобы корневые инструкции агента грузились короче. Текст — как был там.
+
+## Development Commands
+
+**Build and Run:**
+- `npm run build` - Compile TypeScript to JavaScript in `dist/` folder
+- `npm run serve` - Run the compiled application from `dist/index.js`
+- `scripts/live-update.sh` - live instance on the PC only (`~/dev/projects/kapelka-live`, FT-156): refuses off `main` or on a dirty tree, then `git pull --ff-only`, `npm ci`, webapp and server builds, restart of `kapelka.service`, health check
+- `npm run report:quality -- --db=<copy of the DB>` - FT-217 capture quality report: read-only on a `.backup` copy (the live `data/database.sqlite` is refused), counts only; on the PC — `live-instance.md`, «Отчёт о качестве записи (FT-217)»
+- `npm run eval:capture -- [--repeat=3] [--temperature=0] [--schema]` - #307: sends the set of typical phrases (`tests/fixtures/capturePhrases.json`) to the real model with the key from the env and prints how many came out as expected and in which fields the rest differ; costs cents, not a part of `verify` (the same set runs there offline, `tests/capturePhraseSet.test.ts`) — [`capture-phrase-set.md`](../../../docs/knowledge-base/08-development/capture-phrase-set.md)
+
+**Development (Choose one):**
+- `npm run dev:full` - Full-stack development with hot reload
+  - Backend: http://localhost:3000 (API + static files)
+  - Frontend: http://localhost:5173 (React dev server with hot reload)
+  - API calls automatically proxy from frontend to backend
+- `npm run dev:miniapp -- --chat-id=<telegram_chat_id>` - 🚀 **RECOMMENDED for phone/Mini App testing**: starts a Cloudflare quick tunnel, updates local `WEB_APP_URL`, updates the Telegram persistent menu button, builds, and runs `npm run serve`
+- `npm run miniapp:menu -- status --chat-id=<telegram_chat_id>` - safely inspect current `WEB_APP_URL` + Telegram menu button without printing the bot token
+- `npm run miniapp:menu -- set --url=<https_url> --chat-id=<telegram_chat_id>` - update `.env` `WEB_APP_URL` and Telegram menu button for an existing tunnel
+- `npm run dev` - Backend only (serves static production build)
+- `npm run dev:frontend` - Frontend only (requires backend running separately)
+- `npm run dev:backend` - Backend only (same as `npm run dev`)
+
+**Database migrations (FT-090):**
+- `npm run migration:show` - Applied/pending migrations and whether the schema matches the entities
+- `npm run migration:run` - Back up `data/database.sqlite` to `data/backups/`, then apply pending migrations (the app also does this on start)
+- `npm run migration:revert` - Back up, then undo the last migration
+- `npm run sync:new-epoch` - A new `epoch` of the iOS sync (#480): every iPhone loads its copy again — after restoring the database from a backup or moving it (`live-instance.md`); `--db=<file>` for another file
+
+**Testing:**
+- `npm test` - Run Jest tests (located in `tests/` folder)
+- `npm run test:ci` - Jest tests for CI, `verify` and the review sub-chat, on half the cores (`--maxWorkers=50%`): ~75 s instead of ~3.5 min serially. A suite that fails only here shows its real error with `npx jest <file> --runInBand` (troubleshooting.md)
+- `npm run typecheck:tests` - Types of `tests/` and `src/` with one `tsc` (`tsconfig.test.json`, #293): Jest does not check them
+- `npm run typecheck:scripts` - Types of the TypeScript scripts in `scripts/` (`tsconfig.scripts.json`, #297)
+- `npm run analyze` - Run dependency-cruiser (`check:deps`): layer rules and circular imports
+- `npm run lint:webapp` - ESLint over `webapp/` (`webapp/eslint.config.js`); a warning fails it as an error does (`--max-warnings 0`, #296)
+- `npm run verify` - Full pre-commit/pre-push gate: backend build, test types, script types, webapp ESLint, Jest tests (`test:ci`), webapp Vitest tests, webapp build, `check:fonts` and `check:tokens`, architecture checks
+- `ios/scripts/test.sh` - iOS app (FT-177): `xcodebuild test` on the first available iPhone simulator; exit code 2 — the tests did not run (no Xcode or no such simulator). `verify` and CI do not see `ios/`, so a PR that changes anything in `ios/` is not merged without a green run of it, by the development sub-chat and again by the review sub-chat (#323; [`docs/tasks/README.md`](../../../docs/tasks/README.md) «Как проверяем», [`ios/README.md`](../../../ios/README.md))
+- Tests use ts-jest and target Node.js environment; ts-jest only translates each file (`isolatedModules` in `tsconfig.test.json`) and checks no types — a type error in a test fails `typecheck:tests`, not `npm test` (#293)
+
+**Web App (React + Vite):**
+- `npm run install:webapp` - Install webapp dependencies  
+- `npm run build:webapp` - Build React frontend to `public/webapp/`: Vite builds into `public/webapp.next`, which takes the place of `public/webapp` whole only when complete, so a running server never serves a half-written file; a failed build leaves the old one (`scripts/build-webapp.js`, #380)

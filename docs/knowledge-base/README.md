@@ -32,7 +32,9 @@ Finance Tracker Backend — это backend система для управле�
 Как устроена система, модули, паттерны проектирования:
 
 - [**Overview**](01-architecture/overview.md) - Clean Architecture layers, dependency flow
-- [**Modules**](01-architecture/modules.md) - 13 модулей системы, их зависимости
+- [**Modules**](01-architecture/modules.md) - 15 модулей системы, их зависимости; «Кратко: все модули» — сводка
+- [**Principles**](01-architecture/principles.md) - архитектурные решения и принципы (MUST FOLLOW): один источник правды, id vs имена, нормализация на входе, категории
+- [**Project Structure**](01-architecture/project-structure.md) - где что лежит, статика, точки интеграции
 - [**Patterns**](01-architecture/patterns.md) - Repository, DI, Factory, Use Case, Result Pattern
 - [**Runtime / Process Mode**](01-architecture/runtime-process-mode.md) - API/Bot/Worker process-mode decision
 - [**API / Domain Consistency Audit**](01-architecture/api-domain-consistency-audit.md) - FT-018 controller/use-case/API contract audit
@@ -53,6 +55,11 @@ Finance Tracker Backend — это backend система для управле�
 Как работать с проектом:
 
 - [**Quick Start**](08-development/quick-start.md) - Запуск проекта, environment setup
+- [**Commands**](08-development/commands.md) - все npm-команды и скрипты
+- [**Environment**](08-development/environment.md) - переменные окружения и правила env-файлов
+- [**Logging**](08-development/logging.md) - Winston, категории, что никогда не попадает в лог (#269)
+- [**Project State**](08-development/project-state.md) - режим работы, история вех, правила quick capture
+- [**Documentation Rules**](08-development/documentation-rules.md) - когда и что обновлять в документации
 - [**Adding Features**](08-development/adding-features.md) - Как добавлять use cases, endpoints, модули
 - [**Database Guide**](08-development/database-guide.md) - SQLite через TypeORM, миграции
 - [**Troubleshooting**](08-development/troubleshooting.md) - Частые проблемы и решения
