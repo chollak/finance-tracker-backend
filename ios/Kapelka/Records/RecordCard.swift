@@ -84,6 +84,10 @@ final class RecordCard: Identifiable {
     /// Something differs from the record: «Отмена» asks nothing, a swipe down asks «Отменить правки?» (#664).
     var isChanged: Bool { draft != original }
 
+    /// «Повторить сегодня» can be pressed now (#679): not while the card holds unsaved changes — they would be lost
+    /// without a word, and the saved record, not the changes, is what is repeated. They wait for «Готово» or «Отмена».
+    var repeatsNow: Bool { canRepeat && !isChanged }
+
     /// «Готово» saves: a category is chosen after «Расход / Доход».
     var canSave: Bool { draft.categoryId != nil || draft.type == original.type }
 
@@ -291,9 +295,10 @@ final class RecordCard: Identifiable {
         await list.delete(id)
     }
 
-    /// «Повторить сегодня» (#663): the record as it is saved — not the card's unsaved changes — written again today;
-    /// the card closes, «Записано: …» with «Отменить» is on the list's bar.
+    /// «Повторить сегодня» (#663): the record as it is saved written again today; the card closes, «Записано: …» with
+    /// «Отменить» is on the list's bar. Off while the card holds changes (`repeatsNow`).
     func repeatToday() async {
+        guard repeatsNow else { return }
         close()
         await list.repeatRecord(id)
     }

@@ -156,6 +156,7 @@ actor CopySync {
             if let owner = meta.owner, owner != account {
                 // Another account on this phone: nothing of the one before stays (раздел 1)
                 generation = try await store.erase()
+                await discardStaging()
                 await accountChanged(account)
                 meta = CopyMeta()
             }
@@ -193,6 +194,12 @@ actor CopySync {
         }
     }
 
+    /// The file of a full load goes with the copy erased (раздел 1): closed, then removed — one cut short, the app killed
+    /// in the middle, or one running now, which the erase's `generation` stops before its next page (#679).
+    func discardStaging() async {
+        await staging.removeFile()
+    }
+
     /// Everything from 0 into the staging file, then adopted whole. Cut short — the staging file goes, the copy stays.
     private func loadAll(access: RecordsAccess, account: String, generation: Int) async throws -> SyncResult {
         await staging.removeFile()
@@ -202,7 +209,7 @@ actor CopySync {
             return result
         } catch {
             await staging.removeFile()
-            // Erased meanwhile: `erase` took the staging file from under the load — not a failure, nothing is wanted
+            // Erased meanwhile: the staging file went from under the load — not a failure, nothing is wanted
             if await store.generation != generation { return .skipped }
             throw error
         }
@@ -216,7 +223,7 @@ actor CopySync {
             // Erased meanwhile: the pages of the account before are not even loaded
             guard await store.generation == generation else { return .skipped }
             let page = try await client.page(since: cursor, epoch: epoch, limit: pageLimit, access: access)
-            // Erased while the page came: it is not written even into the staging file, which `erase` has just removed
+            // Erased while the page came: it is not written even into the staging file, which goes with the erase
             guard await store.generation == generation else { return .skipped }
             // A cursor of 0 never resets; one that does is not the server of this contract
             guard !page.reset else { throw SyncFailure.later(.noAnswer) }

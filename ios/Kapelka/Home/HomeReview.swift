@@ -115,6 +115,44 @@ protocol ReviewMemory: Sendable {
     func forget(_ id: String)
 }
 
+/// The marks «просмотрено» the edits of a payment hold while they go into the queue (#679). Two edits of one payment at
+/// once: the first marks it, the second finds it marked; should the first fail after the second went in, the mark is
+/// the second's too and stays. It goes only when the edits that placed it all failed.
+struct SeenMarkHolds {
+    private struct Hold {
+        var editing: Int
+        /// The first of these edits marked the payment: it was not looked at before them.
+        let placed: Bool
+        var wentIn: Bool
+    }
+
+    private var holds: [String: Hold] = [:]
+
+    /// An edit of `id` begins; `placed` — it marked the payment looked at just now.
+    mutating func begin(_ id: String, placed: Bool) {
+        if var hold = holds[id] {
+            hold.editing += 1
+            holds[id] = hold
+        } else {
+            holds[id] = Hold(editing: 1, placed: placed, wentIn: false)
+        }
+    }
+
+    /// The edit ended, in the queue or not. `true` — the mark is to go: the last of the edits running together is over,
+    /// they placed it, and none of them went in.
+    mutating func end(_ id: String, wentIn: Bool) -> Bool {
+        guard var hold = holds[id] else { return false }
+        hold.editing -= 1
+        hold.wentIn = hold.wentIn || wentIn
+        guard hold.editing == 0 else {
+            holds[id] = hold
+            return false
+        }
+        holds[id] = nil
+        return hold.placed && !hold.wentIn
+    }
+}
+
 /// `UserDefaults` of the app: ids and a moment, no money and no notes. An array keeps the order the ids came in.
 ///
 /// Read from `UserDefaults` once, then kept in memory (#674): Home asks for it on every read of the copy, on the main

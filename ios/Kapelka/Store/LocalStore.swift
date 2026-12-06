@@ -259,12 +259,12 @@ actor LocalStore {
     }
 
     /// «Выйти» and another account (раздел 1): no row of the user stays, nor the cursor, the `epoch` and the owner.
-    /// `secure_delete` overwrites what is removed, so no amount is left in the file's free pages. A full load cut short
-    /// — the app killed in the middle — leaves its file next to this one: it goes too. The new `generation`.
+    /// `secure_delete` overwrites what is removed, so no amount is left in the file's free pages. The new `generation`.
+    /// The file of a full load next to this one goes through its own store (`CopySync.discardStaging`), which closes it
+    /// first (#679): a load may have it open, and SQLite's file unlinked while open is an API violation.
     @discardableResult
     func erase() throws(StoreError) -> Int {
         generation += 1
-        Self.removeFiles(at: stagingURL)
         let database = try database()
         try database.transaction { () throws(StoreError) in
             for table in StoreSchema.dataTables {
