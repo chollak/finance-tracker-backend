@@ -1,0 +1,228 @@
+#!/usr/bin/env bash
+# Brings a fresh Ubuntu 24.04 droplet to the state the live instance needs (#453), as root. Safe to run again: each step
+# checks before it changes anything. Steps and reasons: docs/knowledge-base/08-development/server.md
+#
+# First run — the droplet's User data (DigitalOcean → Create Droplet → Advanced options), the one place the Tailscale
+# auth key is typed; it never goes to the chat or the repository:
+#
+#   #!/bin/bash
+#   curl -fsSL https://raw.githubusercontent.com/chollak/finance-tracker-backend/main/ops/server/bootstrap.sh \
+#     -o /root/kapelka-bootstrap.sh && TS_AUTHKEY='tskey-auth-…' bash /root/kapelka-bootstrap.sh
+#
+# Later runs — GitHub Actions, ops.yml → bootstrap: the user kapelka may run /usr/local/sbin/kapelka-bootstrap as
+# root, which updates the root-owned copy /opt/kapelka-ops to origin/main and runs this file from there. Code in main is
+# trusted to run as root on the server: main takes only reviewed PRs.
+#
+# What it does: hostname, Tashkent time, packages, 2 GB swap, journald limits, unattended security upgrades with a
+# reboot at 04:30, Tailscale with SSH and tag:kapelka-server, ufw (nothing in from the internet), sshd without
+# passwords, the user kapelka with a narrow sudo, nvm + Node from .nvmrc, the live copy, its build, the systemd units,
+# `tailscale serve`. It never starts kapelka.service: two processes on one bot token conflict (409) while the PC runs —
+# the service starts on the move, `kapelka-ops.sh start`.
+set -euo pipefail
+
+REPO_URL="https://github.com/chollak/finance-tracker-backend.git"
+OPS_DIR="/opt/kapelka-ops"
+KAPELKA_USER="kapelka"
+KAPELKA_HOME="/home/$KAPELKA_USER"
+APP_DIR="$KAPELKA_HOME/kapelka-live"
+HOST_NAME="${KAPELKA_HOSTNAME:-kapelka}"
+TS_TAG="tag:kapelka-server"
+NVM_VERSION="v0.40.3"
+SWAP_FILE="/swapfile"
+SWAP_SIZE="2G"
+
+say() { printf '\nbootstrap: %s\n' "$*"; }
+fail() {
+  printf 'bootstrap: %s\n' "$*" >&2
+  exit 1
+}
+
+[ "$(id -u)" = "0" ] || fail "run as root"
+. /etc/os-release
+[ "${VERSION_ID:-}" = "24.04" ] || say "WARNING: written for Ubuntu 24.04, this is ${PRETTY_NAME:-unknown}"
+
+export DEBIAN_FRONTEND=noninteractive
+
+# Runs the rest from the root-owned clone, so the unit templates and this script come from the same commit of main
+SELF_DIR="$(cd "$(dirname "$0")" && pwd)"
+if [ "$SELF_DIR" != "$OPS_DIR/ops/server" ]; then
+  say "packages for the clone"
+  apt-get update -qq
+  apt-get install -y -qq git ca-certificates curl >/dev/null
+  if [ -d "$OPS_DIR/.git" ]; then
+    git -C "$OPS_DIR" fetch --quiet origin main
+    git -C "$OPS_DIR" reset --quiet --hard origin/main
+  else
+    git clone --quiet --branch main "$REPO_URL" "$OPS_DIR"
+  fi
+  exec bash "$OPS_DIR/ops/server/bootstrap.sh" "$@"
+fi
+
+as_kapelka() {
+  sudo -u "$KAPELKA_USER" -H bash -c "$1"
+}
+
+step_system() {
+  say "hostname $HOST_NAME, time zone Asia/Tashkent"
+  hostnamectl set-hostname "$HOST_NAME"
+  timedatectl set-timezone Asia/Tashkent
+
+  say "packages"
+  apt-get update -qq
+  apt-get install -y -qq git curl ca-certificates build-essential python3 sqlite3 restic jq ufw \
+    unattended-upgrades apt-listchanges >/dev/null
+
+  if [ ! -f "$SWAP_FILE" ]; then
+    say "swap $SWAP_SIZE"
+    fallocate -l "$SWAP_SIZE" "$SWAP_FILE"
+    chmod 600 "$SWAP_FILE"
+    mkswap "$SWAP_FILE" >/dev/null
+    swapon "$SWAP_FILE"
+  fi
+  grep -q "^$SWAP_FILE " /etc/fstab || echo "$SWAP_FILE none swap sw 0 0" >>/etc/fstab
+  echo 'vm.swappiness=10' >/etc/sysctl.d/60-kapelka.conf
+  sysctl -q -p /etc/sysctl.d/60-kapelka.conf
+
+  say "journald: kept across reboots, at most 500 MB"
+  mkdir -p /etc/systemd/journald.conf.d /var/log/journal
+  printf '[Journal]\nStorage=persistent\nSystemMaxUse=500M\n' >/etc/systemd/journald.conf.d/60-kapelka.conf
+  systemctl restart systemd-journald
+
+  say "unattended security upgrades, reboot at 04:30 when one needs it"
+  cat >/etc/apt/apt.conf.d/20auto-upgrades <<'CONF'
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";
+APT::Periodic::AutocleanInterval "7";
+CONF
+  cat >/etc/apt/apt.conf.d/52kapelka-unattended <<'CONF'
+Unattended-Upgrade::Automatic-Reboot "true";
+Unattended-Upgrade::Automatic-Reboot-Time "04:30";
+Unattended-Upgrade::Remove-Unused-Dependencies "true";
+CONF
+  systemctl enable --now unattended-upgrades.service >/dev/null 2>&1 || true
+}
+
+step_tailscale() {
+  if ! command -v tailscale >/dev/null; then
+    say "installing Tailscale"
+    curl -fsSL https://tailscale.com/install.sh | sh >/dev/null
+  fi
+  if tailscale status >/dev/null 2>&1; then
+    tailscale set --ssh --hostname="$HOST_NAME"
+  elif [ -n "${TS_AUTHKEY:-}" ]; then
+    say "joining the tailnet as $HOST_NAME ($TS_TAG)"
+    tailscale up --authkey="$TS_AUTHKEY" --ssh --hostname="$HOST_NAME" --advertise-tags="$TS_TAG"
+  else
+    say "WARNING: not in the tailnet and no TS_AUTHKEY; ufw stays as it is. Run again with TS_AUTHKEY=…"
+    return 1
+  fi
+}
+
+# Only once the server is in the tailnet: ufw closes every port to the internet, SSH included
+step_firewall() {
+  say "ufw: nothing in from the internet, everything from the tailnet"
+  ufw --force default deny incoming >/dev/null
+  ufw --force default allow outgoing >/dev/null
+  ufw allow in on tailscale0 >/dev/null
+  # Tailscale's own port, for direct connections instead of relays
+  ufw allow 41641/udp >/dev/null
+  ufw --force enable >/dev/null
+
+  # Tailscale SSH does not use sshd. sshd stays for an emergency key login over the tailnet only (ufw), no passwords
+  cat >/etc/ssh/sshd_config.d/60-kapelka.conf <<'CONF'
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitRootLogin prohibit-password
+CONF
+  sshd -t && systemctl reload ssh
+}
+
+step_user() {
+  if ! id "$KAPELKA_USER" >/dev/null 2>&1; then
+    say "user $KAPELKA_USER"
+    useradd --create-home --shell /bin/bash "$KAPELKA_USER"
+  fi
+  passwd --lock "$KAPELKA_USER" >/dev/null
+  loginctl enable-linger "$KAPELKA_USER"
+
+  say "sudo for $KAPELKA_USER: the app's services and this bootstrap, nothing else"
+  local sudoers
+  sudoers="$(mktemp)"
+  {
+    echo "Defaults:$KAPELKA_USER !requiretty"
+    for unit in kapelka.service kapelka-backup.service; do
+      for verb in start stop restart reset-failed status is-active enable disable; do
+        echo "$KAPELKA_USER ALL=(root) NOPASSWD: /usr/bin/systemctl $verb $unit"
+        echo "$KAPELKA_USER ALL=(root) NOPASSWD: /usr/bin/systemctl $verb --now $unit"
+      done
+    done
+    echo "$KAPELKA_USER ALL=(root) NOPASSWD: /usr/local/sbin/kapelka-bootstrap"
+  } >"$sudoers"
+  visudo -cf "$sudoers" >/dev/null || fail "the sudoers file does not pass visudo"
+  install -m 440 -o root -g root "$sudoers" /etc/sudoers.d/kapelka
+  rm -f "$sudoers"
+
+  cat >/usr/local/sbin/kapelka-bootstrap <<SCRIPT
+#!/usr/bin/env bash
+# Runs ops/server/bootstrap.sh of origin/main as root (#453); written by bootstrap.sh itself
+set -euo pipefail
+git -C $OPS_DIR fetch --quiet origin main
+git -C $OPS_DIR reset --quiet --hard origin/main
+exec bash $OPS_DIR/ops/server/bootstrap.sh
+SCRIPT
+  chmod 755 /usr/local/sbin/kapelka-bootstrap
+  chown -R root:root "$OPS_DIR"
+}
+
+step_app() {
+  if [ ! -s "$KAPELKA_HOME/.nvm/nvm.sh" ]; then
+    say "nvm $NVM_VERSION"
+    as_kapelka "curl -fsSL https://raw.githubusercontent.com/nvm-sh/nvm/$NVM_VERSION/install.sh | PROFILE=/dev/null bash >/dev/null"
+  fi
+  if [ ! -d "$APP_DIR/.git" ]; then
+    say "the live copy in $APP_DIR"
+    as_kapelka "git clone --quiet --branch main $REPO_URL $APP_DIR"
+  fi
+  say "Node from .nvmrc"
+  as_kapelka "set +u; . ~/.nvm/nvm.sh; cd $APP_DIR && nvm install \"\$(cat .nvmrc)\" >/dev/null"
+  as_kapelka "mkdir -p ~/backups/local ~/.local/state/kapelka ~/.config/kapelka && chmod 700 ~/.config/kapelka"
+  if [ ! -f "$APP_DIR/dist/index.js" ]; then
+    say "first build (npm ci also builds the web app; a few minutes)"
+    as_kapelka "cd $APP_DIR && scripts/nvm-exec.sh npm ci --include=dev >/dev/null && scripts/nvm-exec.sh npm run build >/dev/null"
+    as_kapelka "cd $APP_DIR && git tag --force live-good HEAD >/dev/null"
+  fi
+}
+
+step_units() {
+  say "systemd units"
+  local unit
+  sed -e "s#__USER__#$KAPELKA_USER#g" -e "s#__APP_DIR__#$APP_DIR#g" \
+    "$OPS_DIR/ops/live/kapelka.service" >/etc/systemd/system/kapelka.service
+  for unit in kapelka-backup.service kapelka-backup.timer kapelka-pulse.service kapelka-pulse.timer; do
+    sed -e "s#__USER__#$KAPELKA_USER#g" -e "s#__APP_DIR__#$APP_DIR#g" \
+      "$OPS_DIR/ops/server/$unit" >"/etc/systemd/system/$unit"
+  done
+  systemctl daemon-reload
+  systemctl enable --now kapelka-backup.timer kapelka-pulse.timer >/dev/null 2>&1
+  # kapelka.service is enabled by `kapelka-ops.sh start` on the move, never here
+}
+
+step_serve() {
+  say "tailscale serve: HTTPS on the tailnet name → 127.0.0.1:3000"
+  tailscale serve --bg --https=443 http://127.0.0.1:3000 >/dev/null
+}
+
+main() {
+  step_system
+  step_user
+  step_app
+  step_units
+  if step_tailscale; then
+    step_firewall
+    step_serve
+  fi
+  say "done. .env.local: $([ -f "$APP_DIR/.env.local" ] && echo present || echo 'missing — copy it from the PC (server.md)');" \
+    "kapelka.service: $(systemctl is-enabled kapelka.service 2>/dev/null || echo disabled)"
+}
+
+main "$@"

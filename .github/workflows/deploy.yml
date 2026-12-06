@@ -1,0 +1,66 @@
+name: Deploy
+
+# Каждый мерж в main выкатывается на облачный сервер (#453, решение 2026-12-06): вход по Tailscale (tag:ci →
+# tag:kapelka-server, пользователь kapelka), там `ops/server/kapelka-ops.sh deploy` — live-update.sh, проверка
+# /api/health и автоматический откат на тег live-good, если сборка, миграция или старт не прошли. Сбой или откат —
+# issue с метками board и сервер. Включается переменной репозитория KAPELKA_AUTODEPLOY=true после переезда; до этого
+# только вручную. Журнал публичный: сервер печатает только статусы и счётчики. Подробно —
+# docs/knowledge-base/08-development/server.md
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Один деплой за раз; следующий ждёт, а не отменяет идущий. Из нескольких ждущих GitHub оставляет последний —
+# live-update.sh всё равно берёт свежий main
+concurrency:
+  group: kapelka-deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+  issues: write
+
+jobs:
+  deploy:
+    if: vars.KAPELKA_AUTODEPLOY == 'true' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Connect to the server
+        uses: ./.github/actions/kapelka-server
+        with:
+          client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          audience: ${{ secrets.TS_AUDIENCE }}
+          host: ${{ vars.KAPELKA_HOST || 'kapelka' }}
+
+      - name: Deploy
+        id: deploy
+        run: |
+          set +e
+          ssh kapelka-server "kapelka-live/ops/server/kapelka-ops.sh deploy $GITHUB_SHA"
+          code=$?
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          exit $code
+
+      - name: Report
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CODE: ${{ steps.deploy.outputs.code }}
+        run: |
+          short="${GITHUB_SHA:0:7}"
+          case "$CODE" in
+            2) title="Деплой $short откатан"
+               what="Сборка, миграция или старт не прошли. Сервер сам вернулся на прошлую рабочую сборку (live-good) и работает. Нужно найти причину в коммите $short и исправить следующим PR: следующий мерж вернёт сервер на main." ;;
+            3) title="Деплой $short не откатился — сервер требует внимания"
+               what="Деплой не прошёл, и откат тоже. Служба может быть остановлена. Первое: ops.yml → status; дальше — server.md, «Откат вручную»." ;;
+            *) title="Деплой $short не дошёл до сервера"
+               what="Workflow не смог подключиться к серверу или упал до деплоя. Сервер работает на прежней версии. Проверить Tailscale (сервер в сети?) и ops.yml → status." ;;
+          esac
+          printf '%s\n\nКоммит: %s\n' "$what" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$GITHUB_SHA" > body.md
+          ops/server/report-issue.sh "deploy" "$title" body.md

@@ -1,0 +1,88 @@
+name: Server ops
+
+# Ручные действия на облачном сервере (#453) — фиксированный список, произвольных команд нет. Запускает владелец
+# репозитория или Claude через `gh api …/actions/workflows/ops.yml/dispatches`. Каждое действие — одна команда
+# `ops/server/kapelka-ops.sh`, описание — в её шапке и в docs/knowledge-base/08-development/server.md.
+# Журнал публичный: печатаются только статусы и счётчики.
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Действие
+        required: true
+        type: choice
+        options:
+          - status
+          - check
+          - restart
+          - start
+          - stop
+          - rollback
+          - backup-now
+          - backup-init
+          - restore-test
+          - disk
+          - configure
+          - env-set
+          - web-app-url
+          - bootstrap
+      key:
+        description: "env-set: ключ (ENABLE_TELEGRAM_POLLING, OPENAI_MODEL, WHISPER_MODEL, LOG_LEVEL, …)"
+        required: false
+        default: ""
+      value:
+        description: "env-set: значение (не секрет: буквы, цифры, . _ -)"
+        required: false
+        default: ""
+
+concurrency:
+  group: kapelka-ops
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  ops:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Connect to the server
+        uses: ./.github/actions/kapelka-server
+        with:
+          client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          audience: ${{ secrets.TS_AUDIENCE }}
+          host: ${{ vars.KAPELKA_HOST || 'kapelka' }}
+
+      - name: Configure (secrets over stdin, never printed)
+        if: inputs.action == 'configure'
+        env:
+          HC_PING_URL: ${{ secrets.HC_PING_URL }}
+          HC_BACKUP_PING_URL: ${{ secrets.HC_BACKUP_PING_URL }}
+          RESTIC_REPOSITORY: ${{ secrets.RESTIC_REPOSITORY }}
+          RESTIC_PASSWORD: ${{ secrets.RESTIC_PASSWORD }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.B2_APPLICATION_KEY }}
+        run: |
+          for key in HC_PING_URL HC_BACKUP_PING_URL RESTIC_REPOSITORY RESTIC_PASSWORD AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY; do
+            printf '%s=%s\n' "$key" "${!key}"
+          done | ssh kapelka-server "kapelka-live/ops/server/kapelka-ops.sh configure"
+
+      - name: Run ${{ inputs.action }}
+        if: inputs.action != 'configure'
+        env:
+          ACTION: ${{ inputs.action }}
+          KEY: ${{ inputs.key }}
+          VALUE: ${{ inputs.value }}
+        run: |
+          case "$ACTION" in
+            env-set)
+              [[ "$KEY" =~ ^[A-Z_]{1,40}$ && "$VALUE" =~ ^[A-Za-z0-9._-]{1,64}$ ]] || { echo "::error::bad key or value"; exit 1; }
+              ssh kapelka-server "kapelka-live/ops/server/kapelka-ops.sh env-set $KEY $VALUE" ;;
+            *)
+              ssh kapelka-server "kapelka-live/ops/server/kapelka-ops.sh $ACTION" ;;
+          esac
