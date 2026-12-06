@@ -70,8 +70,9 @@ final class RecordsList {
     /// What the list deleted and gave back — a swipe or the card's «Удалить» (FT-252): the card on «Записать» shows its
     /// phrase's records as deleted, and as written again after «Вернуть».
     @ObservationIgnored var changed: @MainActor (RecordsChange) -> Void = { _ in }
-    /// A record looked at and fixed or confirmed — any edit, «Ок» of «Проверить» (#657): a new payment leaves it.
-    @ObservationIgnored var reviewed: @MainActor (String) -> Void = { _ in }
+    /// Which Apple Pay payments were looked at — an edit, «Ок» of «Проверить» (#657): a new payment leaves it. `nil` —
+    /// none kept.
+    @ObservationIgnored var reviewMemory: (any ReviewMemory)?
 
     private let copy: OfflineCopy
     private let now: @Sendable () -> Date
@@ -564,7 +565,7 @@ final class RecordsList {
     func confirmReview(_ id: String) async {
         guard let record = record(id: id) else { return }
         guard record.needsReview else {
-            reviewed(id)
+            markPaymentSeen(id)
             feedback(.editSaved)
             return
         }
@@ -583,16 +584,28 @@ final class RecordsList {
         return RecordReview.of(record, answer: await answer(record))
     }
 
+    /// Only an Apple Pay payment is kept as looked at (#674): «Проверить» reads nothing else from the memory, and the
+    /// rest would only push payments out of its limit. `true` — marked now, not before.
+    @discardableResult
+    private func markPaymentSeen(_ id: String) -> Bool {
+        guard record(id: id)?.source == HomeReview.applePay else { return false }
+        return reviewMemory?.markSeen(id) ?? false
+    }
+
     /// One edit of a record into the queue: on screen at once. A record gone meanwhile leaves the list with a word on
     /// the bar.
     private func edit(
         _ id: String, _ changes: [EditField: EditValue], seen: [EditField: EditValue] = [:]
     ) async throws(RecordsFailure) {
-        // Before the copy changes: Home's read for the change sees the payment looked at
-        reviewed(id)
+        // Before the copy changes, so Home's read for the change sees the payment looked at; taken back below should
+        // the edit not go: only an edit in the queue counts (#674)
+        let marked = markPaymentSeen(id)
         do {
             try await copy.edit(id, changes, seen: seen)
         } catch {
+            if marked {
+                reviewMemory?.forget(id)
+            }
             let failure = editFailure(error)
             feedback(.editFailed)
             if failure == .recordGone {

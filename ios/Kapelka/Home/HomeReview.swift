@@ -108,53 +108,94 @@ struct ReviewSeen: Codable, Equatable, Sendable {
 protocol ReviewMemory: Sendable {
     /// The memory of `owner`; begins now for an account met for the first time.
     func seen(owner: String, now: Date) -> ReviewSeen
-    /// A payment looked at: «Ок», or an edit of it anywhere.
-    func markSeen(_ id: String)
+    /// An Apple Pay payment looked at: «Ок», or an edit of it anywhere. `true` — it was not looked at before.
+    @discardableResult
+    func markSeen(_ id: String) -> Bool
+    /// An edit marked the payment looked at and then did not go into the queue (#674): it is new again.
+    func forget(_ id: String)
 }
 
 /// `UserDefaults` of the app: ids and a moment, no money and no notes. An array keeps the order the ids came in.
-struct DefaultsReviewMemory: ReviewMemory, @unchecked Sendable {
-    // UserDefaults is thread-safe; the value is one key, written whole
+///
+/// Read from `UserDefaults` once, then kept in memory (#674): Home asks for it on every read of the copy, on the main
+/// thread, and decoding up to `ReviewSeen.limit` ids each time is what a frame cannot afford.
+final class DefaultsReviewMemory: ReviewMemory, @unchecked Sendable {
     private static let key = "homeReview.seen"
 
-    private struct Stored: Codable {
+    private struct Stored: Codable, Sendable {
         let owner: String
         let since: Int
         var ids: [String]
+
+        var seen: ReviewSeen { ReviewSeen(owner: owner, since: since, ids: Set(ids)) }
     }
 
+    /// The memory as last read or written; `nil` — not read yet.
+    private struct Cache: Sendable {
+        var stored: Stored?
+        var seen: ReviewSeen?
+    }
+
+    // UserDefaults is thread-safe; the cache and each write go under the lock, so two writes never interleave
     private let defaults: UserDefaults
+    private let cache = OSAllocatedUnfairLock<Cache?>(initialState: nil)
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
     }
 
     func seen(owner: String, now: Date) -> ReviewSeen {
-        if let stored = read(), stored.owner == owner {
-            return ReviewSeen(owner: owner, since: stored.since, ids: Set(stored.ids))
+        cache.withLock { cache in
+            var current = cache ?? load()
+            defer { cache = current }
+            if let seen = current.seen, seen.owner == owner { return seen }
+            let fresh = Stored(owner: owner, since: Int(now.timeIntervalSince1970), ids: [])
+            current = save(fresh)
+            return fresh.seen
         }
-        let fresh = Stored(owner: owner, since: Int(now.timeIntervalSince1970), ids: [])
-        write(fresh)
-        return ReviewSeen(owner: owner, since: fresh.since, ids: [])
     }
 
-    func markSeen(_ id: String) {
-        guard var stored = read(), !stored.ids.contains(id) else { return }
-        stored.ids.append(id)
-        if stored.ids.count > ReviewSeen.limit {
-            stored.ids.removeFirst(stored.ids.count - ReviewSeen.limit)
+    @discardableResult
+    func markSeen(_ id: String) -> Bool {
+        change { stored in
+            guard !stored.ids.contains(id) else { return false }
+            stored.ids.append(id)
+            if stored.ids.count > ReviewSeen.limit {
+                stored.ids.removeFirst(stored.ids.count - ReviewSeen.limit)
+            }
+            return true
         }
-        write(stored)
     }
 
-    private func read() -> Stored? {
-        defaults.data(forKey: Self.key).flatMap { try? JSONDecoder().decode(Stored.self, from: $0) }
+    func forget(_ id: String) {
+        change { stored in
+            guard let index = stored.ids.firstIndex(of: id) else { return false }
+            stored.ids.remove(at: index)
+            return true
+        }
     }
 
-    private func write(_ stored: Stored) {
+    /// `body` changes the memory of the account read last; `true` — changed, then written.
+    private func change(_ body: @Sendable (inout Stored) -> Bool) -> Bool {
+        cache.withLock { cache in
+            var current = cache ?? load()
+            defer { cache = current }
+            guard var stored = current.stored, body(&stored) else { return false }
+            current = save(stored)
+            return true
+        }
+    }
+
+    private func load() -> Cache {
+        let stored = defaults.data(forKey: Self.key).flatMap { try? JSONDecoder().decode(Stored.self, from: $0) }
+        return Cache(stored: stored, seen: stored?.seen)
+    }
+
+    private func save(_ stored: Stored) -> Cache {
         if let data = try? JSONEncoder().encode(stored) {
             defaults.set(data, forKey: Self.key)
         }
+        return Cache(stored: stored, seen: stored.seen)
     }
 }
 
@@ -177,7 +218,12 @@ final class KeptReviewMemory: ReviewMemory {
         }
     }
 
-    func markSeen(_ id: String) {
-        kept.withLock { $0?.ids.insert(id) }
+    @discardableResult
+    func markSeen(_ id: String) -> Bool {
+        kept.withLock { $0?.ids.insert(id).inserted ?? false }
+    }
+
+    func forget(_ id: String) {
+        kept.withLock { _ = $0?.ids.remove(id) }
     }
 }

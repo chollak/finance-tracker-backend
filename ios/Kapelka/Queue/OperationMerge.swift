@@ -31,8 +31,10 @@ enum OperationMerge {
 /// operations are all gone — then one synchronisation.
 struct QueueCopyHooks: Sendable {
     var operationDone: @Sendable (RecordOperation, OperationOutcome) async -> Void = { _, _ in }
-    /// The records of a sent capture go into the copy; the deletions it returns go into the queue — those of a ready
-    /// record taken back while it may have been on the server (#655, `Capture.undone`).
-    var captured: @Sendable (Capture, CaptureReply) async -> [RecordOperation] = { _, _ in [] }
+    /// The records of a sent capture go into the copy, once the queue has kept the answer.
+    var captured: @Sendable (Capture, CaptureReply) async -> Void = { _, _ in }
+    /// Whose copy it is: the deletions of a ready record taken back while it may have been on the server go with that
+    /// session (#655, `Capture.undone`). `nil` — no copy.
+    var owner: @Sendable () async -> String? = { nil }
     var operationsDrained: @Sendable () async -> Void = {}
 }

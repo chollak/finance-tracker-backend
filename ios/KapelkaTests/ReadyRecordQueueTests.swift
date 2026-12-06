@@ -166,4 +166,130 @@ struct ReadyRecordQueueTests {
 
         #expect(Set(try await harness.copy.records().map(\.id)) == ["srv-1", "rec-1"])
     }
+
+    // MARK: «Отменить» while the request is out (#674)
+
+    /// The coffee answer on the copy's own account, so the copy takes the record in.
+    private static let reply = CaptureReplyBodies.coffee.replacingOccurrences(
+        of: "26da76bc-f575-46c8-74d7-8ffd3e562694", with: CopyFixtures.card
+    )
+
+    @Test("отмена, пока запрос в пути: ответ 200 — одно удаление по часам очереди, запись нигде не считается")
+    func undoWhileSending() async throws {
+        let answer = Gate()
+        let harness = try OfflineHarness(
+            phrases: [.held(answer, .http(200, body: Self.reply))],
+            edits: [Self.offline]
+        )
+        try await harness.seeded()
+        let capture = try await harness.queue.addRecord(Self.coffee)
+
+        async let sending: Void = harness.queue.flush()
+        #expect(await eventually { await harness.queue.state().sendingId == capture.clientId })
+        try await harness.copy.unwrite(capture.clientId)
+        #expect(try await harness.copy.records().map(\.id) == ["rec-1"])
+        harness.queues.clock.advance(by: 90)
+        answer.open()
+        await sending
+
+        let operations = await harness.queue.state().operations
+        #expect(operations.map(\.recordId) == [CaptureReplyBodies.coffeeId])
+        #expect(operations.map(\.action) == [.delete])
+        #expect(operations.map(\.queuedAt) == [harness.queues.clock.now])
+        // The server's record is in the copy, the waiting deletion hides it
+        #expect(try await harness.copy.records().filter { !$0.isDeleted }.map(\.id) == ["rec-1"])
+    }
+
+    @Test("отмена, пока запрос в пути: ответ 400 — ничего не записано, удалять нечего, «Требует внимания» пуст")
+    func undoWhileSendingRefused() async throws {
+        let answer = Gate()
+        let harness = try OfflineHarness(phrases: [.held(answer, .http(400, body: ServerReply.textTooLong))])
+        try await harness.seeded()
+        let capture = try await harness.queue.addRecord(Self.coffee)
+
+        async let sending: Void = harness.queue.flush()
+        #expect(await eventually { await harness.queue.state().sendingId == capture.clientId })
+        try await harness.copy.unwrite(capture.clientId)
+        answer.open()
+        await sending
+
+        let state = await harness.queue.state()
+        #expect(state.captures.map(\.state) == [.rejected])
+        #expect(state.operations.isEmpty)
+        #expect(try await harness.copy.records().map(\.id) == ["rec-1"])
+        #expect(CaptureRow.needingAttention(state.captures, sendingId: nil, now: Date(), calendar: .current).isEmpty)
+    }
+
+    @Test("ответ и удаление отменённого чипа — одна запись файла очереди: копия ещё не тронута, а удаление уже на диске")
+    func deletionKeptWithAnswer() async throws {
+        let harness = try QueueHarness(transport: FakeTransport([.failure(.timedOut), .http(200, body: Self.reply)]))
+        let copyWrite = Gate()
+        let queue = harness.makeQueue(hooks: QueueCopyHooks(
+            captured: { _, _ in try? await copyWrite.wait() },
+            owner: { TestSettings.account }
+        ))
+        let capture = try await queue.addRecord(Self.coffee)
+        await queue.flush()
+        #expect(try await queue.takeBack(capture.clientId) == .afterSending)
+
+        async let sending: Void = queue.flush()
+        // Killed here: the file already holds the answer with its deletion
+        #expect(await eventually { (try? harness.store.load().operations.count) == 1 })
+        let onDisk = try harness.store.load()
+        #expect(onDisk.captures.map(\.state) == [.sent])
+        #expect(onDisk.operations.map(\.recordId) == [CaptureReplyBodies.coffeeId])
+        #expect(onDisk.operations.map(\.owner) == [TestSettings.account])
+        copyWrite.open()
+        await sending
+    }
+
+    @Test("отменённый чип «не уходит» — не в «Требует внимания» и не в «Не уходит: N»; при запуске снова в очереди")
+    func undoneStuckHiddenAndRevived() async throws {
+        let harness = try QueueHarness()
+        var state = QueueState()
+        var capture = Capture(
+            clientId: UUID(), text: Self.coffee.line, capturedAt: harness.clock.now, timeZoneIdentifier: "Asia/Tashkent",
+            record: Self.coffee
+        )
+        capture.state = .stuck
+        capture.undone = true
+        capture.internalErrors = CaptureQueue.internalErrorLimit
+        capture.mayBeOnServer = true
+        state.captures = [capture]
+        try harness.store.save(state)
+
+        #expect(CaptureRow.needingAttention(state.captures, sendingId: nil, now: Date(), calendar: .current).isEmpty)
+        #expect(QueueStatus.afterSending(state, configured: true, now: Date()) == "Всё отправлено")
+
+        let queue = harness.makeQueue()
+        let revived = try #require(await queue.state().captures.first)
+        #expect(revived.state == .pending)
+        #expect(revived.internalErrors == 0)
+        #expect(revived.undone)
+    }
+
+    @Test("таймаут, отмена без сети, ещё раз без сети, потом сеть: один повтор, одно удаление")
+    func undoOfflineThenNetwork() async throws {
+        let harness = try OfflineHarness(
+            phrases: [.failure(.timedOut), .failure(.notConnectedToInternet), .http(200, body: Self.reply)],
+            edits: [Self.offline]
+        )
+        try await harness.seeded()
+        let capture = try await harness.queue.addRecord(Self.coffee)
+        await harness.queue.flush()
+        try await harness.copy.unwrite(capture.clientId)
+
+        await harness.queue.flush()
+        #expect(await harness.queue.state().captures.map(\.undone) == [true])
+        #expect(await harness.queue.state().operations.isEmpty)
+        #expect(try await harness.copy.records().map(\.id) == ["rec-1"])
+
+        await harness.queue.flush()
+        #expect(await harness.queue.state().operations.map(\.recordId) == [CaptureReplyBodies.coffeeId])
+        #expect(try await harness.copy.records().filter { !$0.isDeleted }.map(\.id) == ["rec-1"])
+
+        // A second «Отменить» of the same chip changes nothing
+        try await harness.copy.unwrite(capture.clientId)
+        #expect(await harness.queue.state().operations.count == 1)
+    }
 }
