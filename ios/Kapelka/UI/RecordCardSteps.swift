@@ -110,7 +110,7 @@ private struct RecordAmountStep: View {
 
 /// «Категория расхода» / «Категория дохода» (board «Карточка · выбор категории»): the visible categories of the type with
 /// their colour, each subcategory under its parent (#711), the chosen one checked. A tap chooses and goes back.
-/// «Новая категория» on top adds one — a subcategory too — and chooses it.
+/// «Новая категория» on top pushes the form; what it adds — a subcategory too — is chosen.
 private struct RecordCategoryStep: View {
     let card: RecordCard
     let back: () -> Void
@@ -178,17 +178,24 @@ private struct RecordCategoryStep: View {
         .background(PastelColor.background.color.ignoresSafeArea())
         .navigationTitle(card.draft.type == .expense ? "Категория расхода" : "Категория дохода")
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(isPresented: $adding) {
+        .navigationDestination(isPresented: $adding) {
             if let addCategory {
-                NewCategorySheet(
-                    type: card.draft.type,
-                    categories: card.allCategories,
-                    parentId: card.category.flatMap { $0.parentId ?? ($0.isOther ? nil : $0.id) },
-                    add: addCategory
-                ) { category in
-                    card.took(category)
-                    choose(category.id)
+                ScrollView {
+                    NewCategoryForm(
+                        type: card.draft.type,
+                        categories: card.allCategories,
+                        parentId: card.category.flatMap { $0.parentId ?? ($0.isOther ? nil : $0.id) },
+                        add: addCategory
+                    ) { category in
+                        card.took(category)
+                        adding = false
+                        choose(category.id)
+                    }
+                    .padding(16)
                 }
+                .background(PastelColor.background.color.ignoresSafeArea())
+                .navigationTitle("Новая категория")
+                .navigationBarTitleDisplayMode(.inline)
             }
         }
     }

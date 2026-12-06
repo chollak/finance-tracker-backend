@@ -61,6 +61,16 @@ struct StatementQuestionSheet: View {
                     case .record?:
                         StatementLabel(text: question.type == .income ? "Категория дохода" : "Категория расхода")
                         categories
+                        if adding, let addCategory {
+                            NewCategoryForm(type: question.type, categories: allCategories, add: addCategory) { category in
+                                if book.category(category.id) == nil, !newCategories.contains(where: { $0.id == category.id }) {
+                                    newCategories.append(category)
+                                }
+                                added(category)
+                                choice.categoryId = category.id
+                                adding = false
+                            }
+                        }
                     case .move?:
                         StatementLabel(text: question.operation.isCredit ? "С какого счёта" : "На какой счёт")
                         accounts(selected: choice.otherAccountId, except: question.accountId) { choice.otherAccountId = $0 }
@@ -101,17 +111,6 @@ struct StatementQuestionSheet: View {
         .background(PastelColor.background.color.ignoresSafeArea())
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
-        .sheet(isPresented: $adding) {
-            if let addCategory {
-                NewCategorySheet(type: question.type, categories: allCategories, add: addCategory) { category in
-                    if book.category(category.id) == nil, !newCategories.contains(where: { $0.id == category.id }) {
-                        newCategories.append(category)
-                    }
-                    added(category)
-                    choice.categoryId = category.id
-                }
-            }
-        }
     }
 
     private var heading: some View {
@@ -222,7 +221,7 @@ struct StatementQuestionSheet: View {
             }
             if addCategory != nil {
                 Button {
-                    adding = true
+                    adding.toggle()
                 } label: {
                     VStack(spacing: 2) {
                         Image(systemName: "plus").font(.footnote.weight(.heavy))

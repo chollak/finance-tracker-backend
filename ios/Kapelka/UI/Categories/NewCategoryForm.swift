@@ -5,10 +5,11 @@ extension EnvironmentValues {
     @Entry var addCategory: CategoryAdder? = nil
 }
 
-/// «Новая категория» (#711): the name, and «Внутри» — a top-level category it goes inside («Семья → Жена»), or none. The
-/// name of a category the user already has chooses that one instead. «Добавить» sends at once; the screen that opened it
-/// chooses what comes back.
-struct NewCategorySheet: View {
+/// «Новая категория» (#711): the name, and «Внутри категории» — a top-level category it goes inside («Семья → Жена»),
+/// or none. The name of a category the user already has chooses that one instead. «Добавить» sends at once; the screen
+/// that shows it chooses what comes back. Shown inside the sheet that asks — pushed in the record card, unfolded in the
+/// statement's sheet — never as a sheet over a sheet (`ios/UX.md`).
+struct NewCategoryForm: View {
     let type: Record.Kind
     /// Every category of the user, for the parents and for a name already taken.
     let categories: [CopyCategory]
@@ -20,7 +21,6 @@ struct NewCategorySheet: View {
     @State private var busy = false
     @State private var problem: String?
     @FocusState private var focused: Bool
-    @Environment(\.dismiss) private var dismiss
 
     init(type: Record.Kind, categories: [CopyCategory], parentId: String? = nil, add: @escaping CategoryAdder,
          done: @escaping (CopyCategory) -> Void) {
@@ -37,66 +37,48 @@ struct NewCategorySheet: View {
     private var cleaned: String? { NewCategory.clean(name) }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    TextField(type == .expense ? "Например, Жена" : "Например, Аренда", text: $name)
-                        .font(.title3.weight(.bold))
-                        .foregroundStyle(PastelColor.ink.color)
-                        .focused($focused)
-                        .submitLabel(.done)
-                        .onSubmit(save)
-                        .padding(.horizontal, 16)
-                        .frame(minHeight: 52)
-                        .background(PastelColor.card.color, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                        .accessibilityLabel("Название")
-                    if !parents.isEmpty {
-                        Text("Внутри категории")
-                            .font(.footnote.weight(.bold))
-                            .foregroundStyle(PastelColor.muted.color)
-                        FlowChips(items: [nil] + parents.map(Optional.some), selected: parentId) { parent in
-                            parentId = parent?.id
-                        }
-                        Text(parentId == nil
-                             ? "Отдельная категория"
-                             : "Подкатегория: в аналитике — своя строка, в выборе — под родителем")
-                            .font(.footnote)
-                            .foregroundStyle(PastelColor.muted.color)
-                    }
-                    if let problem {
-                        Text(problem)
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(.red)
-                    }
-                }
-                .padding(16)
-            }
-            .safeAreaInset(edge: .bottom) {
-                Button(busy ? "Добавляю…" : "Добавить", action: save)
-                    .buttonStyle(.pastelPrimary)
-                    .disabled(cleaned == nil || busy)
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 8)
-            }
-            .background(PastelColor.background.color.ignoresSafeArea())
-            .navigationTitle(type == .expense ? "Новая категория расхода" : "Новая категория дохода")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Отмена") { dismiss() }
+        VStack(alignment: .leading, spacing: 12) {
+            TextField(type == .expense ? "Название, например «Жена»" : "Название, например «Аренда»", text: $name)
+                .font(.body.weight(.bold))
+                .foregroundStyle(PastelColor.ink.color)
+                .focused($focused)
+                .submitLabel(.done)
+                .onSubmit(save)
+                .padding(.horizontal, 16)
+                .frame(minHeight: 52)
+                .background(PastelColor.card.color, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .accessibilityLabel("Название новой категории")
+            if !parents.isEmpty {
+                Text("Внутри категории")
+                    .font(.footnote.weight(.bold))
+                    .foregroundStyle(PastelColor.muted.color)
+                FlowChips(items: [nil] + parents.map(Optional.some), selected: parentId) { parent in
+                    parentId = parent?.id
                 }
             }
+            if let problem {
+                Text(problem)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.red)
+            }
+            Button(busy ? "Добавляю…" : addTitle, action: save)
+                .buttonStyle(.pastelPrimary)
+                .disabled(cleaned == nil || busy)
         }
-        .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
         .onAppear { focused = true }
+    }
+
+    /// «Добавить» or «Добавить в «Семья»».
+    private var addTitle: String {
+        guard let parent = parents.first(where: { $0.id == parentId }) else { return "Добавить" }
+        return "Добавить в «\(parent.name)»"
     }
 
     private func save() {
         guard let name = cleaned, !busy else { return }
         if let same = NewCategory.existing(named: name, type: type, in: categories) {
             // Already there: chosen, not added twice
-            finish(same)
+            done(same)
             return
         }
         let parent = parents.first { $0.id == parentId }
@@ -110,15 +92,10 @@ struct NewCategorySheet: View {
             let result = await add(category)
             busy = false
             switch result {
-            case let .success(added): finish(added)
+            case let .success(added): done(added)
             case let .failure(failure): problem = "Не добавил: \(failure.reason)"
             }
         }
-    }
-
-    private func finish(_ category: CopyCategory) {
-        done(category)
-        dismiss()
     }
 }
 
