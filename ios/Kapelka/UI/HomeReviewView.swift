@@ -48,6 +48,12 @@ struct HomeReviewScreen: View {
     /// Without it (the screenshots) a tap and the menu do nothing.
     var records: RecordsList?
     var confirm: ((String) async -> Void)?
+    /// Wallet cards with no account on this phone (#715): their payments come with «!» until linked.
+    var unlinkedCards: [String] = []
+    /// «Связать»: the settings, where «Карты → счета» are.
+    var openSettings: (() -> Void)?
+
+    @State private var confirmingAll = false
 
     var body: some View {
         List {
@@ -60,10 +66,16 @@ struct HomeReviewScreen: View {
                         .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
                 }
             }
+            if review.hasGuessedAccounts, let openSettings {
+                Section {
+                    UnlinkedCardsNote(cards: unlinkedCards, link: openSettings)
+                }
+                .listRowBackground(PastelColor.pastel("butter").color)
+            }
             ForEach(review.days) { day in
                 Section {
                     ForEach(day.rows) { row in
-                        HomeReviewRow(row: row, records: records, confirm: confirm)
+                        HomeReviewRow(row: row, reason: review.reasons[row.id], records: records, confirm: confirm)
                     }
                 } header: {
                     Text(verbatim: day.title)
@@ -88,12 +100,63 @@ struct HomeReviewScreen: View {
         .animation(.snappy, value: review)
         .navigationTitle(HomeReview.title)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if let confirm, review.count > 1 {
+                ToolbarItem(placement: .topBarTrailing) {
+                    // «Ок всё» (#715): one after another, as one swipe each would
+                    Button(confirmingAll ? "Подтверждаю…" : "Ок всё") {
+                        let ids = review.days.flatMap(\.rows).map(\.id)
+                        confirmingAll = true
+                        Task {
+                            for id in ids { await confirm(id) }
+                            confirmingAll = false
+                        }
+                    }
+                    .fontWeight(.bold)
+                    .disabled(confirmingAll)
+                }
+            }
+        }
+    }
+}
+
+/// Over the list when a payment's account was guessed (#715): why, and the way out — link the card once.
+private struct UnlinkedCardsNote: View {
+    let cards: [String]
+    let link: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(PastelColor.pastelInk.color)
+            Text("Оплаты по ней идут на счёт по умолчанию с «!». Выберите счёт для карты — и новые оплаты перестанут сюда попадать.")
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(PastelColor.pastelInk.color)
+            Button("Связать карту со счётом", action: link)
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(PastelColor.onPrimary.color)
+                .padding(.horizontal, 16)
+                .frame(minHeight: 44)
+                .background(PastelColor.primary.color, in: Capsule())
+                .buttonStyle(.plain)
+        }
+        .padding(.vertical, 8)
+    }
+
+    private var title: String {
+        switch cards.count {
+        case 0: "Карта не связана со счётом"
+        case 1: "Карта «\(cards[0])» не связана со счётом"
+        default: "Карты \(cards.map { "«\($0)»" }.joined(separator: ", ")) не связаны со счётом"
+        }
     }
 }
 
 /// A row of «Проверить»: the row of «Записи» with «Ок» in front.
 private struct HomeReviewRow: View {
     let row: RecordRow
+    var reason: HomeReview.Reason?
     let records: RecordsList?
     let confirm: ((String) async -> Void)?
 
@@ -101,7 +164,18 @@ private struct HomeReviewRow: View {
         Button {
             records?.openCard(for: row.id, place: .home)
         } label: {
-            RecordLineView(line: row.line)
+            VStack(alignment: .leading, spacing: 0) {
+                RecordLineView(line: row.line)
+                if let reason {
+                    // Why it is here (#715), under the row, in the words of the cause
+                    Text(reason.text)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(reason.isQuestion ? Color.orange : PastelColor.muted.color)
+                        .padding(.leading, 52)
+                        .padding(.bottom, 10)
+                        .padding(.top, -4)
+                }
+            }
         }
         .buttonStyle(.plain)
         .accessibilityHint("Изменить запись")
