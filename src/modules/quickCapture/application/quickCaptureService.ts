@@ -125,6 +125,7 @@ export class QuickCaptureService {
       category: '',
       categoryId: request.categoryId,
       description: request.note,
+      ...(request.merchant ? { merchant: request.merchant } : {}),
       amount: request.amountMinor / 100,
       amountMinor: request.amountMinor,
       currency: request.currency,
@@ -143,7 +144,7 @@ export class QuickCaptureService {
 
     const result = buildResult(request.note, IOS_SOURCE, [capturedFromRecord({ ...transaction, id: written.data })], []);
     // The note and the amount are the user's data: only their shape is logged
-    logger.info('Ready record captured', { type: request.type, currency: request.currency, hasNote: request.note.length > 0, account: Boolean(request.accountId) });
+    logger.info('Ready record captured', { type: request.type, currency: request.currency, hasNote: request.note.length > 0, hasMerchant: Boolean(request.merchant), account: Boolean(request.accountId) });
     return result;
   }
 

@@ -103,6 +103,18 @@ private struct RecordCardForm: View {
                         .foregroundStyle(.red)
                 }
             }
+            if card.canRepeat {
+                Section {
+                    // The saved record is repeated, not the changes on the card: with them it waits for «Готово»
+                    Button {
+                        Task { await card.repeatToday() }
+                    } label: {
+                        Label("Повторить сегодня", systemImage: "plus.square.on.square")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .disabled(card.isChanged)
+                }
+            }
             Section {
                 Button(role: .destructive) {
                     Task { await card.delete() }

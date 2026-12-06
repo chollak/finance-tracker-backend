@@ -66,8 +66,8 @@ export interface PaymentCaptureRequest {
   capturedAt?: Date;
 }
 
-/** How long the strings of a ready record may be: the ids the phone takes from its copy, the note. */
-export const READY_RECORD_LIMITS = { id: 64, note: 200 } as const;
+/** How long the strings of a ready record may be: the ids the phone takes from its copy, the note, the merchant. */
+export const READY_RECORD_LIMITS = { id: 64, note: 200, merchant: 200 } as const;
 
 /**
  * A record the iOS app sends ready (#655): a quick chip of a frequent expense, «Повторить» (#663). Every field is the
@@ -84,6 +84,8 @@ export interface ReadyRecordCaptureRequest {
   categoryId: string;
   /** May be empty. */
   note: string;
+  /** The merchant of the record «Повторить» repeats (#663): «KORZINKA 24» of an Apple Pay payment. */
+  merchant?: string;
   /** None: the default account of the currency. */
   accountId?: string;
   /** Required: the phone's queue repeats the record until it gets an answer. */

@@ -201,13 +201,15 @@ private struct PaymentBody: Encodable {
 
 struct PaymentNotSendable: Error {}
 
-/// The fields of a ready record (`docs/QUICK_CAPTURE_API.md`, «Ready records», #655). A `nil` account is not sent.
+/// The fields of a ready record (`docs/QUICK_CAPTURE_API.md`, «Ready records», #655). A `nil` account or merchant is
+/// not sent.
 private struct ReadyRecordBody: Encodable {
     let amountMinor: Int
     let currency: String
     let type: String
     let categoryId: String
     let note: String
+    let merchant: String?
     let accountId: String?
     let clientId: String
     let capturedAt: String
@@ -218,6 +220,7 @@ private struct ReadyRecordBody: Encodable {
         type = record.type.rawValue
         categoryId = record.categoryId
         note = record.note
+        merchant = record.merchant
         accountId = record.accountId
         clientId = capture.clientId.uuidString.lowercased()
         capturedAt = CapturedAt.string(capture)
