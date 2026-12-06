@@ -10,7 +10,8 @@ enum QueueStatus {
         let pending = pendingCount(state)
         if pending > 0 { return "В очереди: \(pending) — \(whyLater(state, now: now))" }
         // Not sent by itself: «Всё отправлено» would hide it (#610)
-        let stuck = state.captures.count { $0.state == .stuck }
+        // A chip taken back is on no screen to be sent again or taken off (#674)
+        let stuck = state.captures.count { $0.state == .stuck && !$0.undone }
         return stuck > 0 ? "Не уходит: \(stuck) — отправьте ещё раз или уберите в «Записать…»" : "Всё отправлено"
     }
 

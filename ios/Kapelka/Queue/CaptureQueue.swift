@@ -70,7 +70,7 @@ actor CaptureQueue {
         self.waitForRetry = waitForRetry
         self.onPass = onPass
         self.joined = joined
-        let loaded = try? store.load()
+        let loaded = (try? store.load()).map(Self.revivingUndone)
         current = loaded ?? QueueState()
         reported = current
         isLoaded = loaded != nil
@@ -397,6 +397,8 @@ actor CaptureQueue {
                 let generation = settingsGeneration
                 markSending(capture.clientId)
                 let outcome = await sender.send(capture)
+                // Read while the chip still counts as sending: «Отменить» meanwhile marks it undone, not removed (#674)
+                let owner = Self.mayDelete(capture, outcome) ? await hooks.owner() : nil
                 markSending(nil)
                 // Cut short by `cancelSending()`: not the server's answer, so not an attempt
                 if Task.isCancelled, case let .retryLater(_, wait, mayBeOnServer) = outcome {
@@ -406,14 +408,10 @@ actor CaptureQueue {
                 answered = answered || Self.isAnswer(outcome)
                 // Refused with the settings of before: the next round goes with the new ones
                 if outcome == .tokenRefused, generation != settingsGeneration { continue }
-                let goOn = apply(outcome, to: capture.clientId)
+                let goOn = apply(outcome, to: capture.clientId, owner: owner)
                 if case let .sent(reply) = outcome {
-                    // As it is now: taken back while its request was out, its records are deleted (#655)
                     let sent = current.captures.first { $0.clientId == capture.clientId } ?? capture
-                    let deletions = await hooks.captured(sent, reply)
-                    for deletion in deletions {
-                        _ = try? addOperation(deletion)
-                    }
+                    await hooks.captured(sent, reply)
                 }
                 guard goOn else { break passing }
             case let .operation(operation):
@@ -501,7 +499,7 @@ actor CaptureQueue {
     private func loadIfNeeded() -> Bool {
         guard !isLoaded else { return true }
         do {
-            let loaded = try store.load()
+            let loaded = Self.revivingUndone(try store.load())
             isLoaded = true
             reported = loaded
             publish(loaded)
@@ -590,8 +588,34 @@ actor CaptureQueue {
         publish(next)
     }
 
+    /// Only a ready record's answer may need deletions (#655): only then is the copy's owner read.
+    private static func mayDelete(_ capture: Capture, _ outcome: SendOutcome) -> Bool {
+        guard capture.record != nil, case .sent = outcome else { return false }
+        return true
+    }
+
+    /// A ready record taken back while the server may have written it (#655, `Capture.undone`): its answer's records
+    /// are deleted, as a swipe deletes them. They go into the same state as the answer, so one write of the file holds
+    /// both and no moment between them can lose the deletion (#674). Without a copy's owner there is no session to
+    /// delete with.
+    private func deletingUndone(
+        _ capture: Capture, _ reply: CaptureReply, owner: String?, in state: QueueState
+    ) -> QueueState {
+        guard capture.undone else { return state }
+        guard let owner else {
+            Self.logger.error("Undone chip written, no copy's owner to delete it with")
+            return state
+        }
+        var next = state
+        for record in reply.liveRecords {
+            let deletion = RecordOperation(id: UUID(), recordId: record.id, owner: owner, action: .delete, queuedAt: now())
+            next.operations = OperationMerge.adding(deletion, to: next.operations, sending: next.sendingOperationId)
+        }
+        return next
+    }
+
     /// Records the outcome; `true` when the pass may go on with the next record.
-    private func apply(_ outcome: SendOutcome, to clientId: UUID) -> Bool {
+    private func apply(_ outcome: SendOutcome, to clientId: UUID, owner: String? = nil) -> Bool {
         guard let index = current.captures.firstIndex(where: { $0.clientId == clientId }) else { return true }
         var next = current
         var capture = next.captures[index]
@@ -646,8 +670,24 @@ actor CaptureQueue {
             goOn = false
         }
         next.captures[index] = capture
+        if case let .sent(reply) = outcome {
+            next = deletingUndone(capture, reply, owner: owner, in: next)
+        }
+        // A failed write leaves the file as before the answer: after a restart the chip goes again with its
+        // `clientId`, and the repeated answer brings its deletions again
         persist(Self.trimmed(next))
         return goOn
+    }
+
+    /// A chip taken back that does not go (#674) is on no screen — «Требует внимания» leaves it out — so nobody would
+    /// send it again: each launch gives it its tries anew, until its answer brings the deletion.
+    private static func revivingUndone(_ state: QueueState) -> QueueState {
+        var next = state
+        for index in next.captures.indices where next.captures[index].undone && next.captures[index].state == .stuck {
+            next.captures[index].state = .pending
+            next.captures[index].internalErrors = 0
+        }
+        return next
     }
 
     private static func trimmed(_ state: QueueState) -> QueueState {

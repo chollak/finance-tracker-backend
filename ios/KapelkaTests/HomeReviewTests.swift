@@ -121,7 +121,7 @@ struct HomeReviewTests {
         let list = harness.makeList()
         await list.reload()
         let memory = KeptReviewMemory(since: 0)
-        list.reviewed = { memory.markSeen($0) }
+        list.reviewMemory = memory
         let home = HomeModel(copy: harness.copy, memory: MemoryBalanceCheck(), review: memory, now: { [now = Self.now] in now })
         await home.reload()
         return (harness, list, home, memory)
@@ -168,6 +168,63 @@ struct HomeReviewTests {
         await home.reload()
 
         #expect(review(home)?.days.flatMap(\.rows).map(\.id) == ["rec-unsure"])
+    }
+
+    @Test("«Ок» не прошёл — строка возвращается в «Проверить» (#674)")
+    func failedConfirmComesBack() async throws {
+        let (harness, _, home, _) = try await seeded()
+        defer { withExtendedLifetime(harness) {} }
+
+        // The confirmation changes nothing, as an edit that did not go into the queue
+        await home.confirmReview("rec-pay", by: { _ in })
+
+        #expect(review(home)?.days.flatMap(\.rows).map(\.id).sorted() == ["rec-pay", "rec-unsure"])
+    }
+
+    @Test("в память «просмотрено» попадают только оплаты Apple Pay (#674)")
+    func onlyPaymentsRemembered() async throws {
+        let (harness, list, _, memory) = try await seeded()
+        defer { withExtendedLifetime(harness) {} }
+
+        try await list.update("rec-plain", [.description: .string("хлеб")])
+        await list.confirmReview("rec-unsure")
+        try await list.update("rec-pay", [.description: .string("молоко")])
+
+        #expect(memory.seen(owner: CopyFixtures.owner, now: Self.now).ids == ["rec-pay"])
+    }
+
+    @Test("правка оплаты не легла в очередь — оплата не отмечена просмотренной (#674)")
+    func failedEditForgotten() async throws {
+        let (harness, list, _, memory) = try await seeded()
+        defer { withExtendedLifetime(harness) {} }
+        // The queue's file cannot be written: a folder with a file in it stands in its place
+        let file = harness.queues.store.fileURL
+        try? FileManager.default.removeItem(at: file)
+        try FileManager.default.createDirectory(at: file, withIntermediateDirectories: false)
+        try Data("x".utf8).write(to: file.appending(path: "blocker"))
+
+        await #expect(throws: RecordsFailure.self) {
+            try await list.update("rec-pay", [.description: .string("молоко")])
+        }
+
+        #expect(memory.seen(owner: CopyFixtures.owner, now: Self.now).ids.isEmpty)
+    }
+
+    @Test("память читается из UserDefaults один раз: дальше — из кэша (#674)")
+    func memoryCached() throws {
+        let defaults = try #require(UserDefaults(suiteName: "674-review-\(UUID())"))
+        let memory = DefaultsReviewMemory(defaults: defaults)
+        _ = memory.seen(owner: "1", now: Self.now)
+        memory.markSeen("pay-1")
+
+        // Changed behind its back: the memory goes on with what it holds, and writes it whole on the next change
+        defaults.removeObject(forKey: "homeReview.seen")
+        #expect(memory.seen(owner: "1", now: Self.now).ids == ["pay-1"])
+
+        memory.markSeen("pay-2")
+        memory.forget("pay-1")
+        let again = DefaultsReviewMemory(defaults: defaults)
+        #expect(again.seen(owner: "1", now: Self.now.addingTimeInterval(60)).ids == ["pay-2"])
     }
 
     @Test("категория из меню снимает «?» тем же PUT; у записи без «?» поле не шлётся")
