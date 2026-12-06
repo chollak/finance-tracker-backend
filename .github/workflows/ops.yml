@@ -23,6 +23,7 @@ on:
           - backup-init
           - restore-test
           - disk
+          - metrics
           - configure
           - env-set
           - web-app-url

@@ -6,12 +6,13 @@ import { startTelegramBot, TelegramBotHandle } from './delivery/messaging/telegr
 import { createModules } from './appModules';
 import { AppConfig } from './shared/infrastructure/config/appConfig';
 import { ConfigurationError } from './shared/domain/errors/AppError';
-import { initializeDatabases, closeDatabase } from './shared/infrastructure/database/database.config';
+import { initializeDatabases, closeDatabase, AppDataSource } from './shared/infrastructure/database/database.config';
 import { createLogger, LogCategory } from './shared/infrastructure/logging';
 import { registerLoggerFactory } from './shared/application/logging';
 import { BOT_STOP_GRACE_MS, closeHttpServer, createGracefulShutdown } from './delivery/runtime/gracefulShutdown';
 import { createBotFailureHandler } from './delivery/runtime/botFailurePolicy';
 import { flushErrorTracking, startErrorTracking } from './shared/infrastructure/observability/errorTracking';
+import { startMetrics } from './shared/infrastructure/metrics/startMetrics';
 
 // Register infrastructure logger for application layer use
 // This is the composition root - where we wire up dependencies
@@ -54,6 +55,8 @@ async function startApplication() {
     
     // Initialize database first: the app's connection and its migrations, then the read-only one of sync (#480)
     await initializeDatabases();
+    // Counters of calls, failures and answers, and the morning digest to the admins (#703)
+    const metrics = startMetrics(AppDataSource);
 
     const { categoryModule, accountModule, fxModule, transactionModule, voiceModule, quickCaptureModule, userModule, subscriptionModule, botMessageModule, notificationModule, exportModule, authModule, auditModule, syncModule, statementImportModule } = createModules();
     // Tombstones of the iOS app's copy older than 90 days (#480)
@@ -91,6 +94,8 @@ async function startApplication() {
         closeHttpServer: () => closeHttpServer(server),
         // The statement commit's own connection (#626), then the app's two
         closeDatabase: async () => {
+          // The counters in memory first: they are written to the database (#703)
+          await metrics.stop();
           await statementImportModule.close();
           await closeDatabase();
         },
