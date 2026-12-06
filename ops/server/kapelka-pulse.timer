@@ -1,0 +1,11 @@
+# Starts kapelka-pulse.service every 5 minutes (#453).
+
+[Unit]
+Description=Kapelka pulse every 5 minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+
+[Install]
+WantedBy=timers.target

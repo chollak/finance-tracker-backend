@@ -7,6 +7,7 @@
 **Build and Run:**
 - `npm run build` - Compile TypeScript to JavaScript in `dist/` folder
 - `npm run serve` - Run the compiled application from `dist/index.js`
+- `ops/server/kapelka-ops.sh <action>` - the cloud server (#453), called by `deploy.yml` / `ops.yml` / `health.yml` over Tailscale; Claude runs it only through `gh api …/actions/workflows/ops.yml/dispatches` (`server.md`)
 - `scripts/live-update.sh` - live instance on the PC only (`~/dev/projects/kapelka-live`, FT-156): refuses off `main` or on a dirty tree, then `git pull --ff-only`, `npm ci`, webapp and server builds, restart of `kapelka.service`, health check
 - `npm run report:quality -- --db=<copy of the DB>` - FT-217 capture quality report: read-only on a `.backup` copy (the live `data/database.sqlite` is refused), counts only; on the PC — `live-instance.md`, «Отчёт о качестве записи (FT-217)»
 - `npm run eval:capture -- [--repeat=3] [--temperature=0] [--schema]` - #307: sends the set of typical phrases (`tests/fixtures/capturePhrases.json`) to the real model with the key from the env and prints how many came out as expected and in which fields the rest differ; costs cents, not a part of `verify` (the same set runs there offline, `tests/capturePhraseSet.test.ts`) — [`capture-phrase-set.md`](../../../docs/knowledge-base/08-development/capture-phrase-set.md)

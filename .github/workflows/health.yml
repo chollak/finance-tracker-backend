@@ -1,0 +1,78 @@
+name: Server health
+
+# Обход облачного сервера (#453): каждый час — служба, /api/health, бот, ветка, диск, свежесть бэкапа вне сервера;
+# по воскресеньям — ещё восстановление последнего бэкапа на пустую копию и сверка счётчиков. Проблема — issue с
+# метками board и сервер (одна открытая на вид проблемы, дальше комментарии). Быстрые падения ловит пульс
+# healthchecks.io раз в 5 минут, этот обход — остальное. Включается переменной KAPELKA_SERVER_READY=true.
+# Журнал публичный: только статусы и счётчики. Подробно — docs/knowledge-base/08-development/server.md
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+    # Воскресенье, 06:43 по Ташкенту
+    - cron: '43 1 * * 0'
+  workflow_dispatch:
+
+concurrency:
+  group: kapelka-health
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+  issues: write
+
+jobs:
+  health:
+    if: vars.KAPELKA_SERVER_READY == 'true' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Connect to the server
+        id: connect
+        uses: ./.github/actions/kapelka-server
+        with:
+          client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          audience: ${{ secrets.TS_AUDIENCE }}
+          host: ${{ vars.KAPELKA_HOST || 'kapelka' }}
+
+      - name: Check
+        id: check
+        run: |
+          # A deploy may be restarting the service right now: one more try after two minutes
+          if ! ssh kapelka-server "kapelka-live/ops/server/kapelka-ops.sh check" > check.txt 2>&1; then
+            sleep 120
+            ssh kapelka-server "kapelka-live/ops/server/kapelka-ops.sh check" > check.txt 2>&1 || { cat check.txt; exit 1; }
+          fi
+          cat check.txt
+
+      - name: Restore test
+        id: restore
+        if: github.event.schedule == '43 1 * * 0'
+        run: ssh kapelka-server "kapelka-live/ops/server/kapelka-ops.sh restore-test" 2>&1 | tee restore.txt; exit "${PIPESTATUS[0]}"
+
+      - name: Report unreachable server
+        if: failure() && steps.connect.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          printf '%s\n' "GitHub Actions не смог зайти на сервер по Tailscale. Сервер выключен, вне сети или сломан Tailscale. Пульс healthchecks.io скажет то же письмом. Первое: панель DigitalOcean (сервер запущен?), админка Tailscale (сервер в сети?)." > body.md
+          ops/server/report-issue.sh "unreachable" "Сервер недоступен из GitHub Actions" body.md
+
+      - name: Report failed check
+        if: failure() && steps.check.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          { echo "Проверка сервера нашла проблемы:"; echo; echo '```'; cat check.txt; echo '```'; } > body.md
+          ops/server/report-issue.sh "check" "Сервер: проверка не прошла" body.md
+
+      - name: Report failed restore test
+        if: failure() && steps.restore.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          { echo "Еженедельное восстановление бэкапа не прошло:"; echo; echo '```'; cat restore.txt; echo '```'; } > body.md
+          ops/server/report-issue.sh "restore" "Сервер: бэкап не восстанавливается" body.md
