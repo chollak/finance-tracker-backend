@@ -136,6 +136,21 @@ describe('every change is one patch of the saved record', () => {
     expect(chooseCategory(sheet(), 'c-cafe').patch).toBeNull();
   });
 
+  it('another category takes «?» off in the same patch (#676, as the iOS card); the same one leaves it', () => {
+    const asked = sheet({ needsReview: true });
+
+    expect(chooseCategory(asked, 'c-pr').patch).toEqual({ categoryId: 'c-pr', needsReview: false });
+    expect(chooseCategory(asked, 'c-pr').state.record.needsReview).toBe(false);
+    expect(chooseCategory(asked, 'c-cafe').patch).toBeNull();
+    expect(chooseCategory(asked, 'c-cafe').state.record.needsReview).toBe(true);
+  });
+
+  it('a new type with its category takes «?» off too (#676)', () => {
+    const chosen = chooseCategory(chooseType(sheet({ needsReview: true }), 'income'), 'c-zp');
+
+    expect(chosen.patch).toEqual({ type: 'income', categoryId: 'c-zp', semanticType: 'income', needsReview: false });
+  });
+
   it('the date, the note (trimmed, may be cleared), the amount', () => {
     expect(chooseDate(sheet(), '2026-10-14').patch).toEqual({ date: '2026-10-14' });
     expect(chooseDate(sheet(), '2026-10-13').patch).toBeNull();

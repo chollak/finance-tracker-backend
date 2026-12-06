@@ -47,6 +47,8 @@ export interface SheetRecord {
   date: LocalDate;
   /** The note (`description`), trimmed. */
   note: string;
+  /** «?»: the record waits for a check («Проверить»); a category chosen by hand answers it (#676). */
+  needsReview: boolean;
 }
 
 export interface SheetState {
@@ -106,6 +108,7 @@ export function sheetRecordFrom(record: Transaction, categories: readonly Catego
     accountId: record.accountId ?? null,
     date: recordDay(record.date),
     note: (record.description ?? '').trim(),
+    needsReview: record.needsReview ?? false,
   };
 }
 
@@ -133,17 +136,21 @@ export function cancelTypeChange(state: SheetState): SheetState {
   return { ...withRecord(state, state.typeChange), typeChange: null };
 }
 
-/** A category; after «Расход / Доход» it saves the new type with it, and the meaning of the record follows. */
+/**
+ * A category; after «Расход / Доход» it saves the new type with it, and the meaning of the record follows. Another
+ * category takes «?» off in the same patch (#676, as the iOS card); the same one changes nothing.
+ */
 export function chooseCategory(state: SheetState, categoryId: string): SheetChange {
   const { record } = state;
+  const answered = record.needsReview ? { needsReview: false as const } : {};
   if (state.typeChange) {
     return {
-      state: { ...withRecord(state, { categoryId }), typeChange: null },
-      patch: { type: record.type, categoryId, semanticType: record.type },
+      state: { ...withRecord(state, { categoryId, needsReview: false }), typeChange: null },
+      patch: { type: record.type, categoryId, semanticType: record.type, ...answered },
     };
   }
   if (categoryId === record.categoryId) return { state, patch: null };
-  return { state: withRecord(state, { categoryId }), patch: { categoryId } };
+  return { state: withRecord(state, { categoryId, needsReview: false }), patch: { categoryId, ...answered } };
 }
 
 /**

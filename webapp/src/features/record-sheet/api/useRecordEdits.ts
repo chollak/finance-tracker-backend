@@ -210,6 +210,8 @@ export function useRecordEdits(id: string, loaded: SheetState | null, context: S
     const { patch } = chooseCategoryOf(state, categoryId);
     if (!patch) return;
     const previous = state.record.categoryId;
+    // «Отменить» puts «?» back with the category the pick took it off with (#676)
+    const undoPatch = previous ? { categoryId: previous, ...(state.record.needsReview ? { needsReview: true } : {}) } : null;
     try {
       await patchTransaction(queryClient, { id, userId, patch });
     } catch (error) {
@@ -220,9 +222,7 @@ export function useRecordEdits(id: string, loaded: SheetState | null, context: S
     showUndoToast({
       kind: 'changed',
       ...categoryChangedToast(previous, categoryId, context),
-      ...(previous
-        ? { undo: async () => void (await patchTransaction(queryClient, { id, userId, patch: { categoryId: previous } })) }
-        : {}),
+      ...(undoPatch ? { undo: async () => void (await patchTransaction(queryClient, { id, userId, patch: undoPatch })) } : {}),
     });
   };
 
