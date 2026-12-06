@@ -1,0 +1,41 @@
+name: iOS
+
+# Every test of the iOS app Kapelka on a PR that changes ios/ (#690): `npm run verify` and verify.yml do not see the
+# folder. The same `ios/scripts/test.sh` as on the Mac, on GitHub's macOS runner with Xcode 27 — free for a public
+# repository. The review then runs only the suites the PR touches (`ios/scripts/affected-tests.sh`) and the merge
+# waits for this check: docs/tasks/README.md, «Как проверяем», пункт 6.
+
+on:
+  pull_request:
+    paths:
+      - 'ios/**'
+      - '.github/workflows/ios.yml'
+  workflow_dispatch:
+
+# A new push to the same PR cancels the run still going
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      # The Xcode the project is kept with (LastUpgradeCheck 2710); the runner's default may move on
+      - name: Select Xcode 27.1
+        run: sudo xcode-select -s /Applications/Xcode_27.1.app
+
+      - name: Xcode and simulators
+        run: |
+          xcodebuild -version
+          xcrun simctl list devices available | grep -E '^-- iOS|iPhone' | head -20
+
+      # The first iPhone of the runner, as on the Mac; the script makes a simulator of its own from it
+      - name: Test
+        run: ios/scripts/test.sh
