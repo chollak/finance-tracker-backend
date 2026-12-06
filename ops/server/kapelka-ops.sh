@@ -11,6 +11,7 @@
 #   ops/server/kapelka-ops.sh configure      KEY=VALUE lines of ops.env on stdin (secrets of the backup and pulse)
 #   ops/server/kapelka-ops.sh env-set KEY VALUE   one non-secret setting in .env.local (an allow-list)
 #   ops/server/kapelka-ops.sh web-app-url    WEB_APP_URL and the bot's menu button from this server's tailnet name
+#   ops/server/kapelka-ops.sh metrics        the app's counters of the last 8 days (#703): `day name value`, numbers only
 #   ops/server/kapelka-ops.sh disk | pulse | bootstrap
 #
 # Everything it prints lands in the public Actions log: statuses and counters only. Never the journal, never a value
@@ -394,6 +395,13 @@ action_restore_test() {
   say "restored $(basename "$restored"): integrity ok, records $copy_count (live now $live_count)"
 }
 
+# The counters of metrics_daily (#703): names and numbers only — calls, failures, answers by class, records by source
+action_metrics() {
+  sqlite3 -init /dev/null -separator ' ' "file:$DATABASE?mode=ro" \
+    "SELECT day, name, value FROM metrics_daily WHERE day >= date('now', '+5 hours', '-7 days') ORDER BY day, name;" \
+    2>/dev/null </dev/null || fail "metrics: the table is not readable (not migrated yet?)"
+}
+
 action_disk() {
   df -h --output=size,used,avail,pcent "$APP_DIR" | sed 's/^/  /'
   du -sh data "$LOCAL_BACKUPS" 2>/dev/null | sed 's/^/  /' || true
@@ -439,6 +447,7 @@ main() {
     env-set) action_env_set "$@" ;;
     web-app-url) action_web_app_url ;;
     disk) action_disk ;;
+    metrics) action_metrics ;;
     pulse) action_pulse ;;
     bootstrap) sudo -n /usr/local/sbin/kapelka-bootstrap ;;
     *) fail "unknown action '${action}'. See the header of this script" ;;

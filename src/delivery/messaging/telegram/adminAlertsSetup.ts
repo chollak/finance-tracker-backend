@@ -2,6 +2,7 @@ import type { Telegram } from 'telegraf';
 import { parseTelegramIds } from '../../../shared/domain/access/telegramAccess';
 import { createLogger, LogCategory, setErrorSink } from '../../../shared/infrastructure/logging';
 import { AdminAlerts } from '../../../shared/infrastructure/logging/adminAlerts';
+import { getMetrics } from '../../../shared/application/metrics';
 
 const logger = createLogger(LogCategory.TELEGRAM);
 
@@ -26,6 +27,7 @@ export function startAdminAlerts(
       for (const chat of admins) {
         await telegram.sendMessage(chat, text, { link_preview_options: { is_disabled: true } });
       }
+      getMetrics().count('alerts.sent');
     },
     onSendFailed: error =>
       logger.warn('Admin alert not sent', { reason: error instanceof Error ? error.message : String(error) }),

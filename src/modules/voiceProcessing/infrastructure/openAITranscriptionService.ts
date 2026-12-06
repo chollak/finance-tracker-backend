@@ -15,6 +15,7 @@ import { AnalysisContext, buildCategoryPrompt, buildExpenseCategoryPrompt } from
 import { ItemWithoutAmount } from '../domain/processedTransaction';
 import { normalizeSemanticType } from '../../transaction/domain/transactionSemanticType';
 import { createLogger, LogCategory } from '../../../shared/infrastructure/logging';
+import { getMetrics, timed } from '../../../shared/application/metrics';
 import { addDaysToDateOnly, todayDateOnly, weekdayOfDateOnly } from '../../../shared/domain/dates/dateOnly';
 import { AiAnswerMoney, aiAnswerMoney, aiAnswerType } from '../domain/aiAnswer';
 
@@ -87,10 +88,18 @@ export class OpenAITranscriptionService implements TranscriptionService {
     });
   }
 
+  /** A chat completion, counted (#703): calls, failures, time and tokens — never the messages or the answer. */
+  private async chat(body: OpenAI.Chat.ChatCompletionCreateParamsNonStreaming): Promise<OpenAI.Chat.ChatCompletion> {
+    const response = await timed('openai.chat', () => this.openai.chat.completions.create(body));
+    getMetrics().count('openai.chat.tokens', response.usage?.total_tokens ?? 0);
+    return response;
+  }
+
   async transcribe(filePath: string): Promise<string> {
     try {
       const fileStream = fs.createReadStream(filePath);
-      const response = await this.openai.audio.transcriptions.create(
+      // Calls, failures and time counted (#703)
+      const response = await timed('openai.transcribe', () => this.openai.audio.transcriptions.create(
         {
           model: AppConfig.WHISPER_MODEL,
           file: fileStream,
@@ -100,7 +109,7 @@ export class OpenAITranscriptionService implements TranscriptionService {
         },
         // No retry (FT-145): the file goes up as a stream, which cannot be sent a second time
         { maxRetries: 0 }
-      );
+      ));
       return response.text;
     } catch (error) {
       throw ErrorFactory.externalService(
@@ -138,7 +147,7 @@ export class OpenAITranscriptionService implements TranscriptionService {
         { role: 'user', content: text },
       ];
 
-      const response = await this.openai.chat.completions.create({
+      const response = await this.chat({
         model: AppConfig.OPENAI_MODEL,
         messages,
         response_format: { type: 'json_object' },
@@ -172,7 +181,7 @@ export class OpenAITranscriptionService implements TranscriptionService {
         prompts.USER_MERCHANT_CATEGORY(buildExpenseCategoryPrompt(context.categories)),
         context.presetNames
       );
-      const response = await this.openai.chat.completions.create({
+      const response = await this.chat({
         model: AppConfig.OPENAI_MODEL,
         messages: [
           { role: 'system', content: prompts.SYSTEM_MERCHANT_CATEGORY },

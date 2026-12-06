@@ -48,3 +48,14 @@ To follow one request: `journalctl -u kapelka | grep <requestId>`.
 A crash (`uncaughtException`, `unhandledRejection`) is an `error` line first; the process exits 1 two and a half seconds later, after the alert and the tracker had their moment — systemd starts it again.
 
 Because of these sinks an `error` line is an alarm: a refusal the user caused (a validation error, a 4xx) is a `warn`, as `handleControllerError` writes it.
+
+## Counters and the morning digest (#703)
+
+Counters of what happens, numbers only (never a phrase, an amount or a category of a record). The port is `MetricsRecorder` (`shared/domain/ports/Metrics.ts`); application code takes it from `getMetrics()` (`shared/application/metrics`, a registry like the logger's; nothing registered — nothing counted, as in most tests) and wraps an outside call in `timed(name, call)`, which counts `<name>.calls`, `<name>.errors` and `<name>.ms`.
+
+- Kept by `DailyMetrics` (`shared/infrastructure/metrics/`): in memory by day (Tashkent) and name, added to the table `metrics_daily (day, name, value)` every minute and on shutdown.
+- Counted now: `openai.chat.*` and `openai.chat.tokens`, `openai.transcribe.*`, `http.2xx…5xx` (requestLogger), `errors.total` and `errors.<category>` (an error sink), `alerts.sent`; the digest adds `records.<source>`, `records.total` and `capture.leftovers` from the tables for the day it reports.
+- **Morning digest** (`dailyDigest.ts`, started by `startMetrics` in `src/index.ts`): at 09:00 Tashkent, to `ADMIN_TELEGRAM_IDS` through the Bot API — yesterday against the week's average, a count over twice the average marked. Once a day: the day's `digest.sent` row is written before sending. Off with `ADMIN_ALERTS=off`.
+- **From the cloud:** `ops.yml` → `metrics` prints the last 8 days of the table (`kapelka-ops.sh metrics`).
+
+A new counter: `getMetrics().count('area.thing')` or `timed('service.call', …)`, and a line in `digestText()` if it belongs in the digest.

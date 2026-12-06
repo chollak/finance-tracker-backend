@@ -54,6 +54,7 @@ tailnet как эфемерный узел `tag:ci` через **workload identi
 | `env-set` | одна несекретная настройка `.env.local` из списка (`ENABLE_TELEGRAM_POLLING`, `OPENAI_MODEL`, `WHISPER_MODEL`, `LOG_LEVEL`, `FREE_LIMITS_ENABLED`, `OPENAI_TIMEOUT_MS`, `OPENAI_MAX_RETRIES`, `ADMIN_ALERTS`); потом `restart` |
 | `web-app-url` | `WEB_APP_URL` и кнопка меню бота по имени сервера в tailnet (адрес не печатается); потом `restart` |
 | `disk` | место на диске, размер `data/` и локальных бэкапов |
+| `metrics` | счётчики приложения за 8 дней из `metrics_daily` (#703): `день имя значение`, только числа — так Claude видит, что происходит, из облака |
 | `bootstrap` | повторить `bootstrap.sh` из свежего `main` |
 
 ## Деплой и откат

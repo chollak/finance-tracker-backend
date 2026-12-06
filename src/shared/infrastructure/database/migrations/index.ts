@@ -24,6 +24,7 @@ import { AppSignatures1762800000000 } from './1762800000000-AppSignatures';
 import { SyncSeq1762900000000 } from './1762900000000-SyncSeq';
 import { StatementImports1763000000000 } from './1763000000000-StatementImports';
 import { CaptureLeftovers1763100000000 } from './1763100000000-CaptureLeftovers';
+import { MetricsDaily1763200000000 } from './1763200000000-MetricsDaily';
 
 /**
  * Every schema change is a migration listed here, in order. Classes are listed explicitly instead of
@@ -56,4 +57,5 @@ export const MIGRATIONS = [
   SyncSeq1762900000000,
   StatementImports1763000000000,
   CaptureLeftovers1763100000000,
+  MetricsDaily1763200000000,
 ];
