@@ -541,6 +541,7 @@ repeats and `capturedAt` rules as a phrase and a payment; the records are `ios_s
 | `accountId` | optional | The user's account; without it the default account of the currency. |
 | `clientId` | required | As for a payment: the queue repeats the record until it gets an answer. |
 | `capturedAt` | optional | The moment of the tap; the record is dated by its day (FT-175). |
+| `date` | optional | `YYYY-MM-DD` (#720): the record's day, over `capturedAt` and without its limits — a part of a record split on the phone keeps that record's day. |
 
 `needsReview` is `false`: nothing was assumed. The answer is the same `QuickCaptureResult` as a phrase's (`status:
 saved`, `text` — the note); a repeat of a `clientId` answers with the record the first one wrote, `repeated: true`.

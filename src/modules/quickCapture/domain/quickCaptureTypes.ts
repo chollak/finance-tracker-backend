@@ -92,6 +92,11 @@ export interface ReadyRecordCaptureRequest {
   clientId: string;
   /** When it was tapped, by the phone; the record is dated by its day (FT-175). */
   capturedAt?: Date;
+  /**
+   * `YYYY-MM-DD`: the day the record is for, over `capturedAt` — a part of a record split on the phone keeps the
+   * record's day (#720), however long ago it was.
+   */
+  date?: string;
 }
 
 /** Port to the transaction module: the records a capture with this client id created (FT-106). */

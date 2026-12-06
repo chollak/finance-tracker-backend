@@ -113,6 +113,11 @@ private struct RecordCardForm: View {
                             .frame(maxWidth: .infinity)
                     }
                     .disabled(!card.repeatsNow)
+                    // Several categories in one payment (#720): «Продукты» and «Дом» of one receipt
+                    NavigationLink(value: RecordCard.Step.split) {
+                        Label("Разделить на категории", systemImage: "square.split.2x1")
+                    }
+                    .disabled(!card.repeatsNow)
                 }
             }
             Section {

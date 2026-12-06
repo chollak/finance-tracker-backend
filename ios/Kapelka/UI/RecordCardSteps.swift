@@ -14,6 +14,7 @@ struct RecordCardStepView: View {
         case .account: RecordAccountStep(card: card, back: back)
         case .date: RecordDateStep(card: card, back: back)
         case .note: RecordNoteStep(card: card, back: back)
+        case .split: RecordSplitStep(card: card)
         }
     }
 
@@ -340,5 +341,91 @@ private struct RecordNoteStep: View {
     private func done() {
         card.setNote(text)
         back()
+    }
+}
+
+/// «Разделить на категории» (#720): parts with a category and an amount each; the record keeps the rest in its own
+/// category. «Разделить» writes the parts as records of the record's day and account.
+private struct RecordSplitStep: View {
+    let card: RecordCard
+
+    private struct Part: Identifiable {
+        let id = UUID()
+        var categoryId: String?
+        var typed = ""
+    }
+
+    @State private var parts = [Part()]
+    @State private var busy = false
+
+    private var currency: String { card.draft.currency }
+    private func minor(_ part: Part) -> Int? { AmountEntry.minor(part.typed, currency: currency) }
+    private var taken: Int { parts.compactMap(minor).reduce(0, +) }
+    private var rest: Int { card.record.amountMinor - taken }
+    private var ready: Bool {
+        !busy && rest > 0 && parts.allSatisfy { $0.categoryId != nil && (minor($0) ?? 0) > 0 }
+    }
+
+    var body: some View {
+        List {
+            Section {
+                HStack {
+                    Text("Останется в «\(card.category?.name ?? "Категория")»")
+                        .foregroundStyle(PastelColor.ink.color)
+                    Spacer()
+                    Text(MoneyText.format(minor: max(rest, 0), currency: currency))
+                        .font(.body.weight(.bold).monospacedDigit())
+                        .foregroundStyle(rest > 0 ? PastelColor.ink.color : .red)
+                }
+            } footer: {
+                Text("Из \(MoneyText.format(minor: card.record.amountMinor, currency: currency)). Каждая часть станет отдельной записью того же дня и счёта.")
+            }
+            ForEach($parts) { $part in
+                Section {
+                    Picker("Категория", selection: $part.categoryId) {
+                        Text("Выберите").tag(String?.none)
+                        ForEach(CategoryTree.rows(card.categories.filter { !$0.isHidden })) { row in
+                            Text(row.parentName.map { "\($0) · \(row.category.name)" } ?? row.category.name)
+                                .tag(Optional(row.id))
+                        }
+                    }
+                    TextField("Сумма", text: Binding(
+                        get: { part.typed },
+                        set: { part.typed = AmountEntry.formatted($0, currency: currency) }
+                    ))
+                    .keyboardType(currency == "UZS" ? .numberPad : .decimalPad)
+                    .font(.body.weight(.bold).monospacedDigit())
+                }
+            }
+            .onDelete { parts.remove(atOffsets: $0) }
+            Section {
+                Button {
+                    parts.append(Part())
+                } label: {
+                    Label("Ещё часть", systemImage: "plus")
+                }
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(PastelColor.background.color.ignoresSafeArea())
+        .navigationTitle("Разделить")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Разделить") {
+                    let split = parts.compactMap { part -> SplitPart? in
+                        guard let categoryId = part.categoryId, let amount = minor(part) else { return nil }
+                        return SplitPart(categoryId: categoryId, amountMinor: amount)
+                    }
+                    busy = true
+                    Task {
+                        _ = await card.split(split)
+                        busy = false
+                    }
+                }
+                .fontWeight(.bold)
+                .disabled(!ready)
+            }
+        }
     }
 }

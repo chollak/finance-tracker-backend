@@ -18,6 +18,9 @@ struct ReadyRecord: Codable, Equatable, Sendable {
     /// The merchant of the record «Повторить» repeats (#663): «KORZINKA 24» of an Apple Pay payment. A chip has none;
     /// a capture queued before #663 reads without it.
     var merchant: String? = nil
+    /// `YYYY-MM-DD`: the record's day, sent as `date` (#720) — a part of a split record keeps the record's day. `nil` —
+    /// the day of the tap.
+    var date: String? = nil
 
     /// «Кофе · 25 000 сум»: the note, else the merchant, else the category, and the amount without a sign.
     var line: String {
@@ -73,7 +76,7 @@ enum ReadyRecordsOverlay {
             return CopyRecord(
                 id: CopyRecord.queuedId(capture.clientId), amountMinor: record.amountMinor, type: record.type,
                 semanticType: record.type.rawValue, needsReview: false, description: record.note,
-                date: TashkentDay.of(capture.capturedAt), merchant: record.merchant, categoryId: record.categoryId,
+                date: record.date ?? TashkentDay.of(capture.capturedAt), merchant: record.merchant, categoryId: record.categoryId,
                 accountId: record.accountId, currency: record.currency, source: "ios_shortcut",
                 clientId: capture.clientId.uuidString.lowercased(), isArchived: false, createdAt: moment,
                 updatedAt: moment, deletedAt: nil, seq: 0

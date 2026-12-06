@@ -36,7 +36,8 @@ struct AnalyticsView: View {
                 refresh: { await analyticsModel().refresh() },
                 category: { key in await analyticsModel().category(key) },
                 openSettings: openSettings,
-                openCapture: openCapture
+                openCapture: openCapture,
+                regular: { [copy = model.services.copy] in await RegularPaymentsSource.read(copy) }
             ),
             records: model.records
         )
@@ -73,6 +74,8 @@ struct AnalyticsActions {
     var category: (String) async -> AnalyticsCategoryPage? = { _ in nil }
     var openSettings: () -> Void = {}
     var openCapture: () -> Void = {}
+    /// «Регулярные платежи» (#719); none in the screenshots.
+    var regular: (() async -> [RegularPayment])?
 }
 
 /// Analytics as it is drawn, from its state alone: the screenshots of the boards take it without the app's services.
@@ -100,6 +103,15 @@ struct AnalyticsScreen: View {
             .navigationTitle("Аналитика")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                if let regular = actions.regular {
+                    ToolbarItem(placement: .topBarLeading) {
+                        NavigationLink {
+                            RegularPaymentsView(load: regular, records: records)
+                        } label: {
+                            Label("Регулярные платежи", systemImage: "repeat")
+                        }
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     SettingsButton(action: actions.openSettings)
                 }

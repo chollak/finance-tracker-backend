@@ -510,6 +510,40 @@ final class RecordsList {
         }
     }
 
+    /// «Разделить» (#720): the record keeps what is left in its category; each part becomes a record of its own on the
+    /// record's day, account, note and merchant — through the queue, as «Повторить». `false` — nothing was changed.
+    func split(_ id: String, parts: [SplitPart]) async -> Bool {
+        guard let stored = history.all[id], let base = repeated(id), !parts.isEmpty else { return false }
+        let rest = stored.amountMinor - parts.reduce(0) { $0 + $1.amountMinor }
+        guard rest > 0, parts.allSatisfy({ $0.amountMinor > 0 }) else { return false }
+        do {
+            // As the card's own change of the amount: what the copy showed goes as seen
+            let seen = record(id: id)?.seenValues ?? [.amountMinor: .int(stored.amountMinor)]
+            try await edit(id, [.amountMinor: .int(rest)], seen: seen)
+        } catch {
+            bar.takeOver()
+            bar.say("Не разделил: \(error.reason)")
+            feedback(.editFailed)
+            return false
+        }
+        var written = 0
+        for part in parts {
+            let name = history.categories.first { $0.id == part.categoryId }?.name ?? base.categoryName
+            let ready = ReadyRecord(
+                amountMinor: part.amountMinor, currency: base.currency, type: base.type, categoryId: part.categoryId,
+                note: base.note, accountId: base.accountId, categoryName: name, merchant: base.merchant,
+                date: String(stored.date.prefix(10))
+            )
+            if (try? await copy.write(ready)) != nil { written += 1 }
+        }
+        feedback(written == parts.count ? .editSaved : .editFailed)
+        bar.takeOver()
+        bar.say(written == parts.count
+                ? "Разделил на \(parts.count + 1) части"
+                : "Разделил не всё: \(parts.count - written) из \(parts.count) не записались — добавьте их вручную")
+        return true
+    }
+
     private func repeated(_ id: String) -> ReadyRecord? {
         history.all[id].flatMap { RecordRepeat.ready($0, categories: history.categories, accounts: history.accounts) }
     }

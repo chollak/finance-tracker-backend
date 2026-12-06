@@ -24,6 +24,8 @@ final class RecordCard: Identifiable {
     /// The screens of the card, pushed in its own navigation: no sheet over the sheet.
     enum Step: Hashable, Sendable {
         case amount, category, account, date, note
+        /// «Разделить» (#720).
+        case split
     }
 
     /// The draft: the record's fields as the card shows them.
@@ -312,6 +314,14 @@ final class RecordCard: Identifiable {
 
     /// «Повторить сегодня» (#663): the record as it is saved written again today; the card closes, «Записано: …» with
     /// «Отменить» is on the list's bar. Off while the card holds changes (`repeatsNow`).
+    /// «Разделить» (#720): parts go as records of their own, the record keeps the rest; the card closes.
+    func split(_ parts: [SplitPart]) async -> Bool {
+        guard repeatsNow else { return false }
+        let done = await list.split(id, parts: parts)
+        if done { close() }
+        return done
+    }
+
     func repeatToday() async {
         guard repeatsNow else { return }
         close()
