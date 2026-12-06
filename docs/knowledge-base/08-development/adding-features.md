@@ -2,6 +2,51 @@
 
 Практические гайды по добавлению новой функциональности в проект.
 
+## Кратко (из CLAUDE.md)
+
+> Перенесено из `CLAUDE.md` 2026-12-06, чтобы корневые инструкции агента грузились короче. Текст — как был там.
+
+### Adding a New Use Case
+
+1. Create use case class в `src/modules/{module}/application/`
+2. Add to module's constructor и getter method
+3. Create controller method в `src/modules/{module}/presentation/`
+4. Add the route to the module's router next to the controller (`create…Routes()` in `src/modules/{module}/presentation/`); a new router is mounted in `buildServer` (`src/delivery/web/express/expressServer.ts`). `src/delivery/web/express/routes/` keeps only `healthRoutes.ts` and `subscriptionRoutes.ts`
+
+See: [Adding Features Guide](../../../docs/knowledge-base/08-development/adding-features.md)
+
+### Adding a New API Endpoint
+
+1. Create/reuse Use Case
+2. Add controller method
+3. Register route
+4. Test with curl/Postman
+
+See: [Adding Features Guide](../../../docs/knowledge-base/08-development/adding-features.md)
+
+### Changing Database Schema
+
+1. Change the entity in `src/shared/infrastructure/database/entities/`
+2. Add a migration class in `src/shared/infrastructure/database/migrations/` and list it in `migrations/index.ts`
+3. Test it on a real SQLite file in a temp dir (see `tests/databaseMigrations.test.ts`): data kept, `findSchemaDrift()` empty
+4. `npm run migration:show` shows pending migrations and any entity/schema drift; `npm run migration:run` applies them after a backup (the app also does this on start); `npm run migration:revert` undoes the last one after a backup
+
+A migration that rebuilds `transactions`, `accounts`, `account_moves` or `categories` (`temporary_<table>` + `DROP TABLE` + `RENAME`) loses their change-number triggers (#480) and creates them again with `syncTriggerStatements()` in `up()` and in `down()`; without them the app does not start.
+
+Never turn `synchronize` back on. See: [Database Guide](../../../docs/knowledge-base/08-development/database-guide.md)
+
+### Adding a New Module
+
+1. Create folder structure: `src/modules/{module}/{domain,application,infrastructure,presentation}/`
+2. Define domain entities и repository interfaces
+3. Implement use cases и services
+4. Create the repository implementation (TypeORM) and a migration for its tables
+5. Add module class with factory method
+6. Register в `src/appModules.ts`
+7. Add routes if needed
+
+See: [Adding Features Guide](../../../docs/knowledge-base/08-development/adding-features.md)
+
 ## Добавление нового Use Case
 
 ### Шаг 1: Создать Use Case Class
