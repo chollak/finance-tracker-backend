@@ -81,6 +81,26 @@ struct RecordRepeatTests {
         #expect(ready.merchant?.count == 200)
     }
 
+    @Test("200 — как считает сервер, в единицах UTF-16: эмодзи — две, символ не режется пополам (#679)")
+    func limitInUTF16() throws {
+        let note = String(repeating: "к", count: 199) + "😀"
+        let flags = String(repeating: "🇺🇿", count: 60)
+        let record = CopyFixtures.record("rec-1", seq: 0, description: note, merchant: flags)
+
+        let ready = try #require(RecordRepeat.ready(record, categories: Self.categories, accounts: Self.accounts))
+
+        // 199 + 2 is over: the emoji goes whole
+        #expect(ready.note == String(repeating: "к", count: 199))
+        // A flag is four units: 50 of them, none cut
+        #expect(ready.merchant == String(repeating: "🇺🇿", count: 50))
+        #expect(ready.merchant?.utf16.count == 200)
+        let exact = String(repeating: "😀", count: 100)
+        let whole = try #require(RecordRepeat.ready(
+            CopyFixtures.record("rec-1", seq: 0, description: exact), categories: Self.categories, accounts: Self.accounts
+        ))
+        #expect(whole.note == exact)
+    }
+
     @Test("строка очереди и бара: заметка, без неё магазин, без него категория")
     func line() {
         let base = ReadyRecord(
@@ -163,7 +183,7 @@ struct RecordRepeatTests {
         #expect(await harness.queue.state().captures.map(\.state) == [.sent])
     }
 
-    @Test("карточка: «Повторить сегодня» закрывает её и пишет сохранённую запись, а не правки на карточке")
+    @Test("карточка: «Повторить сегодня» закрывает её и пишет запись сегодня")
     func fromCard() async throws {
         let harness = try OfflineHarness(phrases: [Self.offline])
         try await harness.seeded([CopyFixtures.record("rec-1", seq: 0, description: "Хлеб")])
@@ -171,7 +191,7 @@ struct RecordRepeatTests {
         list.openCard(for: "rec-1")
         let card = try #require(list.card)
         #expect(card.canRepeat)
-        card.setNote("Батон")
+        #expect(card.repeatsNow)
 
         await card.repeatToday()
 
@@ -179,6 +199,62 @@ struct RecordRepeatTests {
         let repeated = try #require(try await harness.copy.records().first)
         #expect(repeated.id.hasPrefix(CopyRecord.queuedPrefix))
         #expect(repeated.description == "Хлеб")
+    }
+
+    @Test("карточка с несохранёнными правками: «Повторить сегодня» выключена и ничего не пишет (#679)")
+    func offWhileChanged() async throws {
+        let harness = try OfflineHarness(phrases: [Self.offline])
+        try await harness.seeded([CopyFixtures.record("rec-1", seq: 0, description: "Хлеб")])
+        let list = await list(harness)
+        list.openCard(for: "rec-1")
+        let card = try #require(list.card)
+        card.setNote("Батон")
+
+        #expect(card.canRepeat)
+        #expect(!card.repeatsNow)
+        await card.repeatToday()
+
+        // The draft is not lost: the card stays open, nothing went into the queue
+        #expect(list.card != nil)
+        #expect(await harness.queue.state().captures.isEmpty)
+
+        card.setNote("Хлеб")
+        #expect(card.repeatsNow)
+    }
+
+    @Test("тайм-аут, потом «Отменить»: повтор уходит ещё раз тем же clientId, его запись удаляется (#679)")
+    func undoneAfterTimeout() async throws {
+        let harness = try OfflineHarness(
+            phrases: [.failure(.timedOut), .http(200, body: CaptureReplyBodies.coffee)],
+            edits: [Self.offline]
+        )
+        try await harness.seeded([CopyFixtures.record("rec-1", seq: 0, description: "Хлеб")])
+        let list = await list(harness)
+
+        await list.repeatRecord("rec-1")
+        await harness.queue.flush()
+        #expect(await harness.queue.state().captures.first?.mayBeOnServer == true)
+
+        await list.undoWritten()
+
+        // Not dropped: the server may hold it. Counted nowhere meanwhile
+        #expect(await harness.queue.state().captures.map(\.undone) == [true])
+        #expect(try await harness.copy.records().map(\.id) == ["rec-1"])
+        #expect(list.notice == nil)
+
+        await harness.queue.flush()
+
+        let ids = try await harness.queues.transport.requests.map { request in
+            let body = try #require(request.httpBody)
+            let object = try #require(try JSONSerialization.jsonObject(with: body) as? [String: Any])
+            return try #require(object["clientId"] as? String)
+        }
+        #expect(ids.count == 2)
+        #expect(Set(ids).count == 1)
+        let operations = await harness.queue.state().operations
+        #expect(operations.map(\.recordId) == [CaptureReplyBodies.coffeeId])
+        #expect(operations.map(\.action) == [.delete])
+        #expect(try await harness.copy.records().filter { !$0.isDeleted }.map(\.id) == ["rec-1"])
     }
 
     @Test("перевод «Повторить» не предлагает и ничего не пишет")

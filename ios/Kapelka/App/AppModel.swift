@@ -121,7 +121,7 @@ final class AppModel {
     func writeChip(_ chip: QuickChip) async -> Bool {
         do {
             let capture = try await services.queue.addRecord(chip.record)
-            records.written(capture)
+            await records.wrote(capture)
             services.feedback.happened(.editSaved)
             Task { [queue = services.queue] in await queue.flush() }
             return true

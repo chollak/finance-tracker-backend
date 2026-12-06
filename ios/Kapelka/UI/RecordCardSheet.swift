@@ -112,7 +112,7 @@ private struct RecordCardForm: View {
                         Label("Повторить сегодня", systemImage: "plus.square.on.square")
                             .frame(maxWidth: .infinity)
                     }
-                    .disabled(card.isChanged)
+                    .disabled(!card.repeatsNow)
                 }
             }
             Section {
