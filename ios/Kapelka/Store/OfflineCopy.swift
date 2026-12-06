@@ -90,8 +90,8 @@ struct OfflineCopy: Sendable {
     }
 
     func delete(_ id: String) async throws(CopyEditFailure) {
-        // A ready record still in the queue (#655) leaves the queue: it was never sent. One whose request is out now
-        // may be written already — not deleted, as a waiting phrase is not
+        // A ready record still in the queue (#655) is taken back as «Отменить» does: out of the queue if it never left
+        // the phone, otherwise the records its answer names are deleted when it comes (`unwrite`)
         if let clientId = CopyRecord.queuedClientId(id) {
             try await unwrite(clientId)
             return
@@ -229,19 +229,17 @@ struct OfflineCopy: Sendable {
                 } catch {
                     logger.error("Phrase's records not put in the copy: \(String(describing: error), privacy: .public)")
                 }
-                return await deletions(of: capture, reply, store: store)
+            },
+            owner: {
+                do {
+                    return try await store.meta().owner
+                } catch {
+                    logger.error("Copy's owner not read: \(String(describing: error), privacy: .public)")
+                    return nil
+                }
             },
             operationsDrained: sync
         )
-    }
-
-    /// A chip taken back while the server may have written it (#655): its answer's records are deleted, as a swipe
-    /// deletes them. Without a copy's owner there is no session to delete with: nothing.
-    private static func deletions(of capture: Capture, _ reply: CaptureReply, store: LocalStore) async -> [RecordOperation] {
-        guard capture.undone, let owner = try? await store.meta().owner else { return [] }
-        return reply.liveRecords.map { record in
-            RecordOperation(id: UUID(), recordId: record.id, owner: owner, action: .delete, queuedAt: Date())
-        }
     }
 
     private static func answered(_ operation: RecordOperation, _ outcome: OperationOutcome, store: LocalStore) async {

@@ -76,8 +76,9 @@ struct CaptureRow: Identifiable, Equatable {
     ) -> [CaptureRow] {
         let time = TimeOfInput(now: now, calendar: calendar)
         return captures
-            // A ready record waiting is in «Записи» and Home already (#655): only a refused or stuck one is here
-            .filter { $0.clientId != excluding && !($0.record != nil && $0.state == .pending) }
+            // A ready record waiting is in «Записи» and Home already (#655): only a refused or stuck one is here — and
+            // not one taken back: the person is done with it (#674)
+            .filter { $0.clientId != excluding && !($0.record != nil && ($0.state == .pending || $0.undone)) }
             .sorted { $0.capturedAt > $1.capturedAt }
             .compactMap { capture in
                 let kind = capture.clientId == sendingId ? .sending : kind(of: capture)
