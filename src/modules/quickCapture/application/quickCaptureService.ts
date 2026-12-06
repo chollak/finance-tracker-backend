@@ -11,6 +11,8 @@ import { APPLE_PAY_SOURCE, RecordSource } from '../../transaction/domain/recordS
 import { Transaction } from '../../transaction/domain/transactionEntity';
 import {
   AmountAnswerRequest,
+  CaptureLeftovers,
+  CaptureLeftoversStore,
   CapturedNotWritten,
   CaptureReplay,
   CaptureReviewReason,
@@ -47,7 +49,9 @@ export class QuickCaptureService {
     /** Writes a payment the iOS app sends ready (FT-176). */
     private recordPayment?: RecordPaymentUseCase,
     /** Writes a ready record of the iOS app — a quick chip, «Повторить» (#655). */
-    private createRecord?: CreateTransactionUseCase
+    private createRecord?: CreateTransactionUseCase,
+    /** What a phrase did not write, for its repeat (#440). */
+    private leftovers?: CaptureLeftoversStore
   ) {}
 
   async capture(request: QuickCaptureRequest): Promise<QuickCaptureResult> {
@@ -157,6 +161,32 @@ export class QuickCaptureService {
     return earlier;
   }
 
+  /** What the first capture with this client id did not write (#440); null when it wrote all, or nothing is kept. */
+  private async keptLeftovers(userId: string, clientId: string | undefined): Promise<CaptureLeftovers | null> {
+    if (!clientId || !this.leftovers) return null;
+    const kept = await this.leftovers.find(userId, clientId);
+    if (kept) logger.info('Quick capture leftovers repeated', { notWritten: kept.notWritten.length, withoutAmount: kept.withoutAmount.length });
+    return kept;
+  }
+
+  /**
+   * Keeps what the phrase did not write, for its repeat (#440). Its records are in by now, so a failure here fails
+   * nothing: the answer goes as it is, and a repeat answers the records alone.
+   */
+  private async keepLeftovers(userId: string, clientId: string, leftovers: CaptureLeftovers): Promise<void> {
+    if (!this.leftovers || (leftovers.notWritten.length === 0 && leftovers.withoutAmount.length === 0)) return;
+    try {
+      await this.leftovers.save(userId, clientId, leftovers);
+    } catch (error) {
+      // The error's text may quote the SQL with the phrase's names: only its kind is logged
+      logger.warn('Quick capture leftovers not kept', {
+        error: error instanceof Error ? error.name : typeof error,
+        notWritten: leftovers.notWritten.length,
+        withoutAmount: leftovers.withoutAmount.length,
+      });
+    }
+  }
+
   private async captureOnce(request: QuickCaptureRequest): Promise<QuickCaptureResult> {
     const text = request.text.trim();
 
@@ -165,9 +195,10 @@ export class QuickCaptureService {
       return buildResult('', request.source, [], []);
     }
 
-    // A repeat from the offline queue answers with what the first request wrote (FT-106)
+    // A repeat from the offline queue answers with what the first request wrote (FT-106) and what it did not (#440)
     const earlier = await this.earlierRecords(request.userId, request.clientId);
-    if (earlier) return { ...buildResult(text, request.source, earlier.map(capturedFromRecord), []), repeated: true };
+    const kept = await this.keptLeftovers(request.userId, request.clientId);
+    if (earlier || kept) return repeatResult(text, request.source, earlier ?? [], kept);
 
     // Checked after the repeat: a capture written once is answered, whatever time its retry carries (FT-175). The bot
     // counts its day by Telegram's clock, which needs no check (FT-182)
@@ -188,6 +219,12 @@ export class QuickCaptureService {
     );
     // Named without an amount (FT-123): nothing written, the bot asks how much
     if (processed.withoutAmount?.length) result.withoutAmount = processed.withoutAmount;
+    if (request.clientId) {
+      await this.keepLeftovers(request.userId, request.clientId, {
+        notWritten: processed.notWritten ?? [],
+        withoutAmount: processed.withoutAmount ?? [],
+      });
+    }
 
     // Captured text is user content, so only counts and routing metadata are logged.
     logger.info('Quick capture processed', {
@@ -246,6 +283,18 @@ function readyRecordGone(error: NotFoundError): ValidationError {
   return error.context?.resource === 'account'
     ? new ValidationError('The account is gone', 'accountId')
     : new ValidationError('The category is gone', 'categoryId');
+}
+
+/** A repeat of a phrase (FT-106): the records it wrote, and what it did not write when that is kept (#440). */
+function repeatResult(
+  text: string,
+  source: RecordSource | undefined,
+  earlier: Transaction[],
+  kept: CaptureLeftovers | null
+): QuickCaptureResult {
+  const result = buildResult(text, source, earlier.map(capturedFromRecord), [], kept?.notWritten ?? []);
+  if (kept?.withoutAmount.length) result.withoutAmount = kept.withoutAmount;
+  return { ...result, repeated: true };
 }
 
 function buildResult(
