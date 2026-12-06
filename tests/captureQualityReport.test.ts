@@ -108,7 +108,7 @@ const BOT_MESSAGES = [
 ];
 
 /** The file migrated as the app migrates its own, then the rows written straight into it; closed after. */
-async function buildDatabase(database: DatabaseFile): Promise<void> {
+async function buildDatabase(database: DatabaseFile, rows = ROWS, botMessages = BOT_MESSAGES): Promise<void> {
   const ds = await database.open();
   try {
     for (const [id, telegramId] of [['user-1', '111'], ['user-2', '222']]) {
@@ -129,7 +129,7 @@ async function buildDatabase(database: DatabaseFile): Promise<void> {
         [id, userId, `КАТЕГОРИЯ-${SECRET}-${id}`, `key-${id}`, preset]
       );
     }
-    for (const row of ROWS) {
+    for (const row of rows) {
       await ds.query(
         `INSERT INTO transactions (id, amount_minor, type, semanticType, needsReview, description, date, merchant,
            originalText, originalParsing, createdAt, updatedAt, userId, category_id, account_id, currency, source,
@@ -144,7 +144,7 @@ async function buildDatabase(database: DatabaseFile): Promise<void> {
         ]
       );
     }
-    for (const [index, message] of BOT_MESSAGES.entries()) {
+    for (const [index, message] of botMessages.entries()) {
       await ds.query(
         `INSERT INTO bot_messages (id, user_id, chat_id, message_id, record_ids, mode, state, heard) VALUES (?, 'user-1', '111', ?, ?, 'confirm', ?, ?)`,
         [message.id, index + 1, JSON.stringify(message.records), JSON.stringify(message.state), message.heard]
@@ -250,7 +250,9 @@ describe('capture quality report (FT-217)', () => {
     });
 
     it('counts «Нужно проверить» and «?» at capture and how many were never touched', () => {
-      expect(out).toMatch(/«Нужно проверить» при записи: 5 из 22 \(23%\) — так и не тронуты: 3, пометка стоит сейчас: 3, удалены: 1/);
+      expect(out).toMatch(/«Нужно проверить» при записи: 5 из 22 \(23%\) — так и не тронуты: 3, подтверждены без правки: 0, пометка стоит сейчас: 3, удалены: 1/);
+      // The flag taken off in the Mini App before #681 moved updatedAt: among the touched, not confirmed
+      expect(out).toMatch(/из них подтверждено: 0 —/);
       expect(out).toMatch(/«\?» у категории \(бот\): так и не сняли у 1 из 7 записей бота; из них запись не тронута: 1/);
     });
 
@@ -396,5 +398,70 @@ describe('capture quality report (FT-217)', () => {
     const help = await run(['--help']);
     expect(help.code).toBe(0);
     expect(help.out).toMatch(/--db=/);
+  });
+});
+
+/**
+ * #681: «Ок» on a «?» takes off only `needsReview` and keeps `updatedAt`. The record was written with the flag
+ * (`originalParsing.needsReviewAtWrite`, or the parse's flag or the large amount's on older records), has none now and
+ * nothing else changed: «подтверждено», without a correction — not «исправлено».
+ */
+describe('capture quality report: a confirmation is not a correction (#681)', () => {
+  const day = '2026-11-03';
+  const CONFIRMATIONS: Row[] = [
+    // Apple Pay without a matched card, «Ок» in iOS
+    { id: 'c1', source: 'apple_pay', created: noon(day), parse: parse({ needsReviewAtWrite: true }) },
+    // A phrase the parse was unsure of, «Ок» in iOS or the guessed category pressed in the Mini App
+    { id: 'c2', source: 'ios_shortcut', created: noon(day), parse: parse({ needsReview: true, needsReviewAtWrite: true }) },
+    // Written before #681: the large amount's flag, «Да, верная» in the bot
+    { id: 'c3', source: 'telegram', created: noon(day), parse: parse({ largeAmount: true }) },
+    // Still waiting
+    { id: 'c4', source: 'apple_pay', created: noon(day), needsReview: true, parse: parse({ needsReviewAtWrite: true }) },
+    // The flag taken off with another category: a correction
+    { id: 'c5', source: 'ios_shortcut', created: noon(day), updated: noon(day, 5), category: 'cat-taxi', parse: parse({ needsReviewAtWrite: true }) },
+    // Never flagged
+    { id: 'c6', source: 'apple_pay', created: noon(day), parse: parse({ needsReviewAtWrite: false }) },
+  ];
+  const database = newDatabaseFile('kapelka-report-681.sqlite');
+  let out: string;
+
+  beforeAll(async () => {
+    await buildDatabase(database, CONFIRMATIONS, []);
+    const lines: string[] = [];
+    const errors: string[] = [];
+    const code = await main([`--db=${database.file}`, '--from=2026-10-31', '--to=2026-11-07'], {
+      out: text => lines.push(text),
+      err: text => errors.push(text),
+      now: NOW,
+      appRoot: database.dir,
+    });
+    expect(errors).toEqual([]);
+    expect(code).toBe(0);
+    out = lines.join('\n');
+  });
+
+  afterAll(() => database.remove());
+
+  it('counts a confirmed record without a correction, and says how many were confirmed', () => {
+    expect(out).toMatch(/Без правки: 6,7 из 10 — 4 из 6 записей/);
+    expect(out).toMatch(/из них подтверждено: 3 — сняли «Нужно проверить», ничего не меняя/);
+    expect(out).toMatch(/Ждут проверки: 1/);
+  });
+
+  it('keeps a flag taken off together with another change a correction', () => {
+    expect(out).toMatch(/iOS · голос или текст\s+2\s+33%\s+1\s+0\s+0\s+1 из 2/);
+    expect(out).toMatch(/правка \(по времени изменения\)»: 1 из 6 оставшихся записей\n/);
+  });
+
+  it('tells confirmed flags from untouched ones', () => {
+    expect(out).toMatch(
+      /«Нужно проверить» при записи: 5 из 6 \(83%\) — так и не тронуты: 1, подтверждены без правки: 3, пометка стоит сейчас: 1, удалены: 0/
+    );
+  });
+
+  it('shows Apple Pay payments confirmed with «Ок» apart', () => {
+    expect(out).toMatch(/Оплат: 3\. Без сопоставленной карты, на счёт по умолчанию: 1/);
+    expect(out).toMatch(/Подтверждены «Ок» без правки: 1/);
+    expect(out).toMatch(/Оплат без пометки, но с правкой после записи: 0/);
   });
 });
