@@ -78,7 +78,7 @@ struct BalanceAdjuster: Sendable {
         send: @escaping @Sendable () async -> Void,
         sync: @escaping @Sendable () async -> Void,
         balance: @escaping @Sendable (_ accountId: String) async -> Int? = { _ in nil },
-        writtenRecently: @escaping @Sendable (_ accountId: String) async -> CopyMove? = { _ in nil }
+        writtenRecently: @escaping @Sendable (_ accountId: String, _ now: Date) async -> CopyMove? = { _, _ in nil }
     ) -> BalanceAdjuster {
         BalanceAdjuster(
             adjust: { accountId, balanceMinor throws(BalanceFailure) in
@@ -100,7 +100,9 @@ struct BalanceAdjuster: Sendable {
                     return adjustment
                 }
                 await sync()
-                guard let move = await writtenRecently(accountId) else { return adjustment }
+                // Around the server's clock when it said (#686): a phone's clock minutes off would miss the adjustment
+                let now = adjustment.answeredAt ?? Date()
+                guard let move = await writtenRecently(accountId, now) else { return adjustment }
                 return BalanceAdjustment(moveId: move.id, balanceMinor: balanceMinor, differenceMinor: move.toAmountMinor)
             },
             undo: { moveId throws(BalanceFailure) in
@@ -144,12 +146,14 @@ struct BalanceAdjuster: Sendable {
             .max { $0.seq < $1.seq }
     }
 
-    /// The server's ISO moment, with or without the milliseconds.
+    /// The server's ISO moment, with the milliseconds it sends (`2026-12-05T09:17:50.123Z`) or without. The styles are
+    /// made once (`ios/UX.md`).
     private static func moment(_ text: String) -> Date? {
-        let withFraction = ISO8601DateFormatter()
-        withFraction.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return withFraction.date(from: text) ?? ISO8601DateFormatter().date(from: text)
+        (try? Date(text, strategy: withFraction)) ?? (try? Date(text, strategy: wholeSeconds))
     }
+
+    private static let withFraction = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
+    private static let wholeSeconds = Date.ISO8601FormatStyle()
 }
 
 /// «Сверить остаток» (#640, board «Сверить остаток»): the balance as in the bank, typed over the one Kapelka counts —

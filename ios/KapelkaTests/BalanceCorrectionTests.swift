@@ -46,12 +46,20 @@ struct BalanceCorrectionTests {
         #expect(body.count == 3)
     }
 
-    @Test("остаток уже такой — повтор после потерянного ответа ничего не пишет и не ошибка")
+    @Test("остаток уже такой — повтор после потерянного ответа ничего не пишет и не ошибка; момент — по часам сервера")
     func alreadyMatches() async throws {
-        let transport = FakeTransport([.http(400, body: Self.matches)])
+        let transport = FakeTransport([
+            .http(400, body: Self.matches, headers: ["Date": "Sat, 05 Dec 2026 09:17:50 GMT"]),
+        ])
         let adjustment = try await Self.client(transport).adjust(accountId: "card", balanceMinor: 314_000_000)
         #expect(adjustment.differenceMinor == 0)
         #expect(!adjustment.isWritten)
+        #expect(adjustment.answeredAt == ISO8601DateFormatter().date(from: "2026-12-05T09:17:50Z"))
+
+        let withoutHeader = try await Self.client(FakeTransport([.http(400, body: Self.matches)]))
+            .adjust(accountId: "card", balanceMinor: 314_000_000)
+        #expect(withoutHeader.answeredAt == nil)
+        #expect(BalanceClient.httpDate("not a date") == nil)
     }
 
     @Test("без связи, без входа, чужой или скрытый счёт — понятная причина")
@@ -201,7 +209,7 @@ struct BalanceCorrectionTests {
         let adjuster = BalanceAdjuster.live(
             client: Self.client(transport), waiting: { BalanceQueueMark(waiting: 0) }, send: {},
             sync: { synced.add() },
-            writtenRecently: { accountId in
+            writtenRecently: { accountId, _ in
                 // Looked for only after the copy came up
                 synced.value == 1 && accountId == "card" ? Self.move(id: "move-0", amount: -4_200_000) : nil
             }
@@ -237,6 +245,36 @@ struct BalanceCorrectionTests {
         #expect(BalanceAdjuster.writtenRecently(moves, accountId: "usd", now: now) == nil)
         let morningOnly = [Self.move(id: "morning", amount: 1, seq: 1, created: moment(300))]
         #expect(BalanceAdjuster.writtenRecently(morningOnly, accountId: "card", now: now) == nil)
+        // A quarter of an hour ahead is past the window too
+        let ahead = [Self.move(id: "ahead", amount: 1, seq: 1, created: moment(-15))]
+        #expect(BalanceAdjuster.writtenRecently(ahead, accountId: "card", now: now) == nil)
+    }
+
+    @Test("момент корректировки — как присылает сервер, с миллисекундами (#686)")
+    func writtenRecentlyServerFormat() {
+        let now = Date(timeIntervalSince1970: 1_796_000_000)
+        let style = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
+        let created = now.addingTimeInterval(-90.123).formatted(style)
+        #expect(created.contains("."))
+        let moves = [Self.move(id: "lost answer", amount: 1, seq: 1, created: created)]
+        #expect(BalanceAdjuster.writtenRecently(moves, accountId: "card", now: now)?.id == "lost answer")
+    }
+
+    @Test("повтор после потерянного ответа ищет корректировку по часам сервера, не телефона (#686)")
+    func repeatUsesServerClock() async throws {
+        let transport = FakeTransport([
+            .http(400, body: Self.matches, headers: ["Date": "Sat, 05 Dec 2026 09:17:50 GMT"]),
+        ])
+        let looked = Box<[Date]>([])
+        let adjuster = BalanceAdjuster.live(
+            client: Self.client(transport), waiting: { BalanceQueueMark(waiting: 0) }, send: {}, sync: {},
+            writtenRecently: { _, now in
+                looked.value.append(now)
+                return nil
+            }
+        )
+        _ = try await adjuster.adjust("card", 314_000_000)
+        #expect(looked.value == [ISO8601DateFormatter().date(from: "2026-12-05T09:17:50Z")!])
     }
 
     @Test("остаток уже совпал, а за время запроса пришла запись — удалять нечего, лист просит сверить ещё раз")
