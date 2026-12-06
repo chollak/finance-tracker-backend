@@ -10,7 +10,7 @@ import { AccountResolver } from '../domain/accountResolver';
 import { resolveAccountForUpdate } from './resolveAccountForUpdate';
 import { CategoryLessons } from '../domain/categoryLessons';
 import { teachCategoryCorrection } from './teachCategoryCorrection';
-import { changesRecord, RecordEdit } from '../domain/recordEdit';
+import { changesRecord, isConfirmation, RecordEdit } from '../domain/recordEdit';
 import { fieldsForUpdate } from './fieldsForUpdate';
 import { EditConflict, EditField, EditValues, missingExpected, planGroupedEdit } from '../domain/editGroups';
 import { parseExpected } from './expectedEdit';
@@ -170,6 +170,12 @@ export class UpdateTransactionUseCase {
       if (!changesRecord(existing, edit)) {
         logger.debug('Transaction update changes nothing', { transactionId: id });
         return ResultHelper.success(existing);
+      }
+
+      // Only «Нужно проверить» taken off: written, updatedAt kept, nothing to learn (#681)
+      if (isConfirmation(existing, edit)) {
+        logger.info('Transaction confirmed', { transactionId: id });
+        return ResultHelper.success(await this.repository.update(id.trim(), { needsReview: false }, { keepUpdatedAt: true }));
       }
 
       const updatedTransaction = await this.repository.update(id.trim(), edit);

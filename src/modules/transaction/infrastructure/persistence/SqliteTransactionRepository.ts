@@ -256,7 +256,7 @@ export class SqliteTransactionRepository implements TransactionRepository {
     return entity ? this.mapToTransaction(entity) : null;
   }
 
-  async update(id: string, updates: Partial<Transaction>): Promise<Transaction> {
+  async update(id: string, updates: Partial<Transaction>, options: { keepUpdatedAt?: boolean } = {}): Promise<Transaction> {
     const updateData: QueryDeepPartialEntity<TransactionEntity> = {};
 
     if (updates.amountMinor !== undefined) updateData.amountMinor = updates.amountMinor;
@@ -287,6 +287,8 @@ export class SqliteTransactionRepository implements TransactionRepository {
     }
 
     if (Object.keys(updateData).length > 0) {
+      // The column set to itself: TypeORM then leaves out its own `updatedAt = now` (#681)
+      if (options.keepUpdatedAt) updateData.updatedAt = () => '"updatedAt"';
       await this.repository.update(id, updateData);
     }
 

@@ -170,13 +170,60 @@ describe('a PUT that changes nothing writes nothing (FT-248)', () => {
       expect((await rowOf(id)).updatedAt).not.toBe(BEFORE);
     });
 
-    it('«Нужно проверить» taken off a flagged record: a real change', async () => {
-      const id = await recordOf();
+    it('«Нужно проверить» put on a record without it: a change, updatedAt moves', async () => {
+      const id = await recordOf({ needsReview: false });
 
-      expect((await put(id, { needsReview: false })).body.data).toMatchObject({ needsReview: false });
+      expect((await put(id, { needsReview: true })).body.data).toMatchObject({ needsReview: true });
       expect((await rowOf(id)).updatedAt).not.toBe(BEFORE);
     });
 
+    it('«Нужно проверить» taken off together with another field: an edit, updatedAt moves', async () => {
+      const id = await recordOf();
+
+      const answer = await put(id, { categoryId: await categoryId('Продукты'), needsReview: false });
+
+      expect(answer.body.data).toMatchObject({ category: 'Продукты', needsReview: false });
+      expect((await rowOf(id)).updatedAt).not.toBe(BEFORE);
+    });
+
+  });
+
+  /**
+   * #681: «Ок» on a «?» in iOS, the guessed category pressed in the Mini App, «Да, верная» in the bot take off only
+   * `needsReview`. The flag is written, `updatedAt` stays: the report counts the record as confirmed, not corrected.
+   */
+  describe('a confirmation — only «Нужно проверить» taken off — is written without moving updatedAt (#681)', () => {
+    it.each<[string, () => Promise<Record<string, unknown>>]>([
+      ['the flag alone — «Ок» in iOS', async () => ({ needsReview: false })],
+      ['the guessed category pressed in the Mini App', async () => ({ categoryId: await categoryId('Кафе'), needsReview: false })],
+      ['every other field as stored', async () => ({
+        amount: 25000, categoryId: await categoryId('Кафе'), accountId: await accountId(), currency: 'UZS',
+        description: 'кофе', date: '2026-10-30', type: 'expense', semanticType: 'expense', needsReview: false,
+      })],
+    ])('%s', async (_name, body) => {
+      const id = await recordOf();
+      const before = await rowOf(id);
+
+      const answer = await put(id, await body());
+
+      expect(answer.status).toBe(200);
+      expect(answer.body.data).toMatchObject({ id, needsReview: false });
+      expect(answer.body.data).toEqual(await shownRecord(id));
+      expect(await rowOf(id)).toEqual({ ...before, needsReview: 0, sync_seq: expect.anything() });
+      expect((await rowOf(id)).updatedAt).toBe(BEFORE);
+    });
+
+    it('a later edit moves updatedAt as any edit does', async () => {
+      const id = await recordOf();
+      await put(id, { needsReview: false });
+
+      await put(id, { description: 'капучино' });
+
+      expect((await rowOf(id)).updatedAt).not.toBe(BEFORE);
+    });
+  });
+
+  describe('a day stored as a moment', () => {
     it('a day stored as a moment (before FT-100) is written as the day sent, even the same UTC day', async () => {
       const id = await recordOf();
       await db.dataSource.query('UPDATE transactions SET date = ? WHERE id = ?', ['2026-10-29T20:30:00.000Z', id]);
@@ -211,7 +258,6 @@ describe('a PUT that changes nothing writes nothing (FT-248)', () => {
     it.each<[string, Record<string, unknown>, Record<string, unknown>]>([
       ['a new merchant', { merchant: 'Korzinka' }, { merchant: 'Korzinka' }],
       ['another meaning', { semanticType: 'own_transfer' }, { semanticType: 'own_transfer' }],
-      ['«Нужно проверить» taken off', { needsReview: false }, { needsReview: false }],
     ])('%s next to the same category is written', async (_name, change, written) => {
       jest.spyOn(transactionLearning, 'recordCorrection').mockResolvedValue();
       const id = await recordOf({ merchant: 'Bon' });
@@ -220,6 +266,18 @@ describe('a PUT that changes nothing writes nothing (FT-248)', () => {
 
       expect(answer.body.data).toMatchObject(written);
       expect((await rowOf(id)).updatedAt).not.toBe(BEFORE);
+    });
+
+    it('«Нужно проверить» taken off next to the same category: a confirmation, updatedAt stays (#681)', async () => {
+      const recordCorrection = jest.spyOn(transactionLearning, 'recordCorrection').mockResolvedValue();
+      const id = await recordOf({ merchant: 'Bon' });
+
+      const answer = await put(id, { ...context, categoryId: await categoryId('Кафе'), needsReview: false });
+
+      expect(answer.body.data).toMatchObject({ needsReview: false });
+      expect((await rowOf(id)).needsReview).toBe(0);
+      expect((await rowOf(id)).updatedAt).toBe(BEFORE);
+      expect(recordCorrection).not.toHaveBeenCalled();
     });
   });
 });

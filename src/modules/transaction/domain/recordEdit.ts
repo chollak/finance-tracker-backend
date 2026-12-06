@@ -41,3 +41,14 @@ export function changesRecord(record: Transaction, edit: RecordEdit): boolean {
     || differs(edit.needsReview, normalizeNeedsReview(record.needsReview))
     || (edit.merchant !== undefined && text(edit.merchant) !== text(record.merchant));
 }
+
+/**
+ * A confirmation (#681): the edit takes «Нужно проверить» off and changes nothing else — «Ок» on a «?» in iOS, the
+ * guessed category pressed in the Mini App, «Да, верная» in the bot. The flag is written, `updatedAt` is not moved:
+ * the capture quality report (FT-217) counts the record as confirmed, not as corrected.
+ */
+export function isConfirmation(record: Transaction, edit: RecordEdit): boolean {
+  return edit.needsReview === false
+    && normalizeNeedsReview(record.needsReview)
+    && !changesRecord(record, { ...edit, needsReview: undefined });
+}
