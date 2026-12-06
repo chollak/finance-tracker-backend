@@ -4,6 +4,65 @@
 
 Backend-дашборда больше нет (#205): `GET /api/dashboard/*` вместе с `DashboardService`, `DashboardController`, `AlertService` и платными insights удалён — его никто не вызывал. Главная читает свои маршруты (FT-111), аналитика — `/api/analytics` (FT-120).
 
+## Кратко: все модули
+
+> Перенесено из `CLAUDE.md` 2026-12-06, чтобы корневые инструкции агента грузились короче. Текст — как был там.
+
+
+`createModules()` in `src/appModules.ts` returns **15 app modules** (OpenAIUsageModule was removed in FT-174: its admin routes never worked and nothing called them; BudgetModule in #264; DebtModule in #265 — see «No debts» below):
+
+1. **TransactionModule** - CRUD operations for transactions + analytics; gets its categories through the `CategoryResolver` port
+2. **VoiceProcessingModule** - AI-powered voice/text processing (depends on TransactionModule; the user's categories go into the prompt)
+3. **QuickCaptureModule** - `POST /api/quick-capture` over the text pipeline, `POST /api/quick-capture/payment` for an Apple Pay payment sent ready — amount as is, only the category chosen (FT-176), and `POST /api/quick-capture/record` for a ready record of the iOS app — a quick chip, written exactly as it came (#655) (depends on VoiceProcessingModule)
+4. **CategoryModule** - User categories (FT-099): 8 + 8 starters per user, rename, colour, hide; resolves the category of every record
+5. **UserModule** - User management (telegramId → UUID resolution) and settings (FT-098)
+6. **SubscriptionModule** - Premium subscriptions with Telegram Stars payments
+7. **AccountModule** - Accounts (FT-101): balances on read, the total in сум, the account of every new record
+8. **FxModule** - USD rate (FT-102): Central Bank rate by date, loaded at start and hourly until today's is in; the user's own rate
+9. **BotMessageModule** - Bot record messages (FT-122): which records each confirmation shows and which keyboard screen is open (`bot_messages`), so «Изменить», «Вернуть» and `/undo` survive a restart; and the chat messages the bot handled (`handled_messages`, FT-172), so a message Telegram sends again after a restart changes nothing twice and its unsent confirmation goes out as the first would
+10. **NotificationModule** - Notices the bot sends on its own: the daily summary at the chosen time on the user's clock and the summaries behind `/today` and `/month` (FT-124); the reminders after the audit — a goal at 80% of its limit and over it, a subscription the day before its charge, the audit on the 1st with «Позже» once (FT-133); each sent at most once (`notifications_log`). One that never left the machine waits there as `not_sent` with its `attempts` until its last day (`send_until`), then is kept `failed` with the reason; a summary missed by midnight comes the next morning from 08:00 as «Итоги за вчера», a goal reminder may come the next day (FT-164); a subscription reminder or an audit call whose day the bot was not running at their time gets a `failed` row «не ушло: ни одной попытки» the next day, and nothing is sent late (FT-173). To the owner of the Shortcut token only (`SHORTCUT_CAPTURE_OWNER` set with the token, otherwise off): «Два дня нет оплат Apple Pay» at the daily summary's time, when no `apple_pay` record came 2 full days after 8 of the 14 days before had one — once a silence (#451, `ApplePaySilenceNotifier`; one that did not leave is tried again the next day from 08:00, #458); and the day before the iOS build's signature ends, from 10:00 — «Подпись Kapelka на iPhone истекает завтра в …», once per date, from the date the iOS app sends with its token (`X-App-Signature-Expires`, kept in `app_signatures`; #450, `AppSignatureNotifier`). Depends on TransactionModule, UserModule and AuditModule (through the `ReminderSources` port); its schedulers run in the bot's process
+11. **ExportModule** - «Скачать все записи» (FT-126): a CSV of all records and moves that are not deleted — `GET /api/export` downloads it, `POST /api/export/chat` sends it to the chat with the bot (`sendDocument`); reads TransactionModule and AccountModule through the `ExportSources` port
+12. **AuthModule** - Web login through the bot (FT-128, decision Д4): a one-time link `t.me/<bot>?start=login_<token>` for 5 minutes (`login_tokens`), «Подтвердить» / «Это не я» in the bot, the browser's httpOnly session cookie read by `webSessionMiddleware` next to initData, «Выйти». No guest mode in the browser any more
+13. **AuditModule** - Spending audit and goals (FT-130, FT-131): the audit rules over flexible categories, `audits` (candidates and decisions, carried to the next audit) and `goals`; `/api/audits`, `/api/goals`; reads TransactionModule and CategoryModule through the `AuditSources` port
+14. **SyncModule** - The iOS app's copy without a connection (#480, contract `docs/knowledge-base/07-data-flow/ios-offline-sync.md`): `GET /api/sync` gives the changes after the phone's cursor by change numbers (`sync_seq`, set by 12 triggers on `transactions`, `accounts`, `account_moves`, `categories`; `sync_counter`, `sync_tombstones`), read in one snapshot through the read-only `SyncReadDataSource`, with `checks` and `reset`; before the snapshot «Карта» and the starter categories are made through the app's connection (`SyncSources`); the start removes tombstones older than 90 days. A missing trigger stops the start. The edit with `expected` (conflicts by groups of fields) lives in TransactionModule
+15. **StatementImportModule** - Bank statements (#449): `POST /api/statements/parse` reads a TBC card statement or a Payme export (the xlsx file as the body, up to 5 MB on this route only) into one list of `StatementOperation` — Tashkent time, `amountMinor` in sums, `kind`, a stable `externalId` — and warnings for the rows it could not read (#624, `docs/knowledge-base/07-data-flow/statement-import.md`); writes nothing. xlsx is read without a library (zip through `zlib` within 50 MB for the whole file, the XML scanned forward in linear time, only the recognised sheet parsed); every operation carries its `status` (`completed` / `pending` / `other`). Matching (#625) and writing (#626) come next. A bank's receipt shared to the iOS app (#629): `POST /api/statements/receipt` takes the receipt's text the phone read (PDFKit / Vision) and gives the same operations (`source: receipt`, rules per bank in `domain/receipts/`: Payme, Uzum, Alif; TBC is one more rule file) for the same review and commit; its records are `source: receipt`
+
+**No backend dashboard (#205).** `GET /api/dashboard/*` with `DashboardService`, `AlertService` and the premium-only insights is removed: Home reads `/api/transactions/totals` and `/api/accounts` (FT-111), Analytics reads `/api/analytics` (FT-120), the bot never read it.
+
+**No debts (#265, decision 2026-11-04).** `/api/debts*`, the debt use cases, the free-tier debt limit (`activeDebts`) and the Mini App's debt screens are removed; they had left the interface with Д2. Records once written by a debt or its payment (`isDebtRelated`, `relatedDebtId`, `semanticType: debt`) are ordinary records: read, changed and deleted like any other; totals keep a `semanticType: debt` record out of income and expenses, as before (the repository does not read the link columns, so `isDebtRelated` alone changes nothing). The `debts` and `debt_payments` tables, their entities and `usage_limits.active_debts_count` stay with their rows (no migration). Until #266 the capture path keeps what it imports: `src/modules/debt/` holds only `DebtModule` with `CreateDebtUseCase`, its repository write, `debtEntity.ts` and `errors.ts`; `createModules()` creates it only to hand it to `VoiceProcessingModule` and does not return it; the bot's `sendDebtResponse` with `RU.debt` and the webapp's `debtKeys` stay too.
+
+**No budgets (#264, decision 2026-11-04).** `BudgetModule`, `/api/budgets/*` and the Mini App's budget screens are removed; they had left the interface with Д2. The `budgets` table and its rows stay: `src/shared/infrastructure/database/entities/Budget.ts` is kept only so the schema check matches the table, and dropping it is a change to real data that waits for a separate «да».
+
+### Module Dependencies
+
+```
+TransactionModule (core)
+    ↑
+    └─── VoiceProcessingModule (CreateTransactionUseCase; until #266 also the rest of DebtModule)
+```
+
+### Layer Structure
+
+Each module follows Clean Architecture with 4 layers:
+
+- **Domain** - Entities, repository interfaces, business rules
+- **Application** - Use cases, services, business logic orchestration
+- **Infrastructure** - Repository implementations, external services (OpenAI, Telegram)
+- **Presentation** - Controllers, routes, request/response handling
+
+### Entry Points
+
+The application has two main delivery mechanisms:
+
+1. **Express HTTP Server** (`src/delivery/web/express/`) - REST API под `/api` prefix
+2. **Telegram Bot** (`src/delivery/messaging/telegram/`) - Bot commands и voice processing
+
+### Data Flow
+
+Voice commands → OpenAI Whisper (`whisper-1`) → parsing with `gpt-4.1-mini` (`OPENAI_MODEL`) → Transaction Creation → Database (SQLite via TypeORM)
+Text input → parsing with `gpt-4.1-mini` → Transaction Creation → Database
+HTTP API → Controller → Use Case → Repository → Database
+
 ## Module Dependencies
 
 ```mermaid
