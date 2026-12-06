@@ -30,6 +30,27 @@ struct StatementCommitPlanTests {
         return try StatementBodies.decode(StatementReview.self, data: json)
     }
 
+    @Test("комментарий строки уходит заметкой записи и перемещения; пустой — нет; переносится при новой проверке (#712)")
+    func notes() throws {
+        var decisions = StatementDecisions()
+        decisions.notes["tbc:1"] = "  сидел с коллегами  "
+        decisions.notes["tbc:2"] = "   "
+        decisions.notes["tbc:4"] = "вернул долг"
+        decisions.answers["tbc:4"] = .move(otherAccountId: "cash")
+        decisions.notes["tbc:8"] = String(repeating: "я", count: 250)
+        decisions.answers["tbc:8"] = .record(type: .expense, categoryId: "food", accountId: "card")
+
+        let body = StatementCommitPlan.body(try review(), decisions)
+        #expect(body.records.first { $0.externalId == "tbc:1" }?.note == "сидел с коллегами")
+        #expect(body.records.first { $0.externalId == "tbc:2" }?.note == nil)
+        #expect(body.records.first { $0.externalId == "tbc:8" }?.note?.count == StatementCommitPlan.textLimit)
+        #expect(body.moves.first { $0.externalIds == ["tbc:4"] }?.note == "вернул долг")
+
+        let kept = decisions.carried(from: try review(), to: try review())
+        #expect(kept.notes["tbc:1"] == decisions.notes["tbc:1"])
+        #expect(kept.notes["tbc:4"] == "вернул долг")
+    }
+
     @Test("новые с категорией (своей, если сменили), перемещения, отвеченные вопросы; «уже есть», «пропущено» и без ответа — нет")
     func body() throws {
         var decisions = StatementDecisions()

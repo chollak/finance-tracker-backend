@@ -256,6 +256,17 @@ final class AppModel {
         }
     }
 
+    /// «Новая категория» (#711): added on the server, then the copy follows; the screen chooses it at once.
+    func addCategory(_ category: NewCategory) async -> Result<CopyCategory, RecordsFailure> {
+        do {
+            let added = try await services.accounts.addCategory(category)
+            Task { [sync = services.copy.sync] in await sync.sync() }
+            return .success(added)
+        } catch {
+            return .failure(error)
+        }
+    }
+
     /// Wallet cards → Kapelka accounts, in the order the cards first paid (FT-179).
     var cards: [CardAccount] {
         services.cards.cards

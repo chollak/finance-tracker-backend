@@ -363,12 +363,12 @@ describe('categories in the database (FT-099)', () => {
       it('refuses an array body on POST and PATCH with what to send', async () => {
         const created = await as('POST', '/api/categories', [{ type: 'expense', name: 'Спорт', color: 'sky' }]);
         expect(created.status).toBe(400);
-        expect(created.body.error).toMatchObject({ code: 'VALIDATION_ERROR', message: 'Send an object { type, name, color }' });
+        expect(created.body.error).toMatchObject({ code: 'VALIDATION_ERROR', message: 'Send an object { type, name, color, parentId? }' });
 
         const cafe = (await as('GET', '/api/categories?type=expense')).body.data.find((c: { name: string }) => c.name === 'Кафе');
         const patched = await as('PATCH', `/api/categories/${cafe.id}`, [{ name: 'Рестораны' }]);
         expect(patched.status).toBe(400);
-        expect(patched.body.error).toMatchObject({ code: 'VALIDATION_ERROR', message: 'Send name, color or isHidden' });
+        expect(patched.body.error).toMatchObject({ code: 'VALIDATION_ERROR', message: 'Send name, color, isHidden or parentId' });
       });
 
       it('renames, recolours and hides; «Другое» is never hidden; another user\'s category is not found', async () => {
@@ -387,6 +387,41 @@ describe('categories in the database (FT-099)', () => {
 
         const stranger = await server.request('PATCH', `/api/categories/${cafe.id}`, { devUser: 888, body: { name: 'Чужое' } });
         expect(stranger.status).toBe(404);
+      });
+
+      it('adds a subcategory inside a top-level one («Семья → Жена»), one level only', async () => {
+        const family = (await as('POST', '/api/categories', { type: 'expense', name: 'Семья', color: 'rose' })).body.data;
+        expect(family.parentId).toBeNull();
+
+        const wife = await as('POST', '/api/categories', { type: 'expense', name: 'Жена', color: 'rose', parentId: family.id });
+        expect(wife.status).toBe(201);
+        expect(wife.body.data).toMatchObject({ name: 'Жена', parentId: family.id });
+        const listed = (await as('GET', '/api/categories?type=expense')).body.data.find((c: { name: string }) => c.name === 'Жена');
+        expect(listed.parentId).toBe(family.id);
+
+        const list = (await as('GET', '/api/categories')).body.data;
+        const other = list.find((c: { isOther: boolean; type: string }) => c.isOther && c.type === 'expense');
+        const salary = list.find((c: { name: string }) => c.name === 'Зарплата');
+        const refused = [
+          { name: 'Внук', parentId: wife.body.data.id },
+          { name: 'Ещё', parentId: other.id },
+          { name: 'Доход', parentId: salary.id },
+          { name: 'Нет', parentId: 'missing' },
+        ];
+        for (const body of refused) {
+          expect((await as('POST', '/api/categories', { type: 'expense', color: 'sky', ...body })).status).toBe(400);
+        }
+
+        // Moved out and back; a parent with subcategories cannot go inside another; «Другое» stays top-level
+        const cafe = list.find((c: { name: string }) => c.name === 'Кафе');
+        expect((await as('PATCH', `/api/categories/${wife.body.data.id}`, { parentId: null })).body.data.parentId).toBeNull();
+        expect((await as('PATCH', `/api/categories/${wife.body.data.id}`, { parentId: family.id })).body.data.parentId).toBe(family.id);
+        expect((await as('PATCH', `/api/categories/${family.id}`, { parentId: cafe.id })).status).toBe(400);
+        expect((await as('PATCH', `/api/categories/${other.id}`, { parentId: cafe.id })).status).toBe(400);
+        expect((await as('PATCH', `/api/categories/${cafe.id}`, { parentId: cafe.id })).status).toBe(400);
+
+        // A parent with a subcategory is not deleted
+        expect((await as('DELETE', `/api/categories/${family.id}`)).status).toBe(409);
       });
 
       // #270: both requests find the name free, the unique (user, type, name) index lets one in — the other is the same

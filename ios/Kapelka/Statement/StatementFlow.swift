@@ -429,6 +429,18 @@ final class StatementFlow {
         decisions.answers[externalId] = answer
     }
 
+    /// The row's comment (#712): written as the record's note; an empty one is none.
+    func setNote(_ text: String, for externalId: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        decisions.notes[externalId] = trimmed.isEmpty ? nil : trimmed
+    }
+
+    /// A category «Новая категория» added in the sheet (#711): chosen at once, before the copy has it.
+    func remember(_ category: CopyCategory) {
+        guard book.category(category.id) == nil else { return }
+        book.categories.append(category)
+    }
+
     /// «Снять ответ» (#643): a question waits for an answer again, a new row has its guessed category back.
     func clear(_ externalId: String) {
         decisions.answers[externalId] = nil

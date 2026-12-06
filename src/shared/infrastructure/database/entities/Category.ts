@@ -40,6 +40,10 @@ export class Category {
   @Column('varchar', { name: 'preset_key', nullable: true })
   presetKey!: string | null;
 
+  /** The category this one sits inside; null for a top-level one (iOS «Новая категория», one level only). */
+  @Column('varchar', { name: 'parent_id', nullable: true })
+  parentId!: string | null;
+
   @CreateDateColumn({ name: 'created_at' })
   createdAt!: Date;
 

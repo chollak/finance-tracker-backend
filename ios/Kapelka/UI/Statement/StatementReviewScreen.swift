@@ -34,13 +34,15 @@ struct StatementReviewScreen: View {
         .background(PastelColor.background.color.ignoresSafeArea())
         .safeAreaInset(edge: .bottom, spacing: 0) { bottom }
         .sheet(item: $question) { question in
-            StatementQuestionSheet(question: question, book: flow.book, done: { answer in
+            StatementQuestionSheet(question: question, book: flow.book, note: flow.decisions.notes[question.id] ?? "",
+                                   done: { answer in
                 apply(answer, to: question)
                 self.question = nil
             }, clear: {
                 flow.clear(question.id)
                 self.question = nil
-            }, close: { self.question = nil })
+            }, close: { self.question = nil }, noted: { flow.setNote($0, for: question.id) },
+               added: { flow.remember($0) })
         }
     }
 
@@ -132,7 +134,7 @@ struct StatementReviewScreen: View {
             StatementRow(
                 mark: mark,
                 title: StatementText.title(of: item.operation),
-                caption: "\(said) · \(StatementText.day(item.operation.day))"
+                caption: "\(said) · \(StatementText.day(item.operation.day))\(noteCaption(item.operation.externalId))"
             ) {
                 StatementAmount(text: StatementText.signed(item.operation), isIncome: item.operation.isCredit)
             }
@@ -205,13 +207,18 @@ struct StatementReviewScreen: View {
             StatementRow(
                 mark: mark,
                 title: StatementText.title(of: operation),
-                caption: "\(said ?? StatementText.question(item.reason, credit: operation.isCredit)) · \(StatementText.day(operation.day))"
+                caption: "\(said ?? StatementText.question(item.reason, credit: operation.isCredit)) · \(StatementText.day(operation.day))\(answer == .skip ? "" : noteCaption(operation.externalId))"
             ) {
                 StatementAmount(text: StatementText.signed(operation), isIncome: operation.isCredit)
             }
         }
         .buttonStyle(.plain)
         .accessibilityHint(answer == nil ? "Ответить" : "Изменить ответ")
+    }
+
+    /// « · «с коллегами»» after the caption of a row with a comment (#712).
+    private func noteCaption(_ externalId: String) -> String {
+        flow.decisions.note(externalId).map { " · «\($0)»" } ?? ""
     }
 
     /// The circle and the words of an answer given; the dashed «?» before it.

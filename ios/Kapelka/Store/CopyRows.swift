@@ -151,6 +151,8 @@ struct CopyCategory: Codable, Equatable, Identifiable, Sendable {
     let sortOrder: Int
     let presetKey: String?
     let seq: Int
+    /// The category it sits inside («Семья → Жена»); `nil` for a top-level one. One level only.
+    var parentId: String? = nil
 }
 
 extension CopyCategory {
@@ -165,6 +167,7 @@ extension CopyCategory {
         sortOrder = try container.decodeIfPresent(Int.self, forKey: .sortOrder) ?? 0
         presetKey = try container.decodeIfPresent(String.self, forKey: .presetKey)
         seq = try container.decode(Int.self, forKey: .seq)
+        parentId = try container.decodeIfPresent(String.self, forKey: .parentId)
     }
 }
 

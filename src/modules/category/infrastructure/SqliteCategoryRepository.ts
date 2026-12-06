@@ -52,7 +52,7 @@ export class SqliteCategoryRepository implements CategoryRepository {
     return this.toDomain(saved);
   }
 
-  async update(id: string, changes: Partial<Pick<Category, 'name' | 'color' | 'isHidden' | 'sortOrder'>>): Promise<Category> {
+  async update(id: string, changes: Partial<Pick<Category, 'name' | 'color' | 'isHidden' | 'sortOrder' | 'parentId'>>): Promise<Category> {
     const data: Partial<CategoryEntity> = {};
     if (changes.name !== undefined) {
       data.name = changes.name;
@@ -61,6 +61,7 @@ export class SqliteCategoryRepository implements CategoryRepository {
     if (changes.color !== undefined) data.color = changes.color;
     if (changes.isHidden !== undefined) data.isHidden = changes.isHidden;
     if (changes.sortOrder !== undefined) data.sortOrder = changes.sortOrder;
+    if (changes.parentId !== undefined) data.parentId = changes.parentId;
     if (Object.keys(data).length > 0) await namedWrite(changes.name ?? '', () => this.repository.update(id, data));
 
     const updated = await this.findById(id);
@@ -83,8 +84,9 @@ export class SqliteCategoryRepository implements CategoryRepository {
   async deleteIfUnused(id: string): Promise<boolean> {
     await this.repository.manager.query(
       `DELETE FROM "categories" WHERE "id" = ?
-         AND NOT EXISTS (SELECT 1 FROM "transactions" WHERE "category_id" = ?)`,
-      [id, id]
+         AND NOT EXISTS (SELECT 1 FROM "transactions" WHERE "category_id" = ?)
+         AND NOT EXISTS (SELECT 1 FROM "categories" AS "child" WHERE "child"."parent_id" = ?)`,
+      [id, id, id]
     );
     return (await this.findById(id)) === null;
   }
@@ -101,6 +103,7 @@ export class SqliteCategoryRepository implements CategoryRepository {
       isOther: category.isOther,
       sortOrder: category.sortOrder,
       presetKey: category.presetKey,
+      parentId: category.parentId ?? null,
     };
   }
 
@@ -122,5 +125,6 @@ export function categoryFromEntity(entity: CategoryEntity): Category {
     isOther: Boolean(entity.isOther),
     sortOrder: Number(entity.sortOrder),
     presetKey: entity.presetKey ?? null,
+    parentId: entity.parentId ?? null,
   };
 }

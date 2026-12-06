@@ -73,6 +73,8 @@ struct RootView: View {
             openSharedFiles()
         }
         .onChange(of: model.auth.isSignedIn) { openSharedFiles() }
+        // «Новая категория» of the record card and of the statement's sheet (#711)
+        .environment(\.addCategory, { [model] in await model.addCategory($0) })
     }
 
     /// The field «Записать…» with its microphone, the same on every tab.
