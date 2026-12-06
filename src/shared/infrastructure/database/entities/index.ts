@@ -19,3 +19,4 @@ export { Goal } from './Goal';
 export { AppSignature } from './AppSignature';
 export { SyncTombstone } from './SyncTombstone';
 export { StatementImport } from './StatementImport';
+export { CaptureLeftover } from './CaptureLeftover';

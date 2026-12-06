@@ -99,6 +99,22 @@ export interface CaptureReplay {
   findByClientId(userId: string, clientId: string): Promise<Transaction[]>;
 }
 
+/** What a phrase named and did not write (#440): refused for what it says (#299) and named without an amount (FT-123). */
+export interface CaptureLeftovers {
+  notWritten: CapturedNotWritten[];
+  withoutAmount: CapturedWithoutAmount[];
+}
+
+/**
+ * Keeps a phrase's leftovers by its client id (#440), so a repeat after a lost answer names them as the first answer
+ * did. A phrase written whole has nothing kept.
+ */
+export interface CaptureLeftoversStore {
+  /** `null` when nothing is kept, or what is kept cannot be read. */
+  find(userId: string, clientId: string): Promise<CaptureLeftovers | null>;
+  save(userId: string, clientId: string, leftovers: CaptureLeftovers): Promise<void>;
+}
+
 export interface CapturedTransaction {
   id: string;
   /** In the record's currency, major units. Additive fields below (FT-103) leave the contract intact. */
@@ -191,12 +207,12 @@ export interface QuickCaptureResult {
   review: CaptureReview;
   /** True when this answers a repeated `clientId` (FT-106): nothing new was written. */
   repeated?: boolean;
-  /** Named without an amount, so nothing was written for them (FT-123); absent when there are none. */
+  /** Named without an amount, so nothing was written for them (FT-123); absent when there are none. Kept for a repeat (#440). */
   withoutAmount?: CapturedWithoutAmount[];
   /**
    * Records the phrase names that were refused for what they say (#299) — an amount over 1 000 000 000 — so nothing
    * was written for them and sending the phrase again would not help; `ack` names them too. Absent when there are
-   * none, and on a repeat: it answers with what the first capture wrote.
+   * none. A repeat names the same: they are kept by the `clientId` (#440).
    */
   notWritten?: CapturedNotWritten[];
 }

@@ -29,6 +29,8 @@ import { SqliteLoginTokenRepository } from '../../../modules/auth/infrastructure
 import { AuditRepository, GoalRepository } from '../../../modules/audit/domain/auditRepository';
 import { SqliteAuditRepository } from '../../../modules/audit/infrastructure/SqliteAuditRepository';
 import { SqliteGoalRepository } from '../../../modules/audit/infrastructure/SqliteGoalRepository';
+import { CaptureLeftoversStore } from '../../../modules/quickCapture/domain/quickCaptureTypes';
+import { SqliteCaptureLeftoversRepository } from '../../../modules/quickCapture/infrastructure/SqliteCaptureLeftoversRepository';
 
 /**
  * Creates repository implementations. There is one database path — TypeORM (decision Д6, FT-090);
@@ -50,6 +52,10 @@ export class RepositoryFactory {
 
   static createAppSignatureRepository(): AppSignatureRepository {
     return new SqliteAppSignatureRepository();
+  }
+
+  static createCaptureLeftoversRepository(): CaptureLeftoversStore {
+    return new SqliteCaptureLeftoversRepository();
   }
 
   static createDebtRepository(): DebtRepository {

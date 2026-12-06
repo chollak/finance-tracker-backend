@@ -66,8 +66,10 @@ export function createModules() {
   const voiceModule = new VoiceProcessingModule(openAIService, transactionModule, debtModule, categoryModule.getCatalog(), transactionLearning);
 
   // Shared quick-capture boundary: wraps the existing text pipeline for API/Telegram/Mini App clients
-  // A repeated clientId returns the records the first capture wrote (FT-106)
-  const quickCaptureModule = QuickCaptureModule.create(voiceModule, transactionModule, transactionModule.getCreateTransactionUseCase());
+  // A repeated clientId returns the records the first capture wrote (FT-106) and what it did not write (#440)
+  const quickCaptureModule = QuickCaptureModule.create(
+    voiceModule, transactionModule, transactionModule.getCreateTransactionUseCase(), RepositoryFactory.createCaptureLeftoversRepository()
+  );
 
   // Which records each bot confirmation shows: «Изменить», «Вернуть» and /undo survive a restart (FT-122)
   const botMessageModule = BotMessageModule.create();

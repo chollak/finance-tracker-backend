@@ -121,7 +121,8 @@ struct LastPhrase: Equatable, Sendable {
     /// The card's words for a phrase taken off the phone; the swipe «Удалить» on «Записать» says them too (#346).
     static let removedText = "Удалено с телефона"
     static let notFoundText = "Не нашёл операцию — скажите \(NotWrittenText.withAmount), например: „кофе 25 тысяч“"
-    /// After a lost answer: neither «без суммы» nor what the server refused comes again (#558).
+    /// After a lost answer with neither «без суммы» nor what the server refused (#558): since #440 the server keeps them
+    /// for a repeat, so this is a phrase written whole, one sent before #440, or one whose leftovers were not kept.
     static let repeatedFootnote = "Первый ответ потерялся — не знаю, всё ли из фразы записано"
 
     /// The last phrase in the queue, payments and ready records (#655) left out: added last, so the newest.
@@ -286,9 +287,9 @@ struct LastPhrase: Equatable, Sendable {
         )
     }
 
-    /// A repeat read from the database: no account names, guesses, «без суммы» or refusals (FT-255, #558). A repeat that
-    /// came while the first request was still written carries the first's whole answer (`quickCaptureService.ts`,
-    /// `once`) — the account names, «без суммы» or the refusals in it tell it apart (review of PR #171).
+    /// A repeat read from the database: no account names or guesses (FT-255); «без суммы» and refusals only when kept
+    /// (#558, #440). A repeat that came while the first request was still written carries the first's whole answer
+    /// (`quickCaptureService.ts`, `once`) — the account names in it tell it apart (review of PR #171).
     private static func lostDetails(_ reply: CaptureReply) -> Bool {
         reply.repeated && reply.withoutAmount.isEmpty && reply.notWritten.isEmpty
             && reply.records.allSatisfy { $0.accountName == nil }

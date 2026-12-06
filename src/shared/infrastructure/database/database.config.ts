@@ -3,7 +3,7 @@ import { DataSource, type Logger as TypeOrmLogger } from 'typeorm';
 import { OPEN_READONLY } from 'sqlite3';
 import path from 'path';
 import { AppConfig } from '../config/appConfig';
-import { Transaction, Budget, Debt, DebtPayment, User, Subscription, UsageLimit, UserSettings, Category, Account, FxRate, AccountMove, BotMessage, HandledMessage, NotificationLog, LoginToken, Audit, Goal, AppSignature, SyncTombstone, StatementImport } from './entities';
+import { Transaction, Budget, Debt, DebtPayment, User, Subscription, UsageLimit, UserSettings, Category, Account, FxRate, AccountMove, BotMessage, HandledMessage, NotificationLog, LoginToken, Audit, Goal, AppSignature, SyncTombstone, StatementImport, CaptureLeftover } from './entities';
 import { MIGRATIONS } from './migrations';
 import { findSchemaDrift, runMigrationsWithBackup } from './migrationRunner';
 import { findMissingSyncTriggers } from './syncTriggers';
@@ -15,7 +15,7 @@ export const DATABASE_FILE = path.join(process.cwd(), 'data', 'database.sqlite')
 export const DATABASE_BACKUP_DIR = path.join(process.cwd(), 'data', 'backups');
 
 export const DATABASE_ENTITIES = [
-  Transaction, Budget, Debt, DebtPayment, User, Subscription, UsageLimit, UserSettings, Category, Account, FxRate, AccountMove, BotMessage, HandledMessage, NotificationLog, LoginToken, Audit, Goal, AppSignature, SyncTombstone, StatementImport,
+  Transaction, Budget, Debt, DebtPayment, User, Subscription, UsageLimit, UserSettings, Category, Account, FxRate, AccountMove, BotMessage, HandledMessage, NotificationLog, LoginToken, Audit, Goal, AppSignature, SyncTombstone, StatementImport, CaptureLeftover,
 ];
 
 /** A literal of SQL: a string in single quotes ('' inside it is a quote; cut short, up to the end) or a number. */
