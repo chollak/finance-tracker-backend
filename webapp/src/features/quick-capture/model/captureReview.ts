@@ -105,9 +105,10 @@ export function reviewSessionFrom(result: QuickCaptureResult, categories: readon
 }
 
 /**
- * A repeat read from the database: no account names, no «без суммы», nothing refused — the server stores none of
- * them. A repeat that waited for the first request still being written carries its whole answer
- * (`quickCaptureService.ts`, `once`): the account names or the lists in it tell it apart, as on the iOS app's card.
+ * A repeat read from the database: no account names; «без суммы» and the refused only when the server kept them (#440),
+ * so a repeat without them is a phrase written whole, or one whose leftovers were not kept. A repeat that waited for
+ * the first request still being written carries its whole answer (`quickCaptureService.ts`, `once`): the account names
+ * in it tell it apart, as on the iOS app's card.
  */
 function lostDetails(result: QuickCaptureResult): boolean {
   return (

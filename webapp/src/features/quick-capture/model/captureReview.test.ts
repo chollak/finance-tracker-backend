@@ -266,9 +266,9 @@ describe('what the server did not write', () => {
 });
 
 /**
- * #558: a press again after «Не дождался ответа» gets `repeated: true` with the records from the database — without
- * what was named without an amount or refused, which are not stored. The screen says it cannot know, as the iOS app's
- * card does (`LastPhrase.lostDetails`).
+ * #558: a press again after «Не дождался ответа» gets `repeated: true` with the records from the database. Since #440
+ * it carries what was named without an amount or refused too, kept by the server; without them the screen says it
+ * cannot know, as the iOS app's card does (`LastPhrase.lostDetails`).
  */
 describe('a repeat after a lost answer', () => {
   const repeat = (overrides: Partial<QuickCaptureResult>): ReviewSession =>
@@ -286,7 +286,7 @@ describe('a repeat after a lost answer', () => {
     expect(reviewModel(repeat({}), CONTEXT).footnote).toBe('Первый ответ потерялся — не знаю, всё ли из фразы записано');
   });
 
-  it('says nothing when the answer is whole: a repeat that waited for the first request carries it all', () => {
+  it('says nothing when the answer is whole: a repeat that waited for the first request, or one with what was kept (#440)', () => {
     expect(reviewModel(board(), CONTEXT).footnote).toBeNull();
     expect(reviewModel(repeat({ withoutAmount: [{ description: 'такси', category: 'Транспорт', type: 'expense' }] }), CONTEXT).footnote).toBeNull();
     expect(reviewModel(repeat({ notWritten: [{ description: 'машина', reason: 'amount_too_large' }] }), CONTEXT).footnote).toBeNull();
