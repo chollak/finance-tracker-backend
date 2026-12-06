@@ -53,6 +53,8 @@ final class AppModel {
             accounts: { [copy = services.copy] in await copy.recordAccounts() }
         )
         self.records = records
+        // An edit or «Ок» of a new payment takes it off «Проверить» of Home (#657)
+        records.reviewed = { [memory = services.reviewSeen] in memory.markSeen($0) }
         let quickChips = QuickChipsModel(copy: services.copy)
         self.quickChips = quickChips
         // Another session — or none: «Записи» of the one before leave the screen (#467)

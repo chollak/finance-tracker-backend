@@ -15,6 +15,8 @@ struct HomeInput: Sendable {
     var serverCursor: Int?
     /// Phrases and payments in the queue: not in the sums, the server gives their amount (раздел 5).
     var queued = 0
+    /// What «Проверить» already took away on this phone (#657); `nil` — nothing yet, every new payment counts.
+    var reviewSeen: ReviewSeen?
 }
 
 /// Home after the board «Главная» of the Mini App (FT-111): the balance card, the month's tiles, the queue's line and
@@ -98,6 +100,8 @@ struct HomeSummary: Equatable, Sendable {
     let queued: String?
     /// The five newest records by day, deleted ones left out.
     let days: [Day]
+    /// «Проверить · N» (#657): empty — no card.
+    var review: HomeReview
 
     static let recentLimit = 5
     static let firstRecordHint =
@@ -132,8 +136,19 @@ extension HomeSummary {
             expense: Tile(label: "Расход за \(monthName)", value: number(-totals.expenseMinor, sign: true)),
             monthNote: totals.missingRate ? "Доллары не вошли в итоги месяца: курса пока нет" : nil,
             queued: input.queued > 0 ? "\(input.queued) в очереди" : nil,
-            days: days(input.records, categories: input.categories, now: now)
+            days: days(input.records, categories: input.categories, now: now),
+            review: HomeReview.make(
+                input.records, categories: input.categories, accounts: input.accounts,
+                seen: input.reviewSeen ?? ReviewSeen(owner: "", since: 0, ids: []), now: now, calendar: tashkent
+            )
         )
+    }
+
+    /// Tashkent's calendar: the days of the server.
+    static var tashkent: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = MonthRange.serverZone
+        return calendar
     }
 
     private static func serverBalances(_ own: AccountsSummary, _ checks: SyncChecks) -> AccountsSummary {

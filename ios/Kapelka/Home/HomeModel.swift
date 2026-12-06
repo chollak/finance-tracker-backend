@@ -27,6 +27,8 @@ final class HomeModel {
         let serverCursor: Int?
         /// Tashkent's day: the month and «Сегодня» move with it.
         let day: String
+        /// What «Проверить» took away (#657).
+        let seen: ReviewSeen
     }
 
     private static let logger = Logger(subsystem: "kapelka", category: "home")
@@ -39,6 +41,7 @@ final class HomeModel {
 
     private let copy: OfflineCopy
     private let memory: any BalanceCheckMemory
+    private let reviewMemory: any ReviewMemory
     private let now: @Sendable () -> Date
     @ObservationIgnored private let probe: OffMainProbe?
     @ObservationIgnored private var queued = 0
@@ -48,15 +51,21 @@ final class HomeModel {
     /// The reads run one after another; calls during one join it with one more pass after it.
     @ObservationIgnored private var reading: Task<Void, Never>?
     @ObservationIgnored private var readAgain = false
+    /// Rows «Ок» took away a moment ago, kept off the screen until a read after it is there (#657).
+    @ObservationIgnored private var confirming: Set<String> = []
+    /// The last state read, before `confirming` is left out of it.
+    @ObservationIgnored private var read: State = .loading
 
     init(
         copy: OfflineCopy,
         memory: any BalanceCheckMemory,
+        review: any ReviewMemory = KeptReviewMemory(),
         now: @escaping @Sendable () -> Date = { Date() },
         probe: OffMainProbe? = nil
     ) {
         self.copy = copy
         self.memory = memory
+        reviewMemory = review
         self.now = now
         self.probe = probe
     }
@@ -89,6 +98,18 @@ final class HomeModel {
         await reload()
     }
 
+    /// «Ок» of «Проверить» (#657): the row goes at once, `confirm` takes «?» off or marks the payment looked at, and
+    /// the read after it shows the copy as it is — the row back, should the edit not have gone.
+    func confirmReview(_ id: String, by confirm: @MainActor (String) async -> Void) async {
+        confirming.insert(id)
+        show(read)
+        await confirm(id)
+        counted = nil
+        await reload()
+        confirming.remove(id)
+        show(read)
+    }
+
     /// When it returns, a read that began after the call is on screen.
     func reload() async {
         readAgain = true
@@ -113,14 +134,14 @@ final class HomeModel {
             let meta = try await store.meta()
             guard meta.hasCopy else {
                 counted = nil
-                state = .noCopy
+                show(.noCopy)
                 return
             }
             let now = now()
             // Only those the check found for this account's copy (#528)
             let source = Source(
                 version: version.rows, queued: queued, serverCursor: memory.serverCursor(of: meta.owner),
-                day: Self.day(of: now)
+                day: Self.day(of: now), seen: reviewMemory.seen(owner: meta.owner ?? "", now: now)
             )
             guard source != counted else { return }
             var input = HomeInput()
@@ -133,16 +154,28 @@ final class HomeModel {
             input.checks = SyncChecks(try await store.checks())
             input.serverCursor = source.serverCursor
             input.queued = source.queued
+            input.reviewSeen = source.seen
             let ready = input
             let summary = await OffMain.run(probe) { HomeSummary.make(ready, now: now) }
             builds += 1
             counted = source
-            if state != .ready(summary) {
-                state = .ready(summary)
-            }
+            show(.ready(summary))
         } catch {
             // Before the first unlock the copy cannot be opened: what is on screen stays
             Self.logger.error("Home not read: \(String(describing: error), privacy: .public)")
+        }
+    }
+
+    /// The state with the rows «Ок» is taking away left out; set only when it changed.
+    private func show(_ next: State) {
+        read = next
+        var shown = next
+        if case var .ready(summary) = next, !confirming.isEmpty {
+            summary.review = summary.review.without(confirming)
+            shown = .ready(summary)
+        }
+        if state != shown {
+            state = shown
         }
     }
 

@@ -1,0 +1,206 @@
+import Foundation
+import Testing
+@testable import Kapelka
+
+/// «Проверить» on Home (#657): who gets in, «Ок» without a connection — «?» off through the queue, a payment marked
+/// looked at — and a category chosen by hand taking «?» off in the same `PUT`.
+@MainActor
+@Suite("«Проверить» на главной (#657)")
+struct HomeReviewTests {
+    /// 2026-12-02 12:00 in Tashkent.
+    private static let now = Date(timeIntervalSince1970: 1_796_194_800)
+
+    private static func payment(_ id: String, date: String = "2026-12-01", deleted: Bool = false) -> CopyRecord {
+        var record = CopyFixtures.record(id, seq: 0, description: "", merchant: "Korzinka", date: date)
+        record.source = HomeReview.applePay
+        if deleted { record.deletedAt = "\(date)T10:00:00.000Z" }
+        return record
+    }
+
+    private static func review(_ records: [CopyRecord], seen: ReviewSeen) -> HomeReview {
+        HomeReview.make(
+            records, categories: [CopyFixtures.category(CopyFixtures.food, seq: 1, name: "Продукты")],
+            accounts: [CopyFixtures.account(seq: 1)], seen: seen, now: now, calendar: HomeSummary.tashkent
+        )
+    }
+
+    private static func since(_ text: String) -> Int {
+        ServerMoment.second(text) ?? 0
+    }
+
+    // MARK: Who gets in
+
+    @Test("«?» любой давности и новые оплаты Apple Pay; просмотренные, старые, удалённые и обычные — нет")
+    func whoGetsIn() {
+        let records = [
+            CopyFixtures.record("unsure-old", seq: 0, needsReview: true, date: "2025-03-01"),
+            Self.payment("pay-new"),
+            Self.payment("pay-seen"),
+            Self.payment("pay-before-since", date: "2026-11-20"),
+            Self.payment("pay-old", date: "2026-10-01"),
+            Self.payment("pay-deleted", deleted: true),
+            CopyFixtures.record("unsure-deleted", seq: 0, needsReview: true, deletedAt: "2026-12-01T10:00:00.000Z"),
+            CopyFixtures.record("plain", seq: 0),
+        ]
+        let seen = ReviewSeen(owner: "1", since: Self.since("2026-11-25T00:00:00Z"), ids: ["pay-seen"])
+
+        let review = Self.review(records, seen: seen)
+
+        #expect(review.days.flatMap(\.rows).map(\.id) == ["pay-new", "unsure-old"])
+        #expect(review.count == 2)
+        #expect(review.title == "Проверить · 2")
+        #expect(review.caption == "Новые оплаты Apple Pay и записи под вопросом")
+        #expect(review.days.map(\.id) == ["2026-12-01", "2025-03-01"])
+    }
+
+    @Test("30 дней без взгляда — оплата уходит сама, даже если «с какого момента» раньше")
+    func paymentWindow() {
+        let review = Self.review([Self.payment("pay-old", date: "2026-10-20")], seen: ReviewSeen(owner: "1", since: 0, ids: []))
+
+        #expect(review.isEmpty)
+        #expect(review == .empty)
+    }
+
+    @Test("подпись — по тому, что в списке")
+    func captions() {
+        let none = ReviewSeen(owner: "1", since: 0, ids: [])
+        #expect(Self.review([Self.payment("p")], seen: none).caption == "Новые оплаты Apple Pay")
+        #expect(
+            Self.review([CopyFixtures.record("u", seq: 0, needsReview: true)], seen: none).caption
+                == "Записи под вопросом: проверьте категорию"
+        )
+    }
+
+    @Test("строка «Ок» уходит сразу, пустой день — с ней")
+    func withoutRow() {
+        let review = Self.review(
+            [Self.payment("p1"), CopyFixtures.record("u", seq: 0, needsReview: true, date: "2026-11-30")],
+            seen: ReviewSeen(owner: "1", since: 0, ids: [])
+        )
+
+        let left = review.without(["p1"])
+
+        #expect(left.count == 1)
+        #expect(left.days.map(\.id) == ["2026-11-30"])
+        #expect(review.without(["p1", "u"]) == .empty)
+    }
+
+    @Test("память: другой аккаунт начинает заново, просмотренные хранятся и ограничены")
+    func memory() throws {
+        let defaults = try #require(UserDefaults(suiteName: "657-review-\(UUID())"))
+        let memory = DefaultsReviewMemory(defaults: defaults)
+
+        let first = memory.seen(owner: "1", now: Self.now)
+        memory.markSeen("pay-1")
+        memory.markSeen("pay-1")
+        #expect(memory.seen(owner: "1", now: Self.now.addingTimeInterval(60)) == ReviewSeen(
+            owner: "1", since: first.since, ids: ["pay-1"]
+        ))
+
+        let other = memory.seen(owner: "2", now: Self.now.addingTimeInterval(120))
+        #expect(other.ids.isEmpty)
+        #expect(other.since == first.since + 120)
+
+        for index in 0...ReviewSeen.limit {
+            memory.markSeen("p\(index)")
+        }
+        let kept = memory.seen(owner: "2", now: Self.now).ids
+        #expect(kept.count == ReviewSeen.limit)
+        #expect(!kept.contains("p0"))
+    }
+
+    // MARK: «Ок» without a connection
+
+    private func seeded() async throws -> (OfflineHarness, RecordsList, HomeModel, KeptReviewMemory) {
+        let harness = try OfflineHarness()
+        try await harness.seeded([
+            CopyFixtures.record("rec-unsure", seq: 0, needsReview: true),
+            Self.payment("rec-pay"),
+            CopyFixtures.record("rec-plain", seq: 0, date: "2026-11-30"),
+        ])
+        let list = harness.makeList()
+        await list.reload()
+        let memory = KeptReviewMemory(since: 0)
+        list.reviewed = { memory.markSeen($0) }
+        let home = HomeModel(copy: harness.copy, memory: MemoryBalanceCheck(), review: memory, now: { [now = Self.now] in now })
+        await home.reload()
+        return (harness, list, home, memory)
+    }
+
+    private func review(_ home: HomeModel) -> HomeReview? {
+        guard case let .ready(summary) = home.state else { return nil }
+        return summary.review
+    }
+
+    @Test("«Ок» без связи: «?» снимается правкой в очереди, оплата — отметкой; «Проверить» пустеет")
+    func confirmOffline() async throws {
+        let (harness, list, home, _) = try await seeded()
+        defer { withExtendedLifetime(harness) {} }
+        #expect(review(home)?.days.flatMap(\.rows).map(\.id).sorted() == ["rec-pay", "rec-unsure"])
+
+        await home.confirmReview("rec-unsure", by: list.confirmReview)
+
+        #expect(review(home)?.days.flatMap(\.rows).map(\.id) == ["rec-pay"])
+        #expect(list.record(id: "rec-unsure")?.needsReview == false)
+        let operations = await harness.queue.state().operations
+        #expect(operations.count == 1)
+        guard case let .edit(edit)? = operations.first?.action else {
+            Issue.record("not an edit")
+            return
+        }
+        #expect(operations.first?.recordId == "rec-unsure")
+        #expect(edit.changes == [.needsReview: .bool(false)])
+        #expect(edit.expected[.needsReview] == .bool(true))
+
+        await home.confirmReview("rec-pay", by: list.confirmReview)
+
+        #expect(review(home)?.isEmpty == true)
+        // A payment looked at is no edit: nothing more goes to the server
+        #expect(await harness.queue.state().operations.count == 1)
+    }
+
+    @Test("правка оплаты в «Записях» убирает её из «Проверить»")
+    func editMarksSeen() async throws {
+        let (harness, list, home, _) = try await seeded()
+        defer { withExtendedLifetime(harness) {} }
+
+        try await list.update("rec-pay", [.description: .string("молоко")])
+        await home.reload()
+
+        #expect(review(home)?.days.flatMap(\.rows).map(\.id) == ["rec-unsure"])
+    }
+
+    @Test("категория из меню снимает «?» тем же PUT; у записи без «?» поле не шлётся")
+    func categoryClearsReview() async throws {
+        let (harness, list, _, _) = try await seeded()
+        defer { withExtendedLifetime(harness) {} }
+
+        await list.chooseCategory(CopyFixtures.cafe, of: "rec-unsure")
+        await list.chooseCategory(CopyFixtures.cafe, of: "rec-plain")
+
+        let edits = await harness.queue.state().operations.compactMap { operation -> (String, CopyEdit)? in
+            guard case let .edit(edit) = operation.action else { return nil }
+            return (operation.recordId, edit)
+        }
+        #expect(edits.first { $0.0 == "rec-unsure" }?.1.changes == [
+            .categoryId: .string(CopyFixtures.cafe), .needsReview: .bool(false),
+        ])
+        #expect(edits.first { $0.0 == "rec-plain" }?.1.changes == [.categoryId: .string(CopyFixtures.cafe)])
+    }
+
+    @Test("категория в карточке снимает «?»; вернул прежнюю — «?» тот же")
+    func cardCategoryClearsReview() async throws {
+        let (harness, list, _, _) = try await seeded()
+        defer { withExtendedLifetime(harness) {} }
+        list.openCard(for: "rec-unsure")
+        let card = try #require(list.card)
+
+        card.chooseCategory(CopyFixtures.cafe)
+        #expect(card.changes == [.categoryId: .string(CopyFixtures.cafe), .needsReview: .bool(false)])
+
+        list.openCard(for: "rec-unsure")
+        let again = try #require(list.card)
+        again.chooseCategory(CopyFixtures.food)
+        #expect(again.changes.isEmpty)
+    }
+}

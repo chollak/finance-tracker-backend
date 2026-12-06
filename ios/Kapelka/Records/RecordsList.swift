@@ -70,6 +70,8 @@ final class RecordsList {
     /// What the list deleted and gave back — a swipe or the card's «Удалить» (FT-252): the card on «Записать» shows its
     /// phrase's records as deleted, and as written again after «Вернуть».
     @ObservationIgnored var changed: @MainActor (RecordsChange) -> Void = { _ in }
+    /// A record looked at and fixed or confirmed — any edit, «Ок» of «Проверить» (#657): a new payment leaves it.
+    @ObservationIgnored var reviewed: @MainActor (String) -> Void = { _ in }
 
     private let copy: OfflineCopy
     private let now: @Sendable () -> Date
@@ -535,9 +537,12 @@ final class RecordsList {
 
     /// A category from a row's context menu: as the card's, one edit into the queue. Why it did not go — on the bar.
     func chooseCategory(_ categoryId: String, of id: String) async {
-        guard record(id: id)?.categoryId != categoryId else { return }
+        guard let record = record(id: id), record.categoryId != categoryId else { return }
+        // A category chosen by hand answers the question (#657): «?» goes in the same `PUT`
+        var changes: [EditField: EditValue] = [.categoryId: .string(categoryId)]
+        if record.needsReview { changes[.needsReview] = .bool(false) }
         do {
-            try await edit(id, [.categoryId: .string(categoryId)])
+            try await edit(id, changes)
         } catch {
             if error != .recordGone {
                 bar.say(error.message)
@@ -554,6 +559,24 @@ final class RecordsList {
 
     // MARK: «!» (FT-254)
 
+    /// «Ок» of «Проверить» (#657): «?» goes as «Да, верно» of the card takes it off — one edit into the queue, without
+    /// a connection too; a payment without it is only marked looked at.
+    func confirmReview(_ id: String) async {
+        guard let record = record(id: id) else { return }
+        guard record.needsReview else {
+            reviewed(id)
+            feedback(.editSaved)
+            return
+        }
+        do {
+            try await edit(id, [.needsReview: .bool(false)], seen: [.needsReview: .bool(true)])
+        } catch {
+            if error != .recordGone {
+                bar.say(error.message)
+            }
+        }
+    }
+
     /// Why the record has «!»: the general phrase, and the queue's guesses under it while the record is as written.
     func review(of id: String) async -> RecordReview {
         guard let record = record(id: id) else { return RecordReview(assumed: []) }
@@ -565,6 +588,8 @@ final class RecordsList {
     private func edit(
         _ id: String, _ changes: [EditField: EditValue], seen: [EditField: EditValue] = [:]
     ) async throws(RecordsFailure) {
+        // Before the copy changes: Home's read for the change sees the payment looked at
+        reviewed(id)
         do {
             try await copy.edit(id, changes, seen: seen)
         } catch {
