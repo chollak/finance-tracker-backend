@@ -147,9 +147,8 @@ struct AnalyticsScreen: View {
                 } actions: {
                     if let action {
                         Button(action, action: actions.openCapture)
-                            .buttonStyle(.borderedProminent)
-                            .tint(PastelColor.primary.color)
-                            .foregroundStyle(PastelColor.onPrimary.color)
+                            .buttonStyle(PrimaryButtonStyle())
+                            .frame(maxWidth: 260)
                     }
                 }
                 .padding(.top, 24)

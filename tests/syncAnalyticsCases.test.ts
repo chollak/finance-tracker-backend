@@ -126,7 +126,7 @@ describe('analytics by the shared examples (#656)', () => {
         const answer = await categories.execute({ userId: USER, categoryId: row.categoryId, query: { month: query.month } });
         if (!answer.success) throw answer.error;
         expect([answer.data.amountMinor, answer.data.count]).toEqual([row.amountMinor, row.count]);
-        records[row.categoryId] = answer.data.records.map(record => record.id);
+        records[row.categoryId] = answer.data.records.map(record => record.id ?? "");
       }
 
       const actual = { ...shown(month.data), records };
