@@ -78,7 +78,7 @@ struct BalanceAdjuster: Sendable {
         send: @escaping @Sendable () async -> Void,
         sync: @escaping @Sendable () async -> Void,
         balance: @escaping @Sendable (_ accountId: String) async -> Int? = { _ in nil },
-        writtenToday: @escaping @Sendable (_ accountId: String) async -> CopyMove? = { _ in nil }
+        writtenRecently: @escaping @Sendable (_ accountId: String) async -> CopyMove? = { _ in nil }
     ) -> BalanceAdjuster {
         BalanceAdjuster(
             adjust: { accountId, balanceMinor throws(BalanceFailure) in
@@ -100,7 +100,7 @@ struct BalanceAdjuster: Sendable {
                     return adjustment
                 }
                 await sync()
-                guard let move = await writtenToday(accountId) else { return adjustment }
+                guard let move = await writtenRecently(accountId) else { return adjustment }
                 return BalanceAdjustment(moveId: move.id, balanceMinor: balanceMinor, differenceMinor: move.toAmountMinor)
             },
             undo: { moveId throws(BalanceFailure) in
@@ -126,14 +126,29 @@ struct BalanceAdjuster: Sendable {
         throw .recordArrived
     }
 
-    /// The account's adjustment written today, the newest (#670): what a request whose answer was lost wrote.
-    static func writtenToday(_ moves: [CopyMove], accountId: String, today: String) -> CopyMove? {
-        moves
+    /// How long ago a request whose answer was lost may have written: a check this morning is not this check.
+    static let lostAnswerWindow: TimeInterval = 10 * 60
+
+    /// The account's adjustment written moments ago, the newest (#670): what a request of this check whose answer was
+    /// lost wrote — not one of an earlier check today, which «Вернуть» must not delete. A few minutes of the server's
+    /// clock ahead of the phone's are let through.
+    static func writtenRecently(_ moves: [CopyMove], accountId: String, now: Date) -> CopyMove? {
+        let from = now.addingTimeInterval(-lostAnswerWindow)
+        let to = now.addingTimeInterval(lostAnswerWindow)
+        return moves
             .filter { move in
-                move.kind == "adjustment" && move.toAccountId == accountId && move.deletedAt == nil
-                    && move.date.prefix(10) == today
+                guard move.kind == "adjustment", move.toAccountId == accountId, move.deletedAt == nil,
+                      let created = move.createdAt.flatMap(Self.moment) else { return false }
+                return created >= from && created <= to
             }
             .max { $0.seq < $1.seq }
+    }
+
+    /// The server's ISO moment, with or without the milliseconds.
+    private static func moment(_ text: String) -> Date? {
+        let withFraction = ISO8601DateFormatter()
+        withFraction.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return withFraction.date(from: text) ?? ISO8601DateFormatter().date(from: text)
     }
 }
 

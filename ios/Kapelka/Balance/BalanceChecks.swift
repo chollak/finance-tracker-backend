@@ -12,6 +12,8 @@ final class BalanceChecks {
     private(set) var problems: [String: String] = [:]
     /// Each adjustment saved: the screen's success haptic.
     private(set) var savedCount = 0
+    /// Each adjustment kept with a warning, each «Вернуть» that did not go: the screen's warning haptic.
+    private(set) var warningCount = 0
 
     let adjuster: BalanceAdjuster
 
@@ -26,7 +28,11 @@ final class BalanceChecks {
     func saved(_ adjustment: BalanceAdjustment, for accountId: String) {
         adjusted[accountId] = adjustment
         problems[accountId] = nil
-        savedCount += 1
+        if adjustment.needsRecheck {
+            warningCount += 1
+        } else {
+            savedCount += 1
+        }
     }
 
     /// The balance shown for the account: the one typed once checked.
@@ -63,6 +69,7 @@ final class BalanceChecks {
             problems[accountId] = nil
         } catch {
             problems[accountId] = error.message
+            warningCount += 1
         }
     }
 }

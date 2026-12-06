@@ -13,10 +13,18 @@ extension AppModel {
             client: client,
             waiting: { BalanceQueueMark.of(await queue.state()) },
             send: { await queue.flush() },
-            sync: { _ = await copy.sync.sync() },
+            sync: { await Self.syncAfterAdjustment(copy.sync) },
             balance: { await Self.countedBalance(of: $0, copy: copy, memory: memory) },
-            writtenToday: { await Self.adjustmentToday(of: $0, copy: copy) }
+            writtenRecently: { await Self.adjustmentJustWritten(of: $0, copy: copy) }
         )
+    }
+
+    /// The copy brought up after an adjustment or its «Вернуть»: as «потянуть вниз», not the automatic one, which skips
+    /// a run within `CopySync.minimumInterval` of the last — a repeat after a lost answer comes right after the
+    /// synchronisation the connection's return started, and would look for its adjustment in the old copy.
+    @discardableResult
+    nonisolated static func syncAfterAdjustment(_ sync: CopySync) async -> SyncResult {
+        await sync.sync(.pull)
     }
 
     /// The account's balance as Home counts it now (`HomeSummary.balances`); `nil` before the copy, or not in it.
@@ -42,10 +50,9 @@ extension AppModel {
         }
     }
 
-    /// The account's adjustment written today on Tashkent's clock, from the copy just brought up.
-    nonisolated static func adjustmentToday(of accountId: String, copy: OfflineCopy) async -> CopyMove? {
+    /// The account's adjustment written moments ago, from the copy just brought up.
+    nonisolated static func adjustmentJustWritten(of accountId: String, copy: OfflineCopy) async -> CopyMove? {
         guard let moves = try? await copy.store.moves() else { return nil }
-        let today = RecordsIndex.day(of: Date(), calendar: HomeSummary.tashkent)
-        return BalanceAdjuster.writtenToday(moves, accountId: accountId, today: today)
+        return BalanceAdjuster.writtenRecently(moves, accountId: accountId, now: Date())
     }
 }

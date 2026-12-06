@@ -92,6 +92,7 @@ struct HomeScreen: View {
                 }
             }
             .sensoryFeedback(.success, trigger: balanceChecks?.savedCount ?? 0)
+            .sensoryFeedback(.warning, trigger: balanceChecks?.warningCount ?? 0)
             .toolbar {
                 if let openStatement {
                     ToolbarItem(placement: .topBarLeading) {

@@ -194,14 +194,14 @@ struct BalanceCorrectionTests {
         #expect(await transport.requests.count == 1)
     }
 
-    @Test("повтор после потерянного ответа — «Вернуть» находит корректировку этого счёта за сегодня")
+    @Test("повтор после потерянного ответа — «Вернуть» находит корректировку этого счёта, записанную только что")
     func repeatFindsToday() async throws {
         let transport = FakeTransport([.http(400, body: Self.matches)])
         let synced = Counter()
         let adjuster = BalanceAdjuster.live(
             client: Self.client(transport), waiting: { BalanceQueueMark(waiting: 0) }, send: {},
             sync: { synced.add() },
-            writtenToday: { accountId in
+            writtenRecently: { accountId in
                 // Looked for only after the copy came up
                 synced.value == 1 && accountId == "card" ? Self.move(id: "move-0", amount: -4_200_000) : nil
             }
@@ -218,18 +218,64 @@ struct BalanceCorrectionTests {
         #expect(!nothingFound.isWritten)
     }
 
-    @Test("корректировка за сегодня — этого счёта, не удалённая, самая новая")
-    func writtenToday() {
+    @Test("корректировка, записанная только что, — этого счёта, не удалённая, самая новая; утренняя — не эта сверка")
+    func writtenRecently() {
+        let now = Date(timeIntervalSince1970: 1_796_000_000)
+        let moment = { (minutesAgo: Double) in
+            ISO8601DateFormatter().string(from: now.addingTimeInterval(-minutesAgo * 60))
+        }
         let moves = [
-            Self.move(id: "old", amount: 1, date: "2026-12-05", seq: 1),
-            Self.move(id: "first", amount: 2, seq: 2),
-            Self.move(id: "newest", amount: 3, seq: 5),
-            Self.move(id: "other", amount: 4, account: "cash", seq: 6),
-            Self.move(id: "deleted", amount: 5, seq: 7, deleted: true),
-            Self.move(id: "transfer", amount: 6, kind: "transfer", seq: 8),
+            Self.move(id: "morning", amount: 1, seq: 1, created: moment(300)),
+            Self.move(id: "first", amount: 2, seq: 2, created: moment(3)),
+            Self.move(id: "newest", amount: 3, seq: 5, created: moment(1)),
+            Self.move(id: "other", amount: 4, account: "cash", seq: 6, created: moment(1)),
+            Self.move(id: "deleted", amount: 5, seq: 7, deleted: true, created: moment(1)),
+            Self.move(id: "transfer", amount: 6, kind: "transfer", seq: 8, created: moment(1)),
+            Self.move(id: "no moment", amount: 7, seq: 9),
         ]
-        #expect(BalanceAdjuster.writtenToday(moves, accountId: "card", today: "2026-12-06")?.id == "newest")
-        #expect(BalanceAdjuster.writtenToday(moves, accountId: "usd", today: "2026-12-06") == nil)
+        #expect(BalanceAdjuster.writtenRecently(moves, accountId: "card", now: now)?.id == "newest")
+        #expect(BalanceAdjuster.writtenRecently(moves, accountId: "usd", now: now) == nil)
+        let morningOnly = [Self.move(id: "morning", amount: 1, seq: 1, created: moment(300))]
+        #expect(BalanceAdjuster.writtenRecently(morningOnly, accountId: "card", now: now) == nil)
+    }
+
+    @Test("остаток уже совпал, а за время запроса пришла запись — удалять нечего, лист просит сверить ещё раз")
+    func matchesButRecordArrived() async {
+        let transport = FakeTransport([.http(400, body: Self.matches)])
+        let marks = Box<[BalanceQueueMark]>([BalanceQueueMark(waiting: 0), BalanceQueueMark(waiting: 0, ids: [UUID()])])
+        let adjuster = BalanceAdjuster.live(
+            client: Self.client(transport), waiting: { marks.value.removeFirst() }, send: {}, sync: {}
+        )
+        await #expect(throws: BalanceFailure.recordArrived) {
+            try await adjuster.adjust("card", 314_000_000)
+        }
+        #expect(await transport.requests.map(\.httpMethod) == ["POST"])
+    }
+
+    @Test("копия после сверки догоняется сразу, даже через секунду после прошлой синхронизации")
+    func syncIsForced() async throws {
+        let harness = try SyncHarness(pageLimit: 10)
+        await harness.seedServer()
+        #expect(await harness.sync.sync() == .synced)
+        harness.clock.advance(by: 1)
+        // The automatic one would be `.skipped` here, and «Вернуть» would look in the old copy
+        #expect(await AppModel.syncAfterAdjustment(harness.sync) == .synced)
+    }
+
+    @Test("корректировка с предупреждением и неудачный «Вернуть» — хаптика предупреждения, не успеха")
+    @MainActor
+    func warningHaptic() async {
+        let checks = BalanceChecks(adjuster: BalanceAdjuster(
+            adjust: { _, _ throws(BalanceFailure) in throw .refused },
+            undo: { _ throws(BalanceFailure) in throw .later(.offline) }
+        ))
+        var kept = BalanceAdjustment(moveId: "m1", balanceMinor: 1, differenceMinor: 1)
+        kept.needsRecheck = true
+        checks.saved(kept, for: "card")
+        #expect(checks.savedCount == 0)
+        #expect(checks.warningCount == 1)
+        await checks.undo("card")
+        #expect(checks.warningCount == 2)
     }
 
     @Test("скрытый счёт — понятная причина, а не «Сервер не принял»")
@@ -276,11 +322,11 @@ struct BalanceCorrectionTests {
 
     private static func move(
         id: String, amount: Int, account: String = "card", kind: String = "adjustment", date: String = "2026-12-06",
-        seq: Int = 1, deleted: Bool = false
+        seq: Int = 1, deleted: Bool = false, created: String? = nil
     ) -> CopyMove {
         CopyMove(
             id: id, kind: kind, fromAccountId: nil, toAccountId: account, fromAmountMinor: nil, toAmountMinor: amount,
-            dealRateMinor: nil, cbuRateMinor: nil, date: date, note: nil, createdAt: nil,
+            dealRateMinor: nil, cbuRateMinor: nil, date: date, note: nil, createdAt: created,
             deletedAt: deleted ? "2026-12-06T10:00:00.000Z" : nil, seq: seq
         )
     }

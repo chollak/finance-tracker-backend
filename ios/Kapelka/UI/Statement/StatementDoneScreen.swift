@@ -52,6 +52,7 @@ struct StatementDoneScreen: View {
             }
         }
         .sensoryFeedback(.success, trigger: checks?.savedCount ?? 0)
+        .sensoryFeedback(.warning, trigger: checks?.warningCount ?? 0)
     }
 
     private var count: Int {

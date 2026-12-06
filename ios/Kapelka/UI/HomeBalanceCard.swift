@@ -138,17 +138,23 @@ struct HomeBalanceCard: View {
     }
 
     @ViewBuilder private func accountRow(_ account: HomeSummary.AccountLine) -> some View {
-        let face = HStack(spacing: 12) {
+        // With accessibility type the amount goes under the name, whole: shrunk to fit beside it, the amounts of the
+        // rows came out each of its own size
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 12))
+        let face = layout {
             Text(account.label)
                 .foregroundStyle(PastelColor.onPrimaryMuted.color)
                 .lineLimit(1)
-            Spacer(minLength: 0)
+            if !typeSize.isAccessibilitySize {
+                Spacer(minLength: 0)
+            }
             Text(account.value)
                 .fontWeight(.bold)
                 .monospacedDigit()
                 .lineLimit(1)
-                .minimumScaleFactor(0.6)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .font(.subheadline)
         if let check {
             Button { check(account) } label: { face.frame(minHeight: 44).contentShape(Rectangle()) }

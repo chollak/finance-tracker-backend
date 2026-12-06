@@ -81,10 +81,8 @@ struct BalanceCorrectionSheet: View {
         .presentationDetents(RecordCardLayout.detents(at: typeSize))
         .presentationDragIndicator(.visible)
         // Something typed: a swipe down asks «Отменить правки?», as the record's card (#664); while «Сверить» is out
-        // the sheet stays — what it wrote is shown on it
-        .confirmsDiscardingChanges(!correction.typed.isEmpty || correction.isSaving) {
-            if !correction.isSaving { dismiss() }
-        }
+        // the sheet only stays, asking nothing — what it wrote is shown on it
+        .confirmsDiscardingChanges(!correction.typed.isEmpty, locked: correction.isSaving) { dismiss() }
         .sensoryFeedback(.error, trigger: correction.problem) { _, problem in problem != nil }
         .onAppear { focused = true }
         .task { await correction.refresh() }
