@@ -42,6 +42,12 @@ final class BalanceChecks {
         return "Сверено · корректировка \(difference)"
     }
 
+    /// A record came while the adjustment went and it could not be taken back (#670): its amount may count twice.
+    func warning(of accountId: String) -> String? {
+        adjusted[accountId]?.needsRecheck == true
+            ? "Пока сверяли, пришла новая запись — верните корректировку и сверьте ещё раз" : nil
+    }
+
     /// «Вернуть»: the adjustment deleted; one that wrote nothing — the balance matched — is only forgotten.
     func undo(_ accountId: String) async {
         guard let adjustment = adjusted[accountId], !undoing.contains(accountId) else { return }

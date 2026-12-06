@@ -17,6 +17,8 @@ struct HomeView: View {
 
     /// Made once, when the tab first shows (#658): a new view value — the root drawn again — makes no new model.
     @State private var home: HomeModel? = nil
+    /// «Сверить остаток» from the balance card (#670), made with the tab; `nil` without the client.
+    @State private var balanceChecks: BalanceChecks? = nil
 
     var body: some View {
         HomeScreen(
@@ -28,9 +30,15 @@ struct HomeView: View {
             openStatement: openStatement,
             records: model.records,
             openAnalytics: openAnalytics,
-            confirmReview: { id in await homeModel().confirmReview(id, by: model.records.confirmReview) }
+            confirmReview: { id in await homeModel().confirmReview(id, by: model.records.confirmReview) },
+            balanceChecks: balanceChecks
         )
         .sheet(item: model.records.cardBinding(.home)) { RecordCardSheet(card: $0) }
+        .onAppear {
+            if balanceChecks == nil {
+                balanceChecks = model.balanceAdjuster().map(BalanceChecks.init)
+            }
+        }
         .recordsNoticeBar(model.records)
         .task { await homeModel().watch() }
         .task(id: model.queueState) { await homeModel().queueChanged(model.queueState) }
@@ -61,8 +69,11 @@ struct HomeScreen: View {
     var openAnalytics: ((Record.Kind) -> Void)?
     /// «Ок» of «Проверить» (#657).
     var confirmReview: ((String) async -> Void)?
+    /// «Сверить остаток» from the balance card (#670); none in the screenshots of the boards of Home.
+    var balanceChecks: BalanceChecks?
 
     @State private var showsReview = false
+    @State private var checking: BalanceCorrection?
 
     var body: some View {
         NavigationStack {
@@ -75,6 +86,12 @@ struct HomeScreen: View {
             .refreshable { await refresh() }
             .navigationTitle("Главная")
             .navigationBarTitleDisplayMode(.inline)
+            .sheet(item: $checking) { correction in
+                BalanceCorrectionSheet(correction: correction) { adjustment in
+                    balanceChecks?.saved(adjustment, for: correction.target.id)
+                }
+            }
+            .sensoryFeedback(.success, trigger: balanceChecks?.savedCount ?? 0)
             .toolbar {
                 if let openStatement {
                     ToolbarItem(placement: .topBarLeading) {
@@ -98,7 +115,9 @@ struct HomeScreen: View {
             HomeNote(text: "Загружаю ваши счета и записи. Нужна связь с сервером — потяните вниз, чтобы попробовать ещё раз.")
         case let .ready(summary):
             VStack(alignment: .leading, spacing: 12) {
-                HomeBalanceCard(card: summary.card)
+                HomeBalanceCard(card: summary.card, check: balanceChecks.map { checks in
+                    { account in checking = checks.correction(for: account.target) }
+                }, checks: balanceChecks)
                 HomeTiles(income: summary.income, expense: summary.expense, note: summary.monthNote, open: openAnalytics)
                 if !summary.review.isEmpty {
                     HomeReviewLine(review: summary.review) { showsReview = true }

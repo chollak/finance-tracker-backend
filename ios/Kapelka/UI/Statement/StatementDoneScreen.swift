@@ -3,7 +3,7 @@ import SwiftUI
 /// The end, board «Выписка · готово»: how many operations went in, the expenses, income and moves with their sums, and
 /// «Сверьте остаток» for every account the commit named, with its balance in Kapelka after it. «Сверить» opens the
 /// balance check of the app (#640) — the balance in the bank typed, the difference written as an adjustment, with
-/// «Вернуть»; an app without its client opens the account in the Mini App instead (#628).
+/// «Вернуть».
 struct StatementDoneScreen: View {
     let done: StatementFlow.Done
     /// «Выписка TBC и Payme · 18 ноя – 2 дек».
@@ -11,14 +11,11 @@ struct StatementDoneScreen: View {
     /// The first day of the statement: an account opened after it does not count the days before (FT-163).
     let firstDay: String?
     let book: StatementBook
-    /// The balance check of the app, kept by the flow; `nil` — «Сверить» opens the Mini App.
+    /// The balance check of the app, kept by the flow; `nil` — no «Сверить» (an app without the client).
     var checks: BalanceChecks?
-    /// The account in the Mini App; `nil` without the server's address.
-    let accountPage: (String) -> URL?
     let close: () -> Void
 
     @State private var checking: BalanceCorrection?
-    @Environment(\.openURL) private var openURL
     @Environment(\.dynamicTypeSize) private var typeSize
 
     /// A row's text beside its sum or button; with accessibility type one under the other, or the label breaks letter
@@ -36,9 +33,7 @@ struct StatementDoneScreen: View {
                 if !done.committed.accounts.isEmpty {
                     StatementGroupHeading(
                         title: "Сверьте остаток",
-                        caption: checks == nil
-                            ? "Другая сумма в банке — «Сверить» откроет счёт в Mini App, там её и запишите"
-                            : "Другая сумма в банке — «Сверить» и введите её: разница запишется корректировкой"
+                        caption: "Другая сумма в банке — «Сверить» и введите её: разница запишется корректировкой"
                     )
                     .padding(.top, 8)
                     accounts
@@ -153,6 +148,11 @@ struct StatementDoneScreen: View {
                                 .monospacedDigit()
                                 .foregroundStyle(PastelColor.ink.color)
                         }
+                        if let warning = checks?.warning(of: account.id) {
+                            Text(warning)
+                                .font(.footnote.weight(.medium))
+                                .foregroundStyle(.red)
+                        }
                         if let problem = checks?.problems[account.id] {
                             Text(problem)
                                 .font(.footnote.weight(.medium))
@@ -177,7 +177,7 @@ struct StatementDoneScreen: View {
         checks?.balance(of: account.id, counted: account.balanceMinor) ?? account.balanceMinor
     }
 
-    /// «Сверить» — the sheet of the app; «Вернуть» once an adjustment is written; the Mini App without the app's client.
+    /// «Сверить» — the sheet of the app; «Вернуть» once an adjustment is written.
     @ViewBuilder private func action(for account: StatementCommitted.Account) -> some View {
         if let checks {
             if checks.adjusted[account.id]?.isWritten == true {
@@ -194,10 +194,6 @@ struct StatementDoneScreen: View {
                 .buttonStyle(.pastelSecondary)
                 .accessibilityHint("Ввести остаток, как в банке")
             }
-        } else if let page = accountPage(account.id) {
-            Button("Сверить") { openURL(page) }
-                .buttonStyle(.pastelSecondary)
-                .accessibilityHint("Откроет счёт в Mini App")
         }
     }
 
