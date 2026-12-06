@@ -58,9 +58,12 @@ final class RecordCard: Identifiable {
 
     private let list: RecordsList
     private let original: Draft
+    /// «Повторить сегодня» is offered (#663): read once when the card opens, not in each drawing.
+    let canRepeat: Bool
 
     init(record: Record, place: Place, firstStep: Step? = nil, list: RecordsList) {
         id = record.id
+        canRepeat = list.canRepeat(record.id)
         self.place = place
         self.firstStep = firstStep
         self.record = record
@@ -284,6 +287,13 @@ final class RecordCard: Identifiable {
     func delete() async {
         close()
         await list.delete(id)
+    }
+
+    /// «Повторить сегодня» (#663): the record as it is saved — not the card's unsaved changes — written again today;
+    /// the card closes, «Записано: …» with «Отменить» is on the list's bar.
+    func repeatToday() async {
+        close()
+        await list.repeatRecord(id)
     }
 
     /// «Отмена», «Готово» or «Отменить правки» after a swipe down.

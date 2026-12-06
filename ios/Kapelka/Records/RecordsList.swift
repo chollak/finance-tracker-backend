@@ -483,6 +483,31 @@ final class RecordsList {
         bar.offerWritten(RecordsNotice.Written(clientId: capture.clientId, line: capture.record?.line ?? capture.text))
     }
 
+    /// «Повторить» is offered for the record (#663): it can be written again today as it is (`RecordRepeat`).
+    func canRepeat(_ id: String) -> Bool {
+        repeated(id) != nil
+    }
+
+    /// «Повторить» from a row's menu or the card (#663): the same record today, through the queue as a quick chip —
+    /// in the list and the balances at once, «Записано: …» with «Отменить» on the bar, sent with a connection.
+    func repeatRecord(_ id: String) async {
+        guard let ready = repeated(id) else { return }
+        do {
+            let capture = try await copy.write(ready)
+            await reload()
+            written(capture)
+            feedback(.editSaved)
+        } catch {
+            bar.takeOver()
+            bar.say("Не повторил: \(editFailure(error).reason)")
+            feedback(.editFailed)
+        }
+    }
+
+    private func repeated(_ id: String) -> ReadyRecord? {
+        history.all[id].flatMap { RecordRepeat.ready($0, categories: history.categories, accounts: history.accounts) }
+    }
+
     /// A chip that could not be kept on the phone (#655): the bar says why.
     func notWritten(_ message: String) {
         bar.takeOver()

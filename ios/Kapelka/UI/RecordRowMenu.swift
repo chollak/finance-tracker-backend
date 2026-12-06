@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// A long press on a record (#653): «Изменить» opens the card, «Категория» changes it in place — one edit into the
-/// queue, as the card's — and «Удалить» last, with «Вернуть» on the bar. The same on «Записи» and on Home.
+/// queue, as the card's — «Повторить» writes it again today with «Отменить» on the bar (#663), and «Удалить» last,
+/// with «Вернуть» on the bar. The same on «Записи», on Home and on any screen that shows the rows of records.
 struct RecordRowMenu: View {
     let list: RecordsList
     let id: String
@@ -29,6 +30,13 @@ struct RecordRowMenu: View {
             }
         } label: {
             Label("Категория", systemImage: "tag")
+        }
+        if list.canRepeat(id) {
+            Button {
+                Task { await list.repeatRecord(id) }
+            } label: {
+                Label("Повторить", systemImage: "plus.square.on.square")
+            }
         }
         Divider()
         Button(role: .destructive) {
