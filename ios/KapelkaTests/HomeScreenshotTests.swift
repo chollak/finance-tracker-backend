@@ -29,11 +29,12 @@ struct HomeScreenshotTests {
 
     private static func record(
         _ id: String, _ amount: Int, _ category: String, note: String, date: String, type: Record.Kind = .expense,
-        time: String = "09:00:00"
+        time: String = "09:00:00", needsReview: Bool = false, source: String = "telegram"
     ) -> CopyRecord {
         CopyRecord(
-            id: id, amountMinor: amount, type: type, semanticType: type.rawValue, needsReview: false, description: note,
-            date: date, merchant: nil, categoryId: category, accountId: "card", currency: "UZS", source: "telegram",
+            id: id, amountMinor: amount, type: type, semanticType: type.rawValue, needsReview: needsReview,
+            description: note, date: date, merchant: nil, categoryId: category, accountId: "card", currency: "UZS",
+            source: source,
             clientId: nil, isArchived: false, createdAt: "\(date)T\(time).000Z", updatedAt: nil, deletedAt: nil, seq: 1
         )
     }
@@ -43,7 +44,7 @@ struct HomeScreenshotTests {
                      presetKey: nil, seq: 1)
     }
 
-    private static func input(fresh: Bool = false, queued: Int = 0) -> HomeInput {
+    private static func input(fresh: Bool = false, queued: Int = 0, review: Bool = false) -> HomeInput {
         var input = HomeInput()
         input.accounts = [
             account("card", "Карта", opening: fresh ? 612_000_000 : 0, order: 0),
@@ -60,9 +61,11 @@ struct HomeScreenshotTests {
         input.queued = queued
         guard !fresh else { return input }
         input.records = [
-            record("r1", 18_640_000, "food", note: "Супермаркет", date: "2026-10-20", time: "08:00:00"),
-            record("r2", 2_400_000, "taxi", note: "Такси", date: "2026-10-20", time: "06:00:00"),
-            record("r3", 2_500_000, "cafe", note: "Кофе с собой", date: "2026-10-19"),
+            record("r1", 18_640_000, "food", note: "Супермаркет", date: "2026-10-20", time: "08:00:00",
+                   source: review ? HomeReview.applePay : "telegram"),
+            record("r2", 2_400_000, "taxi", note: "Такси", date: "2026-10-20", time: "06:00:00", needsReview: review),
+            record("r3", 2_500_000, "cafe", note: "Кофе с собой", date: "2026-10-19",
+                   source: review ? HomeReview.applePay : "telegram"),
             record("r4", 1_629_500_000, "salary", note: "Аванс", date: "2026-10-10", type: .income),
             record("r5", 747_400_000, "home", note: "Аренда", date: "2026-10-05"),
         ]
@@ -77,6 +80,7 @@ struct HomeScreenshotTests {
             ("Home", Self.input()),
             ("HomeQueued", Self.input(queued: 2)),
             ("HomeFresh", Self.input(fresh: true)),
+            ("HomeReview", Self.input(queued: 1, review: true)),
         ]
         for (name, input) in variants {
             let summary = HomeSummary.make(input, now: Self.now)
@@ -89,21 +93,45 @@ struct HomeScreenshotTests {
         }
     }
 
+    @Test("«Проверить» (#657): список и «Всё проверено», светлая и тёмная, обычный и крупный шрифт")
+    func reviewScreens() async throws {
+        let folder = try #require(Self.folder)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let review = HomeSummary.make(Self.input(review: true), now: Self.now).review
+        for (name, shown) in [("HomeReviewList", review), ("HomeReviewDone", HomeReview.empty)] {
+            for style in [UIUserInterfaceStyle.light, .dark] {
+                let theme = style == .dark ? "Dark" : ""
+                let screen = NavigationStack { HomeReviewScreen(review: shown) }
+                try await render(screen, style: style, type: .large, height: 844,
+                                 to: folder.appending(path: "\(name)\(theme).png"))
+                try await render(screen, style: style, type: .accessibility2, height: 1_400,
+                                 to: folder.appending(path: "\(name)\(theme)Large.png"))
+            }
+        }
+    }
+
     private func shot(
         _ summary: HomeSummary, style: UIUserInterfaceStyle, type: DynamicTypeSize, height: CGFloat, to file: URL
     ) async throws {
-        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let window = UIWindow(windowScene: scene)
-        window.frame = CGRect(x: 0, y: 0, width: 390, height: height)
-        window.overrideUserInterfaceStyle = style
         let screen = TabView {
             HomeScreen(state: .ready(summary), refresh: {}, openSettings: {}, openRecords: {}, openCapture: {})
                 .tabItem { Label("Главная", systemImage: "house") }
             Color.clear.tabItem { Label("Записи", systemImage: "list.bullet") }
         }
         .captureAccessory { CaptureAccessoryField(phase: .idle, openField: {}, toggleVoice: {}) }
-        .tint(.primary)
-        .environment(\.dynamicTypeSize, type)
+        try await render(screen, style: style, type: type, height: height, to: file)
+    }
+
+    private func render(
+        _ content: some View, style: UIUserInterfaceStyle, type: DynamicTypeSize, height: CGFloat, to file: URL
+    ) async throws {
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 390, height: height)
+        window.overrideUserInterfaceStyle = style
+        let screen = content
+            .tint(.primary)
+            .environment(\.dynamicTypeSize, type)
         window.rootViewController = UIHostingController(rootView: screen)
         window.isHidden = false
         try await Task.sleep(for: .milliseconds(800))

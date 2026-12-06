@@ -27,6 +27,8 @@ struct AppServices: Sendable {
     /// Whether Home shows the server's numbers of `checks` instead of its own: the copy did not match them (#482).
     /// A `var` with a default, so the tests' services need not name it.
     var balanceCheck: any BalanceCheckMemory = DefaultsBalanceCheckMemory()
+    /// What «Проверить» of Home took away on this phone (#657).
+    var reviewSeen: any ReviewMemory = DefaultsReviewMemory()
     /// «Сверка по выписке» (#628): `parse`, `review` and `commit` with the session of the sign-in; `nil` in the tests'
     /// services, which do not open it.
     var statements: StatementClient?

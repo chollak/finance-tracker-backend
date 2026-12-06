@@ -13,7 +13,8 @@ struct RecordRow: Identifiable, Equatable, Sendable {
     let amount: String
     /// Income is green with «+».
     let isIncome: Bool
-    /// «Проверить»: the server was unsure and waits for a correction — in the Mini App; a new category does not clear it.
+    /// «Проверить»: the server was unsure and waits for a correction; a category chosen by hand on the phone clears it
+    /// (#657).
     let needsReview: Bool
     /// The row as Pastel draws it (#499): the category's circle and name, «заметка · счёт», the amount.
     let line: RecordLine
