@@ -51,6 +51,27 @@ struct BalanceScreenshotTests {
         }
     }
 
+    @Test("#670: карточка баланса со сверенным счётом и «Вернуть», длинный остаток крупным шрифтом")
+    func homeScreens() async throws {
+        let folder = try #require(screenshotsFolder)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+
+        let long = BalanceCorrection(target: Self.target, adjuster: Self.adjuster)
+        long.type("32300000")
+        let screens: [(String, () -> AnyView)] = [
+            ("HomeChecked", { AnyView(HomeCardChecked()) }),
+            ("BalanceLong", { AnyView(BalanceCorrectionSheet(correction: long, saved: { _ in })) }),
+        ]
+        for (name, view) in screens {
+            for style in [UIUserInterfaceStyle.light, .dark] {
+                for large in [false, true] {
+                    let file = "670-\(name)\(style == .dark ? "Dark" : "")\(large ? "Large" : "").png"
+                    try await shot(view(), style: style, large: large, to: folder.appending(path: file))
+                }
+            }
+        }
+    }
+
     private func shot(_ view: AnyView, style: UIUserInterfaceStyle, large: Bool, to file: URL) async throws {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
@@ -82,7 +103,42 @@ private struct DoneChecked: View {
     var body: some View {
         StatementDoneScreen(
             done: done, subtitle: "Выписка TBC · 18 ноя – 2 дек", firstDay: "2026-11-18", book: StatementBook(),
-            checks: checks, accountPage: { _ in nil }, close: {}
+            checks: checks, close: {}
         )
+    }
+}
+
+/// The balance card of Home opened, after «Сверить остаток» of the second account (#670): its line and «Вернуть».
+private struct HomeCardChecked: View {
+    private static func line(_ id: String, _ label: String, _ minor: Int, _ currency: String = "UZS") -> HomeSummary.AccountLine {
+        HomeSummary.AccountLine(
+            id: id, label: label, value: MoneyText.format(minor: minor, currency: currency), currency: currency,
+            balanceMinor: minor
+        )
+    }
+
+    private static let card: HomeSummary.Card = {
+        let main = line("card", "Карта TBC", 318_000_000)
+        return HomeSummary.Card(
+            title: "Карта TBC", amount: "3 180 000", unit: "сум",
+            total: HomeSummary.Line(label: "Всего на 3 счетах", value: "4 042 500"),
+            accounts: [main, line("cash", "Наличные", 74_000_000), line("usd", "Доллары", 9_500, "USD")],
+            main: main, missingRateNote: nil,
+            share: .share(lead: "В декабре потрачено", percent: "47%", tail: "дохода", bar: 47)
+        )
+    }()
+
+    @State private var checks: BalanceChecks = {
+        let checks = BalanceChecks(adjuster: BalanceAdjuster(adjust: { _, _ throws(BalanceFailure) in throw .refused }, undo: { _ in }))
+        checks.saved(BalanceAdjustment(moveId: "m1", balanceMinor: 74_000_000, differenceMinor: -1_500_000), for: "cash")
+        return checks
+    }()
+
+    var body: some View {
+        ScrollView {
+            HomeBalanceCard(card: Self.card, check: { _ in }, checks: checks, expanded: true)
+                .padding(16)
+        }
+        .background(PastelColor.background.color.ignoresSafeArea())
     }
 }

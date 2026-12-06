@@ -3,7 +3,6 @@ import SwiftUI
 /// «Сверка по выписке» over the tabs (#628): the files and cards, the review, «Готово» — one step on screen at a time.
 struct StatementFlowView: View {
     let flow: StatementFlow
-    let accountPage: (String) -> URL?
     let close: () -> Void
 
     var body: some View {
@@ -23,7 +22,6 @@ struct StatementFlowView: View {
                         firstDay: flow.review?.summary.from,
                         book: flow.book,
                         checks: flow.balanceChecks,
-                        accountPage: accountPage,
                         close: close
                     )
                 }

@@ -122,7 +122,7 @@ struct RootView: View {
             )
             .fullScreenCover(isPresented: Binding(get: { statement != nil }, set: { if !$0 { statement = nil } })) {
                 if let statement {
-                    StatementFlowView(flow: statement, accountPage: model.statementAccountPage) {
+                    StatementFlowView(flow: statement) {
                         self.statement = nil
                     }
                 }

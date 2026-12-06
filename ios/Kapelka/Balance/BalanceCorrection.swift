@@ -18,6 +18,14 @@ enum BalanceEntry {
         return text.isEmpty && typed.contains(where: { $0.isASCII && $0.isNumber }) ? "0" : text
     }
 
+    /// The field's type size (#670): `base` until the text no longer fits `width`, then smaller, so a long balance at
+    /// the largest type shows whole — a text field does not shrink its text itself. Heavy figures are ~0.62 em wide.
+    static func fontSize(base: CGFloat, width: CGFloat, text: String) -> CGFloat {
+        guard width > 0, !text.isEmpty else { return base }
+        let fitting = width / (CGFloat(text.count) * 0.66)
+        return max(12, min(base, fitting.rounded(.down)))
+    }
+
     /// The balance in minor units; `nil` — nothing typed.
     static func minor(_ typed: String, currency: String) -> Int? {
         let text = formatted(typed, currency: currency)
@@ -26,42 +34,121 @@ enum BalanceEntry {
     }
 }
 
+/// What the queue holds when an adjustment goes (#670): how much still waits, and every record and edit in it — a new
+/// one that comes while the request is out, sent or not, may not be in the balance the server counted from.
+struct BalanceQueueMark: Equatable, Sendable {
+    /// Records waiting to go and edits of the copy not yet sent: each may change a balance on the server.
+    let waiting: Int
+    let ids: Set<UUID>
+
+    init(waiting: Int, ids: Set<UUID> = []) {
+        self.waiting = waiting
+        self.ids = ids
+    }
+
+    static func of(_ state: QueueState) -> BalanceQueueMark {
+        BalanceQueueMark(
+            waiting: QueueStatus.pendingCount(state) + state.operations.count,
+            ids: Set(state.captures.map(\.id)).union(state.operations.map(\.id))
+        )
+    }
+
+    /// Something came after `earlier`, taken with nothing waiting: one waiting now, or one not there then.
+    func arrived(after earlier: BalanceQueueMark) -> Bool {
+        waiting > 0 || !ids.isSubset(of: earlier.ids)
+    }
+}
+
 /// How the app writes an adjustment: the client, with the queue sent first and the copy brought up after. The tests
 /// give their own.
 struct BalanceAdjuster: Sendable {
     var adjust: @Sendable (_ accountId: String, _ balanceMinor: Int) async throws(BalanceFailure) -> BalanceAdjustment
     var undo: @Sendable (_ moveId: String) async throws(BalanceFailure) -> Void
+    /// The balance Kapelka counts for the account now, from the copy as Home counts it (#670); `nil` — unknown.
+    var balance: @Sendable (_ accountId: String) async -> Int? = { _ in nil }
 
     /// The queue goes first: a record still on the phone is not in the server's balance, so the difference would take
-    /// it in, and the record would count again once sent. What still waits after a pass refuses the adjustment. The
-    /// copy, Home and «Записи» get the adjustment by the usual synchronisation (#480), not waited for.
+    /// it in, and the record would count again once sent. What still waits after a pass refuses the adjustment; what
+    /// came while the request was out takes it back (#670). The copy, Home and «Записи» get the adjustment by the usual
+    /// synchronisation (#480), not waited for — but for «already matches»: a repeat after a lost answer looks in the
+    /// copy for the adjustment the first request wrote, so «Вернуть» has it.
     static func live(
         client: BalanceClient,
-        waiting: @escaping @Sendable () async -> Int,
+        waiting: @escaping @Sendable () async -> BalanceQueueMark,
         send: @escaping @Sendable () async -> Void,
-        sync: @escaping @Sendable () async -> Void
+        sync: @escaping @Sendable () async -> Void,
+        balance: @escaping @Sendable (_ accountId: String) async -> Int? = { _ in nil },
+        writtenRecently: @escaping @Sendable (_ accountId: String) async -> CopyMove? = { _ in nil }
     ) -> BalanceAdjuster {
         BalanceAdjuster(
             adjust: { accountId, balanceMinor throws(BalanceFailure) in
-                if await waiting() > 0 {
+                var mark = await waiting()
+                if mark.waiting > 0 {
                     await send()
-                    let still = await waiting()
-                    if still > 0 { throw .queueWaiting(still) }
+                    mark = await waiting()
+                    if mark.waiting > 0 { throw .queueWaiting(mark.waiting) }
                 }
                 let adjustment = try await client.adjust(accountId: accountId, balanceMinor: balanceMinor)
-                Task { await sync() }
-                return adjustment
+                if await waiting().arrived(after: mark) {
+                    try await takeBack(adjustment, client: client, sync: sync)
+                    var kept = adjustment
+                    kept.needsRecheck = true
+                    return kept
+                }
+                guard !adjustment.isWritten else {
+                    Task { await sync() }
+                    return adjustment
+                }
+                await sync()
+                guard let move = await writtenRecently(accountId) else { return adjustment }
+                return BalanceAdjustment(moveId: move.id, balanceMinor: balanceMinor, differenceMinor: move.toAmountMinor)
             },
             undo: { moveId throws(BalanceFailure) in
                 try await client.remove(moveId: moveId)
                 Task { await sync() }
-            }
+            },
+            balance: balance
         )
     }
 
-    /// Records waiting to go and edits of the copy not yet sent: each may change a balance on the server.
-    static func waiting(_ state: QueueState) -> Int {
-        QueueStatus.pendingCount(state) + state.operations.count
+    /// A record came while the adjustment went: it is deleted, and the sheet asks to check again. Returns only when
+    /// the delete did not go through — the adjustment stays, to be marked.
+    private static func takeBack(
+        _ adjustment: BalanceAdjustment, client: BalanceClient, sync: @escaping @Sendable () async -> Void
+    ) async throws(BalanceFailure) {
+        guard adjustment.isWritten else { throw .recordArrived }
+        do {
+            try await client.remove(moveId: adjustment.moveId)
+        } catch {
+            Task { await sync() }
+            return
+        }
+        throw .recordArrived
+    }
+
+    /// How long ago a request whose answer was lost may have written: a check this morning is not this check.
+    static let lostAnswerWindow: TimeInterval = 10 * 60
+
+    /// The account's adjustment written moments ago, the newest (#670): what a request of this check whose answer was
+    /// lost wrote — not one of an earlier check today, which «Вернуть» must not delete. A few minutes of the server's
+    /// clock ahead of the phone's are let through.
+    static func writtenRecently(_ moves: [CopyMove], accountId: String, now: Date) -> CopyMove? {
+        let from = now.addingTimeInterval(-lostAnswerWindow)
+        let to = now.addingTimeInterval(lostAnswerWindow)
+        return moves
+            .filter { move in
+                guard move.kind == "adjustment", move.toAccountId == accountId, move.deletedAt == nil,
+                      let created = move.createdAt.flatMap(Self.moment) else { return false }
+                return created >= from && created <= to
+            }
+            .max { $0.seq < $1.seq }
+    }
+
+    /// The server's ISO moment, with or without the milliseconds.
+    private static func moment(_ text: String) -> Date? {
+        let withFraction = ISO8601DateFormatter()
+        withFraction.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return withFraction.date(from: text) ?? ISO8601DateFormatter().date(from: text)
     }
 }
 
@@ -71,7 +158,8 @@ struct BalanceAdjuster: Sendable {
 @MainActor
 @Observable
 final class BalanceCorrection: Identifiable {
-    let target: BalanceTarget
+    /// Its balance is Kapelka's as the screen that opened the sheet had it, then as the copy has it now (`refresh`).
+    private(set) var target: BalanceTarget
     /// What was typed, as the field shows it.
     private(set) var typed = ""
 
@@ -134,6 +222,15 @@ final class BalanceCorrection: Identifiable {
             saved = try await adjuster.adjust(target.id, balanceMinor)
         } catch {
             problem = error.message
+            // The queue may have gone, a record come: what the next «Сверить» is weighed against is read again
+            await refresh()
         }
+    }
+
+    /// Kapelka's balance read again from the copy (#670): the screen that opened the sheet may hold an older one —
+    /// «Готово» of a statement keeps the balance of its commit.
+    func refresh() async {
+        guard let fresh = await adjuster.balance(target.id), fresh != target.balanceMinor else { return }
+        target = BalanceTarget(id: target.id, name: target.name, currency: target.currency, balanceMinor: fresh)
     }
 }
