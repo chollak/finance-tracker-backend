@@ -35,6 +35,7 @@ enum RecordsFailure: Error, Equatable, Sendable {
         case .later(.offline): "нет связи"
         case .later(.noAnswer): "сервер не ответил"
         case .later(.busy): "сервер просит подождать"
+        case .later(.serverError): "сервер ответил ошибкой"
         case .refused: "сервер не принял запрос"
         case .copyUnavailable: "записи на телефоне пока закрыты"
         case .noCopy: "записи ещё не загрузились на телефон"

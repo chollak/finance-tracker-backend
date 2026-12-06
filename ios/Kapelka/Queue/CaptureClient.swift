@@ -158,8 +158,10 @@ struct CaptureClient: CaptureSending {
             // `RefuseRedirects`), 404 and any other 4xx — another server or a proxy at the address, a server without
             // this route. Unlike 400, 401, 403 and 429, none of them says the record was not written, so it may be on
             // the server (FT-256); the same `clientId` makes the next try safe. On the card — «Сервер не ответил»
-            // (`QueueWait.noAnswer`).
-            return .retryLater(after: nil, wait: .noAnswer, mayBeOnServer: true)
+            // (`QueueWait.noAnswer`). Kapelka's own error with a code is Kapelka's answer: «Сервер ответил ошибкой»
+            // (`QueueWait.serverError`)
+            let wait: QueueWait = ServerError(body: body)?.code == nil ? .noAnswer : .serverError
+            return .retryLater(after: nil, wait: wait, mayBeOnServer: true)
         }
     }
 }

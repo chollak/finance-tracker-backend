@@ -12,18 +12,6 @@ struct RegularPaymentsView: View {
         List {
             if let payments, !payments.isEmpty {
                 Section {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(MoneyText.format(minor: RegularPayments.monthlyMinor(payments), currency: "UZS"))
-                            .font(.title.weight(.heavy).monospacedDigit())
-                            .foregroundStyle(PastelColor.ink.color)
-                        Text("обычно в месяц · \(payments.count) \(Self.payments(payments.count))")
-                            .font(.footnote.weight(.medium))
-                            .foregroundStyle(PastelColor.muted.color)
-                    }
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
-                }
-                Section {
                     ForEach(payments) { payment in
                         Button {
                             records?.openCard(for: payment.lastRecordId, place: .analytics)
@@ -32,6 +20,26 @@ struct RegularPaymentsView: View {
                         }
                         .buttonStyle(.plain)
                     }
+                } header: {
+                    // The section's header, not a row of its own: as a clear row its first letter was cut off
+                    // (UX audit 2026-12-06)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(MoneyText.format(minor: RegularPayments.monthlyMinor(payments), currency: "UZS"))
+                            .font(.title.weight(.heavy).monospacedDigit())
+                            .foregroundStyle(PastelColor.ink.color)
+                        Text("обычно в месяц · \(payments.count) \(Self.payments(payments.count))")
+                            .font(.footnote.weight(.medium))
+                            .foregroundStyle(PastelColor.muted.color)
+                        if let other = RegularPayments.otherCurrencies(payments) {
+                            Text(other)
+                                .font(.footnote.weight(.semibold).monospacedDigit())
+                                .foregroundStyle(PastelColor.ink.color)
+                        }
+                    }
+                    .textCase(nil)
+                    .padding(.bottom, 8)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(.isHeader)
                 } footer: {
                     Text("Одно и то же место не меньше трёх месяцев, примерно раз в месяц и на похожую сумму. Найдено по вашим записям на телефоне.")
                 }
@@ -81,7 +89,8 @@ private struct RegularPaymentRow: View {
                 Text(caption)
                     .font(.footnote.weight(.medium))
                     .foregroundStyle(payment.rose ? Color.orange : PastelColor.muted.color)
-                    .lineLimit(2)
+                    // Whole: the reason of the orange — «в последний раз …» — comes last (UX audit 2026-12-06)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 8)
             Text(MoneyText.format(minor: payment.amountMinor, currency: payment.currency))

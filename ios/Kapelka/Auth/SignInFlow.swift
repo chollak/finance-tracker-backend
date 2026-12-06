@@ -111,7 +111,10 @@ final class SignInFlow {
         case let .pending(login):
             screen = .waiting(login)
         case .confirmed:
-            await takeSession()
+            // A task of its own: the screen's `.task(id: screen)` that asked is cancelled the moment `takeSession`
+            // leaves «waiting», and it took the request for the session with it — the server gave the session, the
+            // phone never got it, and the next question found no login (UX audit 2026-12-06)
+            await Task { await self.takeSession() }.value
         case .expired:
             screen = .expired
         case .rejected:

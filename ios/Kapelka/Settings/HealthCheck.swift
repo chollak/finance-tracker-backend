@@ -168,6 +168,7 @@ extension ConnectionReport {
         case .noAnswer(.offline): "Нет связи — проверьте сеть, Tailscale и адрес"
         case .noAnswer(.noAnswer): "Сервер не ответил — ПК спит или Kapelka не запущена"
         case .noAnswer(.busy): "Сервер просит подождать — попробуйте позже"
+        case .noAnswer(.serverError): "Сервер ответил ошибкой — попробуйте позже"
         case .notKapelka: "По этому адресу отвечает не Kapelka — проверьте адрес"
         case let .kapelka(botWorks, token): botWorks ? token.text : "\(token.text). \(Self.botFailed(token))"
         }

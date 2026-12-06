@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import Kapelka
 
-/// The card «Последняя фраза» on «Записать» (FT-252): «Услышал: …» → «Отправляю…» → what became of each record of the
+/// The card «Последняя фраза» on «Записать» (FT-252): фраза в кавычках → «Отправляю…» → what became of each record of the
 /// phrase, from the queue's answer (FT-255). Only phrases: a payment answers with a haptic and a notification.
 @Suite("Записать: карточка последней фразы")
 struct LastPhraseTests {
@@ -92,13 +92,13 @@ struct LastPhraseTests {
 
     // MARK: The way to the server
 
-    @Test("фраза на телефоне — «Услышал: …» и «Отправляю…»; кнопки «Удалить» нет")
+    @Test("фраза на телефоне — фраза в кавычках и «Отправляю…»; кнопки «Удалить» нет")
     func sending() throws {
         let capture = phrase("кофе 25к")
         let shown = try #require(card(state([capture])))
 
         #expect(shown.id == capture.clientId)
-        #expect(shown.heard == "Услышал: кофе 25к")
+        #expect(shown.heard == "«кофе 25к»")
         #expect(shown.lines.map(\.kind) == [.sending])
         #expect(texts(shown) == ["Отправляю…"])
         #expect(shown.deletion == nil)
@@ -116,13 +116,13 @@ struct LastPhraseTests {
         }
     }
 
-    @Test("голос ещё пишет фразу на телефон — уже «Услышал» и «Отправляю…»")
+    @Test("голос ещё пишет фразу на телефон — уже фраза и «Отправляю…»")
     func voiceSaving() throws {
         let older = try written("кофе 45", body: CaptureReplyBodies.coffee)
         let shown = try #require(card(state([older]), saving: "такси 18к"))
 
         #expect(shown.id == nil)
-        #expect(shown.heard == "Услышал: такси 18к")
+        #expect(shown.heard == "«такси 18к»")
         #expect(texts(shown) == ["Отправляю…"])
 
         // The queue has it already: the card is the queue's
@@ -135,6 +135,7 @@ struct LastPhraseTests {
         arguments: [
             (QueueWait.offline, "Нет связи — уйдёт, когда появится сеть", LastPhrase.Line.Kind.offline),
             (.noAnswer, "Сервер не ответил — уйдёт позже", .noAnswer),
+            (.serverError, "Сервер ответил ошибкой — попробую ещё раз позже", .noAnswer),
         ]
     )
     func waiting(wait: QueueWait, text: String, kind: LastPhrase.Line.Kind) throws {
@@ -180,7 +181,7 @@ struct LastPhraseTests {
         let saved = try JSONDecoder().decode(QueueState.self, from: Data(older.utf8))
         let shown = try #require(card(saved))
 
-        #expect(shown.heard == "Услышал: кофе 25к")
+        #expect(shown.heard == "«кофе 25к»")
         #expect(texts(shown) == ["Уйдёт позже"])
         #expect(shown.offersSendNow)
     }
@@ -242,7 +243,7 @@ struct LastPhraseTests {
         let shown = try #require(card(state([capture])))
         let line = try #require(shown.lines.first)
 
-        #expect(shown.heard == "Услышал: кофе 45")
+        #expect(shown.heard == "«кофе 45»")
         #expect(texts(shown) == ["Записал: кофе · Кафе · −45\u{00A0}000\u{00A0}сум · Карта"])
         #expect(line.kind == .written)
         #expect(line.explanation == nil)
@@ -552,7 +553,7 @@ struct LastPhraseTests {
         let shown = try #require(card(state([older]), marks: removed))
 
         #expect(shown.id == removedId)
-        #expect(shown.heard == "Услышал: такси 18к")
+        #expect(shown.heard == "«такси 18к»")
         #expect(texts(shown) == ["Удалено с телефона"])
         #expect(shown.lines.map(\.kind) == [.deleted])
         #expect(shown.deletion == nil)
@@ -564,7 +565,7 @@ struct LastPhraseTests {
         #expect(texts(card(state([older]), marks: tried)) == ["Удалено с телефона — она уже уходила на сервер, проверьте «Записи»"])
 
         let newer = phrase("обед 60к", minutesLater: 2)
-        #expect(card(state([older, newer]), marks: removed)?.heard == "Услышал: обед 60к")
+        #expect(card(state([older, newer]), marks: removed)?.heard == "«обед 60к»")
     }
 
     @Test("заметка «Уже отправляется» — только пока её запрос в пути; не дошёл — заметки нет, «Удалить» снова работает")
