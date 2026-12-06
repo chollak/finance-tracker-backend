@@ -59,6 +59,8 @@ struct RecordsPerformanceTests {
             return
         }
         #expect(summary.days.flatMap(\.rows).map(\.id) == ["rec-1", "rec-2", "rec-3", "rec-4", "rec-5"])
+        // «Проверить» (#657): every record with «?» of the whole history, counted with the summary
+        #expect(summary.review.count == records.filter { $0.needsReview && $0.deletedAt == nil }.count)
 
         #expect(probe.onMain == 0)
         #expect(probe.runs >= 4)
@@ -72,6 +74,12 @@ struct RecordsPerformanceTests {
         input.categories = LargeHistory.categories
         input.usdRate = CopyFixtures.usdRate
         let summaryOnly = Stopwatch.ms { _ = HomeSummary.make(input, now: Date()) }
+        let reviewOnly = Stopwatch.ms {
+            _ = HomeReview.make(
+                records, categories: LargeHistory.categories, accounts: LargeHistory.accounts,
+                seen: ReviewSeen(owner: "", since: 0, ids: []), now: Date(), calendar: HomeSummary.tashkent
+            )
+        }
         let history = await harness.copy.history()
         let index = Stopwatch.ms { _ = RecordsIndex.build(history, now: Date(), calendar: .current) }
         let built = RecordsIndex.build(history, now: Date(), calendar: .current)
@@ -82,7 +90,8 @@ struct RecordsPerformanceTests {
             #658 timings, ms (30 000 records): reload+build=\(Int(reload)) main:letter=\(fmt(typed)) \
             main:word=\(fmt(typedMore)) search=\(Int(search)) main:chip=\(fmt(chip)) chipSearch=\(Int(chipSearch)) \
             main:reset=\(fmt(reset)) unchangedReload=\(fmt(unchanged)) homeFirst=\(Int(homeFirst)) \
-            homeAgain=\(fmt(homeAgain)) index=\(Int(index)) filter=\(Int(filter)) HomeSummary.make=\(Int(summaryOnly))
+            homeAgain=\(fmt(homeAgain)) index=\(Int(index)) filter=\(Int(filter)) HomeSummary.make=\(Int(summaryOnly)) \
+            HomeReview.make=\(Int(reviewOnly))
             """
         print(report)
         try? report.write(toFile: NSTemporaryDirectory() + "658-timings.txt", atomically: true, encoding: .utf8)

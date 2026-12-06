@@ -158,9 +158,13 @@ final class RecordCard: Identifiable {
         draft.categoryId = original.categoryId
     }
 
+    /// Another category chosen by hand answers the question (#657): «?» goes with it, in the same `PUT`.
     func chooseCategory(_ categoryId: String) {
         choices += 1
         draft.categoryId = categoryId
+        if categoryId != original.categoryId {
+            draft.needsReview = false
+        }
     }
 
     /// The card a leading swipe «Категория» opened, nothing else changed yet: a category is the whole edit — saved at
