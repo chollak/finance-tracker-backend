@@ -31,12 +31,12 @@
 
 **Testing:**
 - `npm test` - Run Jest tests (located in `tests/` folder)
-- `npm run test:ci` - Run Jest tests serially for CI and the review sub-chat
+- `npm run test:ci` - Jest tests for CI, `verify` and the review sub-chat, on half the cores (`--maxWorkers=50%`): ~75 s instead of ~3.5 min serially. A suite that fails only here shows its real error with `npx jest <file> --runInBand` (troubleshooting.md)
 - `npm run typecheck:tests` - Types of `tests/` and `src/` with one `tsc` (`tsconfig.test.json`, #293): Jest does not check them
 - `npm run typecheck:scripts` - Types of the TypeScript scripts in `scripts/` (`tsconfig.scripts.json`, #297)
 - `npm run analyze` - Run dependency-cruiser (`check:deps`): layer rules and circular imports
 - `npm run lint:webapp` - ESLint over `webapp/` (`webapp/eslint.config.js`); a warning fails it as an error does (`--max-warnings 0`, #296)
-- `npm run verify` - Full pre-commit/pre-push gate: backend build, test types, script types, webapp ESLint, serial Jest tests, webapp Vitest tests, webapp build, `check:fonts` and `check:tokens`, architecture checks
+- `npm run verify` - Full pre-commit/pre-push gate: backend build, test types, script types, webapp ESLint, Jest tests (`test:ci`), webapp Vitest tests, webapp build, `check:fonts` and `check:tokens`, architecture checks
 - `ios/scripts/test.sh` - iOS app (FT-177): `build-for-testing`, then `test-without-building` on this copy's own simulator «Kapelka <n>», made once from the first iPhone (#690); `KAPELKA_SKIP_BUILD=1` runs again without building; exit code 2 — the tests did not run (no Xcode or no such simulator). `verify` does not see `ios/`: the CI check «iOS» (`.github/workflows/ios.yml`, macOS runner) runs every test of a PR that changes `ios/`, and a PR is not merged without it green; the development sub-chat runs the full script before the PR, the review sub-chat only the suites the PR touches — `ios/scripts/test.sh $(ios/scripts/affected-tests.sh)` ([`docs/tasks/README.md`](../../../docs/tasks/README.md) «Как проверяем», [`ios/docs/testing.md`](../../../ios/docs/testing.md))
 - Tests use ts-jest and target Node.js environment; ts-jest only translates each file (`isolatedModules` in `tsconfig.test.json`) and checks no types — a type error in a test fails `typecheck:tests`, not `npm test` (#293)
 

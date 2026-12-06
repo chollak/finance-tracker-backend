@@ -422,6 +422,18 @@ every voice test started a process on fake audio. A suite that runs voice fakes 
 `jest.mock('child_process', () => jest.requireActual('./helpers/fakeFfmpeg').childProcessWithFakeFfmpeg())`
 (`tests/helpers/fakeFfmpeg.ts`: it copies the voice to the `.mp3`).
 
+### A Suite Fails with `Converting circular structure to JSON` in `test:ci`
+
+**Error:** `Test suite failed to run` — `TypeError: Converting circular structure to JSON … at messageParent
+(node_modules/jest-worker/…)`, and no test of the suite is named.
+
+**Cause:** `test:ci` runs suites in worker processes (`--maxWorkers=50%`). When a suite's error cannot be sent back to
+the main process as JSON (an error of `execFileSync` that refers to itself, for one), Jest shows this instead of the
+real error. Seen with `tests/backupDb.test.ts` on a machine without the `sqlite3` command: `spawnSync sqlite3 ENOENT`.
+
+**Solution:** run that file alone in one process to see the real error: `npx jest tests/backupDb.test.ts --runInBand`.
+Do not put `--runInBand` back into `test:ci` for it: serially the run takes ~3.5 min instead of ~75 s.
+
 ### A Webapp Test Fails on Another Day (#295)
 
 **Error:** a webapp test that passed yesterday fails with a date in the message — `expected 'Обмен, 30 декабря 2026' to
