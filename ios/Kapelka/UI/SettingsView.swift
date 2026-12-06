@@ -31,8 +31,28 @@ struct SettingsView: View {
                     now: Date(),
                     calendar: .current
                 ),
-                account: AccountSection(auth: model.auth, hasCopy: model.records.hasCopy) {
-                    await model.records.eraseCopy()
+                account: Group {
+                    AccountSection(auth: model.auth, hasCopy: model.records.hasCopy) {
+                        await model.records.eraseCopy()
+                    }
+                    // «Категории» (#714): rename, hide, subcategories; with the sign-in, as the records
+                    if model.auth.isSignedIn {
+                        Section {
+                            NavigationLink {
+                                CategoriesView(model: CategoriesModel(
+                                    read: { await model.copyCategories() },
+                                    change: { await model.changeCategory($0, $1) },
+                                    add: { await model.addCategory($0) }
+                                ))
+                            } label: {
+                                PastelSettingsRow(
+                                    icon: "square.grid.2x2",
+                                    title: "Категории",
+                                    subtitle: "Свои, подкатегории, скрытые"
+                                )
+                            }
+                        }
+                    }
                 },
                 cards: cardAccounts,
                 draft: draft,

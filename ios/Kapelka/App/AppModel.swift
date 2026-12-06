@@ -267,6 +267,22 @@ final class AppModel {
         }
     }
 
+    /// «Категории» of the settings (#714): changed on the server, then the copy follows.
+    func changeCategory(_ id: String, _ change: CategoryChange) async -> Result<CopyCategory, RecordsFailure> {
+        do {
+            let changed = try await services.accounts.changeCategory(id, change)
+            Task { [sync = services.copy.sync] in await sync.sync() }
+            return .success(changed)
+        } catch {
+            return .failure(error)
+        }
+    }
+
+    /// The copy's categories, hidden ones too; empty before it loads.
+    func copyCategories() async -> [CopyCategory] {
+        (try? await services.copy.store.categories()) ?? []
+    }
+
     /// Wallet cards → Kapelka accounts, in the order the cards first paid (FT-179).
     var cards: [CardAccount] {
         services.cards.cards

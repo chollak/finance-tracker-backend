@@ -94,6 +94,11 @@ struct RecordsClient: Sendable {
         try await call(.addCategory(category), answer: AddedCategory.self).copy
     }
 
+    /// «Категории» of the settings (#714): rename, hide or show, move into another or out to the top.
+    func changeCategory(_ id: String, _ change: CategoryChange) async throws(RecordsFailure) -> CopyCategory {
+        try await call(.changeCategory(id, change), answer: AddedCategory.self).copy
+    }
+
     private func call<Answer: Decodable>(
         _ route: Route,
         answer: Answer.Type
@@ -171,12 +176,14 @@ struct RecordsClient: Sendable {
 private enum Route {
     case accounts
     case addCategory(NewCategory)
+    case changeCategory(String, CategoryChange)
 
     /// For the log: never ids, amounts or names.
     var name: String {
         switch self {
         case .accounts: "accounts"
         case .addCategory: "add category"
+        case .changeCategory: "change category"
         }
     }
 
@@ -195,6 +202,11 @@ private enum Route {
             request.httpMethod = "POST"
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try? JSONEncoder().encode(category)
+        case let .changeCategory(id, change):
+            request = URLRequest(url: api.appending(path: "categories").appending(path: id))
+            request.httpMethod = "PATCH"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = change.body
         }
         request.timeoutInterval = RecordsClient.timeout
         request.setValue("application/json", forHTTPHeaderField: "Accept")
