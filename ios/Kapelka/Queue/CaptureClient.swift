@@ -173,6 +173,7 @@ private struct RequestBody: Encodable {
         text = capture.text
         clientId = capture.clientId.uuidString.lowercased()
         capturedAt = CapturedAt.string(capture)
+        date = record.date
     }
 }
 
@@ -213,6 +214,7 @@ private struct ReadyRecordBody: Encodable {
     let accountId: String?
     let clientId: String
     let capturedAt: String
+    let date: String?
 
     init(_ capture: Capture, _ record: ReadyRecord) {
         amountMinor = record.amountMinor

@@ -171,6 +171,14 @@ describe('POST /api/quick-capture/record (#655)', () => {
     expect(res.body.data.transactions[0].date).not.toBe(todayDateOnly());
   });
 
+  // #720: a part of a record split on the phone keeps the record's day, however old
+  it('dates the record by `date` over capturedAt', async () => {
+    const res = await send({ ...chip(), date: '2025-03-14' });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.transactions[0].date).toBe('2025-03-14');
+  });
+
   it('a repeat with the same clientId answers with the first record and writes nothing', async () => {
     const first = await send(chip());
     const repeat = await send(chip());
@@ -195,6 +203,7 @@ describe('POST /api/quick-capture/record (#655)', () => {
     ['a merchant that is not a string', { merchant: 24 }, 'merchant'],
     ['no clientId', { clientId: undefined }, 'clientId'],
     ['a capturedAt without a zone', { capturedAt: '2026-10-27T09:15:00' }, 'capturedAt'],
+    ['a date that is not a day', { date: '2026-13-40' }, 'date'],
   ])('refuses %s with 400 and writes nothing', async (_why, change, field) => {
     const res = await send({ ...chip(), ...change });
 

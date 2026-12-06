@@ -125,7 +125,8 @@ export class QuickCaptureService {
 
     if (!this.createRecord) throw ErrorFactory.configuration('Ready records are not wired into quick capture');
     const transaction: Transaction = {
-      date: request.capturedAt ? this.dayOfCapturedAt(request.capturedAt) : todayDateOnly(this.now()),
+      // The day of a split record's part (#720), else the day of the tap
+      date: request.date ?? (request.capturedAt ? this.dayOfCapturedAt(request.capturedAt) : todayDateOnly(this.now())),
       category: '',
       categoryId: request.categoryId,
       description: request.note,

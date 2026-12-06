@@ -6,6 +6,7 @@ import { isRecordCurrency } from '../../../transaction/domain/recordSource';
 import { isClientId } from '../../../transaction/domain/clientId';
 import { parseCapturedAt } from '../../domain/capturedAt';
 import { paymentName } from '../../domain/paymentCapture';
+import { isValidDateOnly } from '../../../../shared/domain/dates/dateOnly';
 import { READY_RECORD_LIMITS, ReadyRecordCaptureRequest } from '../../domain/quickCaptureTypes';
 
 /** The fields of a ready record the body carries; who it is for comes from the auth middleware. */
@@ -22,7 +23,7 @@ function isId(value: unknown): value is string {
 
 /**
  * Reads a ready record from the body of `POST /api/quick-capture/record` (#655), in the order the contract lists the
- * errors: amountMinor, currency, type, categoryId, note, merchant, accountId, clientId, capturedAt. The limits of `capturedAt`
+ * errors: amountMinor, currency, type, categoryId, note, merchant, accountId, clientId, capturedAt, date. The limits of `capturedAt`
  * are checked by the service, after a repeat is answered (FT-175).
  */
 export function readReadyRecord(body: Record<string, unknown>): Result<ReadyRecordFields, ValidationError> {
@@ -69,6 +70,9 @@ export function readReadyRecord(body: Record<string, unknown>): Result<ReadyReco
     return refused('capturedAt must be an ISO 8601 time with seconds and a time zone, like 2026-10-27T09:15:00+05:00', 'capturedAt');
   }
 
+  const date = body.date === undefined || body.date === null ? undefined : body.date;
+  if (date !== undefined && !isValidDateOnly(date)) return refused('date must be a day like 2026-12-05', 'date');
+
   return ResultHelper.success({
     amountMinor,
     currency,
@@ -79,5 +83,6 @@ export function readReadyRecord(body: Record<string, unknown>): Result<ReadyReco
     ...(tidyMerchant ? { merchant: tidyMerchant } : {}),
     ...(accountId ? { accountId } : {}),
     ...(capturedAt ? { capturedAt } : {}),
+    ...(date ? { date } : {}),
   });
 }
