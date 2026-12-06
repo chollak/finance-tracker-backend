@@ -161,6 +161,24 @@ struct RecordOperation: Codable, Equatable, Identifiable, Sendable {
     var action: Action
     let queuedAt: Date
     var attempts = 0
+    /// The deletion of a quick chip's record taken back while it may have been on the server (#655, `Capture.undone`).
+    /// It outlives «Выйти» (#679): the record was written with the token, not the session, and would come back with the
+    /// next synchronisation; it goes with the next sign-in of `owner`.
+    var undoesChip = false
+}
+
+extension RecordOperation {
+    // A file of a build before #679: no flag kept, so an ordinary operation
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        recordId = try container.decode(String.self, forKey: .recordId)
+        owner = try container.decode(String.self, forKey: .owner)
+        action = try container.decode(Action.self, forKey: .action)
+        queuedAt = try container.decode(Date.self, forKey: .queuedAt)
+        attempts = try container.decode(Int.self, forKey: .attempts)
+        undoesChip = try container.decodeIfPresent(Bool.self, forKey: .undoesChip) ?? false
+    }
 }
 
 /// A field the server kept, changed elsewhere after the phone saw it (`conflicts` of `PUT` with `expected`).

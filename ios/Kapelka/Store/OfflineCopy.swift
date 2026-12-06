@@ -188,7 +188,8 @@ struct OfflineCopy: Sendable {
 
     // MARK: - The account
 
-    /// «Выйти» (раздел 1): the copy and the session's operations go; phrases and payments stay.
+    /// «Выйти» (раздел 1): the copy and the session's operations go; phrases, payments and the deletions of chips taken
+    /// back stay (#679).
     func signedOut() async {
         do {
             try await store.erase()
@@ -206,6 +207,7 @@ struct OfflineCopy: Sendable {
         // The server numbers Home showed are of the copy just erased. A check still running may write them again: tied
         // to that account, they never count for another's copy (#528)
         numbers.setServerNumbers(nil)
+        await sync.discardStaging()
         await queue.dropSessionOperations(keeping: account)
     }
 
@@ -214,6 +216,10 @@ struct OfflineCopy: Sendable {
     func afterSignIn() async {
         await queue.flush()
         await sync.sync(.pull)
+        // A chip taken back while signed out owes a deletion (#679): the synchronisation just gave the copy its owner
+        if await queue.owesDeletions() {
+            await queue.flush()
+        }
     }
 
     /// A sign-in: another account than the copy's — the copy and the operations of the one before go. `true` — it was

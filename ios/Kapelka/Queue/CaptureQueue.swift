@@ -10,6 +10,9 @@ actor CaptureQueue {
     static let keptFinished = 50
     /// Kapelka's own `500 INTERNAL_ERROR` answers to one record, running, after which it is «Не уходит» (#610).
     static let internalErrorLimit = 5
+    /// Launches that give a taken-back chip that does not go its tries anew (#679); after them it is dropped, with a
+    /// line in the log: nobody sees it to send it again or take it off.
+    static let undoneRevivalLimit = 3
 
     private static let logger = Logger(subsystem: "kapelka", category: "queue")
 
@@ -70,7 +73,7 @@ actor CaptureQueue {
         self.waitForRetry = waitForRetry
         self.onPass = onPass
         self.joined = joined
-        let loaded = (try? store.load()).map(Self.revivingUndone)
+        let loaded = try? Self.load(store)
         current = loaded ?? QueueState()
         reported = current
         isLoaded = loaded != nil
@@ -296,10 +299,11 @@ actor CaptureQueue {
     /// «Выйти» or another account (раздел 1): the session's operations of the copy go with it — all of them, or those
     /// not made over `owner`'s copy — and every note: a note does not say whose records it is about, and a conflict's
     /// holds the server's values. Phrases and payments stay: they go with the token.
+    /// The deletions of chips taken back stay (#679): their records were written with the token and would come back.
     func dropSessionOperations(keeping owner: String? = nil) {
         guard loadIfNeeded() else { return }
         var next = current
-        next.operations.removeAll { owner == nil || $0.owner != owner }
+        next.operations.removeAll { !$0.undoesChip && (owner == nil || $0.owner != owner) }
         next.notes = []
         guard next != current else { return }
         persist(next)
@@ -387,6 +391,7 @@ actor CaptureQueue {
     /// The pass: oldest first, phrases and operations alike. A session the server ended stops only the operations of the
     /// session; the phrases after them go on (раздел 3). The number of operations it took off the queue.
     private func sendEach() async -> Int {
+        await queueOwedDeletions()
         // The server answered in this pass: the PC is up, and a request cut short later ran out of time (#219)
         var answered = false
         var sessionWaits = false
@@ -499,7 +504,7 @@ actor CaptureQueue {
     private func loadIfNeeded() -> Bool {
         guard !isLoaded else { return true }
         do {
-            let loaded = Self.revivingUndone(try store.load())
+            let loaded = try Self.load(store)
             isLoaded = true
             reported = loaded
             publish(loaded)
@@ -565,6 +570,9 @@ actor CaptureQueue {
             step = .goOn
         case .notOwner:
             // Made over another account's copy that was not erased in time: it is never sent (раздел 1)
+            if operation.undoesChip {
+                Self.logger.error("Taken-back chip's deletion dropped: another account signed in")
+            }
             next.operations.remove(at: index)
             step = .goOn
         case let .retryLater(after, wait):
@@ -597,21 +605,53 @@ actor CaptureQueue {
     /// A ready record taken back while the server may have written it (#655, `Capture.undone`): its answer's records
     /// are deleted, as a swipe deletes them. They go into the same state as the answer, so one write of the file holds
     /// both and no moment between them can lose the deletion (#674). Without a copy's owner there is no session to
-    /// delete with.
+    /// delete with: the chip keeps them owed until there is one (#679).
     private func deletingUndone(
         _ capture: Capture, _ reply: CaptureReply, owner: String?, in state: QueueState
     ) -> QueueState {
-        guard capture.undone else { return state }
+        guard capture.undone,
+              let index = state.captures.firstIndex(where: { $0.clientId == capture.clientId }) else { return state }
+        let ids = reply.liveRecords.map(\.id)
         guard let owner else {
-            Self.logger.error("Undone chip written, no copy's owner to delete it with")
-            return state
+            Self.logger.info("Taken-back chip written with no copy's owner: its deletion waits for one")
+            var next = state
+            next.captures[index].owedDeletions = ids
+            return next
         }
+        return deleting(ids, owner: owner, in: state)
+    }
+
+    /// The deletions of a chip taken back, into the queue with the session of `owner`.
+    private func deleting(_ ids: [String], owner: String, in state: QueueState) -> QueueState {
         var next = state
-        for record in reply.liveRecords {
-            let deletion = RecordOperation(id: UUID(), recordId: record.id, owner: owner, action: .delete, queuedAt: now())
+        for id in ids {
+            let deletion = RecordOperation(
+                id: UUID(), recordId: id, owner: owner, action: .delete, queuedAt: now(), undoesChip: true
+            )
             next.operations = OperationMerge.adding(deletion, to: next.operations, sending: next.sendingOperationId)
         }
         return next
+    }
+
+    /// The deletions a taken-back chip owes (#679, `Capture.owedDeletions`) go into the queue once the copy has an
+    /// owner: at the start of each pass. After a sign-in the first synchronisation gives the copy its owner, and
+    /// `OfflineCopy.afterSignIn` sends the queue again then.
+    private func queueOwedDeletions() async {
+        guard owesDeletions() else { return }
+        guard let owner = await hooks.owner() else { return }
+        // Read again after the wait: the state may have changed meanwhile
+        var next = current
+        for index in next.captures.indices where !next.captures[index].owedDeletions.isEmpty {
+            next = deleting(next.captures[index].owedDeletions, owner: owner, in: next)
+            next.captures[index].owedDeletions = []
+        }
+        guard next != current else { return }
+        persist(next)
+    }
+
+    /// A chip taken back still owes the deletion of its records (#679): for `OfflineCopy.afterSignIn`.
+    func owesDeletions() -> Bool {
+        current.captures.contains { !$0.owedDeletions.isEmpty }
     }
 
     /// Records the outcome; `true` when the pass may go on with the next record.
@@ -679,20 +719,47 @@ actor CaptureQueue {
         return goOn
     }
 
+    /// The file as read at launch, with the chips taken back that do not go given their tries again — written back
+    /// when that changed something, so the count of launches holds after a kill too.
+    private static func load(_ store: CaptureFileStore) throws -> QueueState {
+        let stored = try store.load()
+        let revived = revivingUndone(stored)
+        guard revived != stored else { return revived }
+        do {
+            try store.save(revived)
+        } catch {
+            logger.error("Queue not saved: \(error.localizedDescription, privacy: .public)")
+        }
+        return revived
+    }
+
     /// A chip taken back that does not go (#674) is on no screen — «Требует внимания» leaves it out — so nobody would
-    /// send it again: each launch gives it its tries anew, until its answer brings the deletion.
+    /// send it again: a launch gives it its tries anew, until its answer brings the deletion. Not forever (#679): after
+    /// `undoneRevivalLimit` launches it is dropped with a line in the log — a server that answers it 500 every time
+    /// would get `internalErrorLimit` requests each launch for a record nobody sees. It may stay on the server then.
     private static func revivingUndone(_ state: QueueState) -> QueueState {
         var next = state
-        for index in next.captures.indices where next.captures[index].undone && next.captures[index].state == .stuck {
-            next.captures[index].state = .pending
-            next.captures[index].internalErrors = 0
+        next.captures = state.captures.compactMap { capture in
+            guard capture.undone, capture.state == .stuck else { return capture }
+            guard capture.revivals < undoneRevivalLimit else {
+                logger.error("Taken-back chip dropped: it did not go after \(undoneRevivalLimit, privacy: .public) launches")
+                return nil
+            }
+            var revived = capture
+            revived.state = .pending
+            revived.internalErrors = 0
+            revived.revivals += 1
+            return revived
         }
         return next
     }
 
     private static func trimmed(_ state: QueueState) -> QueueState {
         // Only the server's final answers: one that does not go is not done with — it may still be sent or taken off
-        let finished = state.captures.filter { $0.state == .sent || $0.state == .rejected }
+        // A chip that still owes its deletions is not done with either (#679)
+        let finished = state.captures.filter {
+            ($0.state == .sent || $0.state == .rejected) && $0.owedDeletions.isEmpty
+        }
         guard finished.count > keptFinished else { return state }
         let dropped = Set(finished.prefix(finished.count - keptFinished).map(\.clientId))
         var next = state
