@@ -105,11 +105,11 @@ describe('POST /api/quick-capture/record (#655)', () => {
     const rows = await db.dataSource.query(
       `SELECT u.telegram_id AS telegramId, t.source AS source, t.amount_minor AS amountMinor, t.currency AS currency,
               t.category_id AS categoryId, t.description AS note, t.account_id AS accountId, t.type AS type,
-              t.date AS date, t."needsReview" AS needsReview
+              t.date AS date, t."needsReview" AS needsReview, t.merchant AS merchant
        FROM transactions t JOIN users u ON u.id = t."userId" ORDER BY t.rowid`
     );
-    return rows.map((row: { telegramId: string; needsReview: number }) => ({
-      ...row, telegramId: String(row.telegramId), needsReview: Boolean(row.needsReview),
+    return rows.map(({ merchant, ...row }: { telegramId: string; needsReview: number; merchant: string | null }) => ({
+      ...row, telegramId: String(row.telegramId), needsReview: Boolean(row.needsReview), ...(merchant ? { merchant } : {}),
     }));
   }
 
@@ -148,6 +148,21 @@ describe('POST /api/quick-capture/record (#655)', () => {
     expect(await written()).toEqual([expect.objectContaining({ type: 'income', categoryId: salary.id })]);
   });
 
+  it('keeps the merchant of a repeated record (#663), runs of spaces made one', async () => {
+    const res = await send({ ...chip(), note: '', merchant: '  KORZINKA   24 ' });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.transactions[0]).toMatchObject({ merchant: 'KORZINKA 24', description: '' });
+    expect(await written()).toEqual([expect.objectContaining({ note: '', merchant: 'KORZINKA 24' })]);
+  });
+
+  it('writes no merchant when it is blank or absent', async () => {
+    const res = await send({ ...chip(), merchant: '   ' });
+
+    expect(res.status).toBe(200);
+    expect(await written()).toEqual([expect.not.objectContaining({ merchant: expect.anything() })]);
+  });
+
   it('dates the record by the day of capturedAt', async () => {
     const yesterday = new Date(Date.now() - 86_400_000);
     const res = await send({ ...chip(), capturedAt: yesterday.toISOString().replace(/\.\d{3}Z$/, 'Z') });
@@ -176,6 +191,8 @@ describe('POST /api/quick-capture/record (#655)', () => {
     ['no category', { categoryId: undefined }, 'categoryId'],
     ['a note longer than 200 characters', { note: 'К'.repeat(201) }, 'note'],
     ['an account that is not a string', { accountId: 5 }, 'accountId'],
+    ['a merchant longer than 200 characters', { merchant: 'K'.repeat(201) }, 'merchant'],
+    ['a merchant that is not a string', { merchant: 24 }, 'merchant'],
     ['no clientId', { clientId: undefined }, 'clientId'],
     ['a capturedAt without a zone', { capturedAt: '2026-10-27T09:15:00' }, 'capturedAt'],
   ])('refuses %s with 400 and writes nothing', async (_why, change, field) => {

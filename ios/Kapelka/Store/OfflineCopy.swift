@@ -111,6 +111,21 @@ struct OfflineCopy: Sendable {
         try await enqueue(RecordOperation(id: UUID(), recordId: id, owner: owner, action: .restore, queuedAt: now()))
     }
 
+    /// «Повторить» of a record (#663): a ready record into the queue, as a quick chip's (#655) — laid over the copy at
+    /// once (`ReadyRecordsOverlay`), sent with a connection, taken back by `unwrite`.
+    func write(_ record: ReadyRecord) async throws(CopyEditFailure) -> Capture {
+        let capture: Capture
+        do {
+            capture = try await queue.addRecord(record)
+        } catch {
+            throw .unavailable
+        }
+        if sendsAtOnce {
+            Task { [queue] in await queue.flush() }
+        }
+        return capture
+    }
+
     /// «Отменить» of a quick chip (#655): waiting, it leaves the queue; its request out now — its answer is waited for
     /// first; written, its records are deleted as a swipe deletes them; refused, nothing was written.
     func unwrite(_ clientId: UUID) async throws(CopyEditFailure) {
