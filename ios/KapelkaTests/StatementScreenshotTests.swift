@@ -159,7 +159,8 @@ struct StatementScreenshotTests {
                 question: .new(review.new[1], categoryId: nil, skipped: false), book: Self.book, done: { _ in }, close: {}))),
             ("StatementDone", 844, AnyView(StatementDoneScreen(
                 done: done, subtitle: "Выписка TBC и Payme · 18 ноя – 2 дек", firstDay: "2026-11-18", book: Self.book,
-                accountPage: { _ in URL(string: "https://example.invalid") }, close: {}))),
+                checks: BalanceChecks(adjuster: BalanceAdjuster(
+                    adjust: { _, _ throws(BalanceFailure) in throw .refused }, undo: { _ in })), close: {}))),
         ]
         for (name, height, view) in screens {
             for style in [UIUserInterfaceStyle.light, .dark] {
@@ -234,7 +235,7 @@ struct StatementScreenshotTests {
         let screens: [(String, AnyView)] = [
             ("ReceiptReview", AnyView(StatementReviewScreen(flow: flow, review: reviewed, close: {}))),
             ("ReceiptDone", AnyView(StatementDoneScreen(done: done, subtitle: "Чек банка · 3 дек", firstDay: "2026-12-03", book: Self.book,
-                                                        accountPage: { _ in nil }, close: {}))),
+                                                        close: {}))),
         ]
         for (name, view) in screens {
             for style in [UIUserInterfaceStyle.light, .dark] {

@@ -2,32 +2,36 @@ import SwiftUI
 
 /// The balance card of Home (`docs/pastel/components/BalanceCard.md`, the Mini App's `BalanceCard`): `primary` — dark in
 /// the light theme, light in the dark one; the default account large, «Всего на N счетах» opening the accounts inside
-/// the card, and the share of the month's income spent with its bar.
+/// the card, and the share of the month's income spent with its bar. A tap on the account shown large or on one of the
+/// card opened checks its balance against the bank's (#670, «Сверить остаток»).
 struct HomeBalanceCard: View {
     let card: HomeSummary.Card
+    /// «Сверить остаток» of an account; `nil` — the screenshots of the boards, an app without the client.
+    var check: ((HomeSummary.AccountLine) -> Void)? = nil
+    /// The accounts checked from Home: the adjustment each got, with «Вернуть».
+    var checks: BalanceChecks? = nil
 
-    @State private var expanded = false
+    @State private var expanded: Bool
+
+    /// `expanded` — the accounts open from the start: the screenshots.
+    init(
+        card: HomeSummary.Card, check: ((HomeSummary.AccountLine) -> Void)? = nil, checks: BalanceChecks? = nil,
+        expanded: Bool = false
+    ) {
+        self.card = card
+        self.check = check
+        self.checks = checks
+        _expanded = State(initialValue: expanded)
+    }
     @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .largeTitle) private var amountSize: CGFloat = 46
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(card.title)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(PastelColor.onPrimaryMuted.color)
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(card.amount)
-                        .font(.system(size: amountSize, weight: .bold).monospacedDigit())
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.5)
-                    Text(card.unit)
-                        .font(.title3.weight(.semibold))
-                        .foregroundStyle(PastelColor.onPrimaryMuted.color)
-                }
+            header
+            if let main = card.main {
+                checkStatus(of: main)
             }
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isHeader)
 
             if let total = card.total {
                 totalButton(total)
@@ -47,6 +51,34 @@ struct HomeBalanceCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(20)
         .background(PastelColor.primary.color, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+    }
+
+    @ViewBuilder private var header: some View {
+        let face = VStack(alignment: .leading, spacing: 6) {
+            Text(card.title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(PastelColor.onPrimaryMuted.color)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(card.amount)
+                    .font(.system(size: amountSize, weight: .bold).monospacedDigit())
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                Text(card.unit)
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(PastelColor.onPrimaryMuted.color)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        if let main = card.main, let check {
+            Button { check(main) } label: { face.contentShape(Rectangle()) }
+                .buttonStyle(.plain)
+                .accessibilityElement(children: .combine)
+                .accessibilityHint("Сверить остаток с банком")
+        } else {
+            face
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isHeader)
+        }
     }
 
     private func totalButton(_ total: HomeSummary.Line) -> some View {
@@ -91,22 +123,61 @@ struct HomeBalanceCard: View {
     }
 
     private var accountList: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 4) {
             ForEach(card.accounts) { account in
-                HStack(spacing: 12) {
-                    Text(account.label)
-                        .foregroundStyle(PastelColor.onPrimaryMuted.color)
-                        .lineLimit(1)
-                    Spacer(minLength: 0)
-                    Text(account.value)
-                        .fontWeight(.bold)
-                        .monospacedDigit()
+                VStack(alignment: .leading, spacing: 2) {
+                    accountRow(account)
+                    // The account shown large has its line under the amount
+                    if account.id != card.main?.id {
+                        checkStatus(of: account)
+                    }
                 }
-                .font(.subheadline)
-                .accessibilityElement(children: .combine)
             }
         }
         .padding(.vertical, 4)
+    }
+
+    @ViewBuilder private func accountRow(_ account: HomeSummary.AccountLine) -> some View {
+        // With accessibility type the amount goes under the name, whole: shrunk to fit beside it, the amounts of the
+        // rows came out each of its own size
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 12))
+        let face = layout {
+            Text(account.label)
+                .foregroundStyle(PastelColor.onPrimaryMuted.color)
+                .lineLimit(1)
+            if !typeSize.isAccessibilitySize {
+                Spacer(minLength: 0)
+            }
+            Text(account.value)
+                .fontWeight(.bold)
+                .monospacedDigit()
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .font(.subheadline)
+        if let check {
+            Button { check(account) } label: { face.frame(minHeight: 44).contentShape(Rectangle()) }
+                .buttonStyle(.plain)
+                .accessibilityElement(children: .combine)
+                .accessibilityHint("Сверить остаток с банком")
+        } else {
+            face
+                .accessibilityElement(children: .combine)
+        }
+    }
+
+    /// «Сверено · корректировка +50 000 сум» with «Вернуть», once the account is checked from Home.
+    @ViewBuilder private func checkStatus(of account: HomeSummary.AccountLine) -> some View {
+        if let checks, let line = checks.line(of: account.id, currency: account.currency) {
+            HomeBalanceCheckLine(
+                line: line,
+                warning: checks.warning(of: account.id) ?? checks.problems[account.id],
+                canUndo: checks.adjusted[account.id]?.isWritten == true,
+                undoing: checks.undoing.contains(account.id),
+                undo: { Task { await checks.undo(account.id) } }
+            )
+        }
     }
 
     @ViewBuilder private var share: some View {
@@ -137,5 +208,39 @@ struct HomeBalanceCard: View {
                 .font(.footnote.weight(.medium))
                 .foregroundStyle(PastelColor.onPrimaryMuted.color)
         }
+    }
+}
+
+/// What a check from Home wrote (#670): the line, a warning or why «Вернуть» did not go, and «Вернуть» itself — the
+/// adjustment deleted, the balance as it was.
+private struct HomeBalanceCheckLine: View {
+    let line: String
+    let warning: String?
+    let canUndo: Bool
+    let undoing: Bool
+    let undo: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(line)
+                .font(.footnote.weight(.semibold))
+                .monospacedDigit()
+            if let warning {
+                Text(warning)
+                    .font(.footnote.weight(.medium))
+            }
+            if canUndo {
+                Button("Вернуть", action: undo)
+                    .font(.footnote.weight(.bold))
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 44)
+                    .background(PastelColor.heroTrack.color, in: Capsule())
+                    .buttonStyle(.plain)
+                    .disabled(undoing)
+                    .accessibilityHint("Удалит корректировку, остаток станет прежним")
+            }
+        }
+        .foregroundStyle(PastelColor.onPrimary.color)
+        .padding(.bottom, 4)
     }
 }

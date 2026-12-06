@@ -12,6 +12,8 @@ final class BalanceChecks {
     private(set) var problems: [String: String] = [:]
     /// Each adjustment saved: the screen's success haptic.
     private(set) var savedCount = 0
+    /// Each adjustment kept with a warning, each «Вернуть» that did not go: the screen's warning haptic.
+    private(set) var warningCount = 0
 
     let adjuster: BalanceAdjuster
 
@@ -26,7 +28,11 @@ final class BalanceChecks {
     func saved(_ adjustment: BalanceAdjustment, for accountId: String) {
         adjusted[accountId] = adjustment
         problems[accountId] = nil
-        savedCount += 1
+        if adjustment.needsRecheck {
+            warningCount += 1
+        } else {
+            savedCount += 1
+        }
     }
 
     /// The balance shown for the account: the one typed once checked.
@@ -40,6 +46,12 @@ final class BalanceChecks {
         guard adjustment.differenceMinor != 0 else { return "Сверено · совпадает с банком" }
         let difference = MoneyText.format(minor: adjustment.differenceMinor, currency: currency, sign: .always)
         return "Сверено · корректировка \(difference)"
+    }
+
+    /// A record came while the adjustment went and it could not be taken back (#670): its amount may count twice.
+    func warning(of accountId: String) -> String? {
+        adjusted[accountId]?.needsRecheck == true
+            ? "Пока сверяли, пришла новая запись — верните корректировку и сверьте ещё раз" : nil
     }
 
     /// «Вернуть»: the adjustment deleted; one that wrote nothing — the balance matched — is only forgotten.
@@ -57,6 +69,7 @@ final class BalanceChecks {
             problems[accountId] = nil
         } catch {
             problems[accountId] = error.message
+            warningCount += 1
         }
     }
 }

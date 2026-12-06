@@ -16,19 +16,6 @@ extension AppModel {
         )
     }
 
-    /// «Сверить остаток» (#640): the queue goes first, the copy comes up after; `nil` without the client.
-    func balanceAdjuster() -> BalanceAdjuster? {
-        guard let client = services.balance else { return nil }
-        let queue = services.queue
-        let copy = services.copy
-        return BalanceAdjuster.live(
-            client: client,
-            waiting: { BalanceAdjuster.waiting(await queue.state()) },
-            send: { await queue.flush() },
-            sync: { _ = await copy.sync.sync() }
-        )
-    }
-
     /// The Apple Pay payments of the queue a receipt's purchase may be (#629), and the amount put into one Wallet gave
     /// without it — then the queue goes, as after any new payment.
     nonisolated static func receiptQueue(queue: CaptureQueue, cards: CardAccountStore) -> ReceiptQueue {
@@ -46,12 +33,6 @@ extension AppModel {
                 return true
             }
         )
-    }
-
-    /// The account's screen of the Mini App: «Сверить» of «Готово» opens it only when the app has no balance client of
-    /// its own (#640) — never in the app as built.
-    func statementAccountPage(_ accountId: String) -> URL? {
-        services.settings.address?.appending(path: "accounts").appending(path: accountId)
     }
 
     /// Accounts with the balances the phone counts (#482) and the categories, from the copy; empty before it loads.

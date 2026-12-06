@@ -15,7 +15,12 @@ enum BalanceFailure: Error, Equatable, Sendable {
     case queueWaiting(Int)
     /// 404: the account is gone, or it is not the user's.
     case accountGone
-    /// Any other 4xx: a hidden account, an amount the server does not take.
+    /// 400 «Account «…» is hidden»: the server adjusts visible accounts only.
+    case accountHidden
+    /// A record came into the queue while the adjustment went (#670) — an Apple Pay payment in the background: the
+    /// server's balance did not count it, so it would count twice once sent. The adjustment was taken back.
+    case recordArrived
+    /// Any other 4xx: an amount the server does not take.
     case refused
 
     var message: String {
@@ -27,6 +32,8 @@ enum BalanceFailure: Error, Equatable, Sendable {
         case .later(.busy): "Сервер просит подождать — попробуйте через минуту"
         case let .queueWaiting(count): "Сначала уйдут записи из очереди (\(count)) — сверьте, когда они отправятся"
         case .accountGone: "Счёт удалён или скрыт"
+        case .accountHidden: "Счёт скрыт — сверить остаток можно только у видимого счёта"
+        case .recordArrived: "Пока сверяли, пришла новая запись — сверьте ещё раз"
         case .refused: "Сервер не принял остаток"
         }
     }
@@ -39,6 +46,9 @@ struct BalanceAdjustment: Equatable, Sendable {
     let balanceMinor: Int
     /// What the server counted against its own balance; 0 — it already matched, nothing written.
     let differenceMinor: Int
+    /// A record came into the queue while it went and taking it back did not go through (#670): it may count twice —
+    /// «Вернуть» and check again.
+    var needsRecheck = false
 
     var isWritten: Bool { !moveId.isEmpty }
 }
@@ -50,6 +60,8 @@ struct BalanceClient: Sendable {
     static let timeout: TimeInterval = 30
     /// The server's words when the balance typed is the one it counts: nothing is written (`CreateMoveUseCase`).
     static let alreadyMatches = "The balance already matches"
+    /// The end of the server's words for a hidden account: «Account «Карта» is hidden».
+    static let hidden = "is hidden"
 
     private static let logger = Logger(subsystem: "kapelka", category: "balance")
 
@@ -70,6 +82,7 @@ struct BalanceClient: Sendable {
         if status == 400, Self.message(data) == Self.alreadyMatches {
             return BalanceAdjustment(moveId: "", balanceMinor: balanceMinor, differenceMinor: 0)
         }
+        if status == 400, Self.message(data)?.hasSuffix(Self.hidden) == true { throw .accountHidden }
         try await check(status, data)
         guard let envelope = try? JSONDecoder().decode(Envelope.self, from: data), envelope.success else {
             Self.logger.error("Balance adjust: the answer is not readable")

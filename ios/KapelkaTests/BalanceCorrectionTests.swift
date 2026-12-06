@@ -61,7 +61,7 @@ struct BalanceCorrectionTests {
             (.failure(.timedOut), .later(.noAnswer)),
             (.http(401, body: "{}"), .signedOut),
             (.http(404, body: Self.notFound), .accountGone),
-            (.http(400, body: Self.hidden), .refused),
+            (.http(400, body: Self.hidden), .accountHidden),
             (.http(429, body: "{}"), .later(.busy)),
             (.http(502, body: "<html>"), .later(.noAnswer)),
         ]
@@ -104,7 +104,7 @@ struct BalanceCorrectionTests {
         let sent = Counter()
         let synced = Counter()
         let adjuster = BalanceAdjuster.live(
-            client: Self.client(transport), waiting: { 0 }, send: { sent.add() }, sync: { synced.add() }
+            client: Self.client(transport), waiting: { BalanceQueueMark(waiting: 0) }, send: { sent.add() }, sync: { synced.add() }
         )
         _ = try await adjuster.adjust("card", 314_000_000)
         #expect(sent.value == 0)
@@ -117,12 +117,12 @@ struct BalanceCorrectionTests {
         let transport = FakeTransport([.http(201, body: Self.created)])
         let waiting = Counter(2)
         let adjuster = BalanceAdjuster.live(
-            client: Self.client(transport), waiting: { waiting.value }, send: { waiting.set(0) }, sync: {}
+            client: Self.client(transport), waiting: { BalanceQueueMark(waiting: waiting.value) }, send: { waiting.set(0) }, sync: {}
         )
         _ = try await adjuster.adjust("card", 314_000_000)
         #expect(await transport.requests.count == 1)
 
-        let stuck = BalanceAdjuster.live(client: Self.client(transport), waiting: { 3 }, send: {}, sync: {})
+        let stuck = BalanceAdjuster.live(client: Self.client(transport), waiting: { BalanceQueueMark(waiting: 3) }, send: {}, sync: {})
         await #expect(throws: BalanceFailure.queueWaiting(3)) {
             try await stuck.adjust("card", 314_000_000)
         }
@@ -141,7 +141,194 @@ struct BalanceCorrectionTests {
             }(),
         ]
         state.operations = [RecordOperation(id: UUID(), recordId: "r1", owner: "1", action: .delete, queuedAt: Date())]
-        #expect(BalanceAdjuster.waiting(state) == 2)
+        #expect(BalanceQueueMark.of(state).waiting == 2)
+        #expect(BalanceQueueMark.of(state).ids.count == 3)
+    }
+
+    // MARK: - After #669 (#670)
+
+    @Test("пока корректировка шла, в очередь пришла запись — корректировка удаляется, лист просит сверить ещё раз")
+    func recordArrivedTakesBack() async throws {
+        let transport = FakeTransport([.http(201, body: Self.created), .http(200, body: #"{"success":true,"data":{}}"#)])
+        let payment = UUID()
+        let marks = Box<[BalanceQueueMark]>([
+            BalanceQueueMark(waiting: 0, ids: []),
+            // Apple Pay in the background, already sent by the time the answer came
+            BalanceQueueMark(waiting: 0, ids: [payment]),
+        ])
+        let adjuster = BalanceAdjuster.live(
+            client: Self.client(transport), waiting: { marks.value.removeFirst() }, send: {}, sync: {}
+        )
+        await #expect(throws: BalanceFailure.recordArrived) {
+            try await adjuster.adjust("card", 314_000_000)
+        }
+        let requests = await transport.requests
+        #expect(requests.map(\.httpMethod) == ["POST", "DELETE"])
+        #expect(requests.last?.url?.path() == "/api/moves/move-1")
+    }
+
+    @Test("запись пришла, а удалить корректировку не вышло — она остаётся с предупреждением «сверьте ещё раз»")
+    @MainActor
+    func recordArrivedUndoFails() async throws {
+        let transport = FakeTransport([.http(201, body: Self.created), .failure(.notConnectedToInternet)])
+        let marks = Box<[BalanceQueueMark]>([BalanceQueueMark(waiting: 0), BalanceQueueMark(waiting: 1)])
+        let adjuster = BalanceAdjuster.live(
+            client: Self.client(transport), waiting: { marks.value.removeFirst() }, send: {}, sync: {}
+        )
+        let adjustment = try await adjuster.adjust("card", 314_000_000)
+        #expect(adjustment.moveId == "move-1")
+        #expect(adjustment.needsRecheck)
+
+        let checks = BalanceChecks(adjuster: adjuster)
+        checks.saved(adjustment, for: "card")
+        #expect(checks.warning(of: "card") == "Пока сверяли, пришла новая запись — верните корректировку и сверьте ещё раз")
+    }
+
+    @Test("ничего не пришло — та же очередь после ответа не мешает")
+    func nothingArrived() async throws {
+        let transport = FakeTransport([.http(201, body: Self.created)])
+        let same = BalanceQueueMark(waiting: 0, ids: [UUID()])
+        let adjuster = BalanceAdjuster.live(client: Self.client(transport), waiting: { same }, send: {}, sync: {})
+        let adjustment = try await adjuster.adjust("card", 314_000_000)
+        #expect(!adjustment.needsRecheck)
+        #expect(await transport.requests.count == 1)
+    }
+
+    @Test("повтор после потерянного ответа — «Вернуть» находит корректировку этого счёта, записанную только что")
+    func repeatFindsToday() async throws {
+        let transport = FakeTransport([.http(400, body: Self.matches)])
+        let synced = Counter()
+        let adjuster = BalanceAdjuster.live(
+            client: Self.client(transport), waiting: { BalanceQueueMark(waiting: 0) }, send: {},
+            sync: { synced.add() },
+            writtenRecently: { accountId in
+                // Looked for only after the copy came up
+                synced.value == 1 && accountId == "card" ? Self.move(id: "move-0", amount: -4_200_000) : nil
+            }
+        )
+        let adjustment = try await adjuster.adjust("card", 314_000_000)
+        #expect(adjustment == BalanceAdjustment(moveId: "move-0", balanceMinor: 314_000_000, differenceMinor: -4_200_000))
+        #expect(adjustment.isWritten)
+
+        let none = BalanceAdjuster.live(
+            client: Self.client(FakeTransport([.http(400, body: Self.matches)])), waiting: { BalanceQueueMark(waiting: 0) },
+            send: {}, sync: {}
+        )
+        let nothingFound = try await none.adjust("card", 314_000_000)
+        #expect(!nothingFound.isWritten)
+    }
+
+    @Test("корректировка, записанная только что, — этого счёта, не удалённая, самая новая; утренняя — не эта сверка")
+    func writtenRecently() {
+        let now = Date(timeIntervalSince1970: 1_796_000_000)
+        let moment = { (minutesAgo: Double) in
+            ISO8601DateFormatter().string(from: now.addingTimeInterval(-minutesAgo * 60))
+        }
+        let moves = [
+            Self.move(id: "morning", amount: 1, seq: 1, created: moment(300)),
+            Self.move(id: "first", amount: 2, seq: 2, created: moment(3)),
+            Self.move(id: "newest", amount: 3, seq: 5, created: moment(1)),
+            Self.move(id: "other", amount: 4, account: "cash", seq: 6, created: moment(1)),
+            Self.move(id: "deleted", amount: 5, seq: 7, deleted: true, created: moment(1)),
+            Self.move(id: "transfer", amount: 6, kind: "transfer", seq: 8, created: moment(1)),
+            Self.move(id: "no moment", amount: 7, seq: 9),
+        ]
+        #expect(BalanceAdjuster.writtenRecently(moves, accountId: "card", now: now)?.id == "newest")
+        #expect(BalanceAdjuster.writtenRecently(moves, accountId: "usd", now: now) == nil)
+        let morningOnly = [Self.move(id: "morning", amount: 1, seq: 1, created: moment(300))]
+        #expect(BalanceAdjuster.writtenRecently(morningOnly, accountId: "card", now: now) == nil)
+    }
+
+    @Test("остаток уже совпал, а за время запроса пришла запись — удалять нечего, лист просит сверить ещё раз")
+    func matchesButRecordArrived() async {
+        let transport = FakeTransport([.http(400, body: Self.matches)])
+        let marks = Box<[BalanceQueueMark]>([BalanceQueueMark(waiting: 0), BalanceQueueMark(waiting: 0, ids: [UUID()])])
+        let adjuster = BalanceAdjuster.live(
+            client: Self.client(transport), waiting: { marks.value.removeFirst() }, send: {}, sync: {}
+        )
+        await #expect(throws: BalanceFailure.recordArrived) {
+            try await adjuster.adjust("card", 314_000_000)
+        }
+        #expect(await transport.requests.map(\.httpMethod) == ["POST"])
+    }
+
+    @Test("копия после сверки догоняется сразу, даже через секунду после прошлой синхронизации")
+    func syncIsForced() async throws {
+        let harness = try SyncHarness(pageLimit: 10)
+        await harness.seedServer()
+        #expect(await harness.sync.sync() == .synced)
+        harness.clock.advance(by: 1)
+        // The automatic one would be `.skipped` here, and «Вернуть» would look in the old copy
+        #expect(await AppModel.syncAfterAdjustment(harness.sync) == .synced)
+    }
+
+    @Test("корректировка с предупреждением и неудачный «Вернуть» — хаптика предупреждения, не успеха")
+    @MainActor
+    func warningHaptic() async {
+        let checks = BalanceChecks(adjuster: BalanceAdjuster(
+            adjust: { _, _ throws(BalanceFailure) in throw .refused },
+            undo: { _ throws(BalanceFailure) in throw .later(.offline) }
+        ))
+        var kept = BalanceAdjustment(moveId: "m1", balanceMinor: 1, differenceMinor: 1)
+        kept.needsRecheck = true
+        checks.saved(kept, for: "card")
+        #expect(checks.savedCount == 0)
+        #expect(checks.warningCount == 1)
+        await checks.undo("card")
+        #expect(checks.warningCount == 2)
+    }
+
+    @Test("скрытый счёт — понятная причина, а не «Сервер не принял»")
+    func hiddenMessage() {
+        #expect(BalanceFailure.accountHidden.message == "Счёт скрыт — сверить остаток можно только у видимого счёта")
+    }
+
+    @Test("лист считает поправку от свежего остатка копии, а не от момента открытия")
+    @MainActor
+    func freshBalance() async {
+        let counted = Box(320_000_000)
+        let correction = BalanceCorrection(
+            target: BalanceTarget(id: "card", name: "Карта", currency: "UZS", balanceMinor: 318_000_000),
+            adjuster: BalanceAdjuster(
+                adjust: { _, _ throws(BalanceFailure) in throw .recordArrived }, undo: { _ in },
+                balance: { $0 == "card" ? counted.value : nil }
+            )
+        )
+        correction.type("3200000")
+        #expect(correction.canSave)
+        await correction.refresh()
+        #expect(correction.target.balanceMinor == 320_000_000)
+        #expect(correction.note == "Совпадает с Kapelka — исправлять нечего")
+        #expect(!correction.canSave)
+
+        // A failed «Сверить» reads it again: the record that came is in it now
+        counted.value = 319_000_000
+        correction.type("3180000")
+        await correction.save()
+        #expect(correction.problem == BalanceFailure.recordArrived.message)
+        #expect(correction.target.balanceMinor == 319_000_000)
+        #expect(correction.correction == "\(MoneyText.minus)10\(MoneyText.nonBreakingSpace)000\(MoneyText.nonBreakingSpace)сум")
+    }
+
+    @Test("длинный остаток при крупном шрифте уменьшается, чтобы влезть целиком")
+    func fittingFont() {
+        let long = "32\u{00A0}300\u{00A0}000"
+        #expect(BalanceEntry.fontSize(base: 72, width: 0, text: long) == 72)
+        #expect(BalanceEntry.fontSize(base: 48, width: 400, text: "3\u{00A0}180") == 48)
+        let fitted = BalanceEntry.fontSize(base: 72, width: 300, text: long)
+        #expect(fitted < 72)
+        #expect(fitted * 0.66 * CGFloat(long.count) <= 300)
+    }
+
+    private static func move(
+        id: String, amount: Int, account: String = "card", kind: String = "adjustment", date: String = "2026-12-06",
+        seq: Int = 1, deleted: Bool = false, created: String? = nil
+    ) -> CopyMove {
+        CopyMove(
+            id: id, kind: kind, fromAccountId: nil, toAccountId: account, fromAmountMinor: nil, toAmountMinor: amount,
+            dealRateMinor: nil, cbuRateMinor: nil, date: date, note: nil, createdAt: created,
+            deletedAt: deleted ? "2026-12-06T10:00:00.000Z" : nil, seq: seq
+        )
     }
 
     // MARK: - The sheet

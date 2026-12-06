@@ -56,6 +56,11 @@ struct HomeSummaryTests {
         #expect(card.total == HomeSummary.Line(label: "Всего на 2 счетах", value: "1\(Self.nbsp)475\(Self.nbsp)000"))
         #expect(card.accounts.map(\.label) == ["Наличные", "Карта"])
         #expect(card.missingRateNote == nil)
+        // «Сверить остаток» from the card (#670): the account shown large and every row carry their balance
+        #expect(card.main?.target == BalanceTarget(id: "card", name: "Карта", currency: "UZS", balanceMinor: 97_500_000))
+        #expect(card.accounts.map(\.balanceMinor) == [50_000_000, 97_500_000])
+        #expect(card.accounts.map(\.currency) == ["UZS", "UZS"])
+        #expect(HomeSummary.balances(input).accounts.first { $0.id == "card" }?.balanceMinor == 97_500_000)
     }
 
     @Test("один видимый счёт — без строки итога; без курса долларовый счёт в итог не входит и это сказано")

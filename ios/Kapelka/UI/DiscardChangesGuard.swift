@@ -5,9 +5,12 @@ extension View {
     /// A sheet with changes not saved (#664, `ios/UX.md`): a swipe down does not close it but asks «Отменить правки?» —
     /// «Отменить правки» drops them through `discard`, «Продолжить правку» leaves the sheet as it is. Without changes
     /// the swipe closes it as usual. SwiftUI only blocks the swipe (`interactiveDismissDisabled`); the attempt itself
-    /// comes from UIKit's `presentationControllerDidAttemptToDismiss`, through `DismissAttemptBridge`.
-    func confirmsDiscardingChanges(_ isChanged: Bool, discard: @escaping () -> Void) -> some View {
-        modifier(DiscardChangesGuard(isChanged: isChanged, discard: discard))
+    /// comes from UIKit's `presentationControllerDidAttemptToDismiss`, through `DismissAttemptBridge`. `locked` — a
+    /// request is out (#670): the swipe does not close the sheet and asks nothing, there is nothing to drop yet.
+    func confirmsDiscardingChanges(
+        _ isChanged: Bool, locked: Bool = false, discard: @escaping () -> Void
+    ) -> some View {
+        modifier(DiscardChangesGuard(isChanged: isChanged, locked: locked, discard: discard))
     }
 }
 
@@ -20,15 +23,16 @@ enum DiscardChangesText {
 
 private struct DiscardChangesGuard: ViewModifier {
     let isChanged: Bool
+    let locked: Bool
     let discard: () -> Void
 
     @State private var asks = false
 
     func body(content: Content) -> some View {
         content
-            .interactiveDismissDisabled(isChanged)
+            .interactiveDismissDisabled(isChanged || locked)
             .background {
-                DismissAttemptBridge(isOn: isChanged) { asks = true }
+                DismissAttemptBridge(isOn: isChanged && !locked) { asks = true }
                     .frame(width: 0, height: 0)
                     .accessibilityHidden(true)
             }

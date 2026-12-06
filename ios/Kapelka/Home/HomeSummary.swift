@@ -28,11 +28,19 @@ struct HomeSummary: Equatable, Sendable {
         let value: String
     }
 
-    /// An account of the card opened: its id keeps the row the same when the balance changes.
+    /// An account of the card opened: its id keeps the row the same when the balance changes; a tap checks its
+    /// balance against the bank's (#670), so it carries the balance and the currency too.
     struct AccountLine: Equatable, Sendable, Identifiable {
         let id: String
         let label: String
         let value: String
+        let currency: String
+        let balanceMinor: Int
+
+        /// What «Сверить остаток» opens with.
+        var target: BalanceTarget {
+            BalanceTarget(id: id, name: label, currency: currency, balanceMinor: balanceMinor)
+        }
     }
 
     struct Card: Equatable, Sendable {
@@ -46,6 +54,8 @@ struct HomeSummary: Equatable, Sendable {
         let total: Line?
         /// Each visible account in its own currency, for the card opened.
         let accounts: [AccountLine]
+        /// The account shown large; `nil` — the total instead, no visible account.
+        var main: AccountLine? = nil
         /// The dollars are not in the total: no rate yet.
         let missingRateNote: String?
         let share: Share
@@ -114,14 +124,10 @@ extension HomeSummary {
     /// balances, the total and — for the same month — its sums are the server's (`BalanceReconciler`).
     static func make(_ input: HomeInput, now: Date) -> HomeSummary {
         let month = MonthRange.current(at: now) ?? MonthRange(from: "", to: "")
-        let book = MoneyBook(
-            accounts: input.accounts, records: input.records, moves: input.moves,
-            usdRateMinor: UsdRate.effectiveMinor(input.usdRate)
-        )
-        var balances = book.balances()
+        let book = Self.book(input)
+        let balances = Self.balances(input, book: book)
         var totals = book.month(month)
         if let checks = input.checks, checks.cursor == input.serverCursor {
-            balances = serverBalances(balances, checks)
             if checks.month.range == month {
                 totals = MonthTotals(
                     incomeMinor: checks.month.incomeMinor, expenseMinor: checks.month.expenseMinor,
@@ -151,6 +157,21 @@ extension HomeSummary {
         return calendar
     }
 
+    /// The balances Home shows: the server's while its checks are the ones shown, the phone's own otherwise. «Сверить
+    /// остаток» weighs the typed balance against the same (#670).
+    static func balances(_ input: HomeInput, book: MoneyBook? = nil) -> AccountsSummary {
+        let own = (book ?? Self.book(input)).balances()
+        guard let checks = input.checks, checks.cursor == input.serverCursor else { return own }
+        return serverBalances(own, checks)
+    }
+
+    private static func book(_ input: HomeInput) -> MoneyBook {
+        MoneyBook(
+            accounts: input.accounts, records: input.records, moves: input.moves,
+            usdRateMinor: UsdRate.effectiveMinor(input.usdRate)
+        )
+    }
+
     private static func serverBalances(_ own: AccountsSummary, _ checks: SyncChecks) -> AccountsSummary {
         let server = Dictionary(checks.accounts.map { ($0.id, $0.balanceMinor) }, uniquingKeysWith: { first, _ in first })
         let accounts = own.accounts.map { AccountBalance(account: $0.account, balanceMinor: server[$0.id] ?? $0.balanceMinor) }
@@ -176,14 +197,18 @@ extension HomeSummary {
             amount: number(large.0, currency: large.1),
             unit: MoneyText.unit(large.1),
             total: totalShown ? Line(label: label, value: number(summary.totalMinor, unit: large.1 != "UZS")) : nil,
-            accounts: visible.map {
-                AccountLine(
-                    id: $0.id, label: $0.account.name,
-                    value: MoneyText.format(minor: $0.balanceMinor, currency: $0.account.currency)
-                )
-            },
+            accounts: visible.map(line),
+            main: main.map(line),
             missingRateNote: totalShown && summary.missingRate ? "Доллары не вошли в итог: курса пока нет" : nil,
             share: share(totals, month: month)
+        )
+    }
+
+    private static func line(_ balance: AccountBalance) -> AccountLine {
+        AccountLine(
+            id: balance.id, label: balance.account.name,
+            value: MoneyText.format(minor: balance.balanceMinor, currency: balance.account.currency),
+            currency: balance.account.currency, balanceMinor: balance.balanceMinor
         )
     }
 

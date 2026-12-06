@@ -2,7 +2,8 @@ import SwiftUI
 
 /// «Сверить остаток» as a system sheet (#640, board «Сверить остаток»): the question, the balance typed large on the
 /// system's keypad over Kapelka's own in pale, and before saving what Kapelka has and the adjustment that would be
-/// written. «Отмена» on the left, «Сверить» on the right; with something typed a swipe down does not close it.
+/// written. «Отмена» on the left, «Сверить» on the right; with something typed a swipe down asks before closing.
+/// Kapelka's balance is read again from the copy as it opens (#670).
 struct BalanceCorrectionSheet: View {
     @State var correction: BalanceCorrection
     /// The adjustment went in: the sheet closes, the caller shows it.
@@ -12,6 +13,13 @@ struct BalanceCorrectionSheet: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @FocusState private var focused: Bool
     @ScaledMetric(relativeTo: .largeTitle) private var amountSize: CGFloat = 48
+    @State private var fieldWidth: CGFloat = 0
+
+    /// Up to 72 pt with the largest type, smaller once the balance would not fit the field (#670).
+    private var fontSize: CGFloat {
+        let shown = correction.typed.isEmpty ? correction.placeholder : correction.typed
+        return BalanceEntry.fontSize(base: min(amountSize, 72), width: fieldWidth, text: shown)
+    }
 
     var body: some View {
         NavigationStack {
@@ -72,9 +80,12 @@ struct BalanceCorrectionSheet: View {
         }
         .presentationDetents(RecordCardLayout.detents(at: typeSize))
         .presentationDragIndicator(.visible)
-        .interactiveDismissDisabled(!correction.typed.isEmpty || correction.isSaving)
+        // Something typed: a swipe down asks «Отменить правки?», as the record's card (#664); while «Сверить» is out
+        // the sheet only stays, asking nothing — what it wrote is shown on it
+        .confirmsDiscardingChanges(!correction.typed.isEmpty, locked: correction.isSaving) { dismiss() }
         .sensoryFeedback(.error, trigger: correction.problem) { _, problem in problem != nil }
         .onAppear { focused = true }
+        .task { await correction.refresh() }
     }
 
     private var amount: some View {
@@ -91,9 +102,10 @@ struct BalanceCorrectionSheet: View {
             )
             .keyboardType(correction.target.currency == "UZS" ? .numberPad : .decimalPad)
             .focused($focused)
-            .font(.system(size: min(amountSize, 72), weight: .heavy).monospacedDigit())
+            .font(.system(size: fontSize, weight: .heavy).monospacedDigit())
             .foregroundStyle(PastelColor.ink.color)
             .lineLimit(1)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { fieldWidth = $0 }
             .accessibilityLabel("Точный остаток, \(correction.unit)")
             .accessibilityHint("Сейчас в Kapelka \(correction.current)")
         }
