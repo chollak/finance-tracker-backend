@@ -1,7 +1,7 @@
-# Живой экземпляр в облаке (DigitalOcean + Tailscale)
+# Живой экземпляр в облаке (Hostinger VPS + Tailscale)
 
-Решение 2026-12-06 ([`decisions.md`](../../tasks/decisions.md)): живой экземпляр переезжает с ПК Шукура на сервер
-DigitalOcean (Basic 2 ГБ, Frankfurt FRA1, Ubuntu 24.04, бэкапы дроплета включены). Сервер — в той же сети Tailscale,
+Решения 2026-12-06 ([`decisions.md`](../../tasks/decisions.md)): живой экземпляр переезжает с ПК Шукура на VPS
+Hostinger KVM 1 (4 ГБ, 1 vCPU, 50 ГБ NVMe, Ubuntu 24.04, оплачен на 24 месяца, еженедельные бэкапы Hostinger). Сервер — в той же сети Tailscale,
 из интернета закрыт. **Мерж в `main` = деплой с автоматическим откатом.** ПК остаётся запасным, его инструкция —
 [`live-instance.md`](live-instance.md). Задача — #453, руками — #452, план — Claude Doc «Kapelka: переезд на сервер и
 автономная поддержка».
@@ -34,7 +34,7 @@ tailnet как эфемерный узел `tag:ci` через **workload identi
 - Tailscale ACL: `tag:ci` достаёт только `tag:kapelka-server:22` и входит только как `kapelka` (политика — в #452).
 - **Журналы Actions публичные.** Скрипты печатают только статусы и счётчики. Никогда: журнал приложения, значения из
   `.env.local` и `ops.env`, адрес в tailnet (его маскирует действие подключения), суммы и записи.
-- Секреты: ключ авторизации Tailscale — один раз в User data дроплета; ключи B2, пароль restic и адреса healthchecks —
+- Секреты: ключ авторизации Tailscale — один раз в браузерном терминале Hostinger, скрытым вводом `bootstrap.sh`; ключи B2, пароль restic и адреса healthchecks —
   в секретах GitHub, на сервер они попадают через `ops.yml → configure` по stdin в `~/.config/kapelka/ops.env` (600).
 - Без «да» Шукура Claude не делает: удаление сервера, снимков и бэкапов, смена тарифа, бэкфиллы, открытие сервера в
   интернет, ротация токена бота.
@@ -102,7 +102,11 @@ sqlite3 /tmp/restore/home/kapelka/backups/local/kapelka-*.sqlite 'PRAGMA integri
 
 Ручные шаги Шукура — в #452 (аккаунты, ключи, секреты). Дальше:
 
-1. Дроплет с User data из шапки `ops/server/bootstrap.sh` — сервер сам ставит всё и входит в tailnet как `kapelka`.
+1. VPS Hostinger с чистой Ubuntu 24.04 → hPanel → VPS → Terminal (root) → команда из шапки `ops/server/bootstrap.sh`;
+   скрипт спрашивает ключ Tailscale (ввод не виден), ставит всё и входит в tailnet как `kapelka`. После включения
+   ufw браузерный терминал Hostinger больше не подключается (он приходит из интернета) — вход только Tailscale SSH.
+   Если сломан сам Tailscale — hPanel → режим восстановления (recovery) или переустановка ОС и `bootstrap.sh` заново;
+   база при этом — из бэкапа restic.
 2. `.env.local` с ПК: `scp ~/dev/projects/kapelka-live/.env.local kapelka@kapelka:kapelka-live/.env.local`, затем на
    сервере `chmod 600`. `BACKUP_DIR` из него сервер не использует.
 3. Claude: `ops.yml → configure`, `backup-init`, `env-set ENABLE_TELEGRAM_POLLING false`, `env-set OPENAI_MODEL …`.
@@ -117,6 +121,9 @@ kapelka.service` на ПК → `WEB_APP_URL` и кнопка меню ПК → `
 
 ## Обслуживание
 
+- Оплата Hostinger — на 24 месяца вперёд, продление дороже (около 11,99 $ в месяц на 2026-12). За месяц до конца
+  срока — задача на доске: продлить или переехать (тот же `bootstrap.sh` на любой Ubuntu 24.04 + база из restic).
+- Файрвол в панели Hostinger не нужен: входящие закрывает ufw на самом сервере.
 - Заплатки безопасности — `unattended-upgrades`, перезагрузка в 04:30 по Ташкенту, когда нужна; служба и таймеры
   поднимаются сами.
 - Node — PR с правкой `.nvmrc`: деплой сам делает `nvm install`.

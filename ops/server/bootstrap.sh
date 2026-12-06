@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
-# Brings a fresh Ubuntu 24.04 droplet to the state the live instance needs (#453), as root. Safe to run again: each step
-# checks before it changes anything. Steps and reasons: docs/knowledge-base/08-development/server.md
+# Brings a fresh Ubuntu 24.04 VPS (Hostinger KVM 1, decision 2026-12-06) to the state the live instance needs (#453), as
+# root. Safe to run again: each step checks before it changes anything. Steps and reasons:
+# docs/knowledge-base/08-development/server.md
 #
-# First run — the droplet's User data (DigitalOcean → Create Droplet → Advanced options), the one place the Tailscale
-# auth key is typed; it never goes to the chat or the repository:
+# First run — the browser terminal of the VPS (Hostinger hPanel → VPS → Terminal, logged in as root), one command:
 #
-#   #!/bin/bash
-#   curl -fsSL https://raw.githubusercontent.com/chollak/finance-tracker-backend/main/ops/server/bootstrap.sh \
-#     -o /root/kapelka-bootstrap.sh && TS_AUTHKEY='tskey-auth-…' bash /root/kapelka-bootstrap.sh
+#   curl -fsSL https://raw.githubusercontent.com/chollak/finance-tracker-backend/main/ops/server/bootstrap.sh -o /root/kapelka-bootstrap.sh && bash /root/kapelka-bootstrap.sh
+#
+# It asks for the Tailscale auth key without echoing it, so the key stays out of the screen, the shell history, the chat
+# and the repository (TS_AUTHKEY=… in the environment works too). Keep the tab open until «done» (10–15 minutes); if the
+# tab closes, run the same command again. Once the firewall is on, the browser terminal (it comes from the internet)
+# stops working: the way in is Tailscale SSH.
 #
 # Later runs — GitHub Actions, ops.yml → bootstrap: the user kapelka may run /usr/local/sbin/kapelka-bootstrap as
 # root, which updates the root-owned copy /opt/kapelka-ops to origin/main and runs this file from there. Code in main is
@@ -42,6 +45,13 @@ fail() {
 [ "${VERSION_ID:-}" = "24.04" ] || say "WARNING: written for Ubuntu 24.04, this is ${PRETTY_NAME:-unknown}"
 
 export DEBIAN_FRONTEND=noninteractive
+
+# The key is asked once, before the re-exec below, and passed on in the environment. Not needed once in the tailnet
+if [ -z "${TS_AUTHKEY:-}" ] && [ -t 0 ] && ! { command -v tailscale >/dev/null && tailscale status >/dev/null 2>&1; }; then
+  read -rsp "Tailscale auth key (tskey-auth-…, not shown): " TS_AUTHKEY
+  echo
+fi
+export TS_AUTHKEY="${TS_AUTHKEY:-}"
 
 # Runs the rest from the root-owned clone, so the unit templates and this script come from the same commit of main
 SELF_DIR="$(cd "$(dirname "$0")" && pwd)"
