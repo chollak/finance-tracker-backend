@@ -51,6 +51,21 @@ struct DiscardChangesGuardTests {
         #expect(swiftUI.calls == ["willDismiss", "didDismiss", "shouldDismiss"])
     }
 
+    @Test("пока идёт запрос, лист не закрывается свайпом и ничего не спрашивает (#670)")
+    func lockedHoldsWithoutAsking() {
+        let locked = DiscardSwipe(isChanged: true, locked: true)
+        #expect(locked.holds)
+        #expect(!locked.asks)
+        #expect(DiscardSwipe(isChanged: false, locked: true).holds)
+
+        let changed = DiscardSwipe(isChanged: true, locked: false)
+        #expect(changed.holds)
+        #expect(changed.asks)
+        let plain = DiscardSwipe(isChanged: false, locked: false)
+        #expect(!plain.holds)
+        #expect(!plain.asks)
+    }
+
     @Test("установка второй раз не оборачивает сам мост")
     func installsOnce() {
         let (presentation, swiftUI, relay) = presentation()

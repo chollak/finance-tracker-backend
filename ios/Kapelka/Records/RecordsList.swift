@@ -498,8 +498,8 @@ final class RecordsList {
         guard let ready = repeated(id) else { return }
         do {
             let capture = try await copy.write(ready)
-            await wrote(capture)
             feedback(.editSaved)
+            await wrote(capture)
         } catch {
             bar.takeOver()
             bar.say("Не повторил: \(editFailure(error).reason)")

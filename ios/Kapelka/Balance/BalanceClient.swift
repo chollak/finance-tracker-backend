@@ -49,6 +49,9 @@ struct BalanceAdjustment: Equatable, Sendable {
     /// A record came into the queue while it went and taking it back did not go through (#670): it may count twice —
     /// «Вернуть» and check again.
     var needsRecheck = false
+    /// When the server answered «already matches» — its `Date` header: a lost answer's adjustment is looked for around
+    /// the server's clock, not the phone's (#686). `nil` when written, or without the header.
+    var answeredAt: Date?
 
     var isWritten: Bool { !moveId.isEmpty }
 }
@@ -78,9 +81,9 @@ struct BalanceClient: Sendable {
         } catch {
             throw .refused
         }
-        let (status, data) = try await call("POST", path: "api/moves", body: encoded)
+        let (status, data, answeredAt) = try await call("POST", path: "api/moves", body: encoded)
         if status == 400, Self.message(data) == Self.alreadyMatches {
-            return BalanceAdjustment(moveId: "", balanceMinor: balanceMinor, differenceMinor: 0)
+            return BalanceAdjustment(moveId: "", balanceMinor: balanceMinor, differenceMinor: 0, answeredAt: answeredAt)
         }
         if status == 400, Self.message(data)?.hasSuffix(Self.hidden) == true { throw .accountHidden }
         try await check(status, data)
@@ -95,7 +98,7 @@ struct BalanceClient: Sendable {
 
     /// «Вернуть»: the adjustment deleted softly, the balance as it was. A repeat changes nothing.
     func remove(moveId: String) async throws(BalanceFailure) {
-        let (status, data) = try await call("DELETE", path: "api/moves/\(moveId)", body: nil)
+        let (status, data, _) = try await call("DELETE", path: "api/moves/\(moveId)", body: nil)
         try await check(status, data)
     }
 
@@ -115,7 +118,10 @@ struct BalanceClient: Sendable {
         let data: Move
     }
 
-    private func call(_ method: String, path: String, body: Data?) async throws(BalanceFailure) -> (Int, Data) {
+    /// The status, the body and the moment of the server's `Date` header.
+    private func call(
+        _ method: String, path: String, body: Data?
+    ) async throws(BalanceFailure) -> (Int, Data, Date?) {
         guard let configuration = configuration() else { throw .notConfigured }
         guard let session = configuration.session else { throw .signedOut }
         var request = URLRequest(url: configuration.baseURL.appending(path: path))
@@ -140,7 +146,21 @@ struct BalanceClient: Sendable {
         if Self.failure(status: http.statusCode, body: data) == .signedOut {
             await signedOut(session)
         }
-        return (http.statusCode, data)
+        return (http.statusCode, data, http.value(forHTTPHeaderField: "Date").flatMap(Self.httpDate))
+    }
+
+    /// `Date: Sat, 05 Dec 2026 09:17:50 GMT` (RFC 9110); made once (`ios/UX.md`).
+    private static let httpDateFormat = Date.ParseStrategy(
+        format: """
+            \(weekday: .abbreviated), \(day: .twoDigits) \(month: .abbreviated) \(year: .defaultDigits) \
+            \(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)):\(minute: .twoDigits):\(second: .twoDigits) GMT
+            """,
+        locale: Locale(identifier: "en_US_POSIX"),
+        timeZone: TimeZone(identifier: "GMT")!
+    )
+
+    static func httpDate(_ text: String) -> Date? {
+        try? Date(text, strategy: httpDateFormat)
     }
 
     private func check(_ status: Int, _ data: Data) async throws(BalanceFailure) {

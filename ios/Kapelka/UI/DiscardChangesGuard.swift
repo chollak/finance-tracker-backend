@@ -21,6 +21,17 @@ enum DiscardChangesText {
     static let keep = "Продолжить правку"
 }
 
+/// What a swipe down does to the sheet (#664, #670).
+struct DiscardSwipe: Equatable {
+    let isChanged: Bool
+    let locked: Bool
+
+    /// The swipe does not close the sheet: changes not saved, or a request out.
+    var holds: Bool { isChanged || locked }
+    /// The swipe asks «Отменить правки?»: only over changes, and not while a request is out — nothing to drop yet.
+    var asks: Bool { isChanged && !locked }
+}
+
 private struct DiscardChangesGuard: ViewModifier {
     let isChanged: Bool
     let locked: Bool
@@ -29,10 +40,11 @@ private struct DiscardChangesGuard: ViewModifier {
     @State private var asks = false
 
     func body(content: Content) -> some View {
-        content
-            .interactiveDismissDisabled(isChanged || locked)
+        let swipe = DiscardSwipe(isChanged: isChanged, locked: locked)
+        return content
+            .interactiveDismissDisabled(swipe.holds)
             .background {
-                DismissAttemptBridge(isOn: isChanged && !locked) { asks = true }
+                DismissAttemptBridge(isOn: swipe.asks) { asks = true }
                     .frame(width: 0, height: 0)
                     .accessibilityHidden(true)
             }

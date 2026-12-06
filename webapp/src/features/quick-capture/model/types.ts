@@ -99,7 +99,7 @@ export interface QuickCaptureResult {
   repeated?: boolean;
   /** What the phrase names without an amount (FT-123): nothing is written for it. Absent when there is none. */
   withoutAmount?: CapturedWithoutAmount[];
-  /** What the server refused to write, with why (#299): «машина» over the limit. Absent when there is none and on a repeat. */
+  /** What the server refused to write, with why (#299): «машина» over the limit. Absent when there is none; a repeat answers the same (#440). */
   notWritten?: CapturedNotWritten[];
 }
 

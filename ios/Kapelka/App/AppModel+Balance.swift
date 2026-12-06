@@ -15,7 +15,7 @@ extension AppModel {
             send: { await queue.flush() },
             sync: { await Self.syncAfterAdjustment(copy.sync) },
             balance: { await Self.countedBalance(of: $0, copy: copy, memory: memory) },
-            writtenRecently: { await Self.adjustmentJustWritten(of: $0, copy: copy) }
+            writtenRecently: { await Self.adjustmentJustWritten(of: $0, now: $1, copy: copy) }
         )
     }
 
@@ -50,9 +50,9 @@ extension AppModel {
         }
     }
 
-    /// The account's adjustment written moments ago, from the copy just brought up.
-    nonisolated static func adjustmentJustWritten(of accountId: String, copy: OfflineCopy) async -> CopyMove? {
+    /// The account's adjustment written moments before `now` — the server's clock (#686), from the copy just brought up.
+    nonisolated static func adjustmentJustWritten(of accountId: String, now: Date, copy: OfflineCopy) async -> CopyMove? {
         guard let moves = try? await copy.store.moves() else { return nil }
-        return BalanceAdjuster.writtenRecently(moves, accountId: accountId, now: Date())
+        return BalanceAdjuster.writtenRecently(moves, accountId: accountId, now: now)
     }
 }

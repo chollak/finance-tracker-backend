@@ -210,6 +210,26 @@ struct HomeReviewTests {
         #expect(memory.seen(owner: CopyFixtures.owner, now: Self.now).ids.isEmpty)
     }
 
+    @Test("две правки оплаты в «Записях» сразу: первая не легла, вторая легла — отметка остаётся (#686)")
+    func concurrentEditsKeepMark() async throws {
+        let (harness, list, _, memory) = try await seeded()
+        defer { withExtendedLifetime(harness) {} }
+        // The queue's file cannot be written: the first edit, which marks the payment, does not go in; the second
+        // puts back what the payment has, so it needs no file and goes through
+        let file = harness.queues.store.fileURL
+        try? FileManager.default.removeItem(at: file)
+        try FileManager.default.createDirectory(at: file, withIntermediateDirectories: false)
+        try Data("x".utf8).write(to: file.appending(path: "blocker"))
+
+        // Both begin on the main actor before either ends: the first waits for the copy off it
+        let first = Task { try await list.update("rec-pay", [.description: .string("молоко")]) }
+        let second = Task { try await list.update("rec-pay", [.merchant: .string("Korzinka")]) }
+        await #expect(throws: RecordsFailure.self) { try await first.value }
+        try await second.value
+
+        #expect(memory.seen(owner: CopyFixtures.owner, now: Self.now).ids == ["rec-pay"])
+    }
+
     @Test("две правки оплаты сразу: первая не легла, вторая легла — отметка остаётся (#679)")
     func secondEditKeepsMark() {
         var holds = SeenMarkHolds()

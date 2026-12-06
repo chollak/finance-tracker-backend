@@ -2,6 +2,8 @@ import { ProcessTextInputUseCase } from '../src/modules/voiceProcessing/applicat
 import { ItemWithoutAmount } from '../src/modules/voiceProcessing/domain/processedTransaction';
 import { ParsedTransaction, TranscriptionService } from '../src/modules/voiceProcessing/domain/transcriptionService';
 import { QuickCaptureService } from '../src/modules/quickCapture/application/quickCaptureService';
+import { QuickCaptureModule } from '../src/modules/quickCapture/quickCaptureModule';
+import { CaptureLeftovers } from '../src/modules/quickCapture/domain/quickCaptureTypes';
 import { SqliteCaptureLeftoversRepository } from '../src/modules/quickCapture/infrastructure/SqliteCaptureLeftoversRepository';
 import { prepareDatabaseOnce, TestDatabase } from './helpers/testDatabase';
 import { recordsOn } from './helpers/records';
@@ -143,5 +145,49 @@ describe('a repeat answers what the phrase did not write (#440)', () => {
     expect(again.repeated).toBe(true);
     expect(again.transactions.map(record => record.amount)).toEqual([25000]);
     expect(again.notWritten).toBeUndefined();
+  });
+});
+
+describe('leftovers older than 90 days go at the start (#686)', () => {
+  let db: TestDatabase;
+  const migrated = prepareDatabaseOnce();
+
+  beforeEach(async () => {
+    db = await migrated.open();
+  });
+
+  afterEach(async () => {
+    await db.close();
+  });
+
+  it('removes only the rows past 90 days, as the sync tombstones', async () => {
+    const leftovers = new SqliteCaptureLeftoversRepository(db.dataSource);
+    const kept: CaptureLeftovers = { notWritten: [{ description: 'машина', reason: 'amount_too_large' }], withoutAmount: [] };
+    await leftovers.save('user-1', 'old', kept);
+    await leftovers.save('user-1', 'edge', kept);
+    await leftovers.save('user-1', 'fresh', kept);
+    await db.dataSource.query(`UPDATE capture_leftovers SET created_at = '2026-08-01 10:00:00' WHERE client_id = 'old'`);
+    await db.dataSource.query(`UPDATE capture_leftovers SET created_at = '2026-09-08 12:00:00' WHERE client_id = 'edge'`);
+    await db.dataSource.query(`UPDATE capture_leftovers SET created_at = '2026-12-05 09:00:00' WHERE client_id = 'fresh'`);
+    const module = new QuickCaptureModule({} as QuickCaptureService, leftovers);
+
+    // 90 days before 2026-12-07 12:00 UTC is 2026-09-08 12:00: a row of that very second stays
+    expect(await module.purgeOldLeftovers(new Date('2026-12-07T12:00:00Z'))).toBe(1);
+
+    const left = await db.dataSource.query(`SELECT client_id FROM capture_leftovers ORDER BY client_id`);
+    expect(left.map((row: { client_id: string }) => row.client_id)).toEqual(['edge', 'fresh']);
+    expect(await leftovers.find('user-1', 'fresh')).toEqual(kept);
+  });
+
+  it('a row written now by SQLite itself stays', async () => {
+    const leftovers = new SqliteCaptureLeftoversRepository(db.dataSource);
+    await leftovers.save('user-1', 'now', { notWritten: [], withoutAmount: [{ description: 'такси', category: 'Транспорт', type: 'expense' }] });
+
+    expect(await new QuickCaptureModule({} as QuickCaptureService, leftovers).purgeOldLeftovers()).toBe(0);
+    expect(await leftovers.purgeOlderThan(new Date(Date.now() + 60_000))).toBe(1);
+  });
+
+  it('without a store there is nothing to remove', async () => {
+    expect(await new QuickCaptureModule({} as QuickCaptureService).purgeOldLeftovers()).toBe(0);
   });
 });

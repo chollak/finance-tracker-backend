@@ -113,6 +113,8 @@ export interface CaptureLeftoversStore {
   /** `null` when nothing is kept, or what is kept cannot be read. */
   find(userId: string, clientId: string): Promise<CaptureLeftovers | null>;
   save(userId: string, clientId: string, leftovers: CaptureLeftovers): Promise<void>;
+  /** Removes what was kept before `before`; returns how many phrases. */
+  purgeOlderThan(before: Date): Promise<number>;
 }
 
 export interface CapturedTransaction {

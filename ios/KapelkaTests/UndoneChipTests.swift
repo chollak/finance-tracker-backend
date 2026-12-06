@@ -176,6 +176,60 @@ struct UndoneChipTests {
         #expect(await harness.sentRoutes() == ["DELETE /api/transactions/\(CaptureReplyBodies.coffeeId)"])
     }
 
+    @Test("удаление отменённого чипа после входа другим аккаунтом: отказ сервера — строка в журнале, не заметка в «Записях»")
+    func refusedAfterOtherSignIn() async throws {
+        let harness = try OfflineHarness(
+            phrases: [.failure(.timedOut), .http(200, body: Self.reply)],
+            edits: [OperationReply.otherAccountsRecord]
+        )
+        _ = try await Self.undone(harness)
+        harness.settings.signIn(nil, account: nil)
+        await harness.copy.signedOut()
+        await harness.queue.flush()
+        #expect(await harness.queue.owesDeletions())
+
+        harness.settings.signIn(TestSettings.session, account: CopyFixtures.otherOwner)
+        await harness.copy.signedIn(as: CopyFixtures.otherOwner)
+        await harness.copy.afterSignIn()
+
+        #expect(await harness.sentRoutes().last == "DELETE /api/transactions/\(CaptureReplyBodies.coffeeId)")
+        let state = await harness.queue.state()
+        #expect(state.operations.isEmpty)
+        #expect(state.notes.isEmpty)
+    }
+
+    @Test("файл очереди старой сборки — без revivals, owedDeletions, undoesChip — читается, операции не теряются")
+    func oldBuildFileReads() async throws {
+        let harness = try QueueHarness()
+        let capture = Capture(
+            clientId: UUID(), text: Self.coffee.line, capturedAt: harness.clock.now, timeZoneIdentifier: "Asia/Tashkent",
+            record: Self.coffee
+        )
+        var state = QueueState()
+        state.captures = [capture]
+        state.operations = [
+            RecordOperation(id: UUID(), recordId: "rec-1", owner: CopyFixtures.owner, action: .delete, queuedAt: harness.clock.now)
+        ]
+        try harness.store.save(state)
+        // The file as a build before #679 wrote it: none of the three keys
+        let written = try Data(contentsOf: harness.store.fileURL)
+        var root = try #require(try JSONSerialization.jsonObject(with: written) as? [String: Any])
+        let captures = try #require(root["captures"] as? [[String: Any]])
+        let operations = try #require(root["operations"] as? [[String: Any]])
+        #expect(captures.allSatisfy { $0["revivals"] != nil && $0["owedDeletions"] != nil })
+        #expect(operations.allSatisfy { $0["undoesChip"] != nil })
+        root["captures"] = captures.map { $0.filter { $0.key != "revivals" && $0.key != "owedDeletions" } }
+        root["operations"] = operations.map { $0.filter { $0.key != "undoesChip" } }
+        try JSONSerialization.data(withJSONObject: root).write(to: harness.store.fileURL)
+
+        let read = await harness.makeQueue().state()
+        #expect(read.captures.map(\.clientId) == [capture.clientId])
+        #expect(read.captures.map(\.revivals) == [0])
+        #expect(read.captures.map(\.owedDeletions) == [[]])
+        #expect(read.operations.map(\.recordId) == ["rec-1"])
+        #expect(read.operations.map(\.undoesChip) == [false])
+    }
+
     @Test("чип, который ещё должен удаление, не вычищается с отправленными сверх 50")
     func owedNotTrimmed() async throws {
         let harness = try QueueHarness(transport: FakeTransport([.http(200, body: CaptureReplyBodies.coffee)]))

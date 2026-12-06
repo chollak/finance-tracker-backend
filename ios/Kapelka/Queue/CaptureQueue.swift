@@ -564,7 +564,13 @@ actor CaptureQueue {
             step = .goOn
         case let .rejected(reason):
             next.operations.remove(at: index)
-            next.notes = noted(next.notes, operation, .rejected(reason))
+            if operation.undoesChip {
+                // Nobody asked for it in «Записи»: a note there could neither be shown nor acted on — a 403 after
+                // a sign-in with another account among them (#686)
+                Self.logger.error("Taken-back chip's deletion refused by the server")
+            } else {
+                next.notes = noted(next.notes, operation, .rejected(reason))
+            }
             next.notBefore = nil
             next.wait = nil
             step = .goOn

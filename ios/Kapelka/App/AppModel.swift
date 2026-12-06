@@ -121,9 +121,11 @@ final class AppModel {
     func writeChip(_ chip: QuickChip) async -> Bool {
         do {
             let capture = try await services.queue.addRecord(chip.record)
-            await records.wrote(capture)
+            // On disk now: the touch answers and sending starts before the list is read again, which takes as long
+            // as the history is (#686)
             services.feedback.happened(.editSaved)
             Task { [queue = services.queue] in await queue.flush() }
+            await records.wrote(capture)
             return true
         } catch {
             records.notWritten("Не сохранилось на телефоне: \(error.localizedDescription)")

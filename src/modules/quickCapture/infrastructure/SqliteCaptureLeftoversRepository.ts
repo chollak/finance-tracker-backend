@@ -38,6 +38,17 @@ export class SqliteCaptureLeftoversRepository implements CaptureLeftoversStore {
       .orIgnore()
       .execute();
   }
+
+  /** `created_at` is written by SQLite's `datetime('now')`: UTC, «YYYY-MM-DD HH:MM:SS», compared as such. */
+  async purgeOlderThan(before: Date): Promise<number> {
+    const cutoff = before.toISOString().slice(0, 19).replace('T', ' ');
+    const result = await this.repository
+      .createQueryBuilder()
+      .delete()
+      .where('datetime("created_at") < datetime(:cutoff)', { cutoff })
+      .execute();
+    return result.affected ?? 0;
+  }
 }
 
 /** The list, or `null` when the text is not a list of such items — a row written by hand is no answer. */
