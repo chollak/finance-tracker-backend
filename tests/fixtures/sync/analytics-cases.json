@@ -1,0 +1,1064 @@
+{
+  "about": "Shared examples of analytics «куда уходят деньги» (#656, FT-120): Jest checks GET /api/analytics and GET /api/analytics/categories/:id by them (tests/syncAnalyticsCases.test.ts), XCTest the iOS app's analytics from the copy (AnalyticsCasesTests): a new case is added here, not to one of the sets. Amounts are minor units (tiyin, cents); rates are сум×100 per 1 USD; `today` is the day in Tashkent. `expected` is the server's answer; its `records` — the operations of each category shown, newest first.",
+  "cases": [
+    {
+      "name": "the middle of October: the same days of September, a past month, the first month, dollars at the rate, review, deleted, archived, own money, a debt",
+      "today": "2026-10-14",
+      "usdRate": {
+        "rateMinor": 1285000,
+        "source": "cbu"
+      },
+      "categories": [
+        {
+          "id": "cat-food",
+          "name": "Продукты",
+          "type": "expense",
+          "color": "mint",
+          "isHidden": false
+        },
+        {
+          "id": "cat-cafe",
+          "name": "Кафе",
+          "type": "expense",
+          "color": "rose",
+          "isHidden": false
+        },
+        {
+          "id": "cat-taxi",
+          "name": "Транспорт",
+          "type": "expense",
+          "color": "sky",
+          "isHidden": false
+        },
+        {
+          "id": "cat-gifts",
+          "name": "Подарки",
+          "type": "expense",
+          "color": "lilac",
+          "isHidden": false
+        },
+        {
+          "id": "cat-salary",
+          "name": "Зарплата",
+          "type": "income",
+          "color": "mint",
+          "isHidden": false
+        },
+        {
+          "id": "cat-freelance",
+          "name": "Фриланс",
+          "type": "income",
+          "color": "lilac",
+          "isHidden": false
+        },
+        {
+          "id": "cat-old",
+          "name": "Старое",
+          "type": "expense",
+          "color": "sand",
+          "isHidden": true
+        }
+      ],
+      "transactions": [
+        {
+          "id": "a1",
+          "categoryId": "cat-food",
+          "type": "expense",
+          "semanticType": "expense",
+          "amountMinor": 30000000,
+          "currency": "UZS",
+          "date": "2026-08-03",
+          "createdAt": "2026-08-03T09:00:00.000Z",
+          "needsReview": false,
+          "isArchived": false,
+          "deletedAt": null
+        },
+        {
+          "id": "a2",
+          "categoryId": "cat-taxi",
+          "type": "expense",
+          "semanticType": "expense",
+          "amountMinor": 5000000,
+          "currency": "UZS",
+          "date": "2026-08-10",
+          "createdAt": "2026-08-10T09:00:00.000Z",
+          "needsReview": false,
+          "isArchived": false,
+          "deletedAt": null
+        },
+        {
+          "id": "a3",
+          "categoryId": "cat-salary",
+          "type": "income",
+          "semanticType": "income",
+          "amountMinor": 1000000000,
+          "currency": "UZS",
+          "date": "2026-08-25",
+          "createdAt": "2026-08-25T09:00:00.000Z",
+          "needsReview": false,
+          "isArchived": false,
+          "deletedAt": null
+        },
+        {
+          "id": "s1",
+          "categoryId": "cat-food",
+          "type": "expense",
+          "semanticType": "expense",
+          "amountMinor": 10000000,
+          "currency": "UZS",
+          "date": "2026-09-02",
+          "createdAt": "2026-09-02T09:00:00.000Z",
+          "needsReview": false,
+          "isArchived": false,
+          "deletedAt": null
+        },
+        {
+          "id": "s2",
+          "categoryId": "cat-food",
+          "type": "expense",
+          "semanticType": "expense",
+          "amountMinor": 15000000,
+          "currency": "UZS",
+          "date": "2026-09-05",
+          "createdAt": "2026-09-05T09:00:00.000Z",
+          "needsReview": false,
+          "isArchived": false,
+          "deletedAt": null
+        },
+        {
+          "id": "s3",
+          "categoryId": "cat-food",
+          "type": "expense",
+          "semanticType": "expense",
+          "amountMinor": 25000000,
+          "currency": "UZS",
+          "date": "2026-09-12",
+          "createdAt": "2026-09-12T09:00:00.000Z",
+          "needsReview": false,
+          "isArchived": false,
+          "deletedAt": null
+        },
+        {
+          "id": "s4",
+          "categoryId": "cat-food",
+          "type": "expense",
+          "semanticType": "expense",
+          "amountMinor": 40000000,
+          "currency": "UZS",
+          "date": "2026-09-20",
+          "createdAt": "2026-09-20T09:00:00.000Z",
+          "needsReview": false,
+          "isArchived": false,
+          "deletedAt": null
+        },
+        {
+          "id": "s5",
+          "categoryId": "cat-cafe",
+          "type": "expense",
+          "semanticType": "expense",
+          "amountMinor": 4000000,
+          "currency": "UZS",
+          "date": "2026-09-03",
+          "createdAt": "2026-09-03T09:00:00.000Z",
+          "needsReview": false,
+          "isArchived": false,
+          "deletedAt": null
+        },
+        {
+          "id": "s6",
+          "categoryId": "cat-cafe",
+          "type": "expense",
+          "semanticType": "expense",
+          "amountMinor": 3000000,
+          "currency": "UZS",
+          "date": "2026-09-07",
+          "createdAt": "2026-09-07T09:00:00.000Z",
+          "needsReview": false,
+          "isArchived": false,
+          "deletedAt": null
+        },
+        {
+          "id": "s7",
+          "categoryId": "cat-cafe",
+          "type": "expense",
+          "semanticType": "expense",
+          "amountMinor": 5000000,
+          "currency": "UZS",
+          "date": "2026-09-10",
+          "createdAt": "2026-09-10T09:00:00.000Z",
+          "needsReview": false,
+          "isArchived": false,
+          "deletedAt": null
+        },
+        {
+          "id": "s8",
+          "categoryId": "cat-taxi",
+          "type": "expense",
+          "semanticType": "expense",
+          "amountMinor": 2000000,
+          "currency": "UZS",
+          "date": "2026-09-14",
+          "createdAt": "2026-09-14T09:00:00.000Z",
+          "needsReview": false,
+          "isArchived": false,
+          "deletedAt": null
+        },
+        {
+          "id": "s9",
+          "categoryId": "cat-salary",
+          "type": "income",
+          "semanticType": "income",
+          "amountMinor": 1200000000,
+          "currency": "UZS",
+          "date": "2026-09-25",
+          "createdAt": "2026-09-25T09:00:00.000Z",
+          "needsReview": false,
+          "isArchived": false,
+          "deletedAt": null
+        },
+        {
+          "id": "s10",
+          "categoryId": "cat-freelance",
+          "type": "income",
+          "semanticType": "income",
+          "amountMinor": 150000000,
+          "currency": "UZS",
+          "date": "2026-09-08",
+          "createdAt": "2026-09-08T09:00:00.000Z",
+          "needsReview": false,
+          "isArchived": false,
+          "deletedAt": null
+        },
+        {
+          "id": "o1",
+          "categoryId": "cat-food",
+          "type": "expense",
+          "semanticType": "expense",
+          "amountMinor": 12000000,
+          "currency": "UZS",
+          "date": "2026-10-01",
+          "createdAt": "2026-10-01T09:00:00.000Z",
+          "needsReview": false,
+          "isArchived": false,
+          "deletedAt": null
+        },
+        {
+          "id": "o2",
+          "categoryId": "cat-food",
+          "type": "expense",
+          "semanticType": "expense",
+          "amountMinor": 18000000,
+          "currency": "UZS",
+          "date": "2026-10-06",
+          "createdAt": "2026-10-06T09:00:00.000Z",
+          "needsReview": false,
+          "isArchived": false,
+          "deletedAt": null
+        },
+        {
+          "id": "o3",
+          "categoryId": "cat-food",
+          "type": "expense",
+          "semanticType": "expense",
+          "amountMinor": 26000000,
+          "currency": "UZS",
+          "date": "2026-10-13",
+          "createdAt": "2026-10-13T09:00:00.000Z",
+          "needsReview": false,
+          "isArchived": false,
+          "deletedAt": null
+        },
+        {
+          "id": "o4",
+          "categoryId": "cat-cafe",
+          "type": "expense",
+          "semanticType": "expense",
+          "amountMinor": 6000000,
+          "currency": "UZS",
+          "date": "2026-10-02",
+          "createdAt": "2026-10-02T09:00:00.000Z",
+          "needsReview": false,
+          "isArchived": false,
+          "deletedAt": null
+        },
+        {
+          "id": "o5",
+          "categoryId": "cat-cafe",
+          "type": "expense",
+          "semanticType": "expense",
+          "amountMinor": 4500000,
+          "currency": "UZS",
+          "date": "2026-10-09",
+          "createdAt": "2026-10-09T09:00:00.000Z",
+          "needsReview": false,
+          "isArchived": false,
+          "deletedAt": null
+        },
+        {
+          "id": "o6",
+          "categoryId": "cat-cafe",
+          "type": "expense",
+          "semanticType": "expense",
+          "amountMinor": 1000,
+          "currency": "USD",
+          "date": "2026-10-12",
+          "createdAt": "2026-10-12T09:00:00.000Z",
+          "needsReview": false,
+          "isArchived": false,
+          "deletedAt": null
+        },
+        {
+          "id": "o7",
+          "categoryId": "cat-cafe",
+          "type": "expense",
+          "semanticType": "expense",
+          "amountMinor": 7000000,
+          "currency": "UZS",
+          "date": "2026-10-14",
+          "createdAt": "2026-10-14T09:00:00.000Z",
+          "needsReview": false,
+          "isArchived": false,
+          "deletedAt": null
+        },
+        {
+          "id": "o8",
+          "categoryId": "cat-gifts",
+          "type": "expense",
+          "semanticType": "expense",
+          "amountMinor": 50000000,
+          "currency": "UZS",
+          "date": "2026-10-05",
+          "createdAt": "2026-10-05T09:00:00.000Z",
+          "needsReview": false,
+          "isArchived": false,
+          "deletedAt": null
+        },
+        {
+          "id": "o9",
+          "categoryId": "cat-taxi",
+          "type": "expense",
+          "semanticType": "expense",
+          "amountMinor": 3000000,
+          "currency": "UZS",
+          "date": "2026-10-20",
+          "createdAt": "2026-10-20T09:00:00.000Z",
+          "needsReview": false,
+          "isArchived": false,
+          "deletedAt": null
+        },
+        {
+          "id": "o10",
+          "categoryId": "cat-food",
+          "type": "expense",
+          "semanticType": "expense",
+          "amountMinor": 99900000,
+          "currency": "UZS",
+          "date": "2026-10-03",
+          "createdAt": "2026-10-03T09:00:00.000Z",
+          "needsReview": true,
+          "isArchived": false,
+          "deletedAt": null
+        },
+        {
+          "id": "o11",
+          "categoryId": "cat-food",
+          "type": "expense",
+          "semanticType": "expense",
+          "amountMinor": 7700000,
+          "currency": "UZS",
+          "date": "2026-10-04",
+          "createdAt": "2026-10-04T09:00:00.000Z",
+          "needsReview": false,
+          "isArchived": false,
+          "deletedAt": "2026-10-04T10:00:00.000Z"
+        },
+        {
+          "id": "o12",
+          "categoryId": "cat-food",
+          "type": "expense",
+          "semanticType": "expense",
+          "amountMinor": 6600000,
+          "currency": "UZS",
+          "date": "2026-10-04",
+          "createdAt": "2026-10-04T09:00:00.000Z",
+          "needsReview": false,
+          "isArchived": true,
+          "deletedAt": null
+        },
+        {
+          "id": "o13",
+          "categoryId": "cat-food",
+          "type": "expense",
+          "semanticType": "own_transfer",
+          "amountMinor": 100000000,
+          "currency": "UZS",
+          "date": "2026-10-06",
+          "createdAt": "2026-10-06T09:00:00.000Z",
+          "needsReview": false,
+          "isArchived": false,
+          "deletedAt": null
+        },
+        {
+          "id": "o14",
+          "categoryId": "cat-freelance",
+          "type": "income",
+          "semanticType": "income",
+          "amountMinor": 30000,
+          "currency": "USD",
+          "date": "2026-10-10",
+          "createdAt": "2026-10-10T09:00:00.000Z",
+          "needsReview": false,
+          "isArchived": false,
+          "deletedAt": null
+        },
+        {
+          "id": "o15",
+          "categoryId": "cat-taxi",
+          "type": "expense",
+          "semanticType": "expense",
+          "amountMinor": 2500000,
+          "currency": "UZS",
+          "date": "2026-10-07T05:30:00.000Z",
+          "createdAt": "2026-10-07T09:00:00.000Z",
+          "needsReview": false,
+          "isArchived": false,
+          "deletedAt": null
+        },
+        {
+          "id": "o16",
+          "categoryId": "cat-food",
+          "type": "expense",
+          "semanticType": "debt",
+          "amountMinor": 20000000,
+          "currency": "UZS",
+          "date": "2026-10-08",
+          "createdAt": "2026-10-08T09:00:00.000Z",
+          "needsReview": false,
+          "isArchived": false,
+          "deletedAt": null
+        }
+      ],
+      "queries": [
+        {
+          "month": "2026-10",
+          "type": "expense",
+          "expected": {
+            "period": {
+              "from": "2026-10-01",
+              "to": "2026-10-31",
+              "wholeMonth": false
+            },
+            "previous": {
+              "from": "2026-09-01",
+              "to": "2026-09-14",
+              "wholeMonth": false
+            },
+            "firstMonth": "2026-08",
+            "firstDays": null,
+            "comparable": true,
+            "totalMinor": 141850000,
+            "hasUsd": true,
+            "previousTotalMinor": 64000000,
+            "change": {
+              "kind": "up",
+              "percent": 122,
+              "diffMinor": 77850000
+            },
+            "categories": [
+              {
+                "categoryId": "cat-food",
+                "name": "Продукты",
+                "amountMinor": 56000000,
+                "count": 3,
+                "sharePercent": 40,
+                "hasUsd": false,
+                "previousMinor": 50000000,
+                "previousCount": 3,
+                "change": {
+                  "kind": "up",
+                  "percent": 12,
+                  "diffMinor": 6000000
+                }
+              },
+              {
+                "categoryId": "cat-gifts",
+                "name": "Подарки",
+                "amountMinor": 50000000,
+                "count": 1,
+                "sharePercent": 35,
+                "hasUsd": false,
+                "previousMinor": 0,
+                "previousCount": 0,
+                "change": {
+                  "kind": "new",
+                  "percent": null,
+                  "diffMinor": 50000000
+                }
+              },
+              {
+                "categoryId": "cat-cafe",
+                "name": "Кафе",
+                "amountMinor": 30350000,
+                "count": 4,
+                "sharePercent": 21,
+                "hasUsd": true,
+                "previousMinor": 12000000,
+                "previousCount": 3,
+                "change": {
+                  "kind": "up",
+                  "percent": 153,
+                  "diffMinor": 18350000
+                }
+              },
+              {
+                "categoryId": "cat-taxi",
+                "name": "Транспорт",
+                "amountMinor": 5500000,
+                "count": 2,
+                "sharePercent": 4,
+                "hasUsd": false,
+                "previousMinor": 2000000,
+                "previousCount": 1,
+                "change": {
+                  "kind": "up",
+                  "percent": 175,
+                  "diffMinor": 3500000
+                }
+              }
+            ],
+            "insight": {
+              "kind": "change",
+              "categoryId": "cat-cafe",
+              "name": "Кафе",
+              "direction": "up",
+              "diffMinor": 18350000,
+              "amountMinor": 30350000,
+              "previousMinor": 12000000
+            },
+            "usd": {
+              "present": true,
+              "missingRate": false,
+              "rateMinor": 1285000,
+              "source": "cbu"
+            },
+            "records": {
+              "cat-food": [
+                "o3",
+                "o2",
+                "o1"
+              ],
+              "cat-gifts": [
+                "o8"
+              ],
+              "cat-cafe": [
+                "o7",
+                "o6",
+                "o5",
+                "o4"
+              ],
+              "cat-taxi": [
+                "o9",
+                "o15"
+              ]
+            }
+          }
+        },
+        {
+          "month": "2026-10",
+          "type": "income",
+          "expected": {
+            "period": {
+              "from": "2026-10-01",
+              "to": "2026-10-31",
+              "wholeMonth": false
+            },
+            "previous": {
+              "from": "2026-09-01",
+              "to": "2026-09-30",
+              "wholeMonth": true
+            },
+            "firstMonth": "2026-08",
+            "firstDays": null,
+            "comparable": true,
+            "totalMinor": 385500000,
+            "hasUsd": true,
+            "previousTotalMinor": 1350000000,
+            "change": {
+              "kind": "so_far",
+              "percent": 29,
+              "diffMinor": -964500000
+            },
+            "categories": [
+              {
+                "categoryId": "cat-freelance",
+                "name": "Фриланс",
+                "amountMinor": 385500000,
+                "count": 1,
+                "sharePercent": 100,
+                "hasUsd": true,
+                "previousMinor": 150000000,
+                "previousCount": 1,
+                "change": {
+                  "kind": "up",
+                  "percent": 157,
+                  "diffMinor": 235500000
+                }
+              },
+              {
+                "categoryId": "cat-salary",
+                "name": "Зарплата",
+                "amountMinor": 0,
+                "count": 0,
+                "sharePercent": 0,
+                "hasUsd": false,
+                "previousMinor": 1200000000,
+                "previousCount": 1,
+                "change": {
+                  "kind": "not_yet",
+                  "percent": 0,
+                  "diffMinor": -1200000000
+                }
+              }
+            ],
+            "insight": {
+              "kind": "change",
+              "categoryId": "cat-freelance",
+              "name": "Фриланс",
+              "direction": "up",
+              "diffMinor": 235500000,
+              "amountMinor": 385500000,
+              "previousMinor": 150000000
+            },
+            "usd": {
+              "present": true,
+              "missingRate": false,
+              "rateMinor": 1285000,
+              "source": "cbu"
+            },
+            "records": {
+              "cat-freelance": [
+                "o14"
+              ],
+              "cat-salary": []
+            }
+          }
+        },
+        {
+          "month": "2026-09",
+          "type": "expense",
+          "expected": {
+            "period": {
+              "from": "2026-09-01",
+              "to": "2026-09-30",
+              "wholeMonth": true
+            },
+            "previous": {
+              "from": "2026-08-01",
+              "to": "2026-08-31",
+              "wholeMonth": true
+            },
+            "firstMonth": "2026-08",
+            "firstDays": null,
+            "comparable": true,
+            "totalMinor": 104000000,
+            "hasUsd": false,
+            "previousTotalMinor": 35000000,
+            "change": {
+              "kind": "up",
+              "percent": 197,
+              "diffMinor": 69000000
+            },
+            "categories": [
+              {
+                "categoryId": "cat-food",
+                "name": "Продукты",
+                "amountMinor": 90000000,
+                "count": 4,
+                "sharePercent": 87,
+                "hasUsd": false,
+                "previousMinor": 30000000,
+                "previousCount": 1,
+                "change": {
+                  "kind": "up",
+                  "percent": 200,
+                  "diffMinor": 60000000
+                }
+              },
+              {
+                "categoryId": "cat-cafe",
+                "name": "Кафе",
+                "amountMinor": 12000000,
+                "count": 3,
+                "sharePercent": 11,
+                "hasUsd": false,
+                "previousMinor": 0,
+                "previousCount": 0,
+                "change": {
+                  "kind": "new",
+                  "percent": null,
+                  "diffMinor": 12000000
+                }
+              },
+              {
+                "categoryId": "cat-taxi",
+                "name": "Транспорт",
+                "amountMinor": 2000000,
+                "count": 1,
+                "sharePercent": 2,
+                "hasUsd": false,
+                "previousMinor": 5000000,
+                "previousCount": 1,
+                "change": {
+                  "kind": "down",
+                  "percent": 60,
+                  "diffMinor": -3000000
+                }
+              }
+            ],
+            "insight": {
+              "kind": "largest",
+              "categoryId": "cat-food",
+              "name": "Продукты",
+              "sharePercent": 87
+            },
+            "usd": {
+              "present": false,
+              "missingRate": false,
+              "rateMinor": null,
+              "source": null
+            },
+            "records": {
+              "cat-food": [
+                "s4",
+                "s3",
+                "s2",
+                "s1"
+              ],
+              "cat-cafe": [
+                "s7",
+                "s6",
+                "s5"
+              ],
+              "cat-taxi": [
+                "s8"
+              ]
+            }
+          }
+        },
+        {
+          "month": "2026-08",
+          "type": "expense",
+          "expected": {
+            "period": {
+              "from": "2026-08-01",
+              "to": "2026-08-31",
+              "wholeMonth": true
+            },
+            "previous": null,
+            "firstMonth": "2026-08",
+            "firstDays": null,
+            "comparable": false,
+            "totalMinor": 35000000,
+            "hasUsd": false,
+            "previousTotalMinor": null,
+            "change": null,
+            "categories": [
+              {
+                "categoryId": "cat-food",
+                "name": "Продукты",
+                "amountMinor": 30000000,
+                "count": 1,
+                "sharePercent": 86,
+                "hasUsd": false,
+                "previousMinor": null,
+                "previousCount": null,
+                "change": null
+              },
+              {
+                "categoryId": "cat-taxi",
+                "name": "Транспорт",
+                "amountMinor": 5000000,
+                "count": 1,
+                "sharePercent": 14,
+                "hasUsd": false,
+                "previousMinor": null,
+                "previousCount": null,
+                "change": null
+              }
+            ],
+            "insight": {
+              "kind": "largest",
+              "categoryId": "cat-food",
+              "name": "Продукты",
+              "sharePercent": 86
+            },
+            "usd": {
+              "present": false,
+              "missingRate": false,
+              "rateMinor": null,
+              "source": null
+            },
+            "records": {
+              "cat-food": [
+                "a1"
+              ],
+              "cat-taxi": [
+                "a2"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "the first days of recording: no comparison, «выводы через 4 дня»; a hidden category counts; dollars without a rate are left out; no income yet",
+      "today": "2026-10-14",
+      "usdRate": null,
+      "categories": [
+        {
+          "id": "cat-food",
+          "name": "Продукты",
+          "type": "expense",
+          "color": "mint",
+          "isHidden": false
+        },
+        {
+          "id": "cat-cafe",
+          "name": "Кафе",
+          "type": "expense",
+          "color": "rose",
+          "isHidden": false
+        },
+        {
+          "id": "cat-taxi",
+          "name": "Транспорт",
+          "type": "expense",
+          "color": "sky",
+          "isHidden": false
+        },
+        {
+          "id": "cat-gifts",
+          "name": "Подарки",
+          "type": "expense",
+          "color": "lilac",
+          "isHidden": false
+        },
+        {
+          "id": "cat-salary",
+          "name": "Зарплата",
+          "type": "income",
+          "color": "mint",
+          "isHidden": false
+        },
+        {
+          "id": "cat-freelance",
+          "name": "Фриланс",
+          "type": "income",
+          "color": "lilac",
+          "isHidden": false
+        },
+        {
+          "id": "cat-old",
+          "name": "Старое",
+          "type": "expense",
+          "color": "sand",
+          "isHidden": true
+        }
+      ],
+      "transactions": [
+        {
+          "id": "f1",
+          "categoryId": "cat-food",
+          "type": "expense",
+          "semanticType": "expense",
+          "amountMinor": 8000000,
+          "currency": "UZS",
+          "date": "2026-10-11",
+          "createdAt": "2026-10-11T09:00:00.000Z",
+          "needsReview": false,
+          "isArchived": false,
+          "deletedAt": null
+        },
+        {
+          "id": "f2",
+          "categoryId": "cat-cafe",
+          "type": "expense",
+          "semanticType": "expense",
+          "amountMinor": 3500000,
+          "currency": "UZS",
+          "date": "2026-10-12",
+          "createdAt": "2026-10-12T09:00:00.000Z",
+          "needsReview": false,
+          "isArchived": false,
+          "deletedAt": null
+        },
+        {
+          "id": "f3",
+          "categoryId": "cat-food",
+          "type": "expense",
+          "semanticType": "expense",
+          "amountMinor": 4500000,
+          "currency": "UZS",
+          "date": "2026-10-14",
+          "createdAt": "2026-10-14T09:00:00.000Z",
+          "needsReview": false,
+          "isArchived": false,
+          "deletedAt": null
+        },
+        {
+          "id": "f4",
+          "categoryId": "cat-food",
+          "type": "expense",
+          "semanticType": "expense",
+          "amountMinor": 1000000,
+          "currency": "UZS",
+          "date": "2026-09-30",
+          "createdAt": "2026-09-30T09:00:00.000Z",
+          "needsReview": false,
+          "isArchived": false,
+          "deletedAt": "2026-10-01T10:00:00.000Z"
+        },
+        {
+          "id": "f5",
+          "categoryId": "cat-old",
+          "type": "expense",
+          "semanticType": "expense",
+          "amountMinor": 4000000,
+          "currency": "UZS",
+          "date": "2026-10-13",
+          "createdAt": "2026-10-13T09:00:00.000Z",
+          "needsReview": false,
+          "isArchived": false,
+          "deletedAt": null
+        },
+        {
+          "id": "f6",
+          "categoryId": "cat-cafe",
+          "type": "expense",
+          "semanticType": "expense",
+          "amountMinor": 500,
+          "currency": "USD",
+          "date": "2026-10-13",
+          "createdAt": "2026-10-13T09:00:00.000Z",
+          "needsReview": false,
+          "isArchived": false,
+          "deletedAt": null
+        }
+      ],
+      "queries": [
+        {
+          "month": "2026-10",
+          "type": "expense",
+          "expected": {
+            "period": {
+              "from": "2026-10-01",
+              "to": "2026-10-31",
+              "wholeMonth": false
+            },
+            "previous": null,
+            "firstMonth": "2026-10",
+            "firstDays": {
+              "days": 4,
+              "daysLeft": 3
+            },
+            "comparable": false,
+            "totalMinor": 20000000,
+            "hasUsd": false,
+            "previousTotalMinor": null,
+            "change": null,
+            "categories": [
+              {
+                "categoryId": "cat-food",
+                "name": "Продукты",
+                "amountMinor": 12500000,
+                "count": 2,
+                "sharePercent": 63,
+                "hasUsd": false,
+                "previousMinor": null,
+                "previousCount": null,
+                "change": null
+              },
+              {
+                "categoryId": "cat-old",
+                "name": "Старое",
+                "amountMinor": 4000000,
+                "count": 1,
+                "sharePercent": 20,
+                "hasUsd": false,
+                "previousMinor": null,
+                "previousCount": null,
+                "change": null
+              },
+              {
+                "categoryId": "cat-cafe",
+                "name": "Кафе",
+                "amountMinor": 3500000,
+                "count": 1,
+                "sharePercent": 17,
+                "hasUsd": false,
+                "previousMinor": null,
+                "previousCount": null,
+                "change": null
+              }
+            ],
+            "insight": {
+              "kind": "too_early",
+              "days": 4,
+              "daysLeft": 3
+            },
+            "usd": {
+              "present": true,
+              "missingRate": true,
+              "rateMinor": null,
+              "source": null
+            },
+            "records": {
+              "cat-food": [
+                "f3",
+                "f1"
+              ],
+              "cat-old": [
+                "f5"
+              ],
+              "cat-cafe": [
+                "f6",
+                "f2"
+              ]
+            }
+          }
+        },
+        {
+          "month": "2026-10",
+          "type": "income",
+          "expected": {
+            "period": {
+              "from": "2026-10-01",
+              "to": "2026-10-31",
+              "wholeMonth": false
+            },
+            "previous": null,
+            "firstMonth": "2026-10",
+            "firstDays": {
+              "days": 4,
+              "daysLeft": 3
+            },
+            "comparable": false,
+            "totalMinor": 0,
+            "hasUsd": false,
+            "previousTotalMinor": null,
+            "change": null,
+            "categories": [],
+            "insight": null,
+            "usd": {
+              "present": false,
+              "missingRate": false,
+              "rateMinor": null,
+              "source": null
+            },
+            "records": {}
+          }
+        }
+      ]
+    }
+  ]
+}

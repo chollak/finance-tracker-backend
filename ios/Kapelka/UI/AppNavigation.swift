@@ -12,6 +12,8 @@ final class AppNavigation {
         case home
         /// «Записи»: the server's records by day.
         case records
+        /// «Аналитика»: where the money went, from the copy on the phone (#656).
+        case analytics
     }
 
     /// How the capture sheet opens: what the person reached for decides what is ready when it shows.
@@ -26,6 +28,8 @@ final class AppNavigation {
 
     var tab: Tab = .home
     var showsSettings = false
+    /// What Home's tiles asked of «Аналитика» (#656): a kind, the current month.
+    private(set) var analyticsRequest: AnalyticsRequest?
     /// The capture sheet is up; `captureStart` says how it opened.
     var showsCapture = false
     private(set) var captureStart: CaptureStart = .look
@@ -82,6 +86,12 @@ final class AppNavigation {
         captureStart = start
         captureDetent = start == .keyboard ? .large : .medium
         showsCapture = true
+    }
+
+    /// A tile of Home (#656): «Аналитика» on the current month of its kind.
+    func openAnalytics(_ kind: Record.Kind) {
+        analyticsRequest = AnalyticsRequest(kind: kind)
+        tab = .analytics
     }
 
     /// The gear: over the capture sheet it waits for the sheet to go down (`captureDismissed`).
