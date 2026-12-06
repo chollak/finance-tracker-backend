@@ -667,6 +667,19 @@ describe('the category circle of a row (board «Карточка · выбор �
     expect(latestPatch()).toEqual({ id: 't4', userId: USER_ID, patch: { categoryId: 'c-cafe' } });
   });
 
+  it('a pick of a record with «?» takes it off in the same patch, and «Отменить» puts it back (#676)', async () => {
+    const asked = { ...T4, needsReview: true };
+    client.setQueryData(transactionKeys.record('t4'), asked);
+    await act(async () => openRecordCategory('t4', asked));
+    await press(radio('Продукты'));
+    await settle();
+
+    expect(latestPatch()).toEqual({ id: 't4', userId: USER_ID, patch: { categoryId: 'c-pr', needsReview: false } });
+
+    await act(async () => useUndoToastStore.getState().undoVisible());
+    expect(latestPatch()).toEqual({ id: 't4', userId: USER_ID, patch: { categoryId: 'c-cafe', needsReview: true } });
+  });
+
   it('a pick the server refused: no ring on the row, «Не получилось сохранить»', async () => {
     vi.mocked(patchTransaction).mockRejectedValueOnce({ statusCode: 0, message: 'offline' });
     await act(async () => openRecordCategory('t4', T4));
