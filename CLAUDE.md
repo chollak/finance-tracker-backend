@@ -66,7 +66,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **Testing:**
 - `npm test` - Run Jest tests (located in `tests/` folder)
-- `npm run test:ci` - Run Jest tests serially for CI and the review sub-chat
+- `npm run test:ci` - Jest tests for CI, `verify` and the review sub-chat, on half the cores (`--maxWorkers=50%`): ~75 s instead of ~3.5 min serially. A suite that fails only here shows its real error with `npx jest <file> --runInBand` (troubleshooting.md)
 - `npm run typecheck:tests` - Types of `tests/` and `src/` with one `tsc` (`tsconfig.test.json`, #293): Jest does not check them
 - `npm run typecheck:scripts` - Types of the TypeScript scripts in `scripts/` (`tsconfig.scripts.json`, #297)
 - `npm run analyze` - Run dependency-cruiser (`check:deps`): layer rules and circular imports

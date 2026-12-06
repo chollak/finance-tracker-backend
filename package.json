@@ -14,7 +14,7 @@
     "dev:backend": "ts-node-dev src/index.ts",
     "dev:frontend": "cd webapp && npm run dev",
     "test": "jest",
-    "test:ci": "jest --runInBand",
+    "test:ci": "jest --maxWorkers=50%",
     "install:webapp": "cd webapp && npm install",
     "build:webapp": "node scripts/build-webapp.js",
     "postinstall": "npm run install:webapp && npm run build:webapp",
