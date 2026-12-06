@@ -9,7 +9,7 @@ import { CategoryResolver, ResolvedCategory } from '../domain/categoryResolver';
 import { resolveCategoryForUpdate } from './resolveCategoryForUpdate';
 import { AccountResolver } from '../domain/accountResolver';
 import { resolveAccountForUpdate } from './resolveAccountForUpdate';
-import { changesRecord, RecordEdit } from '../domain/recordEdit';
+import { changesRecord, isConfirmation, RecordEdit } from '../domain/recordEdit';
 import { fieldsForUpdate } from './fieldsForUpdate';
 import { TransactionSemanticType } from '../domain/transactionSemanticType';
 import { KeyedQueue } from '../../../shared/application/concurrency/keyedQueue';
@@ -94,6 +94,12 @@ export class UpdateTransactionWithLearningUseCase {
       if (!changesRecord(originalTransaction, edit)) {
         logger.debug('Transaction update changes nothing', { transactionId: id });
         return ResultHelper.success(originalTransaction);
+      }
+
+      // Only «Нужно проверить» taken off: written, updatedAt kept, no correction to record (#681)
+      if (isConfirmation(originalTransaction, edit)) {
+        logger.info('Transaction confirmed', { transactionId: id });
+        return ResultHelper.success(await this.repository.update(id.trim(), { needsReview: false }, { keepUpdatedAt: true }));
       }
 
       // The same write as the regular update: the checked edit, not the request (#210)

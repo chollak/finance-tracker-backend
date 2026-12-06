@@ -37,7 +37,11 @@ export interface TransactionRepository {
     findHistory(userId: string, filters: HistoryFilters, cursor: HistoryCursor | null, limit: number): Promise<HistoryPage>;
     /** Type, currency and amount of every record the same filters find, all pages: the summary of a search (FT-116). */
     findHistoryAmounts(userId: string, filters: HistoryFilters): Promise<HistoryAmount[]>;
-    update(id: string, updates: Partial<Transaction>): Promise<Transaction>;
+    /**
+     * Writes the given fields; `updatedAt` moves to now, unless `keepUpdatedAt` — a confirmation that only takes
+     * «Нужно проверить» off (#681) is not an edit for the capture quality report (FT-217).
+     */
+    update(id: string, updates: Partial<Transaction>, options?: { keepUpdatedAt?: boolean }): Promise<Transaction>;
     /**
      * Not archived, not deleted records of the user dated from `from` to `to`, both days included. Days are YYYY-MM-DD
      * on the user's calendar, as records keep them: no `Date` whose local day could differ (#275).

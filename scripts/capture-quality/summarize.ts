@@ -11,6 +11,9 @@ import { daysBetween, Streaks, streaksOf } from './period';
  *   `createdAt`, the parse snapshot equals the record). At most: also the records changed only where no snapshot is —
  *   the account, the date, the note, the flag — since a confirmation that changed nothing (the same category put again,
  *   «Да, верная» on a large amount, a flag taken off a right record) touches a record just the same.
+ * - **A confirmed record** (#681) — written with «Нужно проверить», the flag taken off and nothing else changed
+ *   («Ок» in iOS, the guessed category in the Mini App, «Да, верная» in the bot) — is without a correction, and is
+ *   counted apart as «подтверждено». A confirmation keeps `updatedAt` since #681; an older one is among the touched.
  * - **A record still waiting** — «Нужно проверить» or «?» still on it — is without a correction in neither bound.
  * - **Deleted records count**, as corrected: a record deleted after it was written is a capture that went wrong.
  * - **The goal «7 из 10» counts automatic capture only** — the bot, iOS, Apple Pay, the Mini App phrase or voice
@@ -49,6 +52,8 @@ export interface Tally {
   waiting: number;
   /** Without a correction, at least. */
   clean: number;
+  /** Of `clean`: written with «Нужно проверить», the flag taken off and nothing else changed (#681). */
+  confirmed: number;
   /** Without a correction, at most: also the records touched only where no snapshot is. */
   cleanAtMost: number;
 }
@@ -107,9 +112,9 @@ export interface QualityReport {
     amountSnapshot: number;
     withoutParse: number;
   };
-  flags: { flagged: number; untouched: number; standing: number; deleted: number };
+  flags: { flagged: number; untouched: number; confirmed: number; standing: number; deleted: number };
   guess: { botRecords: number; still: number; stillUntouched: number };
-  applePay: { payments: number; unmatched: number; currencyMismatch: number; editedUnflagged: number };
+  applePay: { payments: number; unmatched: number; currencyMismatch: number; confirmed: number; editedUnflagged: number };
 }
 
 const changedByParse = (row: CaptureRow) => row.categoryChanged || row.amountChanged || row.typeChanged;
@@ -118,6 +123,8 @@ const isEdited = (row: CaptureRow) => !row.deleted && (row.touched || changedByP
 const isUntouched = (row: CaptureRow) => !row.deleted && !row.touched && !changedByParse(row);
 const isWaiting = (row: CaptureRow) => !row.deleted && (row.flaggedNow || row.botGuessed);
 const isClean = (row: CaptureRow) => isUntouched(row) && !isWaiting(row);
+/** Only «Нужно проверить» taken off: written with it, without it now, nothing else changed (#681). */
+const isConfirmed = (row: CaptureRow) => isClean(row) && row.flaggedAtWrite;
 const isTouchedWithoutSnapshot = (row: CaptureRow) =>
   !row.deleted && row.touched && !changedByParse(row) && !isWaiting(row);
 const isAutomatic = (row: CaptureRow) => row.source !== null && AUTOMATIC_SOURCES.has(row.source);
@@ -152,6 +159,7 @@ export function tally(rows: readonly CaptureRow[]): Tally {
     deleted: count(rows, row => row.deleted),
     waiting: count(rows, isWaiting),
     clean,
+    confirmed: count(rows, isConfirmed),
     cleanAtMost: clean + count(rows, isTouchedWithoutSnapshot),
   };
 }
@@ -208,10 +216,11 @@ function correctionsOf(rows: readonly CaptureRow[]): QualityReport['corrections'
 }
 
 function flagsOf(rows: readonly CaptureRow[]): QualityReport['flags'] {
-  const flagged = rows.filter(row => row.flaggedByParse || row.flaggedNow);
+  const flagged = rows.filter(row => row.flaggedAtWrite || row.flaggedNow);
   return {
     flagged: flagged.length,
-    untouched: count(flagged, isUntouched),
+    untouched: count(flagged, row => isUntouched(row) && !isConfirmed(row)),
+    confirmed: count(flagged, isConfirmed),
     standing: count(flagged, row => row.flaggedNow && !row.deleted),
     deleted: count(flagged, row => row.deleted),
   };
@@ -225,8 +234,9 @@ function guessOf(rows: readonly CaptureRow[]): QualityReport['guess'] {
 
 /**
  * Apple Pay without a matched card: the payment went to the default account and is flagged «Нужно проверить»
- * (`reviewUnlessNamed`, FT-176). Only the flag tells it apart from a matched one, so a payment whose flag was taken off
- * is not seen here: those are among the payments edited after capture. A payment whose currency is not its account's
+ * (`reviewUnlessNamed`, FT-176). Only the flag tells it apart from a matched one. A payment confirmed with «Ок» (#681)
+ * is counted apart; one whose flag was taken off with another change, or before #681, is among the payments edited
+ * after capture. A payment whose currency is not its account's
  * is flagged for that too, card matched or not: it is counted on its own line, not as an unmatched card.
  */
 function applePayOf(rows: readonly CaptureRow[]): QualityReport['applePay'] {
@@ -235,6 +245,7 @@ function applePayOf(rows: readonly CaptureRow[]): QualityReport['applePay'] {
     payments: payments.length,
     unmatched: count(payments, row => row.flaggedNow && !row.currencyMismatch),
     currencyMismatch: count(payments, row => row.currencyMismatch),
+    confirmed: count(payments, isConfirmed),
     editedUnflagged: count(payments, row => !row.flaggedNow && isEdited(row)),
   };
 }

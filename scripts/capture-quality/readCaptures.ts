@@ -38,7 +38,10 @@ export interface CaptureRow {
   /** The last change of its bot message was its date (`state.changed` «Дата: …»). */
   botLastDate: boolean;
   deleted: boolean;
-  /** `updatedAt` later than `createdAt`: something in the record changed after it was written. */
+  /**
+   * `updatedAt` later than `createdAt`: something in the record changed after it was written. A confirmation — only
+   * «Нужно проверить» taken off — keeps `updatedAt` since #681; one made before it moved it too.
+   */
   touched: boolean;
   /** `originalParsing` is there: what the parse gave when the record was written. */
   hasParse: boolean;
@@ -50,8 +53,11 @@ export interface CaptureRow {
   amountChanged: boolean;
   /** The type or the semantic type now is not the parse's. */
   typeChanged: boolean;
-  /** The parse flagged it «Нужно проверить» (`originalParsing.needsReview`). */
-  flaggedByParse: boolean;
+  /**
+   * It was written with «Нужно проверить»: `originalParsing.needsReviewAtWrite` (#681) — the parse, the account, the
+   * currency or a large amount put it; on records written before it, the parse's flag or the large amount's.
+   */
+  flaggedAtWrite: boolean;
   /** It is flagged «Нужно проверить» now. */
   flaggedNow: boolean;
   /** Its currency is not its account's: dollars written to a сум account. */
@@ -138,7 +144,10 @@ SELECT
        THEN abs(round(json_extract(r.parse, '$.amount') * 100) - r.amount_minor) >= 1 ELSE 0 END AS amountChanged,
   COALESCE(json_extract(r.parse, '$.type') <> r.type, 0)
     OR COALESCE(json_extract(r.parse, '$.semanticType') <> r.semanticType, 0) AS typeChanged,
-  COALESCE(json_extract(r.parse, '$.needsReview'), 0) = 1 AS flaggedByParse,
+  CASE WHEN json_type(r.parse, '$.needsReviewAtWrite') IN ('true', 'false')
+       THEN json_extract(r.parse, '$.needsReviewAtWrite') = 1
+       ELSE COALESCE(json_extract(r.parse, '$.needsReview'), 0) = 1 OR COALESCE(json_extract(r.parse, '$.largeAmount'), 0) = 1
+  END AS flaggedAtWrite,
   r.needsReview = 1 AS flaggedNow,
   COALESCE(r.currency <> a.currency, 0) AS currencyMismatch
 FROM records r
@@ -210,7 +219,7 @@ function toRow(raw: Raw): CaptureRow {
     categoryChanged: flag(raw.categoryChanged),
     amountChanged: flag(raw.amountChanged),
     typeChanged: flag(raw.typeChanged),
-    flaggedByParse: flag(raw.flaggedByParse),
+    flaggedAtWrite: flag(raw.flaggedAtWrite),
     flaggedNow: flag(raw.flaggedNow),
     currencyMismatch: flag(raw.currencyMismatch),
   };

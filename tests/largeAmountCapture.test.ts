@@ -134,7 +134,7 @@ describe('a suspiciously large amount of a phrase or a voice is written to be ch
     const result = await quickCapture().capture({ text: 'кофе 25000000', userId: USER_ID, source: 'telegram' });
 
     expect((await stored(result.transactions[0].id)).originalParsing).toEqual(
-      expect.objectContaining({ needsReview: false, largeAmount: true })
+      expect.objectContaining({ needsReview: false, largeAmount: true, needsReviewAtWrite: true })
     );
   });
 

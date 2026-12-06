@@ -53,6 +53,11 @@ export interface Transaction {
          * верная?» takes off only such a flag. Not on records written before it.
          */
         largeAmount?: boolean;
+        /**
+         * The record's own `needsReview` when it was written, whatever put it (#681); `needsReview` above is the
+         * parse's alone. The capture quality report reads it. Not on records written before it.
+         */
+        needsReviewAtWrite?: boolean;
     };
     // Archive support
     isArchived?: boolean;

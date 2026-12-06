@@ -211,6 +211,11 @@ export class CreateTransactionUseCase {
     if (transaction.originalParsing && resolvedCategory) {
       transaction.originalParsing = { ...transaction.originalParsing, categoryId: resolvedCategory.id };
     }
+    // The flag the record is written with, whatever put it — the parse, the account, the currency, a large amount: the
+    // capture quality report tells a later confirmation from a record that never had one (#681)
+    if (transaction.originalParsing) {
+      transaction.originalParsing = { ...transaction.originalParsing, needsReviewAtWrite: transaction.needsReview === true };
+    }
 
     return ResultHelper.success({ transaction });
   }
