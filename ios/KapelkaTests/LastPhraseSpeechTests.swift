@@ -114,6 +114,25 @@ struct LastPhraseSpeechTests {
             == "Записал: кофе · Кафе · −25\u{00A0}000\u{00A0}сум · Карта. Без суммы, не записал: такси — скажите с\u{00A0}суммой")
     }
 
+    @Test("незаписанное сервером — с причиной, после записанного; фраза из одного отказа — только он (#440)")
+    func notWritten() throws {
+        var speech = try opened()
+        let older = try olderPhrase()
+        let partly = phrase("кофе 25к, машина 1.2 млрд", minutesLater: 1)
+        _ = speech.news(card(state([older, partly])), voice: .idle)
+        let sent = try written(partly, body: CaptureReplyBodies.coffeeAndCarNotWritten)
+        #expect(speech.news(card(state([older, sent])), voice: .idle) == [
+            "Записал: кофе · Кафе · −25\u{00A0}000\u{00A0}сум · Карта",
+            "Не записал: машина — сумма больше 1\u{00A0}000\u{00A0}000\u{00A0}000",
+        ].joined(separator: ". "))
+
+        let car = phrase("машина 1.2 млрд", minutesLater: 2)
+        _ = speech.news(card(state([older, sent, car])), voice: .idle)
+        let refused = try written(car, body: CaptureReplyBodies.carOnlyNotWritten)
+        #expect(speech.news(card(state([older, sent, refused])), voice: .idle)
+            == "Не записал: машина — сумма больше 1\u{00A0}000\u{00A0}000\u{00A0}000")
+    }
+
     @Test("«Записал, проверьте: …» и «Не нашёл операцию» — их строки")
     func reviewAndNotFound() throws {
         var speech = try opened()
