@@ -148,7 +148,8 @@ client id `tg-<bot>-<chat>-<message>` (первичный ключ). `bot_messag
 С #440 (`CaptureLeftovers1763100000000`) есть таблица `capture_leftovers`: что фраза с `clientId` назвала и не
 записала — `not_written` и `without_amount`, JSON-списки, первичный ключ (`user_id`, `client_id`). Строка есть только
 у фразы, от которой что-то осталось незаписанным; повтор фразы отвечает этими списками, как первый ответ
-(`docs/QUICK_CAPTURE_API.md`, «Leftovers of a text»). Строки не удаляются. Миграция только создаёт пустую таблицу;
+(`docs/QUICK_CAPTURE_API.md`, «Leftovers of a text»). Строки старше 90 дней удаляются при старте сервера, как
+`sync_tombstones` (#686). Миграция только создаёт пустую таблицу;
 откат её удаляет.
 
 ## Курс доллара

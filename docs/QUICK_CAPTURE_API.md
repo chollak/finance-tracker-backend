@@ -655,8 +655,8 @@ repeat after a lost answer names them as the first answer did, `ack.summary` inc
 that left something out has a row; a text written whole has none. A text of which nothing was written — every record
 refused, or named without an amount — is answered from the row too, `repeated: true`, without reading the text again
 (no AI call), as a text with records is. The row is written after the records, by its own statement: a failure to
-write it fails nothing (above). A row that cannot be read is no row. Rows are not removed: a text leaves one only when
-something of it was not written.
+write it fails nothing (above). A row that cannot be read is no row. A text leaves a row only when something of it was not
+written; rows older than 90 days are removed at the start of the server (#686), as the sync tombstones.
 
 Everything in `transactions`/`debts` is **already written to the database** by the time the response is sent. A
 `needs_review` result is a request to correct a saved row, not a pending draft awaiting confirmation.

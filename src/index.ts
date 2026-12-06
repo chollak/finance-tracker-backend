@@ -44,6 +44,9 @@ async function startApplication() {
     // Tombstones of the iOS app's copy older than 90 days (#480)
     const purged = await syncModule.purgeOldTombstones();
     if (purged > 0) logger.info('Old sync tombstones removed', { count: purged });
+    // What phrases left out, kept for their repeat, older than 90 days (#686)
+    const purgedLeftovers = await quickCaptureModule.purgeOldLeftovers();
+    if (purgedLeftovers > 0) logger.info('Old capture leftovers removed', { count: purgedLeftovers });
     // The API under /api and the web app on the root (#272: no X-Powered-By, no /webapp redirect)
     const app = createHttpApp(
       buildServer(transactionModule, userModule, subscriptionModule, quickCaptureModule, { categoryModule, accountModule, fxModule, exportModule, authModule, auditModule, syncModule, statementImportModule }),
