@@ -1,0 +1,104 @@
+import Foundation
+import SwiftUI
+import Testing
+import UIKit
+@testable import Kapelka
+
+/// Where the screenshots go; without it they are not taken.
+private let screenshotsFolder = ProcessInfo.processInfo.environment["KAPELKA_SCREENSHOTS"].map { URL(fileURLWithPath: $0) }
+
+/// Screenshots of «Аналитика» to hold against the boards of the Mini App (#656): «расходы», «доходы», «категория «Кафе»»,
+/// «первый месяц», «первые дни», «пока пусто» and a year — 390 pt, light and dark, the usual type and the large. The
+/// numbers are the shared examples' (`analytics-cases.json`), October 14 as on the boards. They run only when asked:
+///
+///   TEST_RUNNER_KAPELKA_SCREENSHOTS=/private/tmp/656-shots ios/scripts/test.sh -only-testing:KapelkaTests/AnalyticsScreenshotTests
+@MainActor
+@Suite("Снимки аналитики", .enabled(if: screenshotsFolder != nil))
+struct AnalyticsScreenshotTests {
+    private static func book(_ name: String) throws -> (AnalyticsBook, Int) {
+        let file = try AnalyticsCasesFile.load()
+        let analytics = try #require(file.cases.first { $0.name.hasPrefix(name) })
+        let book = AnalyticsBook.make(
+            records: analytics.transactions.map(\.copy),
+            categories: analytics.categories.map(\.copy),
+            accounts: [CopyFixtures.account("card", seq: 1)],
+            usdRate: analytics.usdRate.map {
+                .object(["effective": .object(["rateMinor": .number(Double($0.rateMinor)), "source": .string($0.source)])])
+            }
+        )
+        return (book, try #require(DayNumber.of(analytics.today)))
+    }
+
+    @Test("аналитика: расходы, доходы, категория, первый месяц, первые дни, пусто, год")
+    func screens() async throws {
+        let folder = try #require(screenshotsFolder)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let (book, today) = try Self.book("the middle of October")
+        let (fresh, _) = try Self.book("the first days")
+        let august = try #require(DayNumber.of("2026-08-10"))
+        let variants: [(String, AnalyticsBook, Record.Kind, AnalyticsSpan, Int)] = [
+            ("Analytics", book, .expense, .month, today),
+            ("AnalyticsIncome", book, .income, .month, today),
+            ("AnalyticsFirstMonth", book, .expense, .month, august),
+            ("AnalyticsFresh", fresh, .expense, .month, today),
+            ("AnalyticsEmpty", fresh, .income, .month, today),
+            ("AnalyticsYear", book, .expense, .year, today),
+        ]
+        for (name, book, kind, span, day) in variants {
+            let report = AnalyticsReport.make(book, kind: kind, period: .containing(day, span: span), today: today)
+            let page = AnalyticsPage.make(report)
+            try await shots(name, height: 1_400) {
+                AnalyticsScreen(state: .ready(page), span: span, kind: kind, path: .constant([]))
+            }
+        }
+        let report = AnalyticsReport.make(book, kind: .expense, period: .containing(today, span: .month), today: today)
+        let cafe = try #require(AnalyticsCategoryPage.make(book, report: report, key: "cat-cafe"))
+        try await shots("AnalyticsCategory", height: 1_400) {
+            NavigationStack {
+                ScrollView {
+                    AnalyticsCategoryContent(page: cafe)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8)
+                }
+                .background(PastelColor.background.color.ignoresSafeArea())
+                .navigationTitle(cafe.name)
+                .navigationBarTitleDisplayMode(.inline)
+            }
+        }
+    }
+
+    private func shots(_ name: String, height: CGFloat, _ screen: () -> some View) async throws {
+        let folder = try #require(screenshotsFolder)
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            let theme = style == .dark ? "Dark" : ""
+            try await shot(screen(), style: style, type: .large, height: height, to: folder.appending(path: "656-\(name)\(theme).png"))
+            try await shot(screen(), style: style, type: .accessibility2, height: 2_600,
+                           to: folder.appending(path: "656-\(name)\(theme)Large.png"))
+        }
+    }
+
+    private func shot(
+        _ content: some View, style: UIUserInterfaceStyle, type: DynamicTypeSize, height: CGFloat, to file: URL
+    ) async throws {
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 390, height: height)
+        window.overrideUserInterfaceStyle = style
+        // The third tab: the screen under test
+        let screen = TabView(selection: .constant(2)) {
+            Color.clear.tabItem { Label("Главная", systemImage: "house") }.tag(0)
+            Color.clear.tabItem { Label("Записи", systemImage: "list.bullet") }.tag(1)
+            content.tabItem { Label("Аналитика", systemImage: "chart.bar") }.tag(2)
+        }
+        .tint(.primary)
+        .environment(\.dynamicTypeSize, type)
+        window.rootViewController = UIHostingController(rootView: screen)
+        window.isHidden = false
+        try await Task.sleep(for: .milliseconds(900))
+        let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        }
+        window.isHidden = true
+        try #require(image.pngData()).write(to: file)
+    }
+}

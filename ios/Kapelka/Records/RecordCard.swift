@@ -17,6 +17,8 @@ final class RecordCard: Identifiable {
     enum Place: Equatable, Sendable {
         case records
         case home
+        /// A category's operations of «Аналитика» (#656).
+        case analytics
     }
 
     /// The screens of the card, pushed in its own navigation: no sheet over the sheet.

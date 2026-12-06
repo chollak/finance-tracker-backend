@@ -244,10 +244,21 @@ describe('a payment from Apple Pay (FT-176)', () => {
       expect(result.transactions[0]).toMatchObject({ accountName: 'Карта', needsReview: true });
       expect(result.transactions[0].assumptions).toContainEqual({ kind: 'account', name: 'Карта', reason: 'default' });
       expect(await stored(result.transactions[0].id)).toMatchObject({ needsReview: true });
+      // The snapshot keeps what the parse said and, apart, the flag the record was written with (#681)
+      expect((await stored(result.transactions[0].id)).originalParsing).toMatchObject({ needsReview: false, needsReviewAtWrite: true });
+    });
+
+    it('with its card matched is written without the flag, and the snapshot says so (#681)', async () => {
+      await account('Humo');
+
+      const result = await pay({ merchant: 'EVOS', accountName: 'Humo' });
+
+      expect((await stored(result.transactions[0].id)).originalParsing).toMatchObject({ needsReview: false, needsReviewAtWrite: false });
     });
 
     it('in dollars without a dollar account keeps the dollars on the default account, for review', async () => {
       const result = await pay({ merchant: 'EVOS', amountMinor: 450, currency: 'USD', accountName: 'Карта' });
+      expect((await stored(result.transactions[0].id)).originalParsing).toMatchObject({ needsReviewAtWrite: true });
 
       expect(result.transactions[0]).toMatchObject({ currency: 'USD', amount: 4.5, accountName: 'Карта', needsReview: true });
       expect(result.transactions[0].assumptions).toContainEqual({ kind: 'currency', currency: 'USD', reason: 'no_usd_account' });
