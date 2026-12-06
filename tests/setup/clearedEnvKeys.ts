@@ -3,12 +3,15 @@
  * own, so `tests/shellEnvStaysOutOfJest.test.ts` reads the list without running the setup a second time.
  */
 export const CLEARED_ENV_KEYS: readonly string[] = [
+  'ADMIN_ALERTS',
   'ADMIN_TELEGRAM_IDS',
   'ALLOWED_TELEGRAM_IDS',
   'DATABASE_TYPE',
   'DOWNLOADS_PATH',
   'ENABLE_TELEGRAM_POLLING',
+  'ERROR_TRACKING_DSN',
   'FREE_LIMITS_ENABLED',
+  'KAPELKA_RELEASE',
   'LOG_LEVEL',
   'OPENAI_API_KEY',
   'OPENAI_MAX_RETRIES',
