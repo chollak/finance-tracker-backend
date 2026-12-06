@@ -3,32 +3,62 @@ import Testing
 import UserNotifications
 @testable import Kapelka
 
-/// Two tabs (FT-220): «Записать трату» from the Action Button always lands on «Записать» and listens, whichever tab
-/// the app was on; «Записи» counts as on screen only while its tab is open in the active app.
+/// Two tabs and the capture sheet over them (FT-220, #655): «Записать трату» from the Action Button always opens the
+/// sheet and listens, whichever tab the app was on; «Записи» counts as on screen only while its tab is open in the
+/// active app.
 @MainActor
-@Suite("Вкладки")
+@Suite("Вкладки и лист записи")
 struct AppNavigationTests {
     private let request = ListenRequest()
 
-    @Test("«Записать трату» с вкладки «Записи» — открывает «Записать» и слушает, один раз")
+    @Test("«Записать трату» с вкладки «Записи» — открывает лист записи и слушает, один раз; вкладка та же")
     func listenFromRecords() {
         let navigation = AppNavigation(listenRequest: request)
         navigation.tab = .records
         request.ask()
 
         #expect(navigation.takeListenRequest(sceneActive: true))
-        #expect(navigation.tab == .capture)
+        #expect(navigation.showsCapture)
+        #expect(navigation.captureStart == .voice)
+        #expect(navigation.captureDetent == .medium)
+        #expect(navigation.tab == .records)
         #expect(request.isPending == false)
         #expect(navigation.takeListenRequest(sceneActive: true) == false)
     }
 
-    @Test("с вкладки «Записать» — слушает там же")
-    func listenFromCapture() {
+    @Test("с листом записи на экране — слушает там же, лист не открывается заново")
+    func listenWithSheetUp() {
         let navigation = AppNavigation(listenRequest: request)
+        navigation.openCapture(.keyboard)
         request.ask()
 
         #expect(navigation.takeListenRequest(sceneActive: true))
-        #expect(navigation.tab == .capture)
+        #expect(navigation.showsCapture)
+        // Opened from the field: the press does not shrink it
+        #expect(navigation.captureStart == .keyboard)
+        #expect(navigation.captureDetent == .large)
+    }
+
+    @Test("вкладки — только «Главная» и «Записи»: записи нет среди них")
+    func tabs() {
+        let navigation = AppNavigation(listenRequest: request)
+        #expect(navigation.tab == .home)
+        navigation.tab = .records
+        #expect(navigation.tab == .records)
+    }
+
+    @Test("поле «Записать…» открывает лист с клавиатурой во весь экран, микрофон — на половину")
+    func openFromField() {
+        let navigation = AppNavigation(listenRequest: request)
+        navigation.openCapture(.keyboard)
+        #expect(navigation.showsCapture)
+        #expect(navigation.captureStart == .keyboard)
+        #expect(navigation.captureDetent == .large)
+
+        navigation.showsCapture = false
+        navigation.openCapture(.voice)
+        #expect(navigation.captureStart == .voice)
+        #expect(navigation.captureDetent == .medium)
     }
 
     @Test("пока открыты настройки или приложение не на экране — просьба ждёт")
@@ -42,10 +72,11 @@ struct AppNavigationTests {
         navigation.showsSettings = false
         #expect(navigation.takeListenRequest(sceneActive: false) == false)
         #expect(request.isPending)
-        #expect(navigation.tab == .records)
+        #expect(navigation.showsCapture == false)
 
         #expect(navigation.takeListenRequest(sceneActive: true))
-        #expect(navigation.tab == .capture)
+        #expect(navigation.showsCapture)
+        #expect(navigation.tab == .records)
     }
 
     @Test("без просьбы ничего не меняется")
@@ -54,6 +85,43 @@ struct AppNavigationTests {
         navigation.tab = .records
         #expect(navigation.takeListenRequest(sceneActive: true) == false)
         #expect(navigation.tab == .records)
+        #expect(navigation.showsCapture == false)
+    }
+
+    @Test("настройки из листа записи — после того как лист ушёл: лист из листа не открывается")
+    func settingsFromSheet() {
+        let navigation = AppNavigation(listenRequest: request)
+        navigation.openCapture(.keyboard)
+
+        navigation.openSettings()
+        #expect(navigation.showsCapture == false)
+        #expect(navigation.showsSettings == false)
+
+        navigation.captureDismissed()
+        #expect(navigation.showsSettings)
+        // Once: closing the capture sheet another time opens nothing
+        navigation.showsSettings = false
+        navigation.captureDismissed()
+        #expect(navigation.showsSettings == false)
+
+        // Without the sheet the gear opens them at once
+        navigation.openSettings()
+        #expect(navigation.showsSettings)
+    }
+
+    @Test("лист записи, попрошенный поверх настроек, открывается, когда они закрылись")
+    func captureAfterSettings() {
+        let navigation = AppNavigation(listenRequest: request)
+        navigation.showsSettings = true
+
+        navigation.openCapture(.look)
+        #expect(navigation.showsCapture == false)
+
+        navigation.showsSettings = false
+        #expect(navigation.settingsDismissed())
+        #expect(navigation.showsCapture)
+        #expect(navigation.captureStart == .look)
+        #expect(navigation.settingsDismissed() == false)
     }
 
     @Test("«Записи» на экране — своя вкладка, приложение не в фоне, шторки настроек поверх нет")
@@ -65,7 +133,11 @@ struct AppNavigationTests {
         // Пункт управления, шторка уведомлений, переключатель приложений: список под ними на экране
         #expect(navigation.recordsOnScreen(scenePhase: .inactive))
         #expect(navigation.recordsOnScreen(scenePhase: .background) == false)
+        // The capture sheet leaves the list in sight under it
+        navigation.openCapture(.voice)
+        #expect(navigation.recordsOnScreen(scenePhase: .active))
         // Closing the settings refreshes: the address or the token may be new
+        navigation.showsCapture = false
         navigation.showsSettings = true
         #expect(navigation.recordsOnScreen(scenePhase: .active) == false)
     }
@@ -88,7 +160,7 @@ struct AppNavigationTests {
 
     // MARK: A tap on a notification (FT-253)
 
-    @Test("нажатие на уведомление: «Записи», «Записать» или настройки — один раз")
+    @Test("нажатие на уведомление: «Записи», лист записи или настройки — один раз")
     func openFromNotice() {
         let open = OpenRequest()
         let navigation = AppNavigation(listenRequest: request, openRequest: open)
@@ -99,14 +171,19 @@ struct AppNavigationTests {
         #expect(navigation.tab == .records)
         #expect(navigation.openPending == nil)
 
+        // A notice about a phrase opens the capture sheet over the tab that was open, without the keyboard
         open.ask(OpenTarget(.capture))
         navigation.takeOpenRequest()
-        #expect(navigation.tab == .capture)
+        #expect(navigation.showsCapture)
+        #expect(navigation.captureStart == .look)
+        #expect(navigation.tab == .records)
 
+        // The settings wait for the sheet to go down
         open.ask(OpenTarget(.settings))
         navigation.takeOpenRequest()
+        #expect(navigation.showsCapture == false)
+        navigation.captureDismissed()
         #expect(navigation.showsSettings)
-        #expect(navigation.tab == .capture)
 
         // Taken once: nothing changes without a new tap
         navigation.showsSettings = false
@@ -151,13 +228,14 @@ struct AppNavigationTests {
 
         open.ask(OpenTarget(.capture, record: "rec-2"))
         #expect(navigation.takeOpenRequest() == nil)
-        #expect(navigation.tab == .capture)
+        #expect(navigation.showsCapture)
     }
 
-    @Test("нажатие на запись карточки «Записать» — тот же запрос: «Записи» и эта запись (FT-252)")
+    @Test("нажатие на запись карточки листа — тот же запрос: «Записи» и эта запись, лист уходит (FT-252)")
     func cardOpensItsRecord() throws {
         let open = OpenRequest()
         let navigation = AppNavigation(listenRequest: request, openRequest: open)
+        navigation.openCapture(.voice)
         var capture = Capture(clientId: UUID(), text: "кофе 45", capturedAt: Date(), timeZoneIdentifier: "Asia/Tashkent")
         capture.state = .sent
         capture.attempts = 1
@@ -172,6 +250,7 @@ struct AppNavigationTests {
         #expect(navigation.openPending == OpenTarget(.records, record: CaptureReplyBodies.coffeeId))
         #expect(navigation.takeOpenRequest() == CaptureReplyBodies.coffeeId)
         #expect(navigation.tab == .records)
+        #expect(navigation.showsCapture == false)
     }
 
     @Test("запись едет в userInfo уведомления рядом с местом; без неё и у старых — только место")
@@ -213,7 +292,7 @@ struct AppNavigationTests {
         #expect(listening.showsSettings == false)
     }
 
-    @Test("вошли через бота — приложение открывается на «Главной»; без входа и при «Записать трату» — на «Записать» (#482)")
+    @Test("приложение открывается на «Главной», со входом и без (#482, #655)")
     func opensHome() {
         let signedIn = AppNavigation(listenRequest: ListenRequest())
         signedIn.appeared(isConfigured: true, isSignedIn: true)
@@ -221,12 +300,7 @@ struct AppNavigationTests {
 
         let signedOut = AppNavigation(listenRequest: ListenRequest())
         signedOut.appeared(isConfigured: true, isSignedIn: false)
-        #expect(signedOut.tab == .capture)
-
-        let asked = ListenRequest()
-        asked.ask()
-        let listening = AppNavigation(listenRequest: asked)
-        listening.appeared(isConfigured: true, isSignedIn: true)
-        #expect(listening.tab == .capture)
+        #expect(signedOut.tab == .home)
+        #expect(signedOut.showsCapture == false)
     }
 }

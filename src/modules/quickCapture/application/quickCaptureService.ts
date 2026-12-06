@@ -1,7 +1,8 @@
 import { ProcessTextInputUseCase } from '../../voiceProcessing/application/processTextInput';
 import { RecordPaymentUseCase } from '../../voiceProcessing/application/recordPayment';
+import { CreateTransactionUseCase } from '../../transaction/application/createTransaction';
 import { getLogger, LogCategory } from '../../../shared/application/logging';
-import { ErrorFactory } from '../../../shared/domain/errors/AppError';
+import { ErrorFactory, NotFoundError, ValidationError } from '../../../shared/domain/errors/AppError';
 import { buildCaptureAck } from './buildCaptureAck';
 import { capturedFromRecord, toCapturedTransaction } from './toCapturedTransaction';
 import { CAPTURED_AT_LIMITS, captureDayOf, capturedAtProblem } from '../domain/capturedAt';
@@ -17,6 +18,7 @@ import {
   CapturedTransaction,
   PaymentCaptureRequest,
   QuickCaptureRequest,
+  ReadyRecordCaptureRequest,
   QuickCaptureResult,
   QuickCaptureStatus,
 } from '../domain/quickCaptureTypes';
@@ -43,7 +45,9 @@ export class QuickCaptureService {
     /** The server's clock, for the limits of `capturedAt`. */
     private now: () => Date = () => new Date(),
     /** Writes a payment the iOS app sends ready (FT-176). */
-    private recordPayment?: RecordPaymentUseCase
+    private recordPayment?: RecordPaymentUseCase,
+    /** Writes a ready record of the iOS app — a quick chip, «Повторить» (#655). */
+    private createRecord?: CreateTransactionUseCase
   ) {}
 
   async capture(request: QuickCaptureRequest): Promise<QuickCaptureResult> {
@@ -56,6 +60,14 @@ export class QuickCaptureService {
    */
   async capturePayment(request: PaymentCaptureRequest): Promise<QuickCaptureResult> {
     return this.once(request.userId, request.clientId, () => this.capturePaymentOnce(request));
+  }
+
+  /**
+   * A record the iOS app sends ready (#655): a quick chip of a frequent expense, «Повторить» (#663). Written exactly as
+   * it came — the category and the account are the user's choice — with the same repeats and time of input as a phrase.
+   */
+  async captureRecord(request: ReadyRecordCaptureRequest): Promise<QuickCaptureResult> {
+    return this.once(request.userId, request.clientId, () => this.captureRecordOnce(request));
   }
 
   /**
@@ -100,6 +112,38 @@ export class QuickCaptureService {
       merchant: Boolean(request.merchant),
       accountName: Boolean(request.accountName),
     });
+    return result;
+  }
+
+  private async captureRecordOnce(request: ReadyRecordCaptureRequest): Promise<QuickCaptureResult> {
+    const earlier = await this.earlierRecords(request.userId, request.clientId);
+    if (earlier) return { ...buildResult(request.note, earlier[0].source ?? IOS_SOURCE, earlier.map(capturedFromRecord), []), repeated: true };
+
+    if (!this.createRecord) throw ErrorFactory.configuration('Ready records are not wired into quick capture');
+    const transaction: Transaction = {
+      date: request.capturedAt ? this.dayOfCapturedAt(request.capturedAt) : todayDateOnly(this.now()),
+      category: '',
+      categoryId: request.categoryId,
+      description: request.note,
+      amount: request.amountMinor / 100,
+      amountMinor: request.amountMinor,
+      currency: request.currency,
+      ...(request.accountId ? { accountId: request.accountId } : {}),
+      source: IOS_SOURCE,
+      clientId: request.clientId,
+      type: request.type,
+      semanticType: request.type,
+      needsReview: false,
+      userId: request.userId,
+      userName: request.userName,
+    };
+    const written = await this.createRecord.execute(transaction);
+    // A category or an account deleted since the phone saw it: refused (400), so the queue does not send it forever
+    if (!written.success) throw written.error instanceof NotFoundError ? readyRecordGone(written.error) : written.error;
+
+    const result = buildResult(request.note, IOS_SOURCE, [capturedFromRecord({ ...transaction, id: written.data })], []);
+    // The note and the amount are the user's data: only their shape is logged
+    logger.info('Ready record captured', { type: request.type, currency: request.currency, hasNote: request.note.length > 0, account: Boolean(request.accountId) });
     return result;
   }
 
@@ -192,6 +236,15 @@ export class QuickCaptureService {
     if ('refused' in written) return buildResult(text, request.source, [], [], [written.refused]);
     return buildResult(text, request.source, [toCapturedTransaction(written)], []);
   }
+}
+
+/** The records of the iOS app are `ios_shortcut`, set by the server (FT-155). */
+const IOS_SOURCE = 'ios_shortcut' satisfies RecordSource;
+
+function readyRecordGone(error: NotFoundError): ValidationError {
+  return error.context?.resource === 'account'
+    ? new ValidationError('The account is gone', 'accountId')
+    : new ValidationError('The category is gone', 'categoryId');
 }
 
 function buildResult(

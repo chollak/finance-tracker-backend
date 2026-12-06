@@ -21,7 +21,8 @@ import { signedInitData } from './helpers/telegramInitData';
 
 /**
  * #464: the app token — `SHORTCUT_CAPTURE_TOKEN` for `SHORTCUT_CAPTURE_OWNER` — opens only what writes and the check of
- * the token itself: `POST /api/quick-capture`, `POST /api/quick-capture/payment` and `GET /api/quick-capture/ping`. The
+ * the token itself: `POST /api/quick-capture`, `POST /api/quick-capture/payment`, `POST /api/quick-capture/record` (#655)
+ * and `GET /api/quick-capture/ping`. The
  * six records routes it opened since FT-218 (the history, the categories, the accounts list; delete, restore and edit a
  * record) sign in as every other route does — initData, the session of the sign-in (the iOS app since #454) — so a
  * leaked token reads and edits nothing.
@@ -36,7 +37,7 @@ const BOT_TOKEN = 'test-bot-token-464';
 const SESSION = 'session-secret-464';
 
 /** The routes the token opens, as the routers declare them. */
-const TOKEN_ROUTES = ['POST /quick-capture/', 'POST /quick-capture/payment', 'GET /quick-capture/ping'];
+const TOKEN_ROUTES = ['POST /quick-capture/', 'POST /quick-capture/payment', 'POST /quick-capture/record', 'GET /quick-capture/ping'];
 const RECORDS_ROUTES = [
   'GET /transactions/',
   'GET /categories/',

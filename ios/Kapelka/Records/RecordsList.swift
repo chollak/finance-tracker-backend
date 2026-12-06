@@ -475,6 +475,33 @@ final class RecordsList {
         }
     }
 
+    /// A quick chip went into the queue (#655): «Записано: Кофе · 25 000 сум» with «Отменить», over any delete's bar.
+    func written(_ capture: Capture) {
+        bar.offerWritten(RecordsNotice.Written(clientId: capture.clientId, line: capture.record?.line ?? capture.text))
+    }
+
+    /// A chip that could not be kept on the phone (#655): the bar says why.
+    func notWritten(_ message: String) {
+        bar.takeOver()
+        bar.say(message)
+    }
+
+    /// «Отменить» on the bar of a chip: still waiting, it leaves the queue; written already, its record is deleted —
+    /// either way it is off the screen at once.
+    func undoWritten() async {
+        guard let written = notice?.written, bar.startUndoingWrite(written.clientId) else { return }
+        do {
+            try await copy.unwrite(written.clientId)
+            await reload()
+            bar.dismiss()
+            feedback(.editSaved)
+        } catch {
+            await reload()
+            bar.say("Не отменил: \(editFailure(error).reason)")
+            feedback(.editFailed)
+        }
+    }
+
     /// VoiceOver closes the bar that does not go by itself.
     func dismissNotice() {
         bar.dismiss()

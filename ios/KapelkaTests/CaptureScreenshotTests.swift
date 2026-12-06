@@ -7,13 +7,14 @@ import UIKit
 /// Where the screenshots go; without it they are not taken.
 private let screenshotsFolder = ProcessInfo.processInfo.environment["KAPELKA_SCREENSHOTS"].map { URL(fileURLWithPath: $0) }
 
-/// Screenshots of «Записать» in Pastel (#652) to hold against the boards «Главная» (the field at the bottom), «Голосовой
-/// ввод», «Голос без связи», «Нет доступа к микрофону»: empty, listening, written, waiting without a connection, the
-/// microphone refused — 390 pt, light and dark, the usual type and the large. Only when asked:
+/// Screenshots of the capture sheet in Pastel (#652, #655) to hold against the boards «Главная» (the field at the bottom,
+/// the chips over it), «Голосовой ввод», «Голос без связи», «Нет доступа к микрофону»: empty, listening — at half the
+/// screen, as the microphone of the field opens it —, written, waiting without a connection, the microphone refused,
+/// typing — 390 pt, light and dark, the usual type and the large. Only when asked:
 ///
 ///   TEST_RUNNER_KAPELKA_SCREENSHOTS=/private/tmp/652-shots ios/scripts/test.sh -only-testing:KapelkaTests/CaptureScreenshotTests
 @MainActor
-@Suite("Снимки вкладки «Записать»", .enabled(if: screenshotsFolder != nil))
+@Suite("Снимки листа записи", .enabled(if: screenshotsFolder != nil))
 struct CaptureScreenshotTests {
     private static let now = Date(timeIntervalSince1970: 1_793_266_325)
 
@@ -23,7 +24,26 @@ struct CaptureScreenshotTests {
         var phrase: LastPhrase?
         var rows: [CaptureRow] = []
         var text = ""
+        var detent = PresentationDetent.large
     }
+
+    /// The chips of a month of habits: lunch, taxi, coffee, groceries.
+    private static let chips: [QuickChip] = {
+        func category(_ id: String, _ name: String, _ color: String) -> CopyCategory {
+            CopyCategory(id: id, type: .expense, name: name, color: color, isHidden: false, isOther: false, sortOrder: 0,
+                         presetKey: nil, seq: 1)
+        }
+        func often(_ category: String, _ note: String, _ amount: Int, _ count: Int) -> FrequentRecord {
+            FrequentRecord(categoryId: category, note: note, amountMinor: amount, currency: "UZS", accountId: "card", count: count)
+        }
+        return QuickChips.make(
+            frequent: [often("cafe", "Обед", 4_500_000, 9), often("taxi", "Такси", 1_800_000, 7),
+                       often("cafe", "Кофе", 2_500_000, 6), often("food", "Продукты", 15_000_000, 4)],
+            categories: [category("cafe", "Кафе", "rose"), category("taxi", "Транспорт", "sky"), category("food", "Продукты", "peach")],
+            accounts: [],
+            defaultAccountId: nil
+        )
+    }()
 
     private static func waiting(_ text: String, minutesEarlier: Double) -> Capture {
         Capture(
@@ -59,7 +79,7 @@ struct CaptureScreenshotTests {
         let heard = "кофе 25к, такси до работы 18 тысяч наличными"
         return [
             Variant(name: "CaptureEmpty"),
-            Variant(name: "CaptureListening", voice: CaptureVoice(phase: .listening, transcript: { heard })),
+            Variant(name: "CaptureListening", voice: CaptureVoice(phase: .listening, transcript: { heard }), detent: .medium),
             Variant(name: "CaptureWritten", phrase: try #require(LastPhrase.of(writtenState, context))),
             Variant(name: "CaptureOffline", phrase: offlinePhrase, rows: offlineRows),
             Variant(name: "CaptureDenied", voice: CaptureVoice(problem: .microphoneDenied, problemCount: 1)),
@@ -89,8 +109,13 @@ struct CaptureScreenshotTests {
         let window = UIWindow(windowScene: scene)
         window.frame = CGRect(x: 0, y: 0, width: 390, height: height)
         window.overrideUserInterfaceStyle = style
-        let screen = TabView(selection: .constant(1)) {
-            Color.clear.tabItem { Label("Главная", systemImage: "house") }.tag(0)
+        let screen = TabView {
+            PastelColor.background.color.tabItem { Label("Главная", systemImage: "house") }
+            Color.clear.tabItem { Label("Записи", systemImage: "list.bullet") }
+        }
+        .captureAccessory { CaptureAccessoryField(phase: variant.voice.phase, openField: {}, toggleVoice: {}) }
+        .tint(.primary)
+        .sheet(isPresented: .constant(true)) {
             CaptureScreen(
                 voice: variant.voice,
                 phrase: variant.phrase,
@@ -99,19 +124,22 @@ struct CaptureScreenshotTests {
                     variant.rows, cardOffers: variant.phrase?.offersSendNow == true, configured: true, tokenRefused: false
                 ),
                 actions: CaptureActions(),
+                close: {},
+                chips: Self.chips,
                 text: variant.text
             ) {
                 EmptyView()
             }
-            .tabItem { Label("Записать", systemImage: "mic") }
-            .tag(1)
-            Color.clear.tabItem { Label("Записи", systemImage: "list.bullet") }.tag(2)
+            .presentationDetents([variant.detent])
+            .presentationDragIndicator(.visible)
+            .presentationBackground(PastelColor.background.color)
+            .environment(\.dynamicTypeSize, type)
         }
-        .tint(.primary)
         .environment(\.dynamicTypeSize, type)
         window.rootViewController = UIHostingController(rootView: screen)
         window.isHidden = false
-        try await Task.sleep(for: .milliseconds(800))
+        // The sheet slides up first
+        try await Task.sleep(for: .milliseconds(1_500))
         let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
             window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
         }

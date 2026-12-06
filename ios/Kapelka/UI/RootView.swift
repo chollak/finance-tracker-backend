@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// The tabs «Главная» (#482), «Записать» and «Записи» with the settings sheet over them (FT-220). «Записать трату» from
-/// the Action Button opens «Записать» and listens, whichever tab was open.
+/// The tabs «Главная» (#482) and «Записи» with the field «Записать…» over the tab bar, the capture sheet it opens and
+/// the settings sheet (FT-220, #655). «Записать трату» from the Action Button opens the capture sheet listening,
+/// whichever tab is open.
 struct RootView: View {
     let model: AppModel
 
@@ -18,17 +19,20 @@ struct RootView: View {
         @Bindable var navigation = navigation
         TabView(selection: $navigation.tab) {
             homeTab
+                .captureAccessoryBeforeIOS26 { accessory }
                 .tabItem { Label("Главная", systemImage: "house") }
                 .tag(AppNavigation.Tab.home)
-            CaptureView(model: model, openSettings: openSettings, open: navigation.open)
-                .tabItem { Label("Записать", systemImage: "mic") }
-                .tag(AppNavigation.Tab.capture)
             recordsTab
+                .captureAccessoryBeforeIOS26 { accessory }
                 .tabItem { Label("Записи", systemImage: "list.bullet") }
                 .tag(AppNavigation.Tab.records)
         }
+        .captureAccessory { accessory }
         .tint(.primary)
         .playsHaptics(of: model.services.feedback)
+        .sheet(isPresented: $navigation.showsCapture, onDismiss: navigation.captureDismissed) {
+            CaptureSheet(model: model, navigation: navigation)
+        }
         .sheet(isPresented: $navigation.showsSettings) {
             SettingsView(model: model)
         }
@@ -39,8 +43,14 @@ struct RootView: View {
         .onChange(of: navigation.listenPending) { screenChanged() }
         .onChange(of: navigation.openPending) { screenChanged() }
         .onChange(of: scenePhase) { screenChanged() }
-        // A press while the settings were open listens once they close; new settings refresh the list
-        .onChange(of: navigation.showsSettings) { screenChanged() }
+        // A press while the settings were open listens once they close, a sheet asked for meanwhile opens; new
+        // settings refresh the list
+        .onChange(of: navigation.showsSettings) {
+            if !navigation.showsSettings {
+                navigation.settingsDismissed()
+            }
+            screenChanged()
+        }
         .onChange(of: navigation.tab) { screenChanged() }
         // Signed in: the list is read with the new session (#454); the waiting edits go (`OfflineCopy.afterSignIn`)
         .onChange(of: model.auth.isSignedIn) {
@@ -50,11 +60,7 @@ struct RootView: View {
             }
             screenChanged()
         }
-        // VoiceOver hears each bar once, whichever tab shows it (FT-252); «Вернуть» on its way is not news
-        .onChange(of: model.records.notice?.id) {
-            guard let notice = model.records.notice, notice.undo?.isRestoring != true else { return }
-            AccessibilityNotification.Announcement(notice.text).post()
-        }
+        .modifier(RecordsNoticeAnnouncements(list: model.records))
         .modifier(LastPhraseAnnouncements(model: model))
         // «Поделиться» → «Kapelka» in a bank's app: the file is a copy in the app's Inbox (#629)
         .onOpenURL { url in
@@ -65,12 +71,29 @@ struct RootView: View {
         .onChange(of: model.auth.isSignedIn) { openSharedFiles() }
     }
 
+    /// The field «Записать…» with its microphone, the same on every tab.
+    private var accessory: some View {
+        CaptureAccessory(
+            voice: model.voice,
+            openField: { navigation.openCapture(.keyboard) },
+            toggleVoice: {
+                let starts = model.voice.phase == .idle
+                model.voice.toggle()
+                // Listening shows its words at the top of the sheet; ending a phrase needs no sheet
+                if starts {
+                    navigation.openCapture(.voice)
+                }
+            }
+        )
+    }
+
     /// The shared files in «Сверка по выписке» over Home — the flow open already takes them as more files, one at «Готово»
     /// gives way to a new one. Without the sign-in they wait: Home asks for it. The flow removes each copy once read;
     /// without a flow to read them they go at once, and a sign-in that never comes leaves them to the next launch's sweep.
     private func openSharedFiles() {
         guard !sharedFiles.isEmpty else { return }
         navigation.tab = .home
+        navigation.showsCapture = false
         guard model.auth.isSignedIn else { return }
         let urls = sharedFiles
         sharedFiles = []
@@ -89,7 +112,7 @@ struct RootView: View {
                 model: model,
                 openSettings: openSettings,
                 openRecords: { navigation.tab = .records },
-                openCapture: { navigation.tab = .capture },
+                openCapture: { navigation.openCapture(.look) },
                 openStatement: model.services.statements == nil ? nil : { statement = model.makeStatementFlow() }
             )
             .fullScreenCover(isPresented: Binding(get: { statement != nil }, set: { if !$0 { statement = nil } })) {
@@ -104,9 +127,9 @@ struct RootView: View {
         }
     }
 
-    /// «Записи» need the session of the sign-in through the bot (#454); «Записать» goes with the token and does not. A
-    /// session the server closed leaves the copy on the phone: the history is read from it, with the sign-in over it
-    /// (#499).
+    /// «Записи» need the session of the sign-in through the bot (#454); the field over the tabs goes with the token and
+    /// does not. A session the server closed leaves the copy on the phone: the history is read from it, with the
+    /// sign-in over it (#499).
     @ViewBuilder private var recordsTab: some View {
         // `hasCopy` only while signed out: the tabs are not drawn again with the copy's reads (#658)
         let signedIn = model.auth.isSignedIn
@@ -124,7 +147,7 @@ struct RootView: View {
     }
 
     private func openSettings() {
-        navigation.showsSettings = true
+        navigation.openSettings()
     }
 
     /// A tap on a notification opens its place first; the first press listens, a press while listening ends the
@@ -139,6 +162,43 @@ struct RootView: View {
         if let record {
             model.records.reveal(record)
         }
+    }
+}
+
+/// The capture sheet over the tabs (#655): `CaptureView` with «Закрыть», at half the screen or the whole of it — the
+/// whole with the keyboard — with the system's handle.
+private struct CaptureSheet: View {
+    let model: AppModel
+    @Bindable var navigation: AppNavigation
+
+    var body: some View {
+        CaptureView(
+            model: model,
+            openSettings: navigation.openSettings,
+            open: navigation.open,
+            close: { navigation.showsCapture = false },
+            focusesField: navigation.captureStart == .keyboard
+        )
+        .presentationDetents([.medium, .large], selection: $navigation.captureDetent)
+        .presentationDragIndicator(.visible)
+        .presentationBackground(PastelColor.background.color)
+    }
+}
+
+/// VoiceOver hears each bar of «Записи» once, whichever tab or sheet shows it (FT-252); «Вернуть» and «Отменить» on
+/// their way are not news. A modifier of its own (finding of PR #667): each «Удалено» redraws this modifier, not the
+/// root with its tabs.
+private struct RecordsNoticeAnnouncements: ViewModifier {
+    let list: RecordsList
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: list.notice?.id) {
+                guard let notice = list.notice, notice.undo?.isRestoring != true, notice.written?.isUndoing != true else {
+                    return
+                }
+                AccessibilityNotification.Announcement(notice.text).post()
+            }
     }
 }
 
@@ -172,7 +232,7 @@ private struct LastPhraseAnnouncements: ViewModifier {
     }
 }
 
-/// The gear of both tabs.
+/// The gear of both tabs and the capture sheet.
 struct SettingsButton: View {
     let action: () -> Void
 

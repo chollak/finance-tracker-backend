@@ -30,10 +30,10 @@ struct CaptureVoiceHeader: View {
                     }
                 }
             }
-            let caption = Self.caption(voice.phase, transcript: voice.transcript())
+            let caption = Self.caption(voice.phase, transcript: voice.transcript(), problem: voice.problem)
             Text(caption)
                 .font(.title2.weight(.bold))
-                .foregroundStyle((caption == Self.prompt ? PastelColor.muted : .ink).color)
+                .foregroundStyle((Self.prompts.contains(caption) ? PastelColor.muted : .ink).color)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
             if voice.phase == .idle {
@@ -46,17 +46,22 @@ struct CaptureVoiceHeader: View {
         .animation(.snappy, value: voice.phase)
     }
 
-    /// The words while listening; once the phrase is written the card says «Услышал: …», and the prompt is back.
-    static func caption(_ phase: VoiceCapture.Phase, transcript: String) -> String {
+    /// The words while listening; once the phrase is written the card says «Услышал: …», and the prompt is back. When
+    /// voice will not work now — the card under it says «Пока — текстом» — the prompt asks for the field, not the
+    /// microphone (review of PR #661).
+    static func caption(_ phase: VoiceCapture.Phase, transcript: String, problem: VoiceProblem? = nil) -> String {
+        let rest = problem?.needsKeyboard == true ? typedPrompt : prompt
         switch phase {
         case .starting: return "Включаю микрофон…"
         case .listening where transcript.isEmpty: return "Слушаю…"
-        case .idle: return prompt
-        default: return transcript.isEmpty ? prompt : transcript
+        case .idle: return rest
+        default: return transcript.isEmpty ? rest : transcript
         }
     }
 
     static let prompt = "Нажмите на микрофон и скажите: «кофе 25 тысяч»"
+    static let typedPrompt = "Напишите в поле ниже: «кофе 25 тысяч»"
+    private static let prompts: Set<String> = [prompt, typedPrompt]
 
     /// The chip over the words: what the microphone does, in words and a sign — not by colour alone. None at rest.
     static func status(_ phase: VoiceCapture.Phase) -> (text: String, symbol: String)? {
