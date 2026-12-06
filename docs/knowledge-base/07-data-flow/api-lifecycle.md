@@ -515,7 +515,7 @@ export function errorHandler(error: Error, req: Request, res: Response, _next: N
 ✅ Проверка тела в обработчике маршрута (`TransactionValidator`, `Validators`) и в use case
 ✅ SQL только через TypeORM с параметрами (`:id`, `.values(rows)`)
 ✅ Ответ об ошибке без стека; сбой внешнего сервиса и конфигурации — одним текстом (#302, #446)
-✅ Secrets masked in every log line, the query left out of HTTP lines (#269, `CLAUDE.md` → «Logging»)
+✅ Secrets masked in every log line, the query left out of HTTP lines (#269, `docs/knowledge-base/08-development/logging.md`)
 ✅ Rate limits per Telegram user / per address (see 3.E)
 
 ---
