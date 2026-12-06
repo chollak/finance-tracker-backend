@@ -65,7 +65,9 @@ struct AnalyticsBook: Sendable {
         for record in records where !record.isDeleted && !record.isArchived {
             guard let day = DayNumber.of(record.date) else { continue }
             firstDay = min(firstDay ?? day, day)
-            let category = record.categoryId.flatMap { byId[$0] }
+            // A subcategory counts in its parent (#711): «Семья» holds «Жена»; the parent's page lists both
+            let own = record.categoryId.flatMap { byId[$0] }
+            let category = own?.parentId.flatMap { byId[$0] } ?? own
             let key = category?.id ?? record.categoryId ?? "Другое"
             let index: Int
             if let known = keys[key] {

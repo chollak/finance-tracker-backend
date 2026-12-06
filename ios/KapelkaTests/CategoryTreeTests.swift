@@ -71,3 +71,26 @@ struct CategoryTreeTests {
         #expect(try JSONDecoder().decode(CopyCategory.self, from: Data(old.utf8)).parentId == nil)
     }
 }
+
+@Suite("Аналитика: подкатегория считается в родителе (#711)")
+struct AnalyticsSubcategoryTests {
+    @Test("«Жена» входит в «Семья»: одна строка категории, записи обеих")
+    func rollUp() {
+        let family = CopyCategory(
+            id: "family", type: .expense, name: "Семья", color: "rose", isHidden: false, isOther: false, sortOrder: 10,
+            presetKey: nil, seq: 1
+        )
+        let wife = CopyCategory(
+            id: "wife", type: .expense, name: "Жена", color: "rose", isHidden: false, isOther: false, sortOrder: 20,
+            presetKey: nil, seq: 2, parentId: "family"
+        )
+        let records = [
+            CopyFixtures.record("r1", seq: 1, categoryId: "family"),
+            CopyFixtures.record("r2", seq: 2, categoryId: "wife"),
+        ]
+        let book = AnalyticsBook.make(records: records, categories: [family, wife], accounts: [], usdRate: nil)
+        #expect(book.categories.map(\.key) == ["family"])
+        #expect(Set(book.entries.map(\.category)) == [0])
+        #expect(book.copyCategories["wife"]?.name == "Жена")
+    }
+}
