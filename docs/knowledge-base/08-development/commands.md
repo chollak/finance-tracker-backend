@@ -31,12 +31,12 @@
 
 **Testing:**
 - `npm test` - Run Jest tests (located in `tests/` folder)
-- `npm run test:ci` - Run Jest tests serially for CI and the review sub-chat
+- `npm run test:ci` - Jest tests for CI, `verify` and the review sub-chat, on half the cores (`--maxWorkers=50%`): ~75 s instead of ~3.5 min serially. A suite that fails only here shows its real error with `npx jest <file> --runInBand` (troubleshooting.md)
 - `npm run typecheck:tests` - Types of `tests/` and `src/` with one `tsc` (`tsconfig.test.json`, #293): Jest does not check them
 - `npm run typecheck:scripts` - Types of the TypeScript scripts in `scripts/` (`tsconfig.scripts.json`, #297)
 - `npm run analyze` - Run dependency-cruiser (`check:deps`): layer rules and circular imports
 - `npm run lint:webapp` - ESLint over `webapp/` (`webapp/eslint.config.js`); a warning fails it as an error does (`--max-warnings 0`, #296)
-- `npm run verify` - Full pre-commit/pre-push gate: backend build, test types, script types, webapp ESLint, serial Jest tests, webapp Vitest tests, webapp build, `check:fonts` and `check:tokens`, architecture checks
+- `npm run verify` - Full pre-commit/pre-push gate: backend build, test types, script types, webapp ESLint, Jest tests (`test:ci`), webapp Vitest tests, webapp build, `check:fonts` and `check:tokens`, architecture checks
 - `ios/scripts/test.sh` - iOS app (FT-177): `xcodebuild test` on the first available iPhone simulator; exit code 2 — the tests did not run (no Xcode or no such simulator). `verify` and CI do not see `ios/`, so a PR that changes anything in `ios/` is not merged without a green run of it, by the development sub-chat and again by the review sub-chat (#323; [`docs/tasks/README.md`](../../../docs/tasks/README.md) «Как проверяем», [`ios/README.md`](../../../ios/README.md))
 - Tests use ts-jest and target Node.js environment; ts-jest only translates each file (`isolatedModules` in `tsconfig.test.json`) and checks no types — a type error in a test fails `typecheck:tests`, not `npm test` (#293)
 

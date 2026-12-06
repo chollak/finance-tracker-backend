@@ -314,7 +314,7 @@ Docker-образа нет: `Dockerfile` и `docker-compose.yml` удалены 
 
 ```bash
 npm test                  # Run all tests (Jest does not check types)
-npm run test:ci           # Run tests serially for CI/Hermes verification
+npm run test:ci           # Jest on half the cores, as verify and CI run it
 npm run typecheck:tests   # Types of tests/ and src/, one tsc (tsconfig.test.json)
 npm run typecheck:scripts # Types of the TypeScript scripts in scripts/ (tsconfig.scripts.json)
 npm test -- --watch      # Watch mode
@@ -376,7 +376,7 @@ npm run verify           # Full pre-commit gate (see below)
    checks a script only when it runs
 4. `npm run lint:webapp` — ESLint over `webapp/` (`webapp/eslint.config.js`); a warning fails it too
    (`--max-warnings 0`, #296)
-5. `npm run test:ci` — Jest tests serially (`jest --runInBand`)
+5. `npm run test:ci` — Jest tests on half the cores (`jest --maxWorkers=50%`)
 6. `npm run test:webapp` — webapp Vitest tests
 7. `npm run build:webapp` — webapp production build
 8. `npm run check:fonts`, `npm run check:tokens` — self-hosted fonts in the build, generated Pastel tokens up to date

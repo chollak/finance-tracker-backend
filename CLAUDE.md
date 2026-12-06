@@ -18,8 +18,8 @@
 
 ## Команды
 
-- `npm run verify` — полный гейт перед PR: сборка, типы тестов и скриптов, ESLint webapp, Jest последовательно, Vitest webapp, сборка webapp, `check:fonts`, `check:tokens`, архитектурные проверки.
-- `npm test` / `npm run test:ci` (последовательно) — Jest из `tests/`; ts-jest типы не проверяет — это делает `npm run typecheck:tests`. `npm run typecheck:scripts`, `npm run lint:webapp` (`--max-warnings 0`), `npm run analyze` (dependency-cruiser).
+- `npm run verify` — полный гейт перед PR: сборка, типы тестов и скриптов, ESLint webapp, Jest на половине ядер (`test:ci`), Vitest webapp, сборка webapp, `check:fonts`, `check:tokens`, архитектурные проверки.
+- `npm test` / `npm run test:ci` (`--maxWorkers=50%`; если набор падает только здесь, настоящую ошибку покажет `npx jest <файл> --runInBand`) — Jest из `tests/`; ts-jest типы не проверяет — это делает `npm run typecheck:tests`. `npm run typecheck:scripts`, `npm run lint:webapp` (`--max-warnings 0`), `npm run analyze` (dependency-cruiser).
 - `ios/scripts/test.sh` — тесты iOS на симуляторе (код 2 — не запустились). `verify` и CI `ios/` не видят: PR с изменениями в `ios/` не мержится без зелёного прогона и у разработки, и у проверки.
 - `npm run dev:full` (бэкенд :3000 + Vite :5173), `npm run dev:miniapp -- --chat-id=<id>` (туннель для телефона), `npm run build`, `npm run build:webapp`.
 - Миграции: `npm run migration:show | migration:run | migration:revert` (с бэкапом в `data/backups/`).

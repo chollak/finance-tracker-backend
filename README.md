@@ -163,7 +163,7 @@ npm run verify
    checks a script only when it runs
 4. `npm run lint:webapp` — ESLint over `webapp/` (`webapp/eslint.config.js`); a warning fails it too
    (`--max-warnings 0`, #296)
-5. `npm run test:ci` — Jest tests serially (`jest --runInBand`)
+5. `npm run test:ci` — Jest tests on half the cores (`jest --maxWorkers=50%`)
 6. `npm run test:webapp` — webapp Vitest tests
 7. `npm run build:webapp` — webapp production build
 8. `npm run check:fonts`, `npm run check:tokens` — self-hosted fonts in the build, generated Pastel tokens up to date
