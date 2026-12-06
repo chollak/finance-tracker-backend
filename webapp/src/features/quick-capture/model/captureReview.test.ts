@@ -167,6 +167,21 @@ describe('the AI’s guess of a category', () => {
     expect(reviewModel(session, CONTEXT).items[0].category).toMatchObject({ name: 'Продукты', color: 'peach', guessed: false });
     expect(patch).toEqual({ categoryId: 'c-gro' });
   });
+
+  it('takes «?» off the record in the same patch when it was asked (#676)', () => {
+    const asked = reviewSessionFrom(
+      { ...BOARD, transactions: BOARD.transactions.map((record) => ({ ...record, needsReview: record.id !== 'c' })) },
+      CATEGORIES
+    );
+
+    expect(chooseCategory(asked, 'a', 'c-gro').patch).toEqual({ categoryId: 'c-gro', needsReview: false });
+    // The guess confirmed is an answer as well
+    expect(chooseCategory(asked, 'a', 'c-cafe').patch).toEqual({ categoryId: 'c-cafe', needsReview: false });
+    // Not a guess: the same category again answers nothing
+    expect(chooseCategory(asked, 'b', 'c-tr').patch).toEqual({ categoryId: 'c-tr' });
+    expect(chooseCategory(asked, 'b', 'c-gro').patch).toEqual({ categoryId: 'c-gro', needsReview: false });
+    expect(chooseCategory(asked, 'c', 'c-sal').patch).toEqual({ categoryId: 'c-sal' });
+  });
 });
 
 describe('a change the server refused', () => {
