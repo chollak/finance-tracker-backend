@@ -51,6 +51,12 @@ struct Capture: Codable, Equatable, Identifiable, Sendable {
     /// goes once more — a repeat with its `clientId` answers with the first record — and what the answer names is
     /// deleted then. Meanwhile it is counted nowhere.
     var undone = false
+    /// Launches that gave a taken-back chip that does not go its tries anew (#679, `CaptureQueue.revivingUndone`).
+    var revivals = 0
+    /// The records of a taken-back chip's answer still to be deleted (#679): the answer came with no copy's owner — signed
+    /// out, or the copy not loaded yet — so no session to delete them with. They go into the queue once a copy has an
+    /// owner (`CaptureQueue.queueOwedDeletions`).
+    var owedDeletions: [String] = []
 
     var id: UUID { clientId }
 
@@ -85,6 +91,8 @@ struct Capture: Codable, Equatable, Identifiable, Sendable {
         payment = try container.decodeIfPresent(Payment.self, forKey: .payment)
         record = try container.decodeIfPresent(ReadyRecord.self, forKey: .record)
         undone = try container.decodeIfPresent(Bool.self, forKey: .undone) ?? false
+        revivals = try container.decodeIfPresent(Int.self, forKey: .revivals) ?? 0
+        owedDeletions = try container.decodeIfPresent([String].self, forKey: .owedDeletions) ?? []
     }
 }
 

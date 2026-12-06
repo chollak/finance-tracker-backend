@@ -4,7 +4,8 @@ import Foundation
 /// (#655) — on screen at once, sent with a connection to `POST /api/quick-capture/record` without a parse, with
 /// «Отменить» on the bar, one record however often the queue sends it (one `clientId`).
 enum RecordRepeat {
-    /// What the server takes of a note or a merchant (`READY_RECORD_LIMITS`): a longer one would refuse the record.
+    /// What the server takes of a note or a merchant (`READY_RECORD_LIMITS`), in UTF-16 units: a longer one would refuse
+    /// the record.
     static let textLimit = 200
 
     /// The record as a ready record of today: type, amount, currency, category, account, note and merchant. `nil` —
@@ -32,7 +33,18 @@ enum RecordRepeat {
         record.semanticType == record.type.rawValue || !FrequentRecords.semanticTypes.contains(record.semanticType)
     }
 
+    /// Cut to `textLimit` as the server counts — UTF-16 units, JavaScript's `length` (#679): an emoji is two of them.
+    /// Whole characters only, so a flag or an emoji is never split in half.
     private static func text(_ value: String) -> String {
-        String(FrequentRecords.tidy(value).prefix(textLimit))
+        let tidy = FrequentRecords.tidy(value)
+        guard tidy.utf16.count > textLimit else { return tidy }
+        var units = 0
+        var kept = ""
+        for character in tidy {
+            units += character.utf16.count
+            guard units <= textLimit else { break }
+            kept.append(character)
+        }
+        return kept
     }
 }

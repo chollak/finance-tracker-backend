@@ -210,6 +210,45 @@ struct HomeReviewTests {
         #expect(memory.seen(owner: CopyFixtures.owner, now: Self.now).ids.isEmpty)
     }
 
+    @Test("две правки оплаты сразу: первая не легла, вторая легла — отметка остаётся (#679)")
+    func secondEditKeepsMark() {
+        var holds = SeenMarkHolds()
+        // The first marks it, the second finds it marked
+        holds.begin("pay-1", placed: true)
+        holds.begin("pay-1", placed: false)
+
+        let ended1 = holds.end("pay-1", wentIn: true)
+        #expect(ended1 == false)
+        let ended2 = holds.end("pay-1", wentIn: false)
+        #expect(ended2 == false)
+    }
+
+    @Test("отметка уходит, только когда все правки, которые её поставили, не легли (#679)")
+    func markGoesWhenAllFailed() {
+        var holds = SeenMarkHolds()
+        holds.begin("pay-1", placed: true)
+        holds.begin("pay-1", placed: false)
+        // The first one over is not the last: the other may still go in
+        let ended3 = holds.end("pay-1", wentIn: false)
+        #expect(ended3 == false)
+        let ended4 = holds.end("pay-1", wentIn: false)
+        #expect(ended4 == true)
+
+        // Looked at before the edit: its failure takes nothing back
+        holds.begin("pay-1", placed: false)
+        let ended5 = holds.end("pay-1", wentIn: false)
+        #expect(ended5 == false)
+
+        // Alone and failed: as before #679
+        holds.begin("pay-2", placed: true)
+        let ended6 = holds.end("pay-2", wentIn: false)
+        #expect(ended6 == true)
+        // Over: an edit after it starts anew
+        holds.begin("pay-2", placed: true)
+        let ended7 = holds.end("pay-2", wentIn: true)
+        #expect(ended7 == false)
+    }
+
     @Test("память читается из UserDefaults один раз: дальше — из кэша (#674)")
     func memoryCached() throws {
         let defaults = try #require(UserDefaults(suiteName: "674-review-\(UUID())"))

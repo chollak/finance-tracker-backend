@@ -73,6 +73,8 @@ final class RecordsList {
     /// Which Apple Pay payments were looked at — an edit, «Ок» of «Проверить» (#657): a new payment leaves it. `nil` —
     /// none kept.
     @ObservationIgnored var reviewMemory: (any ReviewMemory)?
+    /// The marks of the edits of a payment running now (#679): a failed one takes back only a mark none of them kept.
+    @ObservationIgnored private var seenHolds = SeenMarkHolds()
 
     private let copy: OfflineCopy
     private let now: @Sendable () -> Date
@@ -478,8 +480,10 @@ final class RecordsList {
         }
     }
 
-    /// A quick chip went into the queue (#655): «Записано: Кофе · 25 000 сум» with «Отменить», over any delete's bar.
-    func written(_ capture: Capture) {
+    /// A quick chip or «Повторить» went into the queue (#655, #663): the list read again, so the record is on it when
+    /// the bar says «Записано: Кофе · 25 000 сум» with «Отменить» — over any delete's bar. One way for both (#679).
+    func wrote(_ capture: Capture) async {
+        await reload()
         bar.offerWritten(RecordsNotice.Written(clientId: capture.clientId, line: capture.record?.line ?? capture.text))
     }
 
@@ -494,8 +498,7 @@ final class RecordsList {
         guard let ready = repeated(id) else { return }
         do {
             let capture = try await copy.write(ready)
-            await reload()
-            written(capture)
+            await wrote(capture)
             feedback(.editSaved)
         } catch {
             bar.takeOver()
@@ -623,12 +626,12 @@ final class RecordsList {
         _ id: String, _ changes: [EditField: EditValue], seen: [EditField: EditValue] = [:]
     ) async throws(RecordsFailure) {
         // Before the copy changes, so Home's read for the change sees the payment looked at; taken back below should
-        // the edit not go: only an edit in the queue counts (#674)
-        let marked = markPaymentSeen(id)
+        // the edit not go: only an edit in the queue counts (#674) — another edit of it that went in keeps it (#679)
+        seenHolds.begin(id, placed: markPaymentSeen(id))
         do {
             try await copy.edit(id, changes, seen: seen)
         } catch {
-            if marked {
+            if seenHolds.end(id, wentIn: false) {
                 reviewMemory?.forget(id)
             }
             let failure = editFailure(error)
@@ -640,6 +643,7 @@ final class RecordsList {
             }
             throw failure
         }
+        _ = seenHolds.end(id, wentIn: true)
         await reload()
         feedback(.editSaved)
     }

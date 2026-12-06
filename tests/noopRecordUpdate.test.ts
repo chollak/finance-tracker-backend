@@ -209,8 +209,11 @@ describe('a PUT that changes nothing writes nothing (FT-248)', () => {
       expect(answer.status).toBe(200);
       expect(answer.body.data).toMatchObject({ id, needsReview: false });
       expect(answer.body.data).toEqual(await shownRecord(id));
-      expect(await rowOf(id)).toEqual({ ...before, needsReview: 0, sync_seq: expect.anything() });
-      expect((await rowOf(id)).updatedAt).toBe(BEFORE);
+      const after = await rowOf(id);
+      expect(after).toEqual({ ...before, needsReview: 0, sync_seq: expect.anything() });
+      expect(after.updatedAt).toBe(BEFORE);
+      // The phone's copy hears of the confirmation: the change number moves though updatedAt stays (#679)
+      expect(Number(after.sync_seq)).toBeGreaterThan(Number(before.sync_seq));
     });
 
     it('a later edit moves updatedAt as any edit does', async () => {

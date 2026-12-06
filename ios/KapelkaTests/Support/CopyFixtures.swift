@@ -67,6 +67,14 @@ enum CopyFixtures {
     static let usdRate = JSONValue.object(["effective": .object(["rateMinor": .number(1_260_000)])])
 }
 
+extension LocalStore {
+    /// Closes the file and removes its folder in one step of the actor (#679): no read between the two opens it again.
+    func closeAndRemove(_ folder: URL) {
+        removeFile()
+        try? FileManager.default.removeItem(at: folder)
+    }
+}
+
 /// A copy in its own temporary folder, removed with the harness.
 final class StoreHarness: Sendable {
     let folder: URL
@@ -77,8 +85,11 @@ final class StoreHarness: Sendable {
         store = LocalStore(fileURL: folder.appending(path: "store.sqlite"))
     }
 
+    // The store may outlive the harness — its properties go after this body, and a model may hold it longer — so the
+    // folder goes on the store's actor, after its file is closed: SQLite's file unlinked while open is «vnode unlinked
+    // while in use» in the log (#679). A run that ends first leaves the folder to the next one (`TestFolders.root`)
     deinit {
-        try? FileManager.default.removeItem(at: folder)
+        Task { [store, folder] in await store.closeAndRemove(folder) }
     }
 
     /// The copy with one record, its account and category, as after a first synchronisation.
