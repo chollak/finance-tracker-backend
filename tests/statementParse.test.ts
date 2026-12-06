@@ -291,4 +291,21 @@ describe('a Payme row by its own cells (#624 review)', () => {
     expect(operationsOf([row(2, { 5: 'перевод' })])[0].kind).toBe('purchase');
     expect(operationsOf([row(2, { 5: 'перевод', 8: '' })])[0].kind).toBe('card_transfer');
   });
+
+  it('a card-to-card transfer is a transfer, whatever the comment: «Перевод с карты» paid as «Оплата услуг…»', () => {
+    // The real Davr → TBC transfer of the second statement: the debit's comment names a payment
+    const [debit, credit] = operationsOf([
+      row(2, { 3: 'Перевод с карты', 5: 'перевод', 8: 'Оплата услуг на терминалах, интернет' }),
+      row(3, { 2: 'Поступление', 3: 'Перевод на карту', 5: 'перевод', 8: 'Перевод средств с карты' }),
+    ]);
+    expect([debit.kind, credit.kind]).toEqual(['card_transfer', 'card_transfer']);
+  });
+
+  it('the internet bank\'s «Списание со счёта» / «Получение платежа на счет» are transfers, not purchases', () => {
+    const [out, into] = operationsOf([
+      row(2, { 3: 'JSCB TBC Bank', 5: 'прочее', 8: 'Списание со счёта' }),
+      row(3, { 2: 'Поступление', 3: 'JSCB TBC Bank', 5: 'прочее', 8: 'Получение платежа на счет' }),
+    ]);
+    expect([out.kind, into.kind]).toEqual(['card_transfer', 'card_transfer']);
+  });
 });

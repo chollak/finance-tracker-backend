@@ -59,11 +59,16 @@ function directionOf(cells: CellValue[], columns: Columns, value: number): State
   return null;
 }
 
+/** «Перевод с карты» / «Перевод на карту» in «Имя поставщика»: Payme's name for a card-to-card transfer. */
+const TRANSFER_SUPPLIER = /^перевод (с|на) карт/;
+
 /**
  * The kind by «Комментарий к платежу» — what the payment was — and only then by «Категория»: «Покупка» in the category
- * «перевод» is a purchase.
+ * «перевод» is a purchase. A supplier «Перевод с карты» is a transfer first, whatever the comment: Payme writes
+ * «Оплата услуг на терминалах, …» for the debit of a card-to-card transfer.
  */
 function kindOf(cells: CellValue[], columns: Columns, direction: StatementDirection): StatementOperationKind {
+  if (TRANSFER_SUPPLIER.test(normalizeText(cellAt(cells, columns.supplier)))) return 'card_transfer';
   const named =
     kindOfWords(cellText(cellAt(cells, columns.comment))) ?? kindOfWords(cellText(cellAt(cells, columns.category)));
   if (named) return named;

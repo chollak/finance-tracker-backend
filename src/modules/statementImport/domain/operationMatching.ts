@@ -60,6 +60,11 @@ export interface Closeness {
    * the same amount, so it comes after every record of that day written after the operation.
    */
   writtenBefore?: boolean;
+  /**
+   * A record dated a day or more before the operation, past the window (#645): the bank dated the row by its posting —
+   * TBC and Payme post a card purchase 1–3 days after it. Comes after every other match.
+   */
+  postedLater?: boolean;
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -87,6 +92,19 @@ export function closenessOf(operation: OperationMoment, candidate: CandidateMome
   return null;
 }
 
+/**
+ * A record dated before the operation by 1 to `MATCH_WINDOW.postingDays` days, whenever it was written (#645): the
+ * purchase of that day the bank posted later, recorded by Apple Pay at the moment of the purchase or entered afterwards
+ * for its day. Only for what `closenessOf` does not find; the closer day goes first, then the closer moment of writing.
+ */
+export function postedLaterOf(operation: OperationMoment, candidate: CandidateMoment): Closeness | null {
+  const daysBefore = daysBetween(operation.day, candidate.date.slice(0, 10));
+  if (!(daysBefore >= 1 && daysBefore <= MATCH_WINDOW.postingDays)) return null;
+  const written = candidate.createdAt ? Date.parse(candidate.createdAt) : NaN;
+  const writtenGap = Number.isNaN(written) ? DAY_MS - 1 : Math.min(Math.abs(written - operation.ms), DAY_MS - 1);
+  return { by: 'day', gapMs: (daysBefore - 1) * DAY_MS + writtenGap, postedLater: true };
+}
+
 export interface Edge {
   /** Index of the operation in the list. */
   operation: number;
@@ -101,13 +119,14 @@ export interface Edge {
  * Pairs operations and candidates, closest first: the closer amount before any other (#643), then a match by time before any by day, by day a record written after the
  * operation before one written before it, a smaller gap before a larger. Each operation and each candidate is taken
  * once, so two equal purchases each find their own record, and two purchases with one record leave the farther one
- * unmatched. At an equal gap the operation with fewer candidates goes first — it has nowhere else to go (a purchase
+ * unmatched. A match by posting (#645) comes after all of them. At an equal gap the operation with fewer candidates goes first — it has nowhere else to go (a purchase
  * at 23:50 and one at 00:20 both 15 minutes from the record of 00:05, only the first has another record); then the
  * earlier operation, then the smaller key.
  */
 export function assignClosest(edges: readonly Edge[]): Map<number, Edge> {
   const choices = new Map<number, number>();
-  for (const edge of edges) choices.set(edge.operation, (choices.get(edge.operation) ?? 0) + 1);
+  // A record of an earlier day by its posting (#645) is the last resort, not another place to go
+  for (const edge of edges) choices.set(edge.operation, (choices.get(edge.operation) ?? 0) + (edge.closeness.postedLater ? 0 : 1));
   const ordered = [...edges].sort((a, b) =>
     (a.amountGapMinor ?? 0) - (b.amountGapMinor ?? 0)
     || rank(a) - rank(b)
@@ -125,4 +144,5 @@ export function assignClosest(edges: readonly Edge[]): Map<number, Edge> {
   return assigned;
 }
 
-const rank = (edge: Edge) => (edge.closeness.by === 'time' ? 0 : edge.closeness.writtenBefore ? 2 : 1);
+const rank = (edge: Edge) =>
+  edge.closeness.by === 'time' ? 0 : edge.closeness.postedLater ? 3 : edge.closeness.writtenBefore ? 2 : 1;

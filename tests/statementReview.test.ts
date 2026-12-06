@@ -137,17 +137,77 @@ describe('reviewStatement (#625)', () => {
         expect(review.already[0]?.match.by).toBe('time');
       });
 
-      it('not a second earlier', () => {
+      it('not a second earlier: then only as the posting of the day before (#645)', () => {
         const review = reviewStatement({ operations: [early()], cards: CARDS }, data({ records: [dayBefore('2026-11-21T23:54:59+05:00')] }));
-        expect(review.already).toEqual([]);
+        expect(review.already[0]?.match.by).toBe('day');
       });
 
-      it('never a record two days away, whenever it was written', () => {
+      it('never a record dated two days after the operation, whenever it was written', () => {
         const review = reviewStatement(
           { operations: [op()], cards: CARDS },
-          data({ records: [record('r1', { date: '2026-11-19', createdAt: at('2026-11-21T10:01:00+05:00') })] })
+          data({ records: [record('r1', { date: '2026-11-23', createdAt: at('2026-11-21T10:01:00+05:00') })] })
         );
         expect(review.already).toEqual([]);
+      });
+    });
+
+    describe('a row the bank dated by its posting (#645)', () => {
+      // The purchase on the 21st at 10:00, posted by TBC (or Payme) on the 23rd just after midnight
+      const posted = () => op({ occurredAt: '2026-11-23T00:16:00+05:00' });
+
+      it('finds the Apple Pay record of the purchase two days before the posting', () => {
+        expect(MATCH_WINDOW.postingDays).toBe(3);
+        const review = reviewStatement({ operations: [posted()], cards: CARDS }, data({ records: [record('r1')] }));
+        expect(review.already[0]?.match).toEqual({ kind: 'record', id: 'r1', source: 'apple_pay', by: 'day' });
+        expect(review.new).toEqual([]);
+      });
+
+      it('finds a record entered later for the day of the purchase (backdated)', () => {
+        const backdated = record('r1', { source: 'telegram', createdAt: at('2026-11-25T19:00:00+05:00') });
+        const review = reviewStatement({ operations: [posted()], cards: CARDS }, data({ records: [backdated] }));
+        expect(review.already[0]?.match.id).toBe('r1');
+      });
+
+      it('up to three days before the posting, not four', () => {
+        const at3 = record('r1', { date: '2026-11-20', createdAt: at('2026-11-20T10:01:00+05:00') });
+        const at4 = record('r1', { date: '2026-11-19', createdAt: at('2026-11-19T10:01:00+05:00') });
+        expect(reviewStatement({ operations: [posted()], cards: CARDS }, data({ records: [at3] })).already).toHaveLength(1);
+        expect(reviewStatement({ operations: [posted()], cards: CARDS }, data({ records: [at4] })).already).toEqual([]);
+      });
+
+      it('two equal purchases at one shop on days further apart than the posting are not glued', () => {
+        const review = reviewStatement(
+          { operations: [op({ occurredAt: '2026-11-28T18:00:00+05:00' })], cards: CARDS },
+          data({ records: [record('r1', { date: '2026-11-21' })] })
+        );
+        expect(review.already).toEqual([]);
+        expect(review.new).toHaveLength(1);
+      });
+
+      it('a record of the same day goes to its own row first: the posting of an earlier purchase does not take it', () => {
+        // Payme shows the ride of 08:32 on the 22nd at once, and the posting of a ride of the 21st after midnight
+        const ride = op({ occurredAt: '2026-11-22T08:32:00+05:00', amountMinor: 250000, merchant: 'METRO' });
+        const posting = op({ occurredAt: '2026-11-22T00:16:00+05:00', amountMinor: 250000, merchant: 'METRO' });
+        const records = [
+          record('r-today', { amountMinor: 250000, date: '2026-11-22', createdAt: at('2026-11-22T08:32:10+05:00') }),
+          record('r-yesterday', { amountMinor: 250000, date: '2026-11-21', createdAt: at('2026-11-21T18:48:10+05:00') }),
+        ];
+        const review = reviewStatement({ operations: [ride, posting], cards: CARDS }, data({ records }));
+        expect(review.already.map(item => [item.operation.externalId, item.match.id])).toEqual([
+          [ride.externalId, 'r-today'],
+          [posting.externalId, 'r-yesterday'],
+        ]);
+      });
+
+      it('one record and two rows: the record goes to the row of its day, the posting is new', () => {
+        const ride = op({ occurredAt: '2026-11-22T08:32:00+05:00' });
+        const posting = op({ occurredAt: '2026-11-23T00:16:00+05:00' });
+        const review = reviewStatement(
+          { operations: [posting, ride], cards: CARDS },
+          data({ records: [record('r1', { date: '2026-11-22', createdAt: at('2026-11-22T08:32:10+05:00') })] })
+        );
+        expect(review.already.map(item => item.operation.externalId)).toEqual([ride.externalId]);
+        expect(review.new.map(item => item.operation.externalId)).toEqual([posting.externalId]);
       });
     });
 
