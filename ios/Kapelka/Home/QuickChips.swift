@@ -22,7 +22,7 @@ enum FrequentRecords {
     static let limit = 6
 
     /// The server's semantic types: anything else on an expense counts as `expense` (`normalizeSemanticType`).
-    private static let semanticTypes: Set<String> = [
+    static let semanticTypes: Set<String> = [
         "expense", "income", "own_transfer", "saving_deposit", "debt", "reimbursement", "cash_withdrawal", "group_payment",
     ]
 

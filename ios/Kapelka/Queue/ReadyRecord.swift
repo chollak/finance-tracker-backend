@@ -1,7 +1,7 @@
 import Foundation
 
-/// A record the phone sends ready (#655): a quick chip of a frequent expense. Every field is the user's choice from the
-/// copy, so it goes out as fields to `POST /api/quick-capture/record` and is written exactly as it came — never as a
+/// A record the phone sends ready (#655): a quick chip of a frequent expense, «Повторить» of a record (#663). Every
+/// field is the user's choice from the copy, so it goes out as fields to `POST /api/quick-capture/record` and is written exactly as it came — never as a
 /// phrase to parse. It waits in the queue with the phrases and payments, with their `clientId` repeats.
 struct ReadyRecord: Codable, Equatable, Sendable {
     let amountMinor: Int
@@ -15,10 +15,13 @@ struct ReadyRecord: Codable, Equatable, Sendable {
     let accountId: String?
     /// The category's name when it was tapped: the line of the queue's rows and the bar say it without the copy.
     let categoryName: String
+    /// The merchant of the record «Повторить» repeats (#663): «KORZINKA 24» of an Apple Pay payment. A chip has none;
+    /// a capture queued before #663 reads without it.
+    var merchant: String? = nil
 
-    /// «Кофе · 25 000 сум»: the note, or the category without one, and the amount without a sign.
+    /// «Кофе · 25 000 сум»: the note, else the merchant, else the category, and the amount without a sign.
     var line: String {
-        let name = note.isEmpty ? categoryName : note
+        let name = !note.isEmpty ? note : merchant ?? categoryName
         return "\(name) · \(MoneyText.format(minor: amountMinor, currency: currency))"
     }
 }
@@ -70,7 +73,7 @@ enum ReadyRecordsOverlay {
             return CopyRecord(
                 id: CopyRecord.queuedId(capture.clientId), amountMinor: record.amountMinor, type: record.type,
                 semanticType: record.type.rawValue, needsReview: false, description: record.note,
-                date: TashkentDay.of(capture.capturedAt), merchant: nil, categoryId: record.categoryId,
+                date: TashkentDay.of(capture.capturedAt), merchant: record.merchant, categoryId: record.categoryId,
                 accountId: record.accountId, currency: record.currency, source: "ios_shortcut",
                 clientId: capture.clientId.uuidString.lowercased(), isArchived: false, createdAt: moment,
                 updatedAt: moment, deletedAt: nil, seq: 0

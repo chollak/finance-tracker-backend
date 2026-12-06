@@ -25,6 +25,8 @@ export interface ReviewItem {
   categoryId: string | null;
   /** The category is a guess (`assumptions`: no word of the record names it, FT-138), not confirmed yet. */
   guessed: boolean;
+  /** «?»: the record waits for a check («Проверить»); a category chosen or confirmed here answers it (#676). */
+  needsReview: boolean;
   accountId: string | null;
   date: LocalDate;
   /** «45» read as 45 000: what was written and the amount it became. */
@@ -83,6 +85,7 @@ function toItem(record: CapturedTransaction, categories: readonly Category[]): R
     note: (record.description ?? record.merchant ?? '').trim(),
     categoryId,
     guessed: record.assumptions?.some((assumption) => assumption.kind === 'category') ?? false,
+    needsReview: record.needsReview,
     accountId: record.accountId ?? null,
     date: record.date.slice(0, 10),
     thousands: thousands ? { written: thousands.written, amountMinor: Math.round(thousands.amount * 100) } : null,
@@ -142,9 +145,17 @@ export function findItem(session: ReviewSession, id: string): ReviewItem | undef
   return session.items.find((item) => item.id === id);
 }
 
-/** A press in the category picker: the guessed category confirms it, another one changes it. */
+/**
+ * A press in the category picker: the guessed category confirms it, another one changes it. Either answers «?»,
+ * which goes in the same patch (#676, as the iOS app); the same category of a record that was no guess answers nothing.
+ */
 export function chooseCategory(session: ReviewSession, id: string, categoryId: string): ReviewChange {
-  return { session: update(session, id, (item) => ({ ...item, categoryId, guessed: false })), patch: { categoryId } };
+  const item = findItem(session, id);
+  const answers = !!item?.needsReview && (item.guessed || item.categoryId !== categoryId);
+  return {
+    session: update(session, id, (current) => ({ ...current, categoryId, guessed: false, ...(answers ? { needsReview: false } : {}) })),
+    patch: answers ? { categoryId, needsReview: false } : { categoryId },
+  };
 }
 
 /**

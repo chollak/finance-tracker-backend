@@ -5,6 +5,7 @@ import { wholeSumMinor } from '../../../../shared/domain/money/money';
 import { isRecordCurrency } from '../../../transaction/domain/recordSource';
 import { isClientId } from '../../../transaction/domain/clientId';
 import { parseCapturedAt } from '../../domain/capturedAt';
+import { paymentName } from '../../domain/paymentCapture';
 import { READY_RECORD_LIMITS, ReadyRecordCaptureRequest } from '../../domain/quickCaptureTypes';
 
 /** The fields of a ready record the body carries; who it is for comes from the auth middleware. */
@@ -21,7 +22,7 @@ function isId(value: unknown): value is string {
 
 /**
  * Reads a ready record from the body of `POST /api/quick-capture/record` (#655), in the order the contract lists the
- * errors: amountMinor, currency, type, categoryId, note, accountId, clientId, capturedAt. The limits of `capturedAt`
+ * errors: amountMinor, currency, type, categoryId, note, merchant, accountId, clientId, capturedAt. The limits of `capturedAt`
  * are checked by the service, after a repeat is answered (FT-175).
  */
 export function readReadyRecord(body: Record<string, unknown>): Result<ReadyRecordFields, ValidationError> {
@@ -47,6 +48,12 @@ export function readReadyRecord(body: Record<string, unknown>): Result<ReadyReco
     return refused(`note must be a string of up to ${READY_RECORD_LIMITS.note} characters`, 'note');
   }
 
+  const merchant = body.merchant === undefined || body.merchant === null ? undefined : body.merchant;
+  if (merchant !== undefined && (typeof merchant !== 'string' || merchant.length > READY_RECORD_LIMITS.merchant)) {
+    return refused(`merchant must be a string of up to ${READY_RECORD_LIMITS.merchant} characters`, 'merchant');
+  }
+  const tidyMerchant = paymentName(merchant);
+
   const accountId = body.accountId === undefined || body.accountId === null ? undefined : body.accountId;
   if (accountId !== undefined && !isId(accountId)) {
     return refused(`accountId must be a string of up to ${READY_RECORD_LIMITS.id} characters`, 'accountId');
@@ -69,6 +76,7 @@ export function readReadyRecord(body: Record<string, unknown>): Result<ReadyReco
     categoryId,
     note: note.replace(/\s+/g, ' ').trim(),
     clientId,
+    ...(tidyMerchant ? { merchant: tidyMerchant } : {}),
     ...(accountId ? { accountId } : {}),
     ...(capturedAt ? { capturedAt } : {}),
   });

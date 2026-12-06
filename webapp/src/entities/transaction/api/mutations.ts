@@ -103,15 +103,16 @@ export async function restoreTransaction(queryClient: QueryClient, { id, userId 
 /**
  * A change of a saved record, as `PUT /api/transactions/:id` takes it (docs/pastel/api.md): one field, or the
  * fields that move together — an account with its currency, a type with a category of that type and its
- * meaning (the record sheet's «Расход / Доход», FT-115).
+ * meaning (the record sheet's «Расход / Доход», FT-115). A category chosen by hand takes «?» off in the same
+ * request (`needsReview: false`, #676, as the iOS app since #657); «Отменить» of it puts «?» back.
  */
 export type TransactionPatch =
-  | { categoryId: string }
+  | { categoryId: string; needsReview?: boolean }
   | { accountId: string; currency: 'UZS' | 'USD' }
   | { date: string }
   | { amountMinor: number }
   | { description: string }
-  | { type: 'income' | 'expense'; categoryId: string; semanticType: 'income' | 'expense' };
+  | { type: 'income' | 'expense'; categoryId: string; semanticType: 'income' | 'expense'; needsReview?: false };
 
 /**
  * Changes a saved record at once (the AI review of FT-114, the record sheet of FT-115) and refreshes what shows
