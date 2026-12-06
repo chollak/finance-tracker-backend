@@ -54,6 +54,7 @@ import {
   corsHeaders,
   securityHeaders
 } from './middleware/errorMiddleware';
+import { requestIdMiddleware } from './middleware/requestIdMiddleware';
 import { getTelegramBotStatus } from '../../messaging/telegram/telegramBot';
 import { createHealthHandler } from './routes/healthRoutes';
 
@@ -74,7 +75,8 @@ export function buildServer(
 ) {
   const router = Router();
   
-  // Apply middleware in correct order
+  // Apply middleware in correct order. The request's id first: every line below carries it (#701)
+  router.use(requestIdMiddleware);
   router.use(requestLogger);
   router.use(securityHeaders);
   router.use(corsHeaders);

@@ -29,7 +29,8 @@ import { allowedUsersOnly } from './middleware/allowedUsersOnly';
 import { chatQueue, UPDATE_LIMIT_MS } from './middleware/chatQueue';
 import { isChatClosed } from './utils/chatClosed';
 import { RU } from './i18n/ru';
-import { createLogger, LogCategory } from '../../../shared/infrastructure/logging';
+import { createLogger, LogCategory, runWithRequestContext } from '../../../shared/infrastructure/logging';
+import { startAdminAlerts } from './adminAlertsSetup';
 
 const logger = createLogger(LogCategory.TELEGRAM);
 
@@ -208,7 +209,13 @@ export function startTelegramBot(
     const downloadsDir = path.resolve(AppConfig.DOWNLOADS_PATH);
     fs.mkdirSync(downloadsDir, { recursive: true });
 
+    // Errors of the journal to the admins in Telegram (#702): sent by this bot, whether it polls or not
+    startAdminAlerts(bot.telegram);
+
     // ===== MIDDLEWARE =====
+
+    // The update's id on every journal line written while it is handled (#701): `tg-<update_id>`
+    bot.use((ctx, next) => runWithRequestContext({ requestId: `tg-${ctx.update.update_id}` }, next));
 
     // Closed access (FT-153): first of all, so someone not in ALLOWED_TELEGRAM_IDS reaches nothing below
     bot.use(allowedUsersOnly(AppConfig.TELEGRAM_ACCESS));
@@ -269,9 +276,11 @@ export function startTelegramBot(
         return;
       }
 
+      // bot.catch runs outside the update's context: its id is named here (#701)
       logger.error('Telegram bot error', err instanceof Error ? err : new Error(String(err)), {
         userId: ctx?.from?.id,
         updateType: ctx?.updateType,
+        requestId: ctx?.update?.update_id !== undefined ? `tg-${ctx.update.update_id}` : undefined,
       });
 
       // Try to send error message to user — not to a chat that refuses the bot's messages: one more 403 (#309)

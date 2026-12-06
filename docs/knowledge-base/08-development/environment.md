@@ -25,6 +25,9 @@ Required environment variables in `.env` file:
 - **Production Domain:** `https://sapaev.uz` (owned by Shukur but not an active deployment target as of 2026-08-13)
 
 **Logging:**
+- `ADMIN_ALERTS` - optional; `off` turns off the Telegram alerts of `error` lines to `ADMIN_TELEGRAM_IDS` (#702). On whenever there are admins (never under Jest). One kind of error once an hour, its repeats counted into the next alert; 20 alerts an hour at most
+- `ERROR_TRACKING_DSN` - optional; the DSN of a Sentry-compatible error tracker (Better Stack Errors, #704). Empty — no tracker. A secret: only its name goes into the repository
+- `KAPELKA_RELEASE` - optional; the release the tracker names; without it the short commit of the running copy
 - `LOG_LEVEL` - Log level: `error`, `warn`, `info`, `debug`; without it `info` in production and `debug` elsewhere. Read from the env file too: it is loaded before the logger is created (FT-165)
 
 The application validates these on startup and will exit with descriptive errors if required variables are missing.

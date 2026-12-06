@@ -11,12 +11,27 @@ import { createLogger, LogCategory } from './shared/infrastructure/logging';
 import { registerLoggerFactory } from './shared/application/logging';
 import { BOT_STOP_GRACE_MS, closeHttpServer, createGracefulShutdown } from './delivery/runtime/gracefulShutdown';
 import { createBotFailureHandler } from './delivery/runtime/botFailurePolicy';
+import { flushErrorTracking, startErrorTracking } from './shared/infrastructure/observability/errorTracking';
 
 // Register infrastructure logger for application layer use
 // This is the composition root - where we wire up dependencies
 registerLoggerFactory(createLogger);
 
 const logger = createLogger(LogCategory.SYSTEM);
+
+// Errors with their stack to the error tracker (#704); nothing without ERROR_TRACKING_DSN
+if (startErrorTracking()) logger.info('Error tracking on');
+
+/**
+ * A crash is an `error` line first (#702, #704): it reaches the journal, the admins' alert and the tracker. Then the
+ * process exits 1 as Node would, after a moment for the alert and the tracker to send — systemd starts it again.
+ */
+function exitOnCrash(kind: 'uncaughtException' | 'unhandledRejection', reason: unknown): void {
+  logger.error(`Process crashed: ${kind}`, reason instanceof Error ? reason : new Error(String(reason)));
+  void flushErrorTracking(2000).finally(() => setTimeout(() => process.exit(1), 500));
+}
+process.on('uncaughtException', error => exitOnCrash('uncaughtException', error));
+process.on('unhandledRejection', reason => exitOnCrash('unhandledRejection', reason));
 
 // Environment validation function
 function validateEnv(): void {
