@@ -94,3 +94,63 @@ struct AnalyticsSubcategoryTests {
         #expect(book.copyCategories["wife"]?.name == "Жена")
     }
 }
+
+@Suite("Настройки «Категории» (#714)")
+@MainActor
+struct CategoriesModelTests {
+    private static func category(_ id: String, _ name: String, parent: String? = nil, order: Int, hidden: Bool = false,
+                                 type: Record.Kind = .expense) -> CopyCategory {
+        CopyCategory(id: id, type: type, name: name, color: "rose", isHidden: hidden, isOther: false, sortOrder: order,
+                     presetKey: nil, seq: 5, parentId: parent)
+    }
+
+    @Test("тело PATCH: только изменённое; вынести наверх — parentId: null")
+    func changeBody() throws {
+        let out = CategoryChange(parent: .some(nil))
+        #expect(String(decoding: out.body, as: UTF8.self) == #"{"parentId":null}"#)
+        let both = CategoryChange(name: "Жена", isHidden: true, parent: .some("family"))
+        #expect(String(decoding: both.body, as: UTF8.self) == #"{"isHidden":true,"name":"Жена","parentId":"family"}"#)
+        #expect(CategoryChange().isEmpty)
+    }
+
+    @Test("список типа — с подкатегориями под родителем; принятая правка видна сразу, отказ — словами")
+    func model() async throws {
+        let stored = [
+            Self.category("family", "Семья", order: 20),
+            Self.category("food", "Продукты", order: 10),
+            Self.category("wife", "Жена", parent: "family", order: 30),
+            Self.category("salary", "Зарплата", order: 10, type: .income),
+        ]
+        var answers: [Result<CopyCategory, RecordsFailure>] = [
+            .success(CopyCategory(id: "wife", type: .expense, name: "Супруга", color: "rose", isHidden: false,
+                                  isOther: false, sortOrder: 30, presetKey: nil, seq: 0, parentId: nil)),
+            .failure(.refused),
+        ]
+        var sent: [(String, CategoryChange)] = []
+        let model = CategoriesModel(
+            read: { stored },
+            change: { id, change in
+                sent.append((id, change))
+                return answers.removeFirst()
+            },
+            add: { _ in .failure(.refused) }
+        )
+        await model.load()
+        #expect(model.rows.map(\.id) == ["food", "family", "wife"])
+        #expect(model.hasChildren("family"))
+        #expect(model.parents(for: "wife").map(\.id) == ["food", "family"])
+
+        #expect(await model.apply("wife", CategoryChange(name: "Супруга", parent: .some(nil))))
+        #expect(sent.first?.0 == "wife")
+        #expect(model.category("wife")?.name == "Супруга")
+        #expect(model.rows.map(\.id) == ["food", "family", "wife"])
+        #expect(model.rows.last?.isChild == false)
+
+        // The copy has not caught up yet: the change made here stays
+        await model.load()
+        #expect(model.category("wife")?.name == "Супруга")
+
+        #expect(!(await model.apply("food", CategoryChange(name: "Семья"))))
+        #expect(model.problem != nil)
+    }
+}

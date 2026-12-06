@@ -86,7 +86,7 @@ struct NewCategory: Encodable, Equatable, Sendable {
     }
 }
 
-/// The category `POST /api/categories` answers with; it reaches the copy with the next synchronisation.
+/// The category `POST` and `PATCH /api/categories` answer with; it reaches the copy with the next synchronisation.
 struct AddedCategory: Decodable, Sendable {
     let id: String
     let type: Record.Kind
@@ -94,11 +94,14 @@ struct AddedCategory: Decodable, Sendable {
     let color: String
     let sortOrder: Int?
     let parentId: String?
+    let isHidden: Bool?
+    let isOther: Bool?
+    let presetKey: String?
 
     var copy: CopyCategory {
         CopyCategory(
-            id: id, type: type, name: name, color: color, isHidden: false, isOther: false, sortOrder: sortOrder ?? 0,
-            presetKey: nil, seq: 0, parentId: parentId
+            id: id, type: type, name: name, color: color, isHidden: isHidden ?? false, isOther: isOther ?? false,
+            sortOrder: sortOrder ?? 0, presetKey: presetKey, seq: 0, parentId: parentId
         )
     }
 }
@@ -106,3 +109,6 @@ struct AddedCategory: Decodable, Sendable {
 /// How a screen adds a category (#711): `AppModel.addCategory`, set once at the root; `nil` in previews and the tests
 /// of a screen alone — then «Новая категория» is not offered.
 typealias CategoryAdder = @MainActor (NewCategory) async -> Result<CopyCategory, RecordsFailure>
+
+/// How «Категории» of the settings changes one (#714): `AppModel.changeCategory`.
+typealias CategoryChanger = @MainActor (_ id: String, CategoryChange) async -> Result<CopyCategory, RecordsFailure>

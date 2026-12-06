@@ -67,8 +67,24 @@ struct HomeReviewTests {
         #expect(Self.review([Self.payment("p")], seen: none).caption == "Новые оплаты Apple Pay")
         #expect(
             Self.review([CopyFixtures.record("u", seq: 0, needsReview: true)], seen: none).caption
-                == "Записи под вопросом: проверьте категорию"
+                == "Записи под вопросом"
         )
+    }
+
+    @Test("причина в строке: оплата с «!» — счёт выбран сам, фраза — не уверен в разборе, новая оплата — просто новая (#715)")
+    func reasons() {
+        var guessed = Self.payment("pay-guessed")
+        guessed.needsReview = true
+        let review = Self.review(
+            [guessed, Self.payment("pay-new"), CopyFixtures.record("phrase", seq: 0, needsReview: true)],
+            seen: ReviewSeen(owner: "1", since: 0, ids: [])
+        )
+        #expect(review.reasons == ["pay-guessed": .accountGuessed, "pay-new": .newPayment, "phrase": .unsure])
+        #expect(review.hasGuessedAccounts)
+        #expect(HomeReview.Reason.accountGuessed.text == "Счёт выбран сам: карта не связана со счётом")
+        let left = review.without(["pay-guessed"])
+        #expect(left.reasons == ["pay-new": .newPayment, "phrase": .unsure])
+        #expect(!left.hasGuessedAccounts)
     }
 
     @Test("строка «Ок» уходит сразу, пустой день — с ней")

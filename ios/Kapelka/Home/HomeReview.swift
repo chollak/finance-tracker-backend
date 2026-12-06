@@ -10,8 +10,33 @@ struct HomeReview: Equatable, Sendable {
     let count: Int
     /// «Новые оплаты Apple Pay и записи под вопросом».
     let caption: String
+    /// Why each row is here, by record id (#715): the «!» alone did not say it.
+    var reasons: [String: Reason] = [:]
+
+    /// Why a record is in «Проверить».
+    enum Reason: Equatable, Sendable {
+        /// An Apple Pay payment under «!»: its card has no account on this phone, so the server took the default one.
+        case accountGuessed
+        /// «!» of a phrase: the parse was unsure — the category, the amount or the account.
+        case unsure
+        /// A new Apple Pay payment, nothing doubtful: one look.
+        case newPayment
+
+        var text: String {
+            switch self {
+            case .accountGuessed: "Счёт выбран сам: карта не связана со счётом"
+            case .unsure: "Не уверен в разборе: проверьте категорию и сумму"
+            case .newPayment: "Новая оплата Apple Pay"
+            }
+        }
+
+        var isQuestion: Bool { self != .newPayment }
+    }
 
     static let empty = HomeReview(days: [], count: 0, caption: "")
+
+    /// Some payment is here because its card has no account (#715): the screen offers to link the cards.
+    var hasGuessedAccounts: Bool { reasons.values.contains(.accountGuessed) }
 
     var isEmpty: Bool { count == 0 }
 
@@ -39,13 +64,17 @@ struct HomeReview: Equatable, Sendable {
     ) -> HomeReview {
         let newSince = max(seen.since, Int(now.timeIntervalSince1970 - paymentWindow))
         var found: [CopyRecord] = []
+        var reasons: [String: Reason] = [:]
         var payments = 0
         var unsure = 0
         for record in records where record.isShownInHistory {
             if record.needsReview {
                 unsure += 1
+                // A payment's «!» is the account (`recordPayment`: `reviewUnlessNamed`); its category is the merchant's
+                reasons[record.id] = record.source == applePay ? .accountGuessed : .unsure
             } else if isNewPayment(record, since: newSince, seen: seen) {
                 payments += 1
+                reasons[record.id] = .newPayment
             } else {
                 continue
             }
@@ -61,7 +90,8 @@ struct HomeReview: Equatable, Sendable {
         return HomeReview(
             days: RecordDays.grouped(items, now: now, calendar: calendar, lastDayComplete: true, usdRateMinor: nil),
             count: found.count,
-            caption: caption(payments: payments, unsure: unsure)
+            caption: caption(payments: payments, unsure: unsure),
+            reasons: reasons
         )
     }
 
@@ -73,7 +103,9 @@ struct HomeReview: Equatable, Sendable {
             return rows.isEmpty ? nil : RecordDay(id: day.id, title: day.title, total: nil, rows: rows)
         }
         let count = days.reduce(0) { $0 + $1.rows.count }
-        return count == 0 ? .empty : HomeReview(days: days, count: count, caption: caption)
+        return count == 0 ? .empty : HomeReview(
+            days: days, count: count, caption: caption, reasons: reasons.filter { !ids.contains($0.key) }
+        )
     }
 
     private static func isNewPayment(_ record: CopyRecord, since: Int, seen: ReviewSeen) -> Bool {
@@ -86,7 +118,7 @@ struct HomeReview: Equatable, Sendable {
         switch (payments > 0, unsure > 0) {
         case (true, true): "Новые оплаты Apple Pay и записи под вопросом"
         case (true, false): "Новые оплаты Apple Pay"
-        default: "Записи под вопросом: проверьте категорию"
+        default: "Записи под вопросом"
         }
     }
 }

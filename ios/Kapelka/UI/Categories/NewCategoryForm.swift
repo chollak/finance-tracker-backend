@@ -52,7 +52,7 @@ struct NewCategoryForm: View {
                 Text("Внутри категории")
                     .font(.footnote.weight(.bold))
                     .foregroundStyle(PastelColor.muted.color)
-                FlowChips(items: [nil] + parents.map(Optional.some), selected: parentId) { parent in
+                ParentChips(items: [nil] + parents.map(Optional.some), selected: parentId) { parent in
                     parentId = parent?.id
                 }
             }
@@ -94,39 +94,6 @@ struct NewCategoryForm: View {
             switch result {
             case let .success(added): done(added)
             case let .failure(failure): problem = "Не добавил: \(failure.reason)"
-            }
-        }
-    }
-}
-
-/// The parents as pills that wrap: «Нет» first.
-private struct FlowChips: View {
-    let items: [CopyCategory?]
-    let selected: String?
-    let pick: (CopyCategory?) -> Void
-
-    var body: some View {
-        WrapLayout(spacing: 8) {
-            ForEach(items, id: \.?.id) { item in
-                let chosen = item?.id == selected
-                Button {
-                    pick(item)
-                } label: {
-                    Text(item?.name ?? "Нет")
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle((item == nil ? PastelColor.ink : PastelColor.pastelInk).color)
-                        .padding(.horizontal, 16)
-                        .frame(minHeight: 44)
-                        .background(
-                            item.map { PastelColor.pastel($0.color).color } ?? PastelColor.card.color,
-                            in: Capsule()
-                        )
-                        .overlay {
-                            if chosen { Capsule().strokeBorder(PastelColor.ink.color, lineWidth: 2) }
-                        }
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(chosen ? .isSelected : [])
             }
         }
     }

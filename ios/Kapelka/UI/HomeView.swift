@@ -31,7 +31,8 @@ struct HomeView: View {
             records: model.records,
             openAnalytics: openAnalytics,
             confirmReview: { id in await homeModel().confirmReview(id, by: model.records.confirmReview) },
-            balanceChecks: balanceChecks
+            balanceChecks: balanceChecks,
+            unlinkedCards: model.cards.filter { $0.isUnlinked }.map(\.card)
         )
         .sheet(item: model.records.cardBinding(.home)) { RecordCardSheet(card: $0) }
         .onAppear {
@@ -71,6 +72,8 @@ struct HomeScreen: View {
     var confirmReview: ((String) async -> Void)?
     /// «Сверить остаток» from the balance card (#670); none in the screenshots of the boards of Home.
     var balanceChecks: BalanceChecks?
+    /// Wallet cards with no account (#715): named over «Проверить».
+    var unlinkedCards: [String] = []
 
     @State private var showsReview = false
     @State private var checking: BalanceCorrection?
@@ -130,7 +133,10 @@ struct HomeScreen: View {
             }
             // Here, not on the card: the list stays open with «Всё проверено» after the last «Ок»
             .navigationDestination(isPresented: $showsReview) {
-                HomeReviewScreen(review: summary.review, records: records, confirm: confirmReview)
+                HomeReviewScreen(
+                    review: summary.review, records: records, confirm: confirmReview, unlinkedCards: unlinkedCards,
+                    openSettings: confirmReview == nil ? nil : openSettings
+                )
             }
         }
     }

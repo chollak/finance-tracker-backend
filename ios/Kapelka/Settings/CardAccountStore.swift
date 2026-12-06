@@ -4,6 +4,13 @@ import Foundation
 /// names none: one automation serves several cards, so its own «Валюта» cannot tell a dollar card from a сум one.
 struct CardAccount: Codable, Equatable, Identifiable, Sendable {
     let card: String
+
+    /// No account goes with its payments (#715): none chosen, or a hidden one — the server takes the default one and
+    /// puts «!» on the payment.
+    var isUnlinked: Bool {
+        account.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isAccountHidden
+    }
+
     /// The account's name: what goes to the server as `accountName`.
     var account: String
     /// The id of the account chosen from the server's list (#415): by it a rename on the server is seen. `nil` for a
