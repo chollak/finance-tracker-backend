@@ -69,6 +69,8 @@ export class AppConfig {
   // A request OpenAI does not answer ends here, not after the SDK's 10 minutes × 3 attempts (FT-145).
   // A phrase is read in a few seconds and a short voice too, so 20 s is a stuck request
   static readonly OPENAI_TIMEOUT_MS = intFromEnv(process.env.OPENAI_TIMEOUT_MS, 20_000, 1, MAX_TIMER_MS);
+  // AI readings a day for one person (#770): phrases, voices, payment merchants, questions. 0 turns the limit off
+  static readonly AI_DAILY_LIMIT = intFromEnv(process.env.AI_DAILY_LIMIT, 100, 0, 1_000_000);
   // Text only: a voice upload is not retried (the SDK would resend the stream it already read)
   static readonly OPENAI_MAX_RETRIES = intFromEnv(process.env.OPENAI_MAX_RETRIES, 1, 0, 5);
 

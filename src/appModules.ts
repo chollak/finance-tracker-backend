@@ -1,6 +1,8 @@
 import { AppConfig } from './shared/infrastructure/config/appConfig';
 import { TransactionModule } from './modules/transaction/transactionModule';
 import { OpenAITranscriptionService } from './modules/voiceProcessing/infrastructure/openAITranscriptionService';
+import { DailyLimitedAi } from './modules/voiceProcessing/infrastructure/dailyLimitedAi';
+import { AiDailyAllowance } from './shared/domain/ai/aiDailyLimit';
 import { VoiceProcessingModule } from './modules/voiceProcessing/voiceProcessingModule';
 import { QuickCaptureModule } from './modules/quickCapture/quickCaptureModule';
 import { DebtModule } from './modules/debt/debtModule';
@@ -61,7 +63,10 @@ export function createModules() {
   // What is left of debts (#265): the frozen capture path still takes CreateDebtUseCase until #266
   const debtModule = DebtModule.create(transactionModule);
 
-  const openAIService = new OpenAITranscriptionService(AppConfig.OPENAI_API_KEY);
+  // Each person's AI readings a day are limited (#770): one person cannot spend the OpenAI key
+  const openAIService = new DailyLimitedAi(
+    new OpenAITranscriptionService(AppConfig.OPENAI_API_KEY), new AiDailyAllowance(AppConfig.AI_DAILY_LIMIT)
+  );
   // «Спросить Kapelka» (roadmap №9): the AI answers a question from the facts the server counts
   transactionModule.setQuestionAnswerer(openAIService);
   // Learned patterns: a category they give is not the AI's guess (FT-138)

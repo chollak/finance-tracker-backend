@@ -164,6 +164,20 @@ describe('what the server did not write', () => {
   });
 });
 
+/** #770: the person's AI readings for today are spent — said so, and that manual entry works. */
+describe('the AI readings of the day are spent', () => {
+  it('says the readings are over for today and offers manual entry', () => {
+    expect(sendFailedNotice({ statusCode: 429, code: 'AI_DAILY_LIMIT' })).toEqual({
+      title: 'Разборы на сегодня закончились',
+      detail: 'Текст остался в поле — завтра снова, а сейчас можно ввести вручную',
+    });
+  });
+
+  it('a 429 of the per-address limit stays «Слишком много запросов»', () => {
+    expect(sendFailedNotice({ statusCode: 429 }).title).toBe('Слишком много запросов');
+  });
+});
+
 /** Mini App audit 2026-12: the AI did not answer — the toast says the text was not read and that manual entry works. */
 describe('the AI that reads the phrase did not answer', () => {
   it('says the text was not read and offers manual entry', () => {

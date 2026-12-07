@@ -1,3 +1,4 @@
+import { AiDailyLimitError } from '../../../../shared/domain/ai/aiDailyLimit';
 import { Request, Response, NextFunction } from 'express';
 import { AppError, ValidationError, ExternalServiceError, ConfigurationError } from '../../../../shared/domain/errors/AppError';
 import { ERROR_MESSAGES } from '../../../../shared/domain/constants/messages';
@@ -95,6 +96,8 @@ export function errorHandler(
   }
 
   if (error instanceof AppError) {
+    // The AI readings of the day are spent (#770): the iOS queue waits for this before it sends again
+    if (error instanceof AiDailyLimitError) res.setHeader('Retry-After', String(error.retryAfterSeconds));
     const statusCode = error.statusCode || 500;
     res.status(statusCode).json({
       success: false,

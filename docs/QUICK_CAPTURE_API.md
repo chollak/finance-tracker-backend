@@ -230,6 +230,11 @@ middleware set — the signed-in user's or the Shortcut owner's Telegram id — 
 `{"success": false, "error": "...", "code": "AI_RATE_LIMIT_EXCEEDED"}`. A payment counts too, also one whose category
 needs no AI: the limiter runs before the route.
 
+Each person also has a **daily limit of AI readings** (`AI_DAILY_LIMIT`, 100 by default, #770): a phrase the AI reads,
+a voice, a payment merchant, a question each count one; a phrase read without the AI does not. Over it the answer is
+`429` with `Retry-After` (seconds until midnight in Tashkent) and `{"success": false, "error": {"code": "AI_DAILY_LIMIT",
+"context": {"limit": 100}, …}}`; a payment is written to «Другое» instead, as when the AI fails.
+
 Caveat: `aiRateLimiter` is a **single shared middleware instance**. Until #221 the web voice routes `/api/voice/*`
 shared its 20-request budget; they are gone, and `/api/quick-capture` with `/payment` is the only router behind it. It
 is per-IP, not per-user, so several users behind one NAT/tunnel share one budget. The limiter runs **before** auth and validation,
@@ -773,6 +778,7 @@ Auth and rate-limit middleware answer earlier in the chain and use a **flat** sh
 | 401 | `INIT_DATA_EXPIRED` | initData signed by this bot but older than 24 hours (#316): Telegram renews it only when the Mini App is opened again |
 | 401 | `MISSING_USER_DATA` | Valid initData without a `user` payload |
 | 429 | `AI_RATE_LIMIT_EXCEEDED` | Shared AI rate limit exhausted for the IP |
+| 429 | `AI_DAILY_LIMIT` | The person's AI readings for today are spent (#770); `Retry-After` until midnight in Tashkent |
 | 500 | `AUTH_NOT_CONFIGURED` | `TG_BOT_API_KEY` missing while validating initData |
 | 500 | `INTERNAL_ERROR` | `The capture was not saved, send it again` — a record could not be written (#299); nothing of the text is left written, the same `clientId` sent again writes it. See [A record that could not be written](#a-record-that-could-not-be-written-299) |
 | 500 | `INTERNAL_ERROR` | `The user could not be looked up, send it again` — the lookup of the capture's user failed (#315); nothing is parsed or written, the same `clientId` sent again writes it. See [User id resolution](#user-id-resolution) |
