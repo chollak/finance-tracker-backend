@@ -127,23 +127,23 @@ const anchors = (html: string) => [...html.matchAll(/<a [^>]*>/g)].map((match) =
 describe('balance card', () => {
   const board = () => home({ accounts: ACCOUNTS, totals: totals(1_629_500_000, 768_440_000), records: RECORDS });
 
-  it('heads Home with the default account: its name and balance in one heading', () => {
+  it('heads Home with the total of the accounts: «Всего на 3 счетах» and the amount in one heading', () => {
     const html = board();
 
-    expect(text(html.match(/<h1[^>]*>.*?<\/h1>/)?.[0] ?? '').trim()).toBe(`Карта 3${NBSP}180${NBSP}000 сум`);
+    expect(text(html.match(/<h1[^>]*>.*?<\/h1>/)?.[0] ?? '').trim()).toBe(`Всего на 3 счетах 9${NBSP}743${NBSP}000 сум`);
   });
 
-  it('shows the first visible account in сум when none is chosen', () => {
+  it('names the first visible account in сум under the total when none is chosen', () => {
     const html = home({ accounts: ACCOUNTS, totals: totals(0, 0), defaultAccountId: null });
 
-    expect(text(html.match(/<h1[^>]*>.*?<\/h1>/)?.[0] ?? '').trim()).toBe(`Наличные 1${NBSP}250${NBSP}000 сум`);
+    expect(text(html)).toContain(`Наличные 1${NBSP}250${NBSP}000`);
   });
 
-  it('opens the accounts from «Всего на 3 счетах» with the total, closed at first', () => {
+  it('opens the accounts from the line of the default account, closed at first', () => {
     const button = board().match(/<button[^>]*aria-expanded="false"[^>]*>.*?<\/button>/)?.[0] ?? '';
 
-    expect(button).toContain(`aria-label="Всего на 3 счетах: 9${NBSP}743${NBSP}000${NBSP}сум"`);
-    expect(text(button)).toContain(`Всего на 3 счетах 9${NBSP}743${NBSP}000`);
+    expect(button).toContain(`aria-label="Карта: 3${NBSP}180${NBSP}000${NBSP}сум. Все счета"`);
+    expect(text(button)).toContain(`Карта 3${NBSP}180${NBSP}000`);
   });
 
   it('shows only the account when it is the one visible: no line of the total', () => {
@@ -292,8 +292,8 @@ describe('when a read fails', () => {
   it('the card says the month did not count instead of dropping the line; the tiles show «—»', () => {
     const html = home({ accounts: ACCOUNTS, records: RECORDS, failed: ['totals'] });
 
-    expect(text(html)).toContain(`Карта 3${NBSP}180${NBSP}000 сум`);
-    expect(text(html)).toContain(`Всего на 3 счетах 9${NBSP}743${NBSP}000`);
+    expect(text(html)).toContain(`Всего на 3 счетах 9${NBSP}743${NBSP}000 сум`);
+    expect(text(html)).toContain(`Карта 3${NBSP}180${NBSP}000`);
     expect(text(html)).toContain('Не удалось посчитать итоги месяца.');
     expect(text(html)).toContain(`Доход за ${monthNameLower(MONTH)} —`);
     expect(html.match(RETRY)).toHaveLength(1);
@@ -386,8 +386,8 @@ describe('Home after the first launch', () => {
   it('shows the opening balances, zero tiles and what the line under the balance will say', () => {
     const html = fresh();
 
-    expect(html).toContain(`Карта 3${NBSP}180${NBSP}000 сум`);
-    expect(html).toContain(`Всего на 3 счетах 9${NBSP}743${NBSP}000`);
+    expect(html).toContain(`Всего на 3 счетах 9${NBSP}743${NBSP}000 сум`);
+    expect(html).toContain(`Карта 3${NBSP}180${NBSP}000`);
     expect(html).toContain(`Доход за ${monthNameLower(MONTH)} 0`);
     expect(html).toContain(`Расход за ${monthNameLower(MONTH)} 0`);
     expect(html).toContain('Здесь появится, какую часть дохода вы потратили за месяц.');

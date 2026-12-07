@@ -6,16 +6,16 @@ import { pluralWithCount } from '@/shared/lib/plural';
 import { IN_UZS, shownCurrency, type DisplayMoney } from '@/features/display-currency';
 
 export interface BalanceCardTotal {
-  /** «Всего на 4 счетах» — the visible accounts. */
+  /** «Карта» — the default account, under the total of all accounts. */
   label: string;
   /** «9 743 000» — in the currency of the large amount, so without the unit; with it when they differ. */
   value: string;
-  /** For a screen reader, always with the unit: «Всего на 4 счетах: 9 743 000 сум». */
+  /** For a screen reader, always with the unit: «Карта: 9 743 000 сум. Все счета». */
   spoken: string;
 }
 
 export interface BalanceCardModel {
-  /** The name of the account shown large; «Всего на счетах» when there is no visible account. */
+  /** «Всего на 3 счетах» with two visible accounts and more; one — its name; none — «Всего на счетах». */
   title: string;
   /**
    * The balance of the default account (#367): in сум as it is, in dollars at the rate in effect. A dollar
@@ -24,8 +24,7 @@ export interface BalanceCardModel {
   amount: string;
   unit: string;
   /**
-   * The line under the amount. In сум: `totalMinor` of GET /api/accounts, nothing added or left out here. In
-   * dollars: the dollar accounts as they are and the сум accounts at the rate in effect. Null with fewer
+   * The line under the total: the default account (#367), which opens the accounts inside the card. Null with fewer
    * than two visible accounts: the card shows only the one.
    */
   total: BalanceCardTotal | null;
@@ -58,10 +57,11 @@ function accountMoney(account: Account, shown: Currency, rateMinor: number | nul
 
 /**
  * The balance card of Home (docs/pastel/components/BalanceCard.md) from GET /api/accounts, in the currency
- * chosen with «Сум / USD» (FT-137). Large — the account new records go to (#367): the `defaultAccountId`
- * setting while that account is visible and in сум, else the first visible one in сум — the one rule of
- * `defaultRecordAccount`, as the server picks it; without an account in сум, the first visible one. The
- * accounts inside the card stay in their own currencies.
+ * chosen with «Сум / USD» (FT-137). With two visible accounts and more the total is large — in сум `totalMinor` of
+ * GET /api/accounts, in dollars the dollar accounts as they are and the сум ones at the rate — and under it the account
+ * new records go to (#367): the `defaultAccountId` setting while that account is visible and in сум, else the first
+ * visible one in сум — the one rule of `defaultRecordAccount`, as the server picks it. With one account it is large.
+ * The accounts inside the card stay in their own currencies.
  */
 export function balanceCardModel(
   overview: AccountsOverview,
@@ -72,21 +72,25 @@ export function balanceCardModel(
   const currency = shownCurrency(display);
   const totalMoney = cardTotal(overview, accounts, currency, display.rateMinor);
   const main = defaultRecordAccount(overview.accounts, defaultAccountId) ?? accounts[0] ?? null;
-  const large = main ? accountMoney(main, currency, display.rateMinor) : totalMoney;
+  const mainMoney = main ? accountMoney(main, currency, display.rateMinor) : totalMoney;
+  // Two visible accounts and more: the total is large and the default account a line under it (UI/UX audit
+  // 2026-12, as in iOS) — the large amount no longer changes with the account records go to
   const totalShown = accounts.length > 1;
   const label = `Всего на ${pluralWithCount(accounts.length, 'счёте', 'счетах', 'счетах')}`;
+  const large = totalShown || !main ? totalMoney : mainMoney;
 
   return {
-    title: main?.name ?? 'Всего на счетах',
+    title: totalShown ? label : main?.name ?? 'Всего на счетах',
     amount: formatMinor(large.minor, large.currency, { unit: false }),
     unit: CURRENCY_UNIT[large.currency],
-    total: totalShown
-      ? {
-          label,
-          value: formatMinor(totalMoney.minor, totalMoney.currency, { unit: totalMoney.currency !== large.currency }),
-          spoken: `${label}: ${formatMinor(totalMoney.minor, totalMoney.currency)}`,
-        }
-      : null,
+    total:
+      totalShown && main
+        ? {
+            label: main.name,
+            value: formatMinor(mainMoney.minor, mainMoney.currency, { unit: mainMoney.currency !== large.currency }),
+            spoken: `${main.name}: ${formatMinor(mainMoney.minor, mainMoney.currency)}. Все счета`,
+          }
+        : null,
     accounts: accounts.map((account) => ({
       id: account.id,
       name: account.name,

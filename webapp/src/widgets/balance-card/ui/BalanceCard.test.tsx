@@ -73,16 +73,18 @@ describe('the balance card when the settings come after the accounts (#409)', ()
   let signOut = () => {};
   afterEach(() => signOut());
 
-  it('shows the first account in сум until then, and the chosen account once they are in', () => {
+  it('names the first account in сум under the total until then, and the chosen account once they are in', () => {
     signOut = signInForStaticRender({ userId: USER_ID });
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     client.setQueryData(accountKeys.list(USER_ID), ACCOUNTS);
 
-    expect(heading(render(client))).toBe(`Наличные 1${NBSP}250${NBSP}000 сум`);
+    const line = (html: string) => html.match(/aria-label="([^"]*)" aria-expanded/)?.[1];
+    expect(heading(render(client))).toBe(`Всего на 2 счетах 4${NBSP}430${NBSP}000 сум`);
+    expect(line(render(client))).toBe(`Наличные: 1${NBSP}250${NBSP}000${NBSP}сум. Все счета`);
 
     client.setQueryData(settingsKeys.detail(USER_ID), SETTINGS);
 
-    expect(heading(render(client))).toBe(`Карта 3${NBSP}180${NBSP}000 сум`);
+    expect(line(render(client))).toBe(`Карта: 3${NBSP}180${NBSP}000${NBSP}сум. Все счета`);
   });
 });
 
@@ -109,7 +111,7 @@ describe('the line of the total (#409)', () => {
   });
 
   it('lets the label shrink and wrap in 20px lines, two of them inside the 44px; the total never wraps', () => {
-    const label = button.match(/<span[^>]*>Всего на 2 счетах<\/span>/)?.[0] ?? '';
+    const label = button.match(/<span[^>]*>Карта<\/span>/)?.[0] ?? '';
 
     expect(classes(label)).toEqual(expect.arrayContaining(['min-w-0', 'leading-5']));
     expect(button).toMatch(/<span class="[^"]*shrink-0[^"]*"><span class="[^"]*whitespace-nowrap/);
