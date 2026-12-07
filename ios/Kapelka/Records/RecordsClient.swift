@@ -110,6 +110,20 @@ struct RecordsClient: Sendable {
         try await call(.changeAccount(id, change), answer: RecordAccount.self)
     }
 
+    /// «Магазин → категория» (roadmap №4): the user's rules.
+    func merchantRules() async throws(RecordsFailure) -> [MerchantRule] {
+        try await call(.merchantRules, answer: [MerchantRule].self)
+    }
+
+    /// The merchant's rule, new or instead of the old one.
+    func putMerchantRule(merchant: String, categoryId: String) async throws(RecordsFailure) -> MerchantRule {
+        try await call(.putMerchantRule(merchant: merchant, categoryId: categoryId), answer: MerchantRule.self)
+    }
+
+    func deleteMerchantRule(_ merchantKey: String) async throws(RecordsFailure) {
+        _ = try await call(.deleteMerchantRule(merchantKey), answer: DeletedRule.self)
+    }
+
     /// «План месяца» (roadmap №7): `PATCH /api/settings` with `monthPlanMinor`; `nil` takes the plan away.
     func setMonthPlan(_ minor: Int?) async throws(RecordsFailure) {
         _ = try await call(.monthPlan(minor), answer: SettingsAnswer.self)
@@ -196,6 +210,9 @@ private enum Route {
     case monthPlan(Int?)
     case addAccount(NewAccount)
     case changeAccount(String, AccountChange)
+    case merchantRules
+    case putMerchantRule(merchant: String, categoryId: String)
+    case deleteMerchantRule(String)
 
     /// For the log: never ids, amounts or names.
     var name: String {
@@ -206,6 +223,9 @@ private enum Route {
         case .monthPlan: "month plan"
         case .addAccount: "add account"
         case .changeAccount: "change account"
+        case .merchantRules: "merchant rules"
+        case .putMerchantRule: "put merchant rule"
+        case .deleteMerchantRule: "delete merchant rule"
         }
     }
 
@@ -244,6 +264,19 @@ private enum Route {
             request.httpMethod = "PATCH"
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = change.body
+        case .merchantRules:
+            request = URLRequest(url: api.appending(path: "merchant-rules"))
+            request.httpMethod = "GET"
+        case let .putMerchantRule(merchant, categoryId):
+            request = URLRequest(url: api.appending(path: "merchant-rules"))
+            request.httpMethod = "PUT"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try? JSONSerialization.data(
+                withJSONObject: ["merchant": merchant, "categoryId": categoryId], options: [.sortedKeys]
+            )
+        case let .deleteMerchantRule(key):
+            request = URLRequest(url: api.appending(path: "merchant-rules").appending(path: key))
+            request.httpMethod = "DELETE"
         }
         request.timeoutInterval = RecordsClient.timeout
         request.setValue("application/json", forHTTPHeaderField: "Accept")
@@ -251,6 +284,9 @@ private enum Route {
         return request
     }
 }
+
+/// `DELETE /api/merchant-rules/:key` answers with the key: only that it came back.
+private struct DeletedRule: Decodable {}
 
 /// The settings the PATCH answers with: only that they came back.
 private struct SettingsAnswer: Decodable {}

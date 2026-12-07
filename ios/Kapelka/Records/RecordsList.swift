@@ -78,6 +78,8 @@ final class RecordsList {
     /// The user confirmed an account for a record (#717): «Ок» of a record with «!», or another account chosen. The
     /// app links an Apple Pay payment's card to it (`AppModel`).
     @ObservationIgnored var accountConfirmed: @MainActor (Record, String) -> Void = { _, _ in }
+    /// «Магазин → категория» on the server (roadmap №4): the card's «Всегда в эту категорию»; `nil` — not offered.
+    @ObservationIgnored var merchantRules: MerchantRules?
     /// The marks of the edits of a payment running now (#679): a failed one takes back only a mark none of them kept.
     @ObservationIgnored private var seenHolds = SeenMarkHolds()
 

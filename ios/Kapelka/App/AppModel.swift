@@ -64,6 +64,8 @@ final class AppModel {
                 records?.say("Карта «\(card)» теперь пишет на «\(account.name)»")
             }
         }
+        // «Всегда в эту категорию» of the record card (roadmap №4)
+        records.merchantRules = MerchantRules.live(services.accounts)
         let quickChips = QuickChipsModel(copy: services.copy)
         self.quickChips = quickChips
         // Another session — or none: «Записи» of the one before leave the screen (#467)

@@ -65,6 +65,19 @@ struct SettingsView: View {
                                     subtitle: "Новый, переименовать, скрыть"
                                 )
                             }
+                            // «Магазин → категория» (roadmap №4): made in the record card, deleted here
+                            NavigationLink {
+                                MerchantRulesView(model: MerchantRulesModel(
+                                    rules: MerchantRules.live(model.services.accounts),
+                                    categories: { await model.copyCategories() }
+                                ))
+                            } label: {
+                                PastelSettingsRow(
+                                    icon: "wand.and.stars",
+                                    title: "Правила магазинов",
+                                    subtitle: "Магазин всегда в своей категории"
+                                )
+                            }
                         }
                     }
                 },
