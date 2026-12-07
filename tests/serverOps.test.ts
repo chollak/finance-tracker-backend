@@ -228,6 +228,31 @@ describe('configure', () => {
     expect(result.out).not.toContain('key-id');
     expect(result.out).toContain('2 key(s)');
   });
+
+  it('writes the app’s own secrets into .env.local, not ops.env, and names only their keys (#704, #705)', async () => {
+    const env = path.join(app, '.env.local');
+    fs.appendFileSync(env, 'LOGS_SOURCE_TOKEN=old-token\n');
+    const result = await run(
+      ['configure'],
+      {},
+      'ERROR_TRACKING_DSN=https://dsn-secret@errors.example/1\nLOGS_SOURCE_TOKEN=new-token\nLOGS_INGEST_HOST=\n',
+    );
+
+    expect(result.code).toBe(0);
+    const written = fs.readFileSync(env, 'utf8');
+    expect(written).toContain('ERROR_TRACKING_DSN=https://dsn-secret@errors.example/1\n');
+    expect(written).toContain('LOGS_SOURCE_TOKEN=new-token\n');
+    expect(written).not.toContain('old-token');
+    expect(written).not.toContain('LOGS_INGEST_HOST');
+    expect(fs.readFileSync(path.join(root, '.config', 'kapelka', 'ops.env'), 'utf8')).toBe('');
+    expect(result.out).toContain('app settings written: ERROR_TRACKING_DSN LOGS_SOURCE_TOKEN');
+    expect(result.out).not.toContain('dsn-secret');
+    expect(result.out).not.toContain('new-token');
+
+    // The same values again change nothing
+    const again = await run(['configure'], {}, 'ERROR_TRACKING_DSN=https://dsn-secret@errors.example/1\n');
+    expect(again.out).toContain('app settings unchanged');
+  });
 });
 
 describe('env-set', () => {

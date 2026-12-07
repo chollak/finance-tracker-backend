@@ -35,6 +35,8 @@ export const LogCategory = {
 
   // Request Handling
   HTTP: 'HTTP',
+  // Errors the Mini App and the iOS app report (#704)
+  CLIENT: 'CLIENT',
   TELEGRAM_MSG: 'TELEGRAM_MSG',
 } as const;
 
