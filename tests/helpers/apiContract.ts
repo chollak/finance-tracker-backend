@@ -151,3 +151,15 @@ export function watchAnswer(req: http.IncomingMessage, res: http.ServerResponse)
     }
   });
 }
+
+/** Throws when `value` breaks the schema `components.schemas[name]` of docs/api/openapi.yaml (the shared examples). */
+export function checkAgainstSchema(name: string, value: unknown): void {
+  const { ajv } = load();
+  const schemaPointer = `#/${pointer('components', 'schemas', name)}`;
+  let validate = validators.get(schemaPointer);
+  if (!validate) {
+    validate = ajv.compile({ $ref: `${SCHEMA_ID}${schemaPointer}` });
+    validators.set(schemaPointer, validate);
+  }
+  if (!validate(value)) throw new Error(`An example of ${name} breaks docs/api/openapi.yaml (#785):\n${describe(validate.errors)}`);
+}
