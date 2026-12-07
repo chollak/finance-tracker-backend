@@ -43,7 +43,7 @@ const UNSUPPORTED: Array<[string, Record<string, unknown>]> = [
   ['an audio file', { audio: { ...file('a1'), duration: 3 } }],
   ['a video note', { video_note: { ...file('vn1'), length: 240, duration: 3 } }],
   ['a video', { video: { ...file('vd1'), width: 1280, height: 720, duration: 5 } }],
-  ['a document', { document: { ...file('d1'), file_name: 'чек.pdf' } }],
+  ['a document', { document: { ...file('d1'), file_name: 'архив.zip' } }],
   ['a GIF (Telegram sends it with a document too)', { animation: { ...file('g1'), width: 90, height: 90, duration: 1 }, document: { ...file('g1') } }],
   ['a sticker', { sticker: { ...file('s1'), type: 'regular', width: 512, height: 512, is_animated: false, is_video: false } }],
 ];
@@ -116,6 +116,17 @@ describe.each([
     expect(capture).not.toHaveBeenCalled();
     expect(processVoice).not.toHaveBeenCalled();
   });
+
+  it.each(['выписка TBC.xlsx', 'payme.XLS', 'операции.csv', 'чек.pdf'])(
+    'a statement or receipt file «%s» gets where to load it (QA 2026-12-07)',
+    async name => {
+      await message(ALLOWED, { document: { ...file(name), file_name: name } });
+
+      expect(replies()).toEqual([{ chat: ALLOWED, text: RU.capture.statementFile }]);
+      expect(RU.capture.statementFile).not.toMatch(EMOJI);
+      expect(capture).not.toHaveBeenCalled();
+    }
+  );
 
   it('a stranger gets nothing for any of them, and no user is made', async () => {
     for (const [, content] of UNSUPPORTED) await message(STRANGER, content);
