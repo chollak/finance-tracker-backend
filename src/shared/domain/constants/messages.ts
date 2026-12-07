@@ -139,6 +139,8 @@ ${categoryPrompt}
 
 ${categoryPrompt}`,
 
-    TRANSCRIPTION_PROMPT: 'финансовые транзакции, покупки, расходы, доходы, долги, одолжил, занял'
+    // The transcription model writes as its prompt is written (#694): gpt-transcribe spelled «шестьдесят тысяч» and
+    // «60 000», which the text fast path does not read — so the prompt shows sums in digits, without spaces
+    TRANSCRIPTION_PROMPT: 'Финансовые записи: кофе 25000, такси 18000, продукты 120000, зарплата 5000000, одолжил 100000, занял.'
   },
 } as const;

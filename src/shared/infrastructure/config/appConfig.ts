@@ -11,10 +11,13 @@ const intFromEnv = (value: string | undefined, fallback: number, min: number, ma
 /** How much a reasoning model thinks before it answers (#694): the values the API takes for `reasoning_effort`. */
 export const REASONING_EFFORTS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const;
 export type ReasoningEffortSetting = (typeof REASONING_EFFORTS)[number];
-/** The effort from the environment, or `low` when it is missing or not one of the API's values. */
+/**
+ * The effort from the environment, or `none` when it is missing or not one of the API's values. `none` read the phrase
+ * set best and fastest on gpt-6-luna (#694: 31 of 34 phrases in all 3 runs, against 29 at `low` and 30 at `medium`).
+ */
 const reasoningEffortFromEnv = (value: string | undefined): ReasoningEffortSetting => {
   const effort = (value ?? '').trim().toLowerCase();
-  return (REASONING_EFFORTS as readonly string[]).includes(effort) ? (effort as ReasoningEffortSetting) : 'low';
+  return (REASONING_EFFORTS as readonly string[]).includes(effort) ? (effort as ReasoningEffortSetting) : 'none';
 };
 /** Above this `setTimeout` fires at once. */
 const MAX_TIMER_MS = 2_147_483_647;
@@ -61,7 +64,7 @@ export class AppConfig {
   // OpenAI shut gpt-4.1-mini down on 2027-01-14 and whisper-1 on 2027-02-26: these are their replacements (#694)
   static readonly OPENAI_MODEL = process.env.OPENAI_MODEL || 'gpt-6-luna';
   static readonly WHISPER_MODEL = process.env.WHISPER_MODEL || 'gpt-transcribe';
-  // gpt-6-luna reasons at «medium» by default; a short phrase needs less. Not sent to a gpt-4 model, which rejects it
+  // gpt-6-luna reasons at «medium» by default; a short phrase reads best without. Not sent to a gpt-4 model, which rejects it
   static readonly OPENAI_REASONING_EFFORT = reasoningEffortFromEnv(process.env.OPENAI_REASONING_EFFORT);
   // A request OpenAI does not answer ends here, not after the SDK's 10 minutes × 3 attempts (FT-145).
   // A phrase is read in a few seconds and a short voice too, so 20 s is a stuck request

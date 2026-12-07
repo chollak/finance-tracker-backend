@@ -263,7 +263,7 @@ WSL отстают после сна), бот пишет в лог с `warn`, а
 **API Call:**
 ```typescript
 const response = await openai.chat.completions.create({
-  model: AppConfig.OPENAI_MODEL, // env OPENAI_MODEL, по умолчанию "gpt-6-luna"; reasoning_effort — OPENAI_REASONING_EFFORT, по умолчанию "low"
+  model: AppConfig.OPENAI_MODEL, // env OPENAI_MODEL, по умолчанию "gpt-6-luna"; reasoning_effort — OPENAI_REASONING_EFFORT, по умолчанию "none"
   messages, // три сообщения из шага 5
   response_format: { type: "json_object" }
 });
