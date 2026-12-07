@@ -11,5 +11,7 @@ module.exports = {
   // Anchored to <rootDir>, so a run inside a copy still finds its own tests.
   testPathIgnorePatterns: ['/node_modules/', '<rootDir>/.claude/', '<rootDir>/dist/'],
   modulePathIgnorePatterns: ['<rootDir>/.claude/'],
-  setupFiles: ['<rootDir>/tests/setup/env.ts']
+  setupFiles: ['<rootDir>/tests/setup/env.ts'],
+  // A test whose server answered against docs/api/openapi.yaml fails (#785)
+  setupFilesAfterEnv: ['<rootDir>/tests/setup/apiContract.ts']
 };

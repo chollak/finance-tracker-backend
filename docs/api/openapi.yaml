@@ -1,0 +1,1404 @@
+openapi: 3.1.0
+info:
+  title: Kapelka API
+  version: 1.0.0
+  description: |
+    Единая схема API Kapelka (#785): один источник правды о том, что сервер отвечает. Из неё собираются типы
+    Mini App (`webapp/src/shared/api/schema.ts`, `npm run api:types`), ответы маршрутов в тестах Jest сверяются с ней
+    (`tests/helpers/apiContract.ts`), iOS сверяет свои Codable с её примерами.
+
+    Описано по факту кода. Поменял ответ маршрута — поменяй схему и запусти `npm run api:types`; `verify` краснеет,
+    если они разошлись. Объекты закрыты (`additionalProperties: false`): новое поле ответа без строки здесь —
+    красный тест.
+
+    Любой ответ — конверт: `{ success: true, data, message?, timestamp }` или `{ success: false, error }`.
+    Деньги — целые минорные единицы (`*Minor`); даты — `YYYY-MM-DD`, моменты — ISO 8601.
+servers:
+  - url: /
+tags:
+  - name: quick-capture
+  - name: transactions
+  - name: sync
+  - name: accounts
+  - name: categories
+  - name: analytics
+
+paths:
+  /api/quick-capture:
+    post:
+      tags: [quick-capture]
+      summary: Фраза → записи (docs/QUICK_CAPTURE_API.md)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/QuickCaptureRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/QuickCaptureResult' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/quick-capture/payment:
+    post:
+      tags: [quick-capture]
+      summary: Оплата картой из Apple Pay (FT-176)
+      responses:
+        '200': { $ref: '#/components/responses/QuickCaptureResult' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/quick-capture/record:
+    post:
+      tags: [quick-capture]
+      summary: Готовая запись iOS — быстрый чип, «Повторить» (#655)
+      responses:
+        '200': { $ref: '#/components/responses/QuickCaptureResult' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/quick-capture/ping:
+    get:
+      tags: [quick-capture]
+      summary: «Проверить связь» iOS (#464)
+      responses:
+        '200':
+          description: Токен принят
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - required: [data]
+                    properties:
+                      data:
+                        type: object
+                        additionalProperties: false
+                        required: [ok]
+                        properties:
+                          ok: { const: true }
+        default: { $ref: '#/components/responses/Error' }
+
+  /api/transactions:
+    get:
+      tags: [transactions]
+      summary: История с поиском и фильтрами (FT-107, FT-116)
+      parameters:
+        - { name: cursor, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer } }
+        - { name: q, in: query, schema: { type: string } }
+        - { name: categoryId, in: query, schema: { type: string } }
+        - { name: accountId, in: query, schema: { type: string } }
+        - { name: type, in: query, schema: { $ref: '#/components/schemas/RecordType' } }
+        - { name: needsReview, in: query, schema: { type: string, enum: ['true'] } }
+      responses:
+        '200':
+          description: Страница истории
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - required: [data]
+                    properties:
+                      data: { $ref: '#/components/schemas/HistoryPage' }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      tags: [transactions]
+      summary: Новая запись; повтор `clientId` возвращает ту же (FT-106)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateTransactionRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/CreatedTransaction' }
+        '201': { $ref: '#/components/responses/CreatedTransaction' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/transactions/totals:
+    get:
+      tags: [transactions]
+      summary: Доходы и расходы периода (FT-111)
+      parameters:
+        - { name: from, in: query, required: true, schema: { type: string } }
+        - { name: to, in: query, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Итоги периода
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - required: [data]
+                    properties:
+                      data: { $ref: '#/components/schemas/PeriodTotals' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/transactions/frequent:
+    get:
+      tags: [transactions]
+      summary: Частые записи для быстрых чипов (FT-114)
+      responses:
+        '200':
+          description: Частые записи
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - required: [data]
+                    properties:
+                      data:
+                        type: object
+                        additionalProperties: false
+                        required: [items]
+                        properties:
+                          items:
+                            type: array
+                            items: { $ref: '#/components/schemas/FrequentRecord' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/transactions/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [transactions]
+      responses:
+        '200': { $ref: '#/components/responses/Transaction' }
+        default: { $ref: '#/components/responses/Error' }
+    put:
+      tags: [transactions]
+      summary: Правка записи; с `expected` — только не тронутые другими группы (#480)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateTransactionRequest' }
+      responses:
+        '200':
+          description: Запись после правки
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - required: [data]
+                    properties:
+                      data: { $ref: '#/components/schemas/UpdatedTransaction' }
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [transactions]
+      summary: Мягкое удаление (FT-105)
+      responses:
+        '200':
+          description: Удалена
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - required: [data]
+                    properties:
+                      data:
+                        type: object
+                        additionalProperties: false
+                        required: [id, message]
+                        properties:
+                          id: { type: string }
+                          message: { type: string }
+        default: { $ref: '#/components/responses/Error' }
+  /api/transactions/{id}/restore:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [transactions]
+      summary: «Отменить» после удаления (FT-105)
+      responses:
+        '200': { $ref: '#/components/responses/Transaction' }
+        default: { $ref: '#/components/responses/Error' }
+
+  /api/sync:
+    get:
+      tags: [sync]
+      summary: Изменения копии iOS (#480, docs/knowledge-base/07-data-flow/ios-offline-sync.md)
+      parameters:
+        - { name: since, in: query, schema: { type: integer } }
+        - { name: epoch, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer } }
+      responses:
+        '200':
+          description: Страница изменений
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - required: [data]
+                    properties:
+                      data: { $ref: '#/components/schemas/SyncAnswer' }
+        default: { $ref: '#/components/responses/Error' }
+
+  /api/accounts:
+    get:
+      tags: [accounts]
+      summary: Все счета, скрытые тоже, и итог видимых (FT-101)
+      responses:
+        '200':
+          description: Счета
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - required: [data]
+                    properties:
+                      data: { $ref: '#/components/schemas/AccountsOverview' }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      tags: [accounts]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewAccount' }
+      responses:
+        '201': { $ref: '#/components/responses/StoredAccount' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/accounts/opening-balances:
+    post:
+      tags: [accounts]
+      summary: Первый запуск — сколько денег сейчас (FT-109)
+      responses:
+        '200':
+          description: Счета после первого запуска
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - required: [data]
+                    properties:
+                      data: { $ref: '#/components/schemas/FirstLaunchResult' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/accounts/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    patch:
+      tags: [accounts]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AccountPatch' }
+      responses:
+        '200': { $ref: '#/components/responses/StoredAccount' }
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [accounts]
+      summary: Только счёт без операций (FT-118)
+      responses:
+        '200': { $ref: '#/components/responses/DeletedId' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/accounts/{id}/operations:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [accounts]
+      summary: Записи и перемещения счёта по дням (FT-104)
+      parameters:
+        - { name: from, in: query, schema: { type: string } }
+        - { name: to, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: Счёт и его операции
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - required: [data]
+                    properties:
+                      data: { $ref: '#/components/schemas/AccountOperations' }
+        default: { $ref: '#/components/responses/Error' }
+
+  /api/categories:
+    get:
+      tags: [categories]
+      summary: Категории пользователя (FT-099)
+      parameters:
+        - { name: type, in: query, schema: { $ref: '#/components/schemas/RecordType' } }
+      responses:
+        '200':
+          description: Категории
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - required: [data]
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/StoredCategory' }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      tags: [categories]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewCategory' }
+      responses:
+        '201': { $ref: '#/components/responses/StoredCategory' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/categories/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    patch:
+      tags: [categories]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CategoryPatch' }
+      responses:
+        '200': { $ref: '#/components/responses/StoredCategory' }
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [categories]
+      summary: Только своя категория без записей (FT-127)
+      responses:
+        '200': { $ref: '#/components/responses/DeletedId' }
+        default: { $ref: '#/components/responses/Error' }
+
+  /api/analytics:
+    get:
+      tags: [analytics]
+      summary: Месяц по категориям (FT-120)
+      parameters:
+        - { name: month, in: query, schema: { type: string } }
+        - { name: type, in: query, schema: { $ref: '#/components/schemas/RecordType' } }
+      responses:
+        '200':
+          description: Аналитика месяца
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - required: [data]
+                    properties:
+                      data: { $ref: '#/components/schemas/MonthAnalytics' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/analytics/categories/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [analytics]
+      summary: Одна категория за месяц (FT-120)
+      parameters:
+        - { name: month, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: Аналитика категории
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - required: [data]
+                    properties:
+                      data: { $ref: '#/components/schemas/CategoryAnalytics' }
+        default: { $ref: '#/components/responses/Error' }
+
+components:
+  responses:
+    Error:
+      description: Отказ или сбой
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    QuickCaptureResult:
+      description: Что записано и что нет
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Envelope'
+              - required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/QuickCaptureResult' }
+    Transaction:
+      description: Запись
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Envelope'
+              - required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/Transaction' }
+    CreatedTransaction:
+      description: Новая запись (201) или найденная по `clientId` (200, `repeated`)
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Envelope'
+              - required: [data]
+                properties:
+                  data:
+                    type: object
+                    additionalProperties: false
+                    required: [id, transaction]
+                    properties:
+                      id: { type: string }
+                      transaction: { $ref: '#/components/schemas/Transaction' }
+                      repeated: { const: true }
+    StoredAccount:
+      description: Счёт, как записан (без остатка)
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Envelope'
+              - required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/StoredAccount' }
+    StoredCategory:
+      description: Категория
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Envelope'
+              - required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/StoredCategory' }
+    DeletedId:
+      description: Удалено
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Envelope'
+              - required: [data]
+                properties:
+                  data:
+                    type: object
+                    additionalProperties: false
+                    required: [id]
+                    properties:
+                      id: { type: string }
+                
+  schemas:
+    # ---------- Конверт ----------
+    Envelope:
+      description: Успешный ответ; `data` уточняет каждый маршрут.
+      type: object
+      unevaluatedProperties: false
+      required: [success, data, timestamp]
+      properties:
+        success: { const: true }
+        data: {}
+        message: { type: string }
+        timestamp: { type: string }
+    ErrorEnvelope:
+      description: |
+        Отказ или сбой. Обычный вид — `error: { code, message, timestamp, context? }` (handleControllerError);
+        отказы лимита запросов и разбора тела отвечают своим видом, поэтому `error` здесь не закрыт.
+      type: object
+      required: [success, error]
+      properties:
+        success: { const: false }
+        error:
+          oneOf:
+            - type: string
+            - type: object
+              required: [message]
+              properties:
+                code: { type: string }
+                message: { type: string }
+                timestamp: { type: string }
+                context: { type: object }
+
+    # ---------- Общее ----------
+    Currency:
+      type: string
+      enum: [UZS, USD]
+    RecordType:
+      type: string
+      enum: [expense, income]
+    SemanticType:
+      type: string
+      enum: [expense, income, own_transfer, saving_deposit, debt, reimbursement, cash_withdrawal, group_payment]
+    RecordSource:
+      type: string
+      description: Откуда запись (FT-103); у старых записей нет.
+      enum: [telegram, miniapp, ios_shortcut, apple_pay, receipt, manual, statement]
+    CategoryColor:
+      type: string
+      description: Пастельный токен категории (docs/pastel/design-system.md).
+      enum: [peach, rose, sky, sand, lilac, mint, butter, mist]
+    RateSource:
+      type: string
+      enum: [cbu, own]
+    EffectiveRate:
+      type: object
+      additionalProperties: false
+      required: [rateMinor, source, date]
+      properties:
+        rateMinor: { type: integer, description: 'сум×100 за 1 USD' }
+        source: { $ref: '#/components/schemas/RateSource' }
+        date: { type: string }
+
+    # ---------- Записи ----------
+    TransactionFields:
+      description: Поля «Transaction» без закрытия — для расширения через allOf.
+      type: object
+      required: [date, category, description, amount, type, userId]
+      properties:
+        id: { type: string }
+        date: { type: string }
+        category: { type: string, description: Текущее имя категории записи }
+        categoryId: { type: string }
+        categoryColor: { type: string }
+        accountId: { type: string }
+        currency: { $ref: '#/components/schemas/Currency' }
+        source: { $ref: '#/components/schemas/RecordSource' }
+        description: { type: string }
+        amount: { type: number, description: 'Старое поле: основные единицы валюты записи' }
+        amountMinor: { type: integer }
+        type: { $ref: '#/components/schemas/RecordType' }
+        semanticType: { $ref: '#/components/schemas/SemanticType' }
+        needsReview: { type: boolean }
+        userId: { type: string }
+        userName: { type: string }
+        createdAt: { type: string }
+        merchant: { type: string }
+        confidence: { type: number }
+        originalText: { type: [string, 'null'] }
+        originalParsing: { $ref: '#/components/schemas/OriginalParsing' }
+        isArchived: { type: boolean }
+        deletedAt: { type: string }
+        clientId: { type: string }
+        isDebtRelated: { type: boolean }
+        relatedDebtId: { type: string }
+        splitGroupId: { type: string }
+    Transaction:
+      description: Запись, как её отдают история, аналитика и счёт.
+      allOf:
+        - $ref: '#/components/schemas/TransactionFields'
+      unevaluatedProperties: false
+    OriginalParsing:
+      type: object
+      additionalProperties: false
+      required: [amount, category, type]
+      properties:
+        amount: { type: number }
+        category: { type: string }
+        type: { $ref: '#/components/schemas/RecordType' }
+        semanticType: { $ref: '#/components/schemas/SemanticType' }
+        needsReview: { type: boolean }
+        merchant: { type: string }
+        confidence: { type: number }
+        categoryId: { type: string }
+        largeAmount: { type: boolean }
+        needsReviewAtWrite: { type: boolean }
+    CreateTransactionRequest:
+      type: object
+      required: [date, type]
+      properties:
+        date: { type: string }
+        category: { type: string, description: 'Имя категории; решает `categoryId`, если есть' }
+        categoryId: { type: string }
+        description: { type: string }
+        amount: { type: number }
+        amountMinor: { type: integer }
+        currency: { $ref: '#/components/schemas/Currency' }
+        accountId: { type: string }
+        clientId: { type: string }
+        type: { $ref: '#/components/schemas/RecordType' }
+        semanticType: { $ref: '#/components/schemas/SemanticType' }
+        needsReview: { type: boolean }
+        userId: { type: string }
+        userName: { type: string }
+        merchant: { type: string }
+    UpdateTransactionRequest:
+      type: object
+      properties:
+        amount: { type: number }
+        amountMinor: { type: integer }
+        category: { type: string }
+        categoryId: { type: string }
+        accountId: { type: string }
+        currency: { $ref: '#/components/schemas/Currency' }
+        description: { type: string }
+        date: { type: string }
+        type: { $ref: '#/components/schemas/RecordType' }
+        semanticType: { $ref: '#/components/schemas/SemanticType' }
+        needsReview: { type: boolean }
+        merchant: { type: string }
+        expected:
+          type: object
+          description: Значения, которые видел клиент (#480)
+    UpdatedTransaction:
+      description: Запись после правки; `conflicts` — только у правки с `expected`.
+      allOf:
+        - $ref: '#/components/schemas/TransactionFields'
+      unevaluatedProperties: false
+      properties:
+        conflicts:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [field, value]
+            properties:
+              field: { type: string }
+              value: {}
+    HistorySummary:
+      type: object
+      additionalProperties: false
+      required: [count, netMinor, usd]
+      properties:
+        count: { type: integer }
+        netMinor: { type: integer }
+        usd:
+          type: object
+          additionalProperties: false
+          required: [present, missingRate]
+          properties:
+            present: { type: boolean }
+            missingRate: { type: boolean }
+    HistoryPage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor, summary]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Transaction' }
+        nextCursor: { type: [string, 'null'] }
+        summary:
+          oneOf:
+            - $ref: '#/components/schemas/HistorySummary'
+            - type: 'null'
+    PeriodTotals:
+      type: object
+      additionalProperties: false
+      required: [from, to, incomeMinor, expenseMinor, netMinor, recordCount, needsReview, excludedMovementsMinor, usd, usdConverted]
+      properties:
+        from: { type: string }
+        to: { type: string }
+        incomeMinor: { type: integer }
+        expenseMinor: { type: integer }
+        netMinor: { type: integer }
+        recordCount: { type: integer }
+        needsReview:
+          type: object
+          additionalProperties: false
+          required: [count, totalMinor]
+          properties:
+            count: { type: integer }
+            totalMinor: { type: integer }
+        excludedMovementsMinor: { type: integer }
+        usd:
+          type: object
+          additionalProperties: false
+          required: [present, missingRate, rateMinor]
+          properties:
+            present: { type: boolean }
+            missingRate: { type: boolean }
+            rateMinor: { type: [integer, 'null'] }
+        usdConverted:
+          type: object
+          additionalProperties: false
+          required: [income, expense]
+          properties:
+            income: { type: boolean }
+            expense: { type: boolean }
+    FrequentRecord:
+      type: object
+      additionalProperties: false
+      required: [categoryId, note, amountMinor, currency, accountId, count]
+      properties:
+        categoryId: { type: string }
+        note: { type: string }
+        amountMinor: { type: integer }
+        currency: { $ref: '#/components/schemas/Currency' }
+        accountId: { type: [string, 'null'] }
+        count: { type: integer }
+
+    # ---------- Быстрая запись ----------
+    QuickCaptureRequest:
+      type: object
+      required: [text]
+      properties:
+        text: { type: string }
+        source: { type: string, enum: [telegram, miniapp, ios_shortcut] }
+        clientId: { type: string }
+        capturedAt: { type: string }
+    CaptureAssumption:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [kind, written, amount]
+          properties:
+            kind: { const: thousands }
+            written: { type: string }
+            amount: { type: number }
+        - type: object
+          additionalProperties: false
+          required: [kind, name]
+          properties:
+            kind: { const: category }
+            name: { type: string }
+        - type: object
+          additionalProperties: false
+          required: [kind, name, reason]
+          properties:
+            kind: { const: account }
+            name: { type: string }
+            reason: { type: string, enum: [hint, default] }
+        - type: object
+          additionalProperties: false
+          required: [kind, currency, reason]
+          properties:
+            kind: { const: currency }
+            currency: { const: USD }
+            reason: { const: no_usd_account }
+    CapturedTransaction:
+      type: object
+      additionalProperties: false
+      required: [id, amount, type, semanticType, category, date, needsReview, countsAsRealExpense]
+      properties:
+        id: { type: string }
+        amount: { type: number }
+        amountMinor: { type: integer }
+        currency: { $ref: '#/components/schemas/Currency' }
+        accountId: { type: string }
+        accountName: { type: string }
+        assumptions:
+          type: array
+          items: { $ref: '#/components/schemas/CaptureAssumption' }
+        type: { $ref: '#/components/schemas/RecordType' }
+        semanticType: { $ref: '#/components/schemas/SemanticType' }
+        category: { type: string }
+        categoryId: { type: string }
+        description: { type: string }
+        merchant: { type: string }
+        date: { type: string }
+        confidence: { type: number }
+        needsReview: { type: boolean }
+        countsAsRealExpense: { type: boolean }
+        deletedAt: { type: string, description: Только у повтора, чья запись с тех пор удалена (FT-106) }
+    CapturedWithoutAmount:
+      description: Названо без суммы — не записано (FT-123).
+      type: object
+      additionalProperties: false
+      required: [description, category, type]
+      properties:
+        description: { type: string }
+        category: { type: string }
+        type: { $ref: '#/components/schemas/RecordType' }
+        semanticType: { $ref: '#/components/schemas/SemanticType' }
+        date: { type: string }
+        paymentKind: { type: string, enum: [cash, card] }
+        merchant: { type: string }
+        needsReview: { const: true }
+    CapturedNotWritten:
+      description: Отказано по смыслу — не записано (#299). Незнакомую причину клиент читает как отказ.
+      type: object
+      additionalProperties: false
+      required: [description, reason]
+      properties:
+        description: { type: string }
+        reason:
+          type: string
+          description: 'amount_too_large | amount_invalid | no_account | refused | own_transfer | …'
+        currency: { $ref: '#/components/schemas/Currency' }
+        fromAccount: { type: string }
+        toAccount: { type: string }
+    CapturedTransfer:
+      description: Перевод между своими счетами из фразы (#763) — перемещение, не запись.
+      type: object
+      additionalProperties: false
+      required: [id, fromAccount, toAccount, amountMinor, currency, date]
+      properties:
+        id: { type: string }
+        fromAccount: { type: string }
+        toAccount: { type: string }
+        amountMinor: { type: integer }
+        currency: { $ref: '#/components/schemas/Currency' }
+        date: { type: string }
+        repeated: { type: boolean }
+    CaptureAck:
+      type: object
+      additionalProperties: false
+      required: [title, summary, actions]
+      properties:
+        title: { type: string }
+        summary: { type: string }
+        details: { type: string }
+        actions:
+          type: array
+          items: { type: string, enum: [edit, delete, review] }
+    QuickCaptureResult:
+      type: object
+      additionalProperties: false
+      required: [status, text, transactions, debts, ack, review]
+      properties:
+        status: { type: string, enum: [saved, needs_review, no_transaction] }
+        text: { type: string }
+        source: { $ref: '#/components/schemas/RecordSource' }
+        transactions:
+          type: array
+          items: { $ref: '#/components/schemas/CapturedTransaction' }
+        debts:
+          type: array
+          maxItems: 0
+          description: Всегда пуст (#266); оставлен для старых сборок Mini App.
+          items: {}
+        ack: { $ref: '#/components/schemas/CaptureAck' }
+        review:
+          type: object
+          additionalProperties: false
+          required: [reasons]
+          properties:
+            reasons:
+              type: array
+              items: { const: transaction_needs_review }
+        repeated: { type: boolean }
+        withoutAmount:
+          type: array
+          items: { $ref: '#/components/schemas/CapturedWithoutAmount' }
+        notWritten:
+          type: array
+          items: { $ref: '#/components/schemas/CapturedNotWritten' }
+        transfers:
+          type: array
+          items: { $ref: '#/components/schemas/CapturedTransfer' }
+
+    # ---------- Счета ----------
+    StoredAccountFields:
+      description: Поля «StoredAccount» без закрытия — для расширения через allOf.
+      type: object
+      required: [id, userId, name, kind, currency, openingBalanceMinor, openingDate, openingAt, isHidden, sortOrder]
+      properties:
+        id: { type: string }
+        userId: { type: string }
+        name: { type: string }
+        kind: { type: string, enum: [cash, card] }
+        currency: { $ref: '#/components/schemas/Currency' }
+        openingBalanceMinor: { type: integer }
+        openingDate: { type: string, description: 'YYYY-MM-DD: записи раньше не входят в остаток' }
+        openingAt: { type: [string, 'null'] }
+        isHidden: { type: boolean }
+        sortOrder: { type: integer }
+    StoredAccount:
+      description: Счёт, как записан в базе.
+      allOf:
+        - $ref: '#/components/schemas/StoredAccountFields'
+      unevaluatedProperties: false
+    AccountFields:
+      description: Поля «Account» без закрытия — для расширения через allOf.
+      allOf:
+        - $ref: '#/components/schemas/StoredAccountFields'
+      required: [balanceMinor]
+      properties:
+        balanceMinor: { type: integer }
+    Account:
+      description: Счёт с остатком в его валюте.
+      allOf:
+        - $ref: '#/components/schemas/AccountFields'
+      unevaluatedProperties: false
+    AccountsOverviewFields:
+      description: Поля «AccountsOverview» без закрытия — для расширения через allOf.
+      type: object
+      required: [accounts, totalMinor, rate, missingRate]
+      properties:
+        accounts:
+          type: array
+          items: { $ref: '#/components/schemas/Account' }
+        totalMinor: { type: integer, description: 'Видимые счета в сумах; доллары по курсу' }
+        rate:
+          oneOf:
+            - $ref: '#/components/schemas/EffectiveRate'
+            - type: 'null'
+        missingRate: { type: boolean }
+    AccountsOverview:
+      allOf:
+        - $ref: '#/components/schemas/AccountsOverviewFields'
+      unevaluatedProperties: false
+    FirstLaunchResult:
+      allOf:
+        - $ref: '#/components/schemas/AccountsOverviewFields'
+      unevaluatedProperties: false
+      required: [onboardedAt]
+      properties:
+        onboardedAt: { type: string }
+    NewAccount:
+      type: object
+      required: [name, kind, currency, openingBalanceMinor]
+      properties:
+        name: { type: string }
+        kind: { type: string, enum: [cash, card] }
+        currency: { $ref: '#/components/schemas/Currency' }
+        openingBalanceMinor: { type: integer }
+    AccountPatch:
+      type: object
+      properties:
+        name: { type: string }
+        isHidden: { type: boolean }
+        currency: { $ref: '#/components/schemas/Currency' }
+        openingBalanceMinor: { type: integer }
+    MoveKind:
+      type: string
+      enum: [transfer, exchange, adjustment]
+    AccountMoveFields:
+      description: Поля «AccountMove» без закрытия — для расширения через allOf.
+      type: object
+      required: [id, userId, kind, fromAccountId, toAccountId, fromAmountMinor, toAmountMinor, dealRateMinor, cbuRateMinor, date, note, createdAt, deletedAt]
+      properties:
+        id: { type: string }
+        userId: { type: string }
+        kind: { $ref: '#/components/schemas/MoveKind' }
+        fromAccountId: { type: [string, 'null'] }
+        toAccountId: { type: string }
+        fromAmountMinor: { type: [integer, 'null'] }
+        toAmountMinor: { type: integer }
+        dealRateMinor: { type: [integer, 'null'] }
+        cbuRateMinor: { type: [integer, 'null'] }
+        date: { type: string }
+        note: { type: [string, 'null'] }
+        clientId: { type: [string, 'null'] }
+        createdAt: { type: string }
+        deletedAt: { type: [string, 'null'] }
+    AccountMove:
+      allOf:
+        - $ref: '#/components/schemas/AccountMoveFields'
+      unevaluatedProperties: false
+    RecordOperation:
+      type: object
+      additionalProperties: false
+      required: [type, id, date, createdAt, amountMinor, countsInBalance, record]
+      properties:
+        type: { const: record }
+        id: { type: string }
+        date: { type: string }
+        createdAt: { type: [string, 'null'] }
+        amountMinor: { type: integer }
+        countsInBalance: { type: boolean }
+        record: { $ref: '#/components/schemas/Transaction' }
+    MoveOperation:
+      type: object
+      additionalProperties: false
+      required: [type, id, date, createdAt, amountMinor, countsInBalance, kind, counterpart, move]
+      properties:
+        type: { const: move }
+        id: { type: string }
+        date: { type: string }
+        createdAt: { type: [string, 'null'] }
+        amountMinor: { type: integer }
+        countsInBalance: { type: boolean }
+        kind: { $ref: '#/components/schemas/MoveKind' }
+        counterpart:
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [id, name, currency]
+              properties:
+                id: { type: string }
+                name: { type: string }
+                currency: { $ref: '#/components/schemas/Currency' }
+            - type: 'null'
+        move: { $ref: '#/components/schemas/AccountMove' }
+    AccountOperation:
+      oneOf:
+        - $ref: '#/components/schemas/RecordOperation'
+        - $ref: '#/components/schemas/MoveOperation'
+    AccountOperations:
+      type: object
+      additionalProperties: false
+      required: [account, days, earlierDate]
+      properties:
+        account:
+          allOf:
+            - $ref: '#/components/schemas/AccountFields'
+          unevaluatedProperties: false
+          required: [hasOperations]
+          properties:
+            hasOperations: { type: boolean }
+        days:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [date, operations]
+            properties:
+              date: { type: string }
+              operations:
+                type: array
+                items: { $ref: '#/components/schemas/AccountOperation' }
+        earlierDate: { type: [string, 'null'] }
+
+    # ---------- Категории ----------
+    StoredCategoryFields:
+      description: Поля «StoredCategory» без закрытия — для расширения через allOf.
+      type: object
+      required: [id, userId, type, name, color, isHidden, isOther, sortOrder, presetKey]
+      properties:
+        id: { type: string }
+        userId: { type: string }
+        type: { $ref: '#/components/schemas/RecordType' }
+        name: { type: string }
+        color: { $ref: '#/components/schemas/CategoryColor' }
+        isHidden: { type: boolean }
+        isOther: { type: boolean, description: '«Другое» своего типа: всегда последняя, не скрывается' }
+        sortOrder: { type: integer }
+        presetKey: { type: [string, 'null'], description: 'Ключ стартовой категории; null у своей' }
+        parentId: { type: [string, 'null'], description: 'Родитель подкатегории; нет — верхний уровень' }
+    StoredCategory:
+      allOf:
+        - $ref: '#/components/schemas/StoredCategoryFields'
+      unevaluatedProperties: false
+    NewCategory:
+      type: object
+      required: [type, name, color]
+      properties:
+        type: { $ref: '#/components/schemas/RecordType' }
+        name: { type: string }
+        color: { $ref: '#/components/schemas/CategoryColor' }
+        parentId: { type: [string, 'null'] }
+    CategoryPatch:
+      type: object
+      properties:
+        name: { type: string }
+        color: { $ref: '#/components/schemas/CategoryColor' }
+        isHidden: { type: boolean }
+        parentId: { type: [string, 'null'] }
+
+    # ---------- Аналитика ----------
+    AnalyticsPeriod:
+      type: object
+      additionalProperties: false
+      required: [month, from, to, wholeMonth]
+      properties:
+        month: { type: string }
+        from: { type: string }
+        to: { type: string }
+        wholeMonth: { type: boolean }
+    AnalyticsChange:
+      type: object
+      additionalProperties: false
+      required: [kind, percent, diffMinor]
+      properties:
+        kind: { type: string, enum: [up, down, same, new, so_far, not_yet] }
+        percent: { type: [integer, 'null'] }
+        diffMinor: { type: integer }
+    AnalyticsCategoryRow:
+      type: object
+      additionalProperties: false
+      required: [categoryId, name, amountMinor, count, sharePercent, hasUsd, previousMinor, previousCount, change]
+      properties:
+        categoryId: { type: string }
+        name: { type: string }
+        amountMinor: { type: integer }
+        count: { type: integer }
+        sharePercent: { type: integer }
+        hasUsd: { type: boolean }
+        previousMinor: { type: [integer, 'null'] }
+        previousCount: { type: [integer, 'null'] }
+        change:
+          oneOf:
+            - $ref: '#/components/schemas/AnalyticsChange'
+            - type: 'null'
+    AnalyticsInsight:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [kind, categoryId, name, direction, diffMinor, amountMinor, previousMinor]
+          properties:
+            kind: { const: change }
+            categoryId: { type: string }
+            name: { type: string }
+            direction: { type: string, enum: [up, down] }
+            diffMinor: { type: integer }
+            amountMinor: { type: integer }
+            previousMinor: { type: integer }
+        - type: object
+          additionalProperties: false
+          required: [kind, categoryId, name, amountMinor]
+          properties:
+            kind: { const: new }
+            categoryId: { type: string }
+            name: { type: string }
+            amountMinor: { type: integer }
+        - type: object
+          additionalProperties: false
+          required: [kind, categoryId, name, sharePercent]
+          properties:
+            kind: { const: largest }
+            categoryId: { type: string }
+            name: { type: string }
+            sharePercent: { type: integer }
+        - type: object
+          additionalProperties: false
+          required: [kind, days, daysLeft]
+          properties:
+            kind: { const: too_early }
+            days: { type: integer }
+            daysLeft: { type: integer }
+    AnalyticsFirstDays:
+      type: object
+      additionalProperties: false
+      required: [days, daysLeft]
+      properties:
+        days: { type: integer }
+        daysLeft: { type: integer }
+    AnalyticsUsd:
+      type: object
+      additionalProperties: false
+      required: [present, missingRate, rateMinor, source]
+      properties:
+        present: { type: boolean }
+        missingRate: { type: boolean }
+        rateMinor: { type: [integer, 'null'] }
+        source:
+          oneOf:
+            - $ref: '#/components/schemas/RateSource'
+            - type: 'null'
+    AnalyticsFrame:
+      type: object
+      required: [month, today, currentMonth, firstMonth, period, previous, firstDays, usd]
+      properties:
+        month: { type: string }
+        today: { type: string }
+        currentMonth: { type: string }
+        firstMonth: { type: string }
+        period: { $ref: '#/components/schemas/AnalyticsPeriod' }
+        previous:
+          oneOf:
+            - $ref: '#/components/schemas/AnalyticsPeriod'
+            - type: 'null'
+        firstDays:
+          oneOf:
+            - $ref: '#/components/schemas/AnalyticsFirstDays'
+            - type: 'null'
+        usd: { $ref: '#/components/schemas/AnalyticsUsd' }
+    MonthAnalytics:
+      allOf:
+        - $ref: '#/components/schemas/AnalyticsFrame'
+      unevaluatedProperties: false
+      required: [type, comparable, totalMinor, hasUsd, previousTotalMinor, change, categories, insight]
+      properties:
+        type: { $ref: '#/components/schemas/RecordType' }
+        comparable: { type: boolean }
+        totalMinor: { type: integer }
+        hasUsd: { type: boolean }
+        previousTotalMinor: { type: [integer, 'null'] }
+        change:
+          oneOf:
+            - $ref: '#/components/schemas/AnalyticsChange'
+            - type: 'null'
+        categories:
+          type: array
+          items: { $ref: '#/components/schemas/AnalyticsCategoryRow' }
+        insight:
+          oneOf:
+            - $ref: '#/components/schemas/AnalyticsInsight'
+            - type: 'null'
+    AnalyticsDay:
+      type: object
+      additionalProperties: false
+      required: [date, amountMinor, count, hasUsd]
+      properties:
+        date: { type: string }
+        amountMinor: { type: integer }
+        count: { type: integer }
+        hasUsd: { type: boolean }
+    CategoryAnalytics:
+      allOf:
+        - $ref: '#/components/schemas/AnalyticsFrame'
+      unevaluatedProperties: false
+      required: [category, comparable, amountMinor, count, sharePercent, hasUsd, previousMinor, change, days, records]
+      properties:
+        category:
+          type: object
+          additionalProperties: false
+          required: [id, name, type]
+          properties:
+            id: { type: string }
+            name: { type: string }
+            type: { $ref: '#/components/schemas/RecordType' }
+        comparable: { type: boolean }
+        amountMinor: { type: integer }
+        count: { type: integer }
+        sharePercent: { type: integer }
+        hasUsd: { type: boolean }
+        previousMinor: { type: [integer, 'null'] }
+        change:
+          oneOf:
+            - $ref: '#/components/schemas/AnalyticsChange'
+            - type: 'null'
+        days:
+          type: array
+          items: { $ref: '#/components/schemas/AnalyticsDay' }
+        records:
+          type: array
+          items: { $ref: '#/components/schemas/Transaction' }
+
+    # ---------- Синхронизация iOS ----------
+    UserSettings:
+      type: object
+      additionalProperties: false
+      required: [userId, theme, dailySummaryEnabled, dailySummaryTime, auditEnabled, auditTime, goalAlertsEnabled, fxOwnRateMinor, fxOwnSince, defaultAccountId, onboardedAt, receiptTipsSeen, auditInviteSnoozedUntil, displayCurrency, monthPlanMinor]
+      properties:
+        userId: { type: string }
+        theme: { type: string, enum: [telegram, light, dark] }
+        dailySummaryEnabled: { type: boolean }
+        dailySummaryTime: { type: string }
+        auditEnabled: { type: boolean }
+        auditTime: { type: string }
+        goalAlertsEnabled: { type: boolean }
+        fxOwnRateMinor: { type: [integer, 'null'] }
+        fxOwnSince: { type: [string, 'null'] }
+        defaultAccountId: { type: [string, 'null'] }
+        onboardedAt: { type: [string, 'null'] }
+        receiptTipsSeen: { type: integer }
+        auditInviteSnoozedUntil: { type: [string, 'null'] }
+        displayCurrency: { $ref: '#/components/schemas/Currency' }
+        monthPlanMinor: { type: [integer, 'null'] }
+    UsdRates:
+      description: Курс доллара, как его отдаёт `GET /api/rates/usd` (FT-102).
+      type: object
+      additionalProperties: false
+      required: [effective, cbu, own]
+      properties:
+        effective:
+          oneOf:
+            - $ref: '#/components/schemas/EffectiveRate'
+            - type: 'null'
+        cbu:
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [rateMinor, date, fetchedAt]
+              properties:
+                rateMinor: { type: integer }
+                date: { type: string }
+                fetchedAt: { type: string }
+            - type: 'null'
+        own:
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [rateMinor, since]
+              properties:
+                rateMinor: { type: integer }
+                since: { type: string }
+            - type: 'null'
+    SyncRecord:
+      description: Запись копии iOS — как в истории, без исходного текста и разбора.
+      type: object
+      additionalProperties: false
+      required: [id, date, category, description, amount, type, userId, deletedAt, clientId, updatedAt, seq]
+      properties:
+        id: { type: string }
+        date: { type: string }
+        category: { type: string }
+        categoryId: { type: string }
+        categoryColor: { type: string }
+        accountId: { type: string }
+        currency: { $ref: '#/components/schemas/Currency' }
+        source: { $ref: '#/components/schemas/RecordSource' }
+        description: { type: string }
+        amount: { type: number }
+        amountMinor: { type: integer }
+        type: { $ref: '#/components/schemas/RecordType' }
+        semanticType: { $ref: '#/components/schemas/SemanticType' }
+        needsReview: { type: boolean }
+        userId: { type: string }
+        createdAt: { type: string }
+        merchant: { type: string }
+        confidence: { type: number }
+        isArchived: { type: boolean }
+        isDebtRelated: { type: boolean }
+        relatedDebtId: { type: string }
+        splitGroupId: { type: string }
+        deletedAt: { type: [string, 'null'] }
+        clientId: { type: [string, 'null'] }
+        updatedAt: { type: string }
+        seq: { type: integer }
+    SyncAnswer:
+      type: object
+      additionalProperties: false
+      required: [epoch, cursor, hasMore, reset, transactions, accounts, moves, categories, deleted, settings, usdRate, checks]
+      properties:
+        epoch: { type: string }
+        cursor: { type: integer }
+        hasMore: { type: boolean }
+        reset: { type: boolean }
+        transactions:
+          type: array
+          items: { $ref: '#/components/schemas/SyncRecord' }
+        accounts:
+          type: array
+          items:
+            allOf:
+              - $ref: '#/components/schemas/StoredAccountFields'
+            unevaluatedProperties: false
+            required: [seq]
+            properties:
+              seq: { type: integer }
+        moves:
+          type: array
+          items:
+            allOf:
+              - $ref: '#/components/schemas/AccountMoveFields'
+            unevaluatedProperties: false
+            required: [seq]
+            properties:
+              seq: { type: integer }
+        categories:
+          type: array
+          items:
+            allOf:
+              - $ref: '#/components/schemas/StoredCategoryFields'
+            unevaluatedProperties: false
+            required: [seq]
+            properties:
+              seq: { type: integer }
+        deleted:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [entity, id, seq]
+            properties:
+              entity: { type: string, enum: [transaction, account, move, category] }
+              id: { type: string }
+              seq: { type: integer }
+        settings: { $ref: '#/components/schemas/UserSettings' }
+        usdRate: { $ref: '#/components/schemas/UsdRates' }
+        checks:
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [cursor, accounts, totalMinor, month]
+              properties:
+                cursor: { type: integer }
+                accounts:
+                  type: array
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [id, balanceMinor]
+                    properties:
+                      id: { type: string }
+                      balanceMinor: { type: integer }
+                totalMinor: { type: integer }
+                month:
+                  type: object
+                  additionalProperties: false
+                  required: [from, to, incomeMinor, expenseMinor, needsReviewCount]
+                  properties:
+                    from: { type: string }
+                    to: { type: string }
+                    incomeMinor: { type: integer }
+                    expenseMinor: { type: integer }
+                    needsReviewCount: { type: integer }
+            - type: 'null'

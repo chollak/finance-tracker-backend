@@ -8,7 +8,6 @@ export type {
   NewAccount,
   NewMove,
   AccountMove,
-  MoveKind,
   AccountOperation,
   RecordOperation,
   MoveOperation,

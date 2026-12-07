@@ -173,7 +173,13 @@ router.delete('/:id/permanently', permanentlyDeleteTransaction(
 ));
 ```
 
-#### 4. Test
+#### 4. Схема API (#785)
+Ответ маршрута описать в [`docs/api/openapi.yaml`](../../api/openapi.yaml) (объекты закрыты: `additionalProperties: false`)
+и выполнить `npm run api:types` — Mini App берёт типы ответа из `webapp/src/shared/api/schema.ts` (`ApiSchema<'Имя'>`),
+своих копий не держит. Тест маршрута через `startTestServer`/`listenOnLoopback` сам сверит ответ со схемой; поменял
+ответ без схемы — тест красный, схему без `api:types` — красный `check:api`.
+
+#### 5. Test
 ```bash
 curl -X DELETE http://localhost:3000/api/transactions/123/permanently
 ```

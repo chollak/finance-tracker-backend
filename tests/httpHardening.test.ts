@@ -15,6 +15,10 @@ import { QuickCaptureService } from '../src/modules/quickCapture/application/qui
 import { MIN_PRODUCTION_SHORTCUT_TOKEN_LENGTH } from '../src/shared/domain/access/shortcutCaptureAccess';
 import { captureLogLines, LogCapture } from './helpers/logLines';
 import { listenOnLoopback, LoopbackServer } from './helpers/testServer';
+import { ignoreApiContractInThisFile } from './helpers/apiContract';
+
+// The routes here answer with fakes of the use cases: their answers are not the server's (#785)
+ignoreApiContractInThisFile();
 
 /**
  * #272: the HTTP wrapping of the API, as the live instance serves it (`createHttpApp` over `buildServer`):

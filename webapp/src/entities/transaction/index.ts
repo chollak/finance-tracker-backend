@@ -4,7 +4,6 @@
 export type {
   Transaction,
   CreateTransactionDTO,
-  TransactionSemanticType,
   PeriodTotals,
   FrequentRecord,
   HistoryQuery,

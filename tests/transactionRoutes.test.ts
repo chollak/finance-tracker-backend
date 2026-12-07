@@ -17,6 +17,10 @@ import { UpdateTransactionUseCase } from '../src/modules/transaction/application
 import { NotFoundError } from '../src/shared/domain/errors/AppError';
 import { UserModule } from '../src/modules/user/userModule';
 import { listenOnLoopback } from './helpers/testServer';
+import { ignoreApiContractInThisFile } from './helpers/apiContract';
+
+// The routes here answer with fakes of the use cases: their answers are not the server's (#785)
+ignoreApiContractInThisFile();
 
 // Signed in through the local dev header as TELEGRAM_ID, who owns the records stored under USER_UUID
 const TELEGRAM_ID = '131184740';

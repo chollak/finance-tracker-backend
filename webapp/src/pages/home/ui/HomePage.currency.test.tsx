@@ -70,6 +70,7 @@ const TOTALS: PeriodTotals = {
   recordCount: 12,
   needsReview: { count: 0, totalMinor: 0 },
   excludedMovementsMinor: 0,
+  usdConverted: { income: false, expense: false },
   usd: { present: true, missingRate: false, rateMinor: RATE.rateMinor },
 };
 
