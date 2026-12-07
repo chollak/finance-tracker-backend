@@ -29,7 +29,7 @@ function optionalName(value: unknown, field: string, limit: number): Result<stri
 
 /**
  * Reads a payment from the body of `POST /api/quick-capture/payment` (FT-176), in the order the contract lists the
- * errors: amount, currency, merchant, accountName, clientId, capturedAt. The limits of `capturedAt` are checked by the
+ * errors: amount, currency, merchant, accountName, clientId, capturedAt, needsReview. The limits of `capturedAt` are checked by the
  * service, after a repeat is answered (FT-175).
  */
 export function readPayment(body: Record<string, unknown>): Result<PaymentFields, ValidationError> {
@@ -58,6 +58,11 @@ export function readPayment(body: Record<string, unknown>): Result<PaymentFields
     return refused('capturedAt must be an ISO 8601 time with seconds and a time zone, like 2026-10-27T09:15:00+05:00', 'capturedAt');
   }
 
+  const { needsReview } = body;
+  if (needsReview !== undefined && needsReview !== null && typeof needsReview !== 'boolean') {
+    return refused('needsReview must be true or false', 'needsReview');
+  }
+
   return ResultHelper.success({
     amountMinor,
     currency,
@@ -65,5 +70,6 @@ export function readPayment(body: Record<string, unknown>): Result<PaymentFields
     ...(merchant.data ? { merchant: merchant.data } : {}),
     ...(accountName.data ? { accountName: accountName.data } : {}),
     ...(capturedAt ? { capturedAt } : {}),
+    ...(needsReview === true ? { needsReview: true } : {}),
   });
 }

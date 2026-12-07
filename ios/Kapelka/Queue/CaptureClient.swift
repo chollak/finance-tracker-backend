@@ -67,7 +67,7 @@ struct CaptureClient: CaptureSending {
             request = try Self.request(for: capture, to: configuration, accountName: account)
         } catch {
             // A payment without an amount is refused when queued and never pending; this only keeps it from looping
-            return .rejected("Kapelka не может отправить эту запись — запишите её в Mini App")
+            return .rejected("Kapelka не может отправить эту запись — запишите её вручную")
         }
         let outcome: SendOutcome
         do {
@@ -186,6 +186,8 @@ private struct PaymentBody: Encodable {
     let accountName: String?
     let clientId: String
     let capturedAt: String
+    /// `true` only for a transit tap with the fare of the settings (#734); otherwise not sent.
+    let needsReview: Bool?
 
     /// Throws for a payment that stays on the phone: one never goes out without an amount and its currency.
     init(_ capture: Capture, _ payment: Payment, accountName: String?) throws(PaymentNotSendable) {
@@ -198,6 +200,7 @@ private struct PaymentBody: Encodable {
         self.accountName = accountName
         clientId = capture.clientId.uuidString.lowercased()
         capturedAt = CapturedAt.string(capture)
+        needsReview = payment.amountGuessed == true ? true : nil
     }
 }
 

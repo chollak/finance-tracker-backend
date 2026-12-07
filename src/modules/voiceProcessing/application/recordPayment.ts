@@ -31,6 +31,8 @@ export interface RecordPaymentInput {
   clientId: string;
   /** YYYY-MM-DD on the user's calendar: the day of the payment. */
   date: string;
+  /** The phone chose the amount (a transit tap without one from Wallet): the record awaits review. */
+  needsReview?: boolean;
 }
 
 /**
@@ -72,7 +74,7 @@ export class RecordPaymentUseCase {
       clientId: input.clientId,
       type: 'expense',
       semanticType: 'expense',
-      needsReview: false,
+      needsReview: input.needsReview === true,
       userId: input.userId,
       userName: input.userName,
       merchant: input.merchant,

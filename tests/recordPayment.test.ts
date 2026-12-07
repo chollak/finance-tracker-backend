@@ -256,6 +256,16 @@ describe('a payment from Apple Pay (FT-176)', () => {
       expect((await stored(result.transactions[0].id)).originalParsing).toMatchObject({ needsReview: false, needsReviewAtWrite: false });
     });
 
+    it('with the amount chosen by the phone (a transit tap Wallet gave none for) awaits review on its own account', async () => {
+      const humo = await account('Humo');
+
+      const result = await pay({ amountMinor: 250_000, merchant: 'Проезд', accountName: 'Humo', needsReview: true });
+
+      expect(result.status).toBe('needs_review');
+      expect(result.transactions[0]).toMatchObject({ accountId: humo.id, needsReview: true, category: 'Транспорт' });
+      expect(await stored(result.transactions[0].id)).toMatchObject({ needsReview: true, amountMinor: 250_000 });
+    });
+
     it('in dollars without a dollar account keeps the dollars on the default account, for review', async () => {
       const result = await pay({ merchant: 'EVOS', amountMinor: 450, currency: 'USD', accountName: 'Карта' });
       expect((await stored(result.transactions[0].id)).originalParsing).toMatchObject({ needsReviewAtWrite: true });

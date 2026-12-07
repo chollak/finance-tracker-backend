@@ -149,6 +149,9 @@ struct SettingsScreen<Account: View>: View {
             CardAccountsSection(form: cards)
                 .pastelCard()
 
+            TransitFareSection()
+                .pastelCard()
+
             if !setup.needsSetup {
                 setupSection
             }
