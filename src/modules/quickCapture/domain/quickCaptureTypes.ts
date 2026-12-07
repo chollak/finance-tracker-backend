@@ -1,6 +1,6 @@
 import { TransactionSemanticType } from '../../transaction/domain/transactionSemanticType';
 import { Transaction } from '../../transaction/domain/transactionEntity';
-import { CaptureAssumption, DetectedDebt, ItemWithoutAmount, NotWrittenItem } from '../../voiceProcessing/domain/processedTransaction';
+import { CaptureAssumption, CapturedTransfer, DetectedDebt, ItemWithoutAmount, NotWrittenItem } from '../../voiceProcessing/domain/processedTransaction';
 import { RecordCurrency, RecordSource } from '../../transaction/domain/recordSource';
 
 /**
@@ -227,4 +227,12 @@ export interface QuickCaptureResult {
    * none. A repeat names the same: they are kept by the `clientId` (#440).
    */
   notWritten?: CapturedNotWritten[];
+  /**
+   * Transfers between the user's own accounts the phrase named (#763): «перевёл 200к с карты на наличные». Moves, not
+   * records — both balances change, «Всего» does not. Absent when there are none. A repeat of the `clientId` returns
+   * the same transfer with `repeated`.
+   */
+  transfers?: CapturedTransfer[];
 }
+
+export type { CapturedTransfer };

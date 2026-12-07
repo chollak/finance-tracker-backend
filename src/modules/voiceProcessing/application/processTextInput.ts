@@ -18,6 +18,7 @@ import {
 import { TransactionSemanticType } from '../../transaction/domain/transactionSemanticType';
 import { AnalysisResult, ParsedTransaction } from '../domain/transcriptionService';
 import { ParsedRecordWriter } from './writeParsedRecords';
+import { OwnTransfers } from '../domain/ownTransfers';
 import { analysisContextFor, learnedWordsFor, recordCategoriesFor, tentativeWordsFor } from './captureSources';
 import {
   conservativeKeywordPattern,
@@ -218,9 +219,11 @@ export class ProcessTextInputUseCase {
     createDebtUseCase?: CreateDebtUseCase,
     private categorySource?: UserCategorySource,
     /** Learned words, so a category a learned pattern gives is not called a guess (FT-138). */
-    private learnedWords?: LearnedCategoryWords
+    private learnedWords?: LearnedCategoryWords,
+    /** Makes a transfer between own accounts a phrase names (#763). */
+    ownTransfers?: OwnTransfers
   ) {
-    this.writer = new ParsedRecordWriter(createTransactionUseCase, createDebtUseCase);
+    this.writer = new ParsedRecordWriter(createTransactionUseCase, createDebtUseCase, ownTransfers);
   }
 
   async execute(text: string, userId: string, options: TextInputOptions): Promise<ProcessedTransaction> {

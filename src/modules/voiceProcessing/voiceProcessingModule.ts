@@ -6,8 +6,12 @@ import { TransactionModule } from '../transaction/transactionModule';
 import { DebtModule } from '../debt/debtModule';
 import { UserCategorySource } from './domain/categoryPrompt';
 import { LearnedCategoryWords, MerchantRuleSource } from './domain/categoryGuess';
+import { OwnTransfers } from './domain/ownTransfers';
 
 export class VoiceProcessingModule {
+  /** Transfers between own accounts a phrase names (#763); without it such a phrase is refused. */
+  private ownTransfers?: OwnTransfers;
+
   constructor(
     private openAIService: TranscriptionService,
     private transactionModule: TransactionModule,
@@ -20,13 +24,18 @@ export class VoiceProcessingModule {
     private merchantRules?: MerchantRuleSource
   ) {}
 
+  setOwnTransfers(ownTransfers: OwnTransfers): void {
+    this.ownTransfers = ownTransfers;
+  }
+
   getProcessVoiceInputUseCase(): ProcessVoiceInputUseCase {
     return new ProcessVoiceInputUseCase(
       this.openAIService,
       this.transactionModule.getCreateTransactionUseCase(),
       this.debtModule?.createDebtUseCase,
       this.categorySource,
-      this.learnedWords
+      this.learnedWords,
+      this.ownTransfers
     );
   }
 
@@ -47,7 +56,8 @@ export class VoiceProcessingModule {
       this.transactionModule.getCreateTransactionUseCase(),
       this.debtModule?.createDebtUseCase,
       this.categorySource,
-      this.learnedWords
+      this.learnedWords,
+      this.ownTransfers
     );
   }
 }

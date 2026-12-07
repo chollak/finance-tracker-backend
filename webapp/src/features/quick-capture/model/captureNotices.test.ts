@@ -5,6 +5,7 @@ import {
   notWrittenLines,
   notWrittenNotice,
   sendFailedNotice,
+  transfersNotice,
   withoutAmountLine,
   withoutAmountNotice,
 } from './captureNotices';
@@ -177,3 +178,19 @@ describe('the AI that reads the phrase did not answer', () => {
   });
 });
 
+
+describe('the notice of a transfer the phrase made (#763)', () => {
+  const transfer = { id: 'm1', fromAccount: 'Карта', toAccount: 'Наличные', amountMinor: 20_000_000, currency: 'UZS' as const, date: '2026-12-07' };
+
+  it('names the accounts and the amount, as the transfer form does', () => {
+    expect(transfersNotice([transfer])).toEqual({ title: 'Перевод записан', detail: 'Карта → Наличные · 200\u00a0000\u00a0сум' });
+  });
+
+  it('a few: how many, and the first', () => {
+    expect(transfersNotice([transfer, { ...transfer, id: 'm2' }])?.title).toBe('Переводов записано: 2');
+  });
+
+  it('none: no notice', () => {
+    expect(transfersNotice([])).toBeNull();
+  });
+});

@@ -22,6 +22,11 @@ export class SqliteAccountMoveRepository implements AccountMoveRepository {
     return entity ? this.toDomain(entity) : null;
   }
 
+  async findByClientId(userId: string, clientId: string): Promise<AccountMove | null> {
+    const entity = await this.repository.findOne({ where: { userId, clientId } });
+    return entity ? this.toDomain(entity) : null;
+  }
+
   async findByAccount(accountId: string): Promise<AccountMove[]> {
     const entities = await this.repository.find({
       where: [

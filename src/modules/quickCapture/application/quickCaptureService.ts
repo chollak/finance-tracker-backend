@@ -14,6 +14,7 @@ import {
   CaptureLeftovers,
   CaptureLeftoversStore,
   CapturedNotWritten,
+  CapturedTransfer,
   CaptureReplay,
   CaptureReviewReason,
   CapturedDebt,
@@ -218,8 +219,13 @@ export class QuickCaptureService {
       request.source,
       processed.transactions.map(toCapturedTransaction),
       processed.debts,
-      processed.notWritten
+      processed.notWritten,
+      processed.transfers
     );
+    // A transfer a repeat found made (#763): nothing new, as a repeated record
+    if (processed.transfers?.length && processed.transactions.length === 0 && processed.transfers.every(transfer => transfer.repeated)) {
+      result.repeated = true;
+    }
     // Named without an amount (FT-123): nothing written, the bot asks how much
     if (processed.withoutAmount?.length) result.withoutAmount = processed.withoutAmount;
     if (request.clientId) {
@@ -237,6 +243,7 @@ export class QuickCaptureService {
       debts: processed.debts.length,
       withoutAmount: processed.withoutAmount?.length ?? 0,
       notWritten: processed.notWritten?.length ?? 0,
+      transfers: processed.transfers?.length ?? 0,
     });
 
     return result;
@@ -305,7 +312,8 @@ function buildResult(
   source: RecordSource | undefined,
   transactions: CapturedTransaction[],
   debts: CapturedDebt[],
-  notWritten: CapturedNotWritten[] = []
+  notWritten: CapturedNotWritten[] = [],
+  transfers: CapturedTransfer[] = []
 ): QuickCaptureResult {
   const reasons: CaptureReviewReason[] = [];
   if (transactions.some(transaction => transaction.needsReview)) {
@@ -316,19 +324,22 @@ function buildResult(
   }
 
   return {
-    status: resolveStatus(transactions, debts.length),
+    status: resolveStatus(transactions, debts.length, transfers.length),
     text,
     source,
     transactions,
     debts,
-    ack: buildCaptureAck(transactions, { debtsDetected: debts.length, notWritten }),
+    ack: buildCaptureAck(transactions, { debtsDetected: debts.length, notWritten, transfers }),
     review: { reasons },
     ...(notWritten.length ? { notWritten } : {}),
+    ...(transfers.length ? { transfers } : {}),
   };
 }
 
-function resolveStatus(transactions: CapturedTransaction[], debtsDetected: number): QuickCaptureStatus {
+function resolveStatus(transactions: CapturedTransaction[], debtsDetected: number, transfers = 0): QuickCaptureStatus {
   if (transactions.length === 0) {
+    // A transfer made (#763) is something written
+    if (transfers > 0) return 'saved';
     // A debt-only capture did write something, so it is not "no transaction" —
     // it is an outcome the client has to surface for review.
     return debtsDetected > 0 ? 'needs_review' : 'no_transaction';

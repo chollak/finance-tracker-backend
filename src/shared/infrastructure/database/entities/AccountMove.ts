@@ -11,6 +11,7 @@ import { bigintNumber } from '../transformers';
 @Index('IDX_account_moves_from', ['fromAccountId'])
 @Index('IDX_account_moves_to', ['toAccountId'])
 @Index('IDX_account_moves_user_sync', ['userId', 'syncSeq'])
+@Index('IDX_account_moves_user_client', ['userId', 'clientId'], { unique: true })
 export class AccountMove {
   /** The change number of the row's last write (#480), given by a trigger; never written by the app. */
   @Column({ type: 'integer', name: 'sync_seq', default: 0, insert: false, update: false })
@@ -48,6 +49,10 @@ export class AccountMove {
 
   @Column('varchar', { length: 200, nullable: true })
   note!: string | null;
+
+  /** The client's id of the capture that made it (#763), so a repeated capture finds it; null when made by hand. */
+  @Column('varchar', { name: 'client_id', nullable: true })
+  clientId?: string | null;
 
   @CreateDateColumn({ name: 'created_at' })
   createdAt!: Date;

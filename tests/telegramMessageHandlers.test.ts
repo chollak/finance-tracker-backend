@@ -322,6 +322,21 @@ describe('Telegram message handlers', () => {
           + 'Сделайте его в Kapelka: «Счета» → «Перевести» — тогда оба остатка будут верными.');
       });
 
+      it('a transfer made from the phrase (#763) gets its message with «Отменить», and nothing else', async () => {
+        const moved: QuickCaptureResult = {
+          ...captureResult([], { text: 'перевёл 200к с карты на наличные' }),
+          transfers: [{ id: 'move-1', fromAccount: 'Карта', toAccount: 'Наличные', amountMinor: 20_000_000, currency: 'UZS', date: '2026-12-07' }],
+        };
+        const { ctx, reply } = createTextContext({}, moved);
+        const handler = createTextMessageHandler();
+
+        await handler(ctx as any);
+
+        expect(reply).toHaveBeenCalledTimes(1);
+        expect(replyText(reply)).toBe(`<b>Перевёл</b>: Карта${NB}→ Наличные · 200${NB}000${NB}сум\nМежду вашими счетами — не входит в расходы.`);
+        expect(reply.mock.calls[0][1].reply_markup).toEqual({ inline_keyboard: [[{ text: 'Отменить', callback_data: 'move_undo:move-1' }]] });
+      });
+
       it('confirms what was written and then names what was refused', async () => {
         const partly: QuickCaptureResult = {
           ...captureResult([captured()]),

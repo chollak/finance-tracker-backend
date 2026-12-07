@@ -101,6 +101,21 @@ export interface QuickCaptureResult {
   withoutAmount?: CapturedWithoutAmount[];
   /** What the server refused to write, with why (#299): «машина» over the limit. Absent when there is none; a repeat answers the same (#440). */
   notWritten?: CapturedNotWritten[];
+  /** Transfers between own accounts the phrase made (#763): moves, not records. Absent when there is none. */
+  transfers?: CapturedTransfer[];
+}
+
+/** «перевёл 200к с карты на наличные» (#763): money moved between two of the user's accounts, by name. */
+export interface CapturedTransfer {
+  /** The move's id: «Отменить» deletes it. */
+  id: string;
+  fromAccount: string;
+  toAccount: string;
+  amountMinor: number;
+  currency: 'UZS' | 'USD';
+  date: string;
+  /** Made by an earlier send of the same capture. */
+  repeated?: boolean;
 }
 
 /**

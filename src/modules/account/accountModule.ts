@@ -12,6 +12,7 @@ import { FirstLaunchProgress } from './domain/firstLaunch';
 import { SavingsGoalBook } from './application/savingsGoals';
 import { SqliteSavingsGoalRepository } from './infrastructure/SqliteSavingsGoalRepository';
 import { RepositoryFactory } from '../../shared/infrastructure/database/repositoryFactory';
+import { StorageError } from '../../shared/domain/errors/AppError';
 
 /**
  * Accounts (FT-101): balances computed on read, the total in сум, the account of every new record.
@@ -90,6 +91,23 @@ export class AccountModule {
 
   getCreateMoveUseCase(): CreateMoveUseCase {
     return this.createMove;
+  }
+
+  /**
+   * Transfers a phrase names (#763), for the capture: made once per client id; refused when the accounts do not allow
+   * it (hidden, another currency, a date before opening); a failure to store is thrown.
+   */
+  ownTransfers(): {
+    transfer(request: Parameters<CreateMoveUseCase['transferOnce']>[0]): Promise<{ id: string; repeated: boolean } | { refused: true }>;
+  } {
+    return {
+      transfer: async request => {
+        const made = await this.createMove.transferOnce(request);
+        if (made.success) return { id: made.data.move.id, repeated: made.data.repeated };
+        if (made.error instanceof StorageError) throw made.error;
+        return { refused: true };
+      },
+    };
   }
 
   getSetMoveDeletedUseCase(): SetMoveDeletedUseCase {
