@@ -12,13 +12,14 @@ const logger = getLogger(LogCategory.OPENAI);
 
 /** The user's categories for the parser prompt; the starter set if they cannot be read. */
 export async function analysisContextFor(source: UserCategorySource | undefined, userId: string): Promise<AnalysisContext> {
-  if (!source) return {};
+  // Whose learned patterns the prompt shows goes with it even when the categories cannot be read (#758)
+  if (!source) return { userId };
   try {
     const [categories, presetNames] = await Promise.all([source.promptCategories(userId), source.presetNames(userId)]);
-    return { categories, presetNames };
+    return { categories, presetNames, userId };
   } catch (error) {
     logger.error('Failed to read categories for the parser prompt', error as Error);
-    return {};
+    return { userId };
   }
 }
 
@@ -34,10 +35,13 @@ export async function recordCategoriesFor(source: UserCategorySource | undefined
 }
 
 /** Words one correction taught (FT-184): they give their category on the fast path, as a guess. */
-export async function tentativeWordsFor(source: LearnedCategoryWords | undefined): Promise<ReadonlyMap<string, readonly string[]>> {
+export async function tentativeWordsFor(
+  source: LearnedCategoryWords | undefined,
+  userId: string
+): Promise<ReadonlyMap<string, readonly string[]>> {
   if (!source?.tentativeCategoryWords) return new Map();
   try {
-    return await source.tentativeCategoryWords();
+    return await source.tentativeCategoryWords(userId);
   } catch (error) {
     logger.error('Failed to read tentative category words', error as Error);
     return new Map();
@@ -48,10 +52,13 @@ export async function tentativeWordsFor(source: LearnedCategoryWords | undefined
  * Learned words of the starter categories, for the category guess rule (FT-138). Without them every
  * category the words do not name stays a guess — the capture goes on.
  */
-export async function learnedWordsFor(source: LearnedCategoryWords | undefined): Promise<ReadonlyMap<string, readonly string[]>> {
+export async function learnedWordsFor(
+  source: LearnedCategoryWords | undefined,
+  userId: string
+): Promise<ReadonlyMap<string, readonly string[]>> {
   if (!source) return new Map();
   try {
-    return await source.learnedCategoryWords();
+    return await source.learnedCategoryWords(userId);
   } catch (error) {
     logger.error('Failed to read learned category words', error as Error);
     return new Map();

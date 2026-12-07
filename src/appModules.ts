@@ -115,7 +115,7 @@ export function createModules() {
     records: userId => transactionModule.getRepository().findByUserId(userId),
     moves: userId => accountModule.movesOfUser(userId),
     categories: userId => categoryModule.getCatalog().listForUser(userId),
-    learnedMerchants: () => transactionLearning.learnedMerchants(),
+    learnedMerchants: userId => transactionLearning.learnedMerchants(userId),
     merchantRules: userId => categoryModule.getMerchantRules().rulesOf(userId),
   });
 

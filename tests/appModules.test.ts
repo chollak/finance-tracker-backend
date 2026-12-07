@@ -289,7 +289,7 @@ describe('the app as createModules() assembles it (#294)', () => {
     expect(await used()).toBe(1);
   });
 
-  it('a category corrected in the Mini App takes back what the record taught, through the shared learning', async () => {
+  it('a category corrected in the Mini App takes back what the record taught its owner, through the learning (#758)', async () => {
     const unlearn = jest.spyOn(transactionLearning, 'unlearnRecord').mockResolvedValue(undefined);
     jest.spyOn(transactionLearning, 'learnCategory').mockResolvedValue(undefined);
     const { id } = await write({});
@@ -297,7 +297,8 @@ describe('the app as createModules() assembles it (#294)', () => {
 
     await ok('PUT', `/transactions/${id}`, { categoryId: taxi.id });
 
-    expect(unlearn).toHaveBeenCalledWith(id);
+    const record = await ok('GET', `/transactions/${id}`);
+    expect(unlearn).toHaveBeenCalledWith(id, record.userId);
   });
 
   it('the bot started from the same modules counts the record in /today', async () => {

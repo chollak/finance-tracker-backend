@@ -6,10 +6,10 @@ import { Transaction } from './transactionEntity';
  * Implemented by `TransactionLearningService`; the transaction module knows only this interface.
  */
 export interface CategoryLessons {
-  /** The record was corrected into the starter category: its words or its merchant now point at it. */
+  /** The record was corrected into the starter category: its words or its merchant now point at it, for its owner only (#758). */
   learnCategory(lesson: CategoryLesson): Promise<void>;
-  /** Takes back every lesson the record taught: it left the category it was corrected into. */
-  unlearnRecord(recordId: string): Promise<void>;
+  /** Takes back every lesson the record taught its owner: it left the category it was corrected into. */
+  unlearnRecord(recordId: string, userId: string): Promise<void>;
 }
 
 interface LessonOfRecord {

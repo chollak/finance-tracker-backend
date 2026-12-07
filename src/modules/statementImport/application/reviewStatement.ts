@@ -29,7 +29,7 @@ export class ReviewStatementUseCase {
       this.sources.records(input.userId),
       this.sources.moves(input.userId),
       this.sources.categories(input.userId),
-      this.learnedMerchants(),
+      this.learnedMerchants(input.userId),
       this.merchantRules(input.userId),
       this.ledger.findImported(input.userId, request.operations.map(operation => operation.externalId)),
     ]);
@@ -58,9 +58,9 @@ export class ReviewStatementUseCase {
   }
 
   /** Learned merchants are a file of patterns: when it cannot be read, the review guesses without them. */
-  private async learnedMerchants(): Promise<ReadonlyMap<string, string>> {
+  private async learnedMerchants(userId: string): Promise<ReadonlyMap<string, string>> {
     try {
-      return await this.sources.learnedMerchants();
+      return await this.sources.learnedMerchants(userId);
     } catch (error) {
       logger.warn('Learned merchants could not be read; the statement is reviewed without them', errorFields(error));
       return new Map();

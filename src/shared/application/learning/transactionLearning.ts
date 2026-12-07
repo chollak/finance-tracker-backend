@@ -1,4 +1,5 @@
 import fs from 'fs/promises';
+import { createHash } from 'crypto';
 import path from 'path';
 import { createLogger, LogCategory } from '../logging';
 import { CATEGORY_PRESETS, presetKeyForLearning } from '../../../modules/category/domain/categoryPresets';
@@ -25,11 +26,27 @@ export const MIN_PATTERN_USES = 2;
 /** The history keeps the latest corrections only. */
 const HISTORY_LIMIT = 1000;
 
-export class TransactionLearningService implements CategoryLessons {
-  private learningDataPath: string;
-  private patternsPath: string;
-  private learningDataSeedPath: string;
-  private patternsSeedPath: string;
+/** Where one user's learning lives, and where it starts from while it has no file of its own (#758). */
+interface StorePaths {
+  /** The user's own files; none for a store that only reads the seed. */
+  learningData?: string;
+  patterns?: string;
+  /** The files of the time learning was one for everybody (before #758), and whose they are. */
+  legacyLearningData: string;
+  legacyPatterns: string;
+  learningDataSeed: string;
+  patternsSeed: string;
+}
+
+/**
+ * One user's learning (#758): their own files under `data/learning/<user>/`. A user without them starts from the files
+ * of the time learning was shared — only if they taught something there (their id is in its history), so a newcomer
+ * never gets another person's words and merchants — and from the seed otherwise. The first change writes the user's own
+ * files; the shared ones are only read from then on.
+ */
+class UserLearning {
+  /** Whether the shared files of before #758 are this user's to start from: read once, they are not written any more. */
+  private ownsLegacy?: Promise<boolean>;
   /** The files are read, changed and written whole: one change at a time, or two at once lose one (FT-184). */
   private changes: Promise<unknown> = Promise.resolve();
   /**
@@ -39,13 +56,7 @@ export class TransactionLearningService implements CategoryLessons {
    */
   private patternsRead?: { stamp: string; patterns: LearnedPatterns };
 
-  constructor(rootDir: string = process.cwd()) {
-    const dataDir = path.join(rootDir, 'data');
-    this.learningDataPath = path.join(dataDir, 'learning-data.json');
-    this.patternsPath = path.join(dataDir, 'patterns.json');
-    this.learningDataSeedPath = path.join(dataDir, 'learning-data.seed.json');
-    this.patternsSeedPath = path.join(dataDir, 'patterns.seed.json');
-  }
+  constructor(private readonly paths: StorePaths, private readonly userId?: string) {}
 
   /**
    * A record corrected into a starter category (FT-184): a phrase's words are counted, a payment's merchant is tied to
@@ -192,15 +203,33 @@ export class TransactionLearningService implements CategoryLessons {
 
   /** `forChange`: the read is followed by a write, so a broken file is kept beside it first. */
   private async loadLearningData(forChange = false): Promise<LearningData[]> {
-    const data = await readLearningFile(this.learningDataPath, forChange);
+    const data = this.paths.learningData ? await readLearningFile(this.paths.learningData, forChange) : undefined;
     if (data !== undefined) return migrateLearningData(data as LearningData[]);
-    const seed = await readLearningFile(this.learningDataSeedPath);
+    if (await this.startsFromLegacy()) {
+      // Only this user's entries and the seed's go into their own history
+      const legacy = (await readLearningFile(this.paths.legacyLearningData)) as LearningData[] | undefined;
+      if (Array.isArray(legacy)) {
+        return migrateLearningData(legacy.filter(entry => entry.userId === this.userId || entry.userId === SEED_USER));
+      }
+    }
+    const seed = await readLearningFile(this.paths.learningDataSeed);
     return seed !== undefined ? migrateLearningData(seed as LearningData[]) : [];
+  }
+
+  /** The shared history of before #758 names this user: its patterns are theirs to start from. */
+  private startsFromLegacy(): Promise<boolean> {
+    const userId = this.userId;
+    if (!userId) return Promise.resolve(false);
+    this.ownsLegacy ??= readLearningFile(this.paths.legacyLearningData).then(
+      legacy => Array.isArray(legacy) && legacy.some(entry => (entry as LearningData)?.userId === userId)
+    );
+    return this.ownsLegacy;
   }
 
   private async saveLearningData(data: LearningData[]): Promise<void> {
     try {
-      await writeLearningFile(this.learningDataPath, data);
+      if (!this.paths.learningData) throw new Error('A store without a user writes nothing');
+      await writeLearningFile(this.paths.learningData, data);
     } catch (error) {
       logger.error('Failed to save learning data', error as Error);
     }
@@ -218,15 +247,21 @@ export class TransactionLearningService implements CategoryLessons {
   }
 
   private async readPatterns(forChange: boolean): Promise<LearnedPatterns> {
-    const data = await readLearningFile(this.patternsPath, forChange);
+    const data = this.paths.patterns ? await readLearningFile(this.paths.patterns, forChange) : undefined;
     if (data !== undefined) return migratePatterns(data as LearnedPatterns);
-    const seed = await readLearningFile(this.patternsSeedPath);
+    if (await this.startsFromLegacy()) {
+      const legacy = await readLearningFile(this.paths.legacyPatterns);
+      if (legacy !== undefined) return migratePatterns(legacy as LearnedPatterns);
+    }
+    const seed = await readLearningFile(this.paths.patternsSeed);
     return seed !== undefined ? migratePatterns(seed as LearnedPatterns) : { categories: [], merchants: [] };
   }
 
   /** Which file the patterns come from and its version: the runtime file, else the seed, else none. */
   private async patternsStamp(): Promise<string> {
-    for (const file of [this.patternsPath, this.patternsSeedPath]) {
+    const legacy = (await this.startsFromLegacy()) ? [this.paths.legacyPatterns] : [];
+    for (const file of [this.paths.patterns, ...legacy, this.paths.patternsSeed]) {
+      if (!file) continue;
       try {
         const { ino, size, mtimeMs } = await fs.stat(file);
         return `${file}:${ino}:${size}:${mtimeMs}`;
@@ -239,10 +274,91 @@ export class TransactionLearningService implements CategoryLessons {
 
   private async savePatterns(patterns: LearnedPatterns): Promise<void> {
     try {
-      await writeLearningFile(this.patternsPath, patterns);
+      if (!this.paths.patterns) throw new Error('A store without a user writes nothing');
+      await writeLearningFile(this.paths.patterns, patterns);
     } catch (error) {
       logger.error('Failed to save patterns', error as Error);
     }
+  }
+}
+
+
+/** The user of the seed's own history entries. */
+const SEED_USER = 'system-seed';
+
+/** A user id as a folder name: an id of letters, digits, `-` and `_` as it is, anything else hashed. */
+function folderOf(userId: string): string {
+  return /^[A-Za-z0-9_-]{1,64}$/.test(userId) ? userId : createHash('sha256').update(userId).digest('hex');
+}
+
+/**
+ * What corrections taught, per user (#758). Each user's words and merchants teach only their own records and their own
+ * AI prompt: one person's shops never reach another person's prompt, and nobody can steer another's categories. A read
+ * without a user sees the seed only.
+ */
+export class TransactionLearningService implements CategoryLessons {
+  private readonly dataDir: string;
+  private readonly users = new Map<string, UserLearning>();
+  private readonly seedOnly: UserLearning;
+
+  constructor(rootDir: string = process.cwd()) {
+    this.dataDir = path.join(rootDir, 'data');
+    this.seedOnly = new UserLearning(this.sharedPaths());
+  }
+
+  private sharedPaths(): StorePaths {
+    return {
+      legacyLearningData: path.join(this.dataDir, 'learning-data.json'),
+      legacyPatterns: path.join(this.dataDir, 'patterns.json'),
+      learningDataSeed: path.join(this.dataDir, 'learning-data.seed.json'),
+      patternsSeed: path.join(this.dataDir, 'patterns.seed.json'),
+    };
+  }
+
+  /** The user's learning; the seed only without a user. */
+  private of(userId: string | undefined): UserLearning {
+    if (!userId) return this.seedOnly;
+    let learning = this.users.get(userId);
+    if (!learning) {
+      const dir = path.join(this.dataDir, 'learning', folderOf(userId));
+      learning = new UserLearning({
+        ...this.sharedPaths(),
+        learningData: path.join(dir, 'learning-data.json'),
+        patterns: path.join(dir, 'patterns.json'),
+      }, userId);
+      this.users.set(userId, learning);
+    }
+    return learning;
+  }
+
+  /** A record corrected into a starter category (FT-184), learned for its owner only (#758). */
+  learnCategory(lesson: CategoryLesson): Promise<void> {
+    return this.of(lesson.userId).learnCategory(lesson);
+  }
+
+  /** Every lesson the record taught its owner is taken back (FT-184). */
+  unlearnRecord(recordId: string, userId: string): Promise<void> {
+    return this.of(userId).unlearnRecord(recordId);
+  }
+
+  /** The parser prompt with what this user's corrections taught. */
+  getEnhancedPrompts(basePrompt: string, presetNames?: Map<string, string>, userId?: string): Promise<string> {
+    return this.of(userId).getEnhancedPrompts(basePrompt, presetNames);
+  }
+
+  /** Learned words that name a starter category for this user (FT-138, FT-184). */
+  learnedCategoryWords(userId?: string): Promise<Map<string, string[]>> {
+    return this.of(userId).learnedCategoryWords();
+  }
+
+  /** Words one correction of this user taught a starter category (FT-184). */
+  tentativeCategoryWords(userId?: string): Promise<Map<string, string[]>> {
+    return this.of(userId).tentativeCategoryWords();
+  }
+
+  /** Merchants this user's corrections tied to a starter category (FT-184). */
+  learnedMerchants(userId?: string): Promise<Map<string, string>> {
+    return this.of(userId).learnedMerchants();
   }
 }
 

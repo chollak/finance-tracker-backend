@@ -44,7 +44,7 @@ export async function teachCategoryCorrection(
 
   try {
     // The record left the category it may have been corrected into, wherever it goes now
-    await categoryLessons.unlearnRecord(recordId);
+    await categoryLessons.unlearnRecord(recordId, before.userId);
 
     const parsing = before.originalParsing;
     if (!to.presetKey || !parsing) return;

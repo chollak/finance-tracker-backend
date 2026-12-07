@@ -16,8 +16,8 @@ export interface StatementReviewSources {
   moves(userId: string): Promise<AccountMove[]>;
   /** The user's categories, hidden ones too (a guess takes only visible ones). */
   categories(userId: string): Promise<Category[]>;
-  /** Merchants payment corrections tied to a starter category, by `merchantKey` → starter key (FT-184). */
-  learnedMerchants(): Promise<ReadonlyMap<string, string>>;
+  /** Merchants the user's payment corrections tied to a starter category, by `merchantKey` → starter key (FT-184, #758). */
+  learnedMerchants(userId: string): Promise<ReadonlyMap<string, string>>;
   /** The user's rules «магазин → категория» (roadmap №4), by `merchantKey` → category id. Optional for older wiring. */
   merchantRules?(userId: string): Promise<ReadonlyMap<string, string>>;
 }

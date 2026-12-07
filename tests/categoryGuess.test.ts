@@ -180,7 +180,7 @@ describe('learned words for the guess rule (FT-138)', () => {
   });
 
   it('are the patterns the AI prompt shows, by starter key: keywords and merchant aliases, without bare numbers', async () => {
-    fs.writeFileSync(path.join(tempDir, 'data', 'patterns.json'), JSON.stringify({
+    fs.writeFileSync(path.join(tempDir, 'data', 'patterns.seed.json'), JSON.stringify({
       categories: [
         { keywords: ['evos', '25000'], category: 'restaurants', confidence: 0.8, usageCount: 2 },
         { keywords: ['once'], category: 'shopping', confidence: 0.6, usageCount: 1 },
@@ -199,7 +199,7 @@ describe('learned words for the guess rule (FT-138)', () => {
   });
 
   it('leave out a legal form corrections taught before FT-208: «ytt» counted twice gives no category', async () => {
-    fs.writeFileSync(path.join(tempDir, 'data', 'patterns.json'), JSON.stringify({
+    fs.writeFileSync(path.join(tempDir, 'data', 'patterns.seed.json'), JSON.stringify({
       categories: [],
       merchants: [],
       words: [
@@ -527,7 +527,7 @@ describe('the category guess of a capture (FT-138)', () => {
 
     it('a learned merchant alias gives the category; «evos» too', async () => {
       const seed = JSON.parse(fs.readFileSync(SEED, 'utf-8'));
-      fs.writeFileSync(path.join(tempDir, 'data', 'patterns.json'), JSON.stringify({
+      fs.writeFileSync(path.join(tempDir, 'data', 'patterns.seed.json'), JSON.stringify({
         ...seed,
         merchants: [{ aliases: ['oqtepa'], normalizedName: 'Oqtepa Lavash', category: 'cafe', usageCount: 2 }],
       }));

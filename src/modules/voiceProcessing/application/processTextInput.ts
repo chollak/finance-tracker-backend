@@ -234,8 +234,8 @@ export class ProcessTextInputUseCase {
     const simple = obvious || !day ? null : parseSimpleTextTransaction(day.text, day.date);
     // A category no word of the record names is a guess (FT-138): the AI's own choice, or «Другое» for a
     // label nothing recognised. The same words decide whether the simple path keeps its label (FT-143)
-    const learned = await learnedWordsFor(this.learnedWords);
-    const local = obvious ?? (simple ? await this.withNamedCategory(simple, userId, learned, await tentativeWordsFor(this.learnedWords)) : null);
+    const learned = await learnedWordsFor(this.learnedWords, userId);
+    const local = obvious ?? (simple ? await this.withNamedCategory(simple, userId, learned, await tentativeWordsFor(this.learnedWords, userId)) : null);
     // Fall back to OpenAI for complex/natural-language inputs, with the user's categories
     const { parsed, fastPath } = local ? { parsed: local, fastPath: true } : await this.readByAI(text, userId, simple, today);
 
@@ -333,7 +333,7 @@ export class ProcessTextInputUseCase {
       userId,
       // The parser chose the item's category when it read the phrase
       fastPath: false,
-      learned: await learnedWordsFor(this.learnedWords),
+      learned: await learnedWordsFor(this.learnedWords, userId),
       today,
     });
     return 'refused' in outcome ? outcome : outcome.written;

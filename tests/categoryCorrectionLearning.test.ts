@@ -38,6 +38,8 @@ describe('a category correction teaches (FT-184)', () => {
   let db: TestDatabase;
   let records: ReturnType<typeof recordsOn>;
   let dir: string;
+  /** What the user's corrections taught, in their own file (#758). */
+  const ownPatterns = () => path.join(dir, 'data', 'learning', USER, 'patterns.json');
   let learning: TransactionLearningService;
   let openAI: { analyzeInput: jest.Mock; categoryOfMerchant: jest.Mock; transcribe: jest.Mock };
   let phrases: ProcessTextInputUseCase;
@@ -107,16 +109,16 @@ describe('a category correction teaches (FT-184)', () => {
     expect(response.status).toBe(200);
   };
 
-  const learnedFor = async (key: string) => (await learning.learnedCategoryWords()).get(key) ?? [];
+  const learnedFor = async (key: string) => (await learning.learnedCategoryWords(USER)).get(key) ?? [];
 
   /** The words corrections counted for a category, with their counts. */
   const lessonsOf = (key: string): Record<string, number> => {
-    const file = path.join(dir, 'data', 'patterns.json');
+    const file = ownPatterns();
     if (!fs.existsSync(file)) return {};
     const words: Array<{ word: string; category: string; uses: number }> = JSON.parse(fs.readFileSync(file, 'utf-8')).words ?? [];
     return Object.fromEntries(words.filter(entry => entry.category === key).map(entry => [entry.word, entry.uses]));
   };
-  const merchantCategory = async (key: string) => (await learning.learnedMerchants()).get(key);
+  const merchantCategory = async (key: string) => (await learning.learnedMerchants(USER)).get(key);
   const guess = (record: { assumptions?: Array<{ kind: string }> }) => record.assumptions?.find(assumption => assumption.kind === 'category');
 
   const changeCategory = async (name: string, body: Record<string, unknown>) =>
@@ -188,14 +190,14 @@ describe('a category correction teaches (FT-184)', () => {
   });
 
   /** Merchants payment corrections taught before FT-208, when the legal form was part of the key. */
-  const learnedBefore = (merchants: Array<{ name: string; category: string }>) => fs.writeFileSync(
-    path.join(dir, 'data', 'patterns.json'),
-    JSON.stringify({
+  const learnedBefore = (merchants: Array<{ name: string; category: string }>) => {
+    fs.mkdirSync(path.dirname(ownPatterns()), { recursive: true });
+    fs.writeFileSync(ownPatterns(), JSON.stringify({
       categories: [],
       words: [],
       merchants: merchants.map(({ name, category }) => ({ aliases: [name], normalizedName: name, category, usageCount: 1, fromPayments: true })),
-    })
-  );
+    }));
+  };
 
   it('a merchant taught with its legal form before FT-208 is found without it: «ytt x», then a payment «X»', async () => {
     learnedBefore([{ name: 'ytt abduvoxidov davronbek', category: 'cafe' }]);
@@ -220,7 +222,7 @@ describe('a category correction teaches (FT-184)', () => {
       expect([merchant, payment.category, guess(payment)]).toEqual([merchant, 'Транспорт', undefined]);
     }
     expect(openAI.categoryOfMerchant).not.toHaveBeenCalled();
-    const stored = JSON.parse(fs.readFileSync(path.join(dir, 'data', 'patterns.json'), 'utf-8')).merchants;
+    const stored = JSON.parse(fs.readFileSync(ownPatterns(), 'utf-8')).merchants;
     expect(stored).toEqual([expect.objectContaining({ normalizedName: 'korzinka', category: 'transport' })]);
   });
 
@@ -275,13 +277,13 @@ describe('a category correction teaches (FT-184)', () => {
     await moveTo(created.data, 'Кафе');
 
     expect((await records.repository.findById(created.data))!.category).toBe('Кафе');
-    expect(fs.existsSync(path.join(dir, 'data', 'patterns.json'))).toBe(false);
+    expect(fs.existsSync(ownPatterns())).toBe(false);
   });
 
   it('a payment without a merchant teaches nothing: «Оплата Apple Pay» is the server’s note, not words of the payment', async () => {
     for (let paid = 0; paid < 2; paid += 1) await moveTo((await pay(undefined)).id, 'Продукты');
 
-    expect(fs.existsSync(path.join(dir, 'data', 'patterns.json'))).toBe(false);
+    expect(fs.existsSync(ownPatterns())).toBe(false);
   });
 
   it('a payment written before, with «Оплата Apple Pay» as its text and no merchant, teaches nothing', async () => {
@@ -294,7 +296,7 @@ describe('a category correction teaches (FT-184)', () => {
 
     await moveTo(created.data, 'Продукты');
 
-    expect(fs.existsSync(path.join(dir, 'data', 'patterns.json'))).toBe(false);
+    expect(fs.existsSync(ownPatterns())).toBe(false);
   });
 
   it('a correction into the user’s own category teaches nothing: learned words name starter categories only', async () => {
@@ -304,7 +306,7 @@ describe('a category correction teaches (FT-184)', () => {
 
     for (const merchant of ['ZZQX 77', 'ZZQX 78']) await moveTo((await pay(merchant)).id, 'Хобби');
 
-    expect(fs.existsSync(path.join(dir, 'data', 'patterns.json'))).toBe(false);
+    expect(fs.existsSync(ownPatterns())).toBe(false);
     openAI.categoryOfMerchant.mockClear();
     await pay('ZZQX 79');
     expect(openAI.categoryOfMerchant).toHaveBeenCalledTimes(1);
@@ -333,7 +335,7 @@ describe('a category correction teaches (FT-184)', () => {
 
     expect(lessonsOf('shopping')).toEqual({});
     expect(await merchantCategory('zzqx')).toBeUndefined();
-    expect(fs.existsSync(path.join(dir, 'data', 'patterns.json'))).toBe(false);
+    expect(fs.existsSync(ownPatterns())).toBe(false);
     expect(unlearn).not.toHaveBeenCalled();
     expect(learn).not.toHaveBeenCalled();
   });
@@ -414,7 +416,7 @@ describe('a category correction teaches (FT-184)', () => {
       expect(response.status).toBe(200);
     }
 
-    expect(fs.existsSync(path.join(dir, 'data', 'patterns.json'))).toBe(false);
+    expect(fs.existsSync(ownPatterns())).toBe(false);
   });
 
   it('the amount of a phrase is not a word of its lesson', async () => {

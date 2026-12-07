@@ -347,7 +347,7 @@ describe('bot record messages (FT-122)', () => {
       await press(message, 'Продукты');
     }
 
-    const learned = await new TransactionLearningService(db.dir).learnedCategoryWords();
+    const learned = await new TransactionLearningService(db.dir).learnedCategoryWords(userId);
     expect(learned.get('groceries')).toContain('zzqx');
   });
 
