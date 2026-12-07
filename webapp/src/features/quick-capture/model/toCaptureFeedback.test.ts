@@ -35,43 +35,21 @@ const savedTransaction: QuickCaptureResult['transactions'][number] = {
 };
 
 describe('toCaptureFeedback', () => {
-  it('reports a saved capture with the server ack wording', () => {
-    const feedback = toCaptureFeedback(result({ transactions: [savedTransaction] }));
-
-    expect(feedback.tone).toBe('success');
-    expect(feedback.title).toBe('Записал');
-    expect(feedback.description).toBe('Такси · 18 000 сум · Транспорт');
-    expect(feedback.details).toBeUndefined();
-    expect(feedback.savedTransactionCount).toBe(1);
-    expect(feedback.didPersist).toBe(true);
-    expect(feedback.needsAttention).toBe(false);
-    expect(feedback.reviewReasons).toEqual([]);
+  it('a saved capture persisted and needs nothing', () => {
+    expect(toCaptureFeedback(result({ transactions: [savedTransaction] }))).toEqual({ didPersist: true, needsAttention: false });
   });
 
-  it('marks a needs_review capture as saved but requiring attention', () => {
+  it('a needs_review capture is saved but requires attention', () => {
     const feedback = toCaptureFeedback(
       result({
         status: 'needs_review',
         text: 'перевел 500к',
         transactions: [{ ...savedTransaction, id: 'tx-review', needsReview: true }],
-        ack: {
-          title: 'Нужно проверить',
-          summary: 'Перевел · 500 000 сум',
-          details: 'Сегодня · Не входит в расходы',
-          actions: ['edit', 'delete', 'review'],
-        },
         review: { reasons: ['transaction_needs_review'] },
       })
     );
 
-    expect(feedback.tone).toBe('warning');
-    expect(feedback.title).toBe('Нужно проверить');
-    // The date and the "not a real expense" note only exist in `details`; dropping them
-    // would hide the reason this capture is flagged.
-    expect(feedback.details).toBe('Сегодня · Не входит в расходы');
-    expect(feedback.didPersist).toBe(true);
-    expect(feedback.needsAttention).toBe(true);
-    expect(feedback.reviewReasons).toEqual(['transaction_needs_review']);
+    expect(feedback).toEqual({ didPersist: true, needsAttention: true });
   });
 
   it('never claims a save when nothing was recognized', () => {
@@ -79,47 +57,16 @@ describe('toCaptureFeedback', () => {
       result({
         status: 'no_transaction',
         text: 'привет',
-        ack: {
-          title: 'Не нашёл операцию',
-          summary: 'Не удалось распознать сумму или операцию',
-          actions: [],
-        },
+        ack: { title: 'Не нашёл операцию', summary: 'Не удалось распознать сумму или операцию', actions: [] },
       })
     );
 
-    expect(feedback.tone).toBe('info');
-    expect(feedback.didPersist).toBe(false);
-    expect(feedback.savedTransactionCount).toBe(0);
-    expect(feedback.needsAttention).toBe(false);
+    expect(feedback).toEqual({ didPersist: false, needsAttention: false });
   });
 
-  it('counts every transaction of a multi-item capture', () => {
-    const feedback = toCaptureFeedback(
-      result({
-        transactions: [savedTransaction, { ...savedTransaction, id: 'tx-2' }],
-        ack: {
-          title: 'Записал 2',
-          summary: 'Такси · 18 000 сум\nКофе · 35 000 сум',
-          actions: ['edit', 'delete'],
-        },
-      })
-    );
-
-    expect(feedback.savedTransactionCount).toBe(2);
-    expect(feedback.description).toBe('Такси · 18 000 сум\nКофе · 35 000 сум');
-    // Multi-item acks carry no details line.
-    expect(feedback.details).toBeUndefined();
-  });
-
-  it('drops an empty details line instead of rendering a blank row', () => {
-    const feedback = toCaptureFeedback(
-      result({
-        transactions: [savedTransaction],
-        ack: { title: 'Записал', summary: 'Такси · 18 000 сум', details: '', actions: ['edit'] },
-      })
-    );
-
-    expect(feedback.details).toBeUndefined();
+  it('a transfer between own accounts persisted, with no record written (#763)', () => {
+    const transfers = [{ id: 'mv-1' }] as unknown as NonNullable<Parameters<typeof toCaptureFeedback>[0]['transfers']>;
+    expect(toCaptureFeedback(result({ transactions: [], transfers })).didPersist).toBe(true);
   });
 });
 

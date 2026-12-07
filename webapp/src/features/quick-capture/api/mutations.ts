@@ -49,7 +49,7 @@ export interface QuickCaptureInput {
 /**
  * Hook for POST /api/quick-capture — the shared capture boundary the Telegram bot already uses.
  *
- * The result is returned as-is; `toCaptureFeedback()` turns it into honest UI wording. Nothing
+ * The result is returned as-is; `toCaptureFeedback()` says whether anything was written. Nothing
  * here fakes a save — `no_transaction` invalidates no cache and reports no saved rows.
  */
 export function useQuickCapture() {

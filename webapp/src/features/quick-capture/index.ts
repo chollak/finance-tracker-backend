@@ -24,7 +24,7 @@ export {
 
 export { notWrittenNotice } from './model/captureNotices';
 export { toCaptureFeedback } from './model/toCaptureFeedback';
-export type { CaptureFeedback, CaptureFeedbackTone } from './model/toCaptureFeedback';
+export type { CaptureFeedback } from './model/toCaptureFeedback';
 export {
   validateCaptureText,
   captureTextRejectionMessage,
