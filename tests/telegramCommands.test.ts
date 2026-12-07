@@ -10,6 +10,7 @@ import { SqliteAccountMoveRepository } from '../src/modules/account/infrastructu
 import { UserModule } from '../src/modules/user/userModule';
 import { SqliteUserRepository } from '../src/modules/user/infrastructure/persistence/SqliteUserRepository';
 import { SqliteUserSettingsRepository } from '../src/modules/user/infrastructure/persistence/SqliteUserSettingsRepository';
+import { SqliteUserDataEraser } from '../src/modules/user/infrastructure/persistence/SqliteUserDataEraser';
 import { NotificationModule } from '../src/modules/notification/notificationModule';
 import { SqliteNotificationLogRepository } from '../src/modules/notification/infrastructure/SqliteNotificationLogRepository';
 import { BOT_COMMANDS, setCommandMenu } from '../src/delivery/messaging/telegram/handlers/commandHandlers';
@@ -89,7 +90,7 @@ describe('bot commands (FT-124)', () => {
     transactionModule.setAccountResolver(accountModule.getBook());
     rateMinor = 1_280_000;
     transactionModule.setUsdRateSource({ effectiveUsdRate: async () => (rateMinor === null ? null : { rateMinor, source: 'cbu' }) });
-    userModule = new UserModule(new SqliteUserRepository(ds), new SqliteUserSettingsRepository(ds));
+    userModule = new UserModule(new SqliteUserRepository(ds), new SqliteUserSettingsRepository(ds), undefined, new SqliteUserDataEraser(ds));
     notificationModule = new NotificationModule(new SqliteNotificationLogRepository(ds), { transactionModule, userModule });
     owner = (await userModule.getGetOrCreateUserUseCase().execute({ telegramId: String(TELEGRAM_ID) })).id;
 
@@ -137,9 +138,31 @@ describe('bot commands (FT-124)', () => {
         '/today — итоги дня',
         '/month — траты за месяц',
         '/undo — отменить последнюю запись или вопрос бота',
+        '/delete_my_data — удалить все мои данные',
       ].join('\n'),
       keyboard: [],
     });
+  });
+
+  // #773: asked first; «Оставить» deletes nothing, «Удалить всё» deletes the person's records and the user row
+  it('/delete_my_data asks first, «Оставить» keeps everything, «Удалить всё» deletes it', async () => {
+    await record('2026-10-14', 'Продукты', 186_400);
+    const records = () => db.dataSource.query('SELECT COUNT(*) AS n FROM transactions WHERE userId = ?', [owner]);
+
+    const [question] = await stand.write('/delete_my_data');
+    expect(question.text).toBe(RU.deleteData.question);
+    expect(stand.labelsOf(question.id)).toEqual([['Удалить всё', 'Оставить']]);
+    await stand.press(question.id, 'Оставить');
+    expect(stand.textOf(question.id)).toBe('Хорошо, ничего не удалил.');
+    expect(await records()).toEqual([{ n: 1 }]);
+
+    const [again] = await stand.write('/delete_my_data');
+    await stand.press(again.id, 'Удалить всё');
+
+    expect(stand.textOf(again.id)).toBe('Готово: все ваши данные удалены.\nЕсли захотите начать заново — просто напишите трату.');
+    expect(stand.labelsOf(again.id)).toEqual([]);
+    expect(await records()).toEqual([{ n: 0 }]);
+    expect(await db.dataSource.query('SELECT COUNT(*) AS n FROM users WHERE id = ?', [owner])).toEqual([{ n: 0 }]);
   });
 
   it('/today: the day as Home counts it, the 3 largest categories and the month', async () => {

@@ -201,6 +201,25 @@ class UserLearning {
     return next;
   }
 
+  /**
+   * The user deleted their data (#773): their own files go. A user the shared files of before #758 name would start from
+   * them again, so they get the seed as their own files instead — a fresh start, as a newcomer's.
+   */
+  forget(): Promise<void> {
+    return this.oneAtATime(async () => {
+      if (!this.paths.learningData || !this.paths.patterns) return;
+      await fs.rm(path.dirname(this.paths.learningData), { recursive: true, force: true });
+      this.patternsRead = undefined;
+      if (!(await this.startsFromLegacy())) return;
+      const seedPatterns = await readLearningFile(this.paths.patternsSeed);
+      const seedHistory = await readLearningFile(this.paths.learningDataSeed);
+      await writeLearningFile(this.paths.patterns,
+        seedPatterns !== undefined ? migratePatterns(seedPatterns as LearnedPatterns) : { categories: [], merchants: [] });
+      await writeLearningFile(this.paths.learningData,
+        seedHistory !== undefined ? migrateLearningData(seedHistory as LearningData[]) : []);
+    });
+  }
+
   /** `forChange`: the read is followed by a write, so a broken file is kept beside it first. */
   private async loadLearningData(forChange = false): Promise<LearningData[]> {
     const data = this.paths.learningData ? await readLearningFile(this.paths.learningData, forChange) : undefined;
@@ -354,6 +373,11 @@ export class TransactionLearningService implements CategoryLessons {
   /** Words one correction of this user taught a starter category (FT-184). */
   tentativeCategoryWords(userId?: string): Promise<Map<string, string[]>> {
     return this.of(userId).tentativeCategoryWords();
+  }
+
+  /** The user deleted their data (#773): what their corrections taught is forgotten. */
+  forget(userId: string): Promise<void> {
+    return this.of(userId).forget();
   }
 
   /** Merchants this user's corrections tied to a starter category (FT-184). */

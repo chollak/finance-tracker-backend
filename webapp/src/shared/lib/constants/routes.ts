@@ -98,6 +98,9 @@ export const API_ENDPOINTS = {
   // The user's settings (FT-098): theme, notifications, whether the first launch is done
   SETTINGS: '/settings',
 
+  // «Удалить мои данные» in «Ещё» (#773): everything of the signed-in person
+  MY_DATA: '/me/data',
+
   // Accounts (FT-101); the first launch sets their opening balances (FT-109)
   ACCOUNTS: {
     LIST: '/accounts',

@@ -197,7 +197,7 @@ describe('«Ещё» in Telegram', () => {
         ],
       },
       { title: 'Вид', rows: ['Тема · Как в Telegram'] },
-      { title: 'Данные', rows: ['Скачать все записи · Файл CSV придёт в чат с ботом'] },
+      { title: 'Данные', rows: ['Скачать все записи · Файл CSV придёт в чат с ботом', 'Удалить мои данные · Записи, счета и настройки — навсегда'] },
     ]);
     expect(text()).toContain('Время — по Ташкенту. Кроме этого бот пишет только в ответ на ваши записи.');
     expect(text()).toContain('Все записи с категориями, счетами и курсом — таблицей CSV, её откроет Excel или Google Таблицы.');
@@ -503,6 +503,41 @@ describe('«Ещё» in Telegram', () => {
     });
   });
 
+  // #773: asks in a sheet; «Оставить» deletes nothing; «Удалить всё» deletes on the server and starts the app again
+  describe('«Удалить мои данные» (#773)', () => {
+    it('«Оставить» closes the sheet and deletes nothing', async () => {
+      await renderMore();
+
+      await press(row('Удалить мои данные'));
+      expect(sheet()?.textContent).toContain('вернуть их не получится');
+      await press(inSheet('Оставить'));
+
+      expect(apiClient.delete).not.toHaveBeenCalled();
+    });
+
+    it('«Удалить всё» deletes on the server, forgets the cache and opens Home', async () => {
+      vi.mocked(apiClient.delete).mockResolvedValue(undefined as never);
+      await renderMore();
+
+      await press(row('Удалить мои данные'));
+      await press(inSheet('Удалить всё'));
+
+      expect(apiClient.delete).toHaveBeenCalledWith('/me/data');
+      expect(router.state.location.pathname).toBe('/');
+    });
+
+    it('a failure says so and stays', async () => {
+      vi.mocked(apiClient.delete).mockRejectedValue({ statusCode: 500 });
+      await renderMore();
+
+      await press(row('Удалить мои данные'));
+      await press(inSheet('Удалить всё'));
+
+      expect(router.state.location.pathname).toBe('/more');
+      expect(useUndoToastStore.getState().stack.map((entry) => entry.title)).toEqual(['Не получилось удалить данные']);
+    });
+  });
+
   describe('«Скачать все записи» (FT-126, board «Выгрузка записей»)', () => {
     const SENT = { success: true, data: { fileName: 'kapelka-2026-10-14.csv', count: 205 } };
     const exportRow = () => row('Скачать все записи');
@@ -592,7 +627,7 @@ describe('«Ещё» by a direct link', () => {
     const titles = sections().map((section) => section.title);
     expect(titles).toEqual(['Деньги', 'Бот в Telegram', 'Вид', 'Данные', 'Аккаунт']);
     expect(sections()[2].rows).toEqual(['Тема · Как в системе']);
-    expect(sections()[3].rows).toEqual(['Скачать все записи · Файл CSV на это устройство']);
+    expect(sections()[3].rows).toEqual(['Скачать все записи · Файл CSV на это устройство', 'Удалить мои данные · Записи, счета и настройки — навсегда']);
     expect(sections()[4].rows).toEqual(['Шукур · Вход через Telegram', 'Выйти · Только в этом браузере · записи останутся']);
     // Outside Telegram the screen has its own «Назад»
     expect(document.body.querySelector('button[aria-label="Назад"]')).not.toBeNull();
@@ -629,7 +664,7 @@ describe('«Ещё» by a direct link', () => {
     expect(createObjectURL).toHaveBeenCalledWith(expect.any(Blob));
     expect(saved).toEqual([{ href: 'blob:kapelka', download: 'kapelka-2026-10-14.csv' }]);
     expect(useUndoToastStore.getState().stack.map((entry) => [entry.title, entry.detail])).toEqual([['Файл скачан', 'kapelka-2026-10-14.csv · 205 записей']]);
-    expect(sections()[3].rows).toEqual(['Скачать все записи · Скачано — файл в загрузках']);
+    expect(sections()[3].rows[0]).toBe('Скачать все записи · Скачано — файл в загрузках');
   });
 
   it('«Аккаунт» names the account as the board does: «@shukur · вход через Telegram»', async () => {

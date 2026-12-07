@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Bell, CalendarDays, Download, Flag, LogOut, Moon, Search, Tag, User, Wallet } from 'lucide-react';
+import { Bell, CalendarDays, Download, Flag, LogOut, Moon, Search, Tag, Trash2, User, Wallet } from 'lucide-react';
 import { useAccounts } from '@/entities/account';
 import { useCurrentAudit } from '@/entities/audit';
 import { useCategories } from '@/entities/category';
@@ -7,6 +7,7 @@ import { useUsdRate } from '@/entities/rate';
 import { useSettings, useUpdateSettings } from '@/entities/settings';
 import { useUserStore } from '@/entities/user';
 import { DefaultAccountRow } from '@/features/default-account';
+import { DELETE_MY_DATA, DeleteMyDataSheet } from '@/features/delete-my-data';
 import { useExportRecords } from '@/features/export-records';
 import { useSignOut } from '@/features/web-login';
 import { ThemeSheet, themeLabel, useThemeChoice } from '@/features/theme-choice';
@@ -62,9 +63,9 @@ export function MorePage() {
   const { preference } = useThemeChoice();
   const exportRecords = useExportRecords(inTelegram);
   const { mutate } = useUpdateSettings({ onError: () => showUndoToast({ kind: 'info', ...NOTIFICATION_SAVE_FAILED }) });
-  const [sheet, setSheet] = useState<NotificationKind | 'theme' | null>(null);
+  const [sheet, setSheet] = useState<NotificationKind | 'theme' | 'delete' | null>(null);
 
-  const notice = sheet === 'theme' ? null : sheet;
+  const notice = sheet === 'theme' || sheet === 'delete' ? null : sheet;
   const account = accountState({ name: userName, username });
 
   const notificationRow = (kind: NotificationKind) => {
@@ -139,6 +140,14 @@ export function MorePage() {
               title="Скачать все записи"
               subtitle={exportRecords.subtitle}
             />
+            {/* #773: asks first in a sheet — the only deletion that cannot be taken back with «Отменить» */}
+            <SettingsRow
+              kind="sheet"
+              onClick={() => setSheet('delete')}
+              icon={icon(Trash2)}
+              title={DELETE_MY_DATA.row}
+              subtitle={DELETE_MY_DATA.rowSubtitle}
+            />
           </SettingsSection>
 
           {!inTelegram && (
@@ -161,6 +170,7 @@ export function MorePage() {
           onChange={(change) => mutate(notificationPatch(notice, change))}
         />
       )}
+      <DeleteMyDataSheet open={sheet === 'delete'} onOpenChange={(open) => setSheet(open ? 'delete' : null)} />
       <ThemeSheet open={sheet === 'theme'} onOpenChange={(open) => setSheet(open ? 'theme' : null)} inTelegram={inTelegram} />
 
       {/* «Не получилось сохранить настройку» — after the sheet closes (Toast.md); «Файл отправлен в чат с ботом» 24px over

@@ -12,6 +12,8 @@ import { AccountCheck, GetUserSettingsUseCase, UpdateUserSettingsUseCase } from 
 import { GetOrCreateUserUseCase } from './application/getOrCreateUserUseCase';
 import { GetUserUseCase } from './application/getUserUseCase';
 import { RepositoryFactory } from '../../shared/infrastructure/database/repositoryFactory';
+import { LearningForgetter, UserDataEraser } from './domain/userDataEraser';
+import { DeleteMyDataUseCase } from './application/deleteMyData';
 
 export class UserModule {
   private repository: UserRepository;
@@ -19,11 +21,13 @@ export class UserModule {
   private getUserUseCase: GetUserUseCase;
   private getUserSettingsUseCase?: GetUserSettingsUseCase;
   private updateUserSettingsUseCase?: UpdateUserSettingsUseCase;
+  private learningForgetter?: LearningForgetter;
 
   constructor(
     repository: UserRepository,
     private settingsRepository?: UserSettingsRepository,
-    private appSignatureRepository?: AppSignatureRepository
+    private appSignatureRepository?: AppSignatureRepository,
+    private dataEraser?: UserDataEraser
   ) {
     this.repository = repository;
     this.getOrCreateUserUseCase = new GetOrCreateUserUseCase(repository);
@@ -38,7 +42,8 @@ export class UserModule {
     return new UserModule(
       RepositoryFactory.createUserRepository(),
       RepositoryFactory.createUserSettingsRepository(),
-      RepositoryFactory.createAppSignatureRepository()
+      RepositoryFactory.createAppSignatureRepository(),
+      RepositoryFactory.createUserDataEraser()
     );
   }
 
@@ -49,6 +54,16 @@ export class UserModule {
 
   getGetUserUseCase(): GetUserUseCase {
     return this.getUserUseCase;
+  }
+
+  /** The person's category learning, forgotten with their data (#773); wired by createModules(). */
+  setLearningForgetter(learning: LearningForgetter): void {
+    this.learningForgetter = learning;
+  }
+
+  /** «Удалить мои данные» (#773); undefined without the eraser. */
+  getDeleteMyDataUseCase(): DeleteMyDataUseCase | undefined {
+    return this.dataEraser ? new DeleteMyDataUseCase(this.dataEraser, this.learningForgetter) : undefined;
   }
 
   /** Whether a user has this id (#230): the admin grant goes only to one that exists. */

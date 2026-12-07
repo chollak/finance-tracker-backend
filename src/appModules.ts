@@ -28,6 +28,8 @@ export function createModules() {
   // A category correction in the Mini App or the bot teaches the parser (FT-184)
   transactionModule.setCategoryLessons(transactionLearning);
   const userModule = UserModule.create();
+  // «Удалить мои данные» forgets what the person's corrections taught too (#773)
+  userModule.setLearningForgetter(transactionLearning);
 
   // Records are written to the user's accounts (FT-101); the default account comes from settings
   const accountModule = AccountModule.create();

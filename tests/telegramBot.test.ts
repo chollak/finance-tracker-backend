@@ -67,6 +67,9 @@ describe('startTelegramBot', () => {
     jest.doMock('../src/delivery/messaging/telegram/handlers/paymentHandlers', () => ({
       registerPaymentHandlers: jest.fn(),
     }));
+    jest.doMock('../src/delivery/messaging/telegram/handlers/deleteDataHandlers', () => ({
+      registerDeleteDataHandlers: jest.fn(),
+    }));
     jest.doMock('../src/modules/subscription/infrastructure/TelegramPaymentService', () => ({
       TelegramPaymentService: jest.fn(),
     }));

@@ -21,8 +21,20 @@ export const RU = {
       '/today — итоги дня',
       '/month — траты за месяц',
       '/undo — отменить последнюю запись или вопрос бота',
+      '/delete_my_data — удалить все мои данные',
     ].join('\n'),
     unknown: 'Такой команды нет. Список — /help',
+  },
+
+  // «Удалить мои данные» (#773): asked first, it cannot be undone
+  deleteData: {
+    question: 'Удалить все ваши данные в Kapelka?\n'
+      + 'Записи, счета, категории, цели и настройки удалятся навсегда — вернуть их не получится.',
+    confirm: 'Удалить всё',
+    keep: 'Оставить',
+    kept: 'Хорошо, ничего не удалил.',
+    done: 'Готово: все ваши данные удалены.\nЕсли захотите начать заново — просто напишите трату.',
+    failed: 'Не получилось удалить данные — ничего не изменилось. Попробуйте ещё раз: /delete_my_data',
   },
 
   // The debt confirmation of the capture path (messageHandlers, frozen until #266); the rest went with #265
