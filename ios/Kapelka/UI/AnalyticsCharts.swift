@@ -3,7 +3,7 @@ import Charts
 import SwiftUI
 
 /// The bars of a period (#656, Swift Charts, `ios/UX.md` «Аналитика»): a day of a week or a month, a month of a year,
-/// on one scale with the period before. A finger anywhere over the chart picks the bar under it (`chartXSelection`):
+/// on the scale of its own highest bar. A finger anywhere over the chart picks the bar under it (`chartXSelection`):
 /// its day and amount replace the title, the other bars dim. VoiceOver reads it as an audio graph
 /// (`accessibilityChartDescriptor`).
 struct AnalyticsBarChart: View {
@@ -44,12 +44,18 @@ struct AnalyticsBarChart: View {
                 }
             }
             .chartXAxis {
-                AxisMarks(values: data.byMonth ? .stride(by: .month) : .automatic(desiredCount: 6)) { _ in
+                // Marks on whole days, each label under its own bar: `.automatic` put «7, 14…» between bars, about three
+                // days off (UX audit 2026-12-06)
+                AxisMarks(values: data.byMonth
+                    ? .stride(by: .month)
+                    : .stride(by: .day, count: data.bars.count > 10 ? 7 : 1)) { _ in
                     AxisValueLabel(format: data.byMonth ? .dateTime.month(.narrow) : .dateTime.day(), centered: true)
                 }
             }
             .chartXSelection(value: $selected)
             .environment(\.locale, Locale(identifier: "ru_RU"))
+            // The bars' days are Tashkent's: binned on the phone's own zone they could slip a day
+            .environment(\.calendar, HomeSummary.tashkent)
             .frame(height: chartHeight)
             .accessibilityChartDescriptor(AnalyticsChartDescriptor(data: data))
         }

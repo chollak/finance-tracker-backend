@@ -12,7 +12,9 @@ const KIND_WORDS: ReadonlyArray<[StatementOperationKind, RegExp]> = [
   ['cash_withdrawal', /наличн/],
   ['cashback', /кэшб[эе]к|кешб[эе]к|cashback/],
   ['interest', /вознагражден|процент/],
-  ['card_transfer', /номер(ом)? карты|перевод/],
+  // Payme's «Списание со счёта» / «Получение платежа на счет» (the bank's internet bank): money leaving or reaching
+  // the card, most often a move between own cards — a transfer, not a purchase (a pair of them is a move)
+  ['card_transfer', /номер(ом)? карты|перевод|списание со сч[её]т|получение платежа на сч[её]т/],
   // TBC's «Транзакция по карте», «Онлайн-транзакция»; Payme's «Покупка», «Оплата …»
   ['purchase', /транзакция|покупк|оплат|\bpos\b/],
 ];

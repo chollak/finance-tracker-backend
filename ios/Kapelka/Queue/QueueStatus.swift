@@ -24,6 +24,8 @@ enum QueueStatus {
             return "нет связи, уйдёт, когда появится сеть"
         case .noAnswer?:
             return "сервер не ответил, уйдёт позже"
+        case .serverError?:
+            return "сервер ответил ошибкой, уйдёт позже"
         case .busy?, nil:
             // No reason kept: not tried yet, or the server answered the records before it in the same pass and the time
             // ran out on a long queue (#219)

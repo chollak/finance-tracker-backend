@@ -156,3 +156,18 @@ describe('what the server did not write', () => {
     expect(LOST_DETAILS_FOOTNOTE).toBe('Первый ответ потерялся — не знаю, всё ли из фразы записано');
   });
 });
+
+/** Mini App audit 2026-12: the AI did not answer — the toast says the text was not read and that manual entry works. */
+describe('the AI that reads the phrase did not answer', () => {
+  it('says the text was not read and offers manual entry', () => {
+    expect(sendFailedNotice({ statusCode: 502, code: 'EXTERNAL_SERVICE_ERROR' })).toEqual({
+      title: 'Не получилось разобрать текст',
+      detail: 'Текст остался в поле — попробуйте ещё раз или введите вручную',
+    });
+  });
+
+  it('a gateway’s 502 without the server stays the general failure', () => {
+    expect(sendFailedNotice({ statusCode: 502 }).title).toBe('Не удалось записать');
+  });
+});
+

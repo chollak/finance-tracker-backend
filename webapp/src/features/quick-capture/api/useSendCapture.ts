@@ -13,7 +13,7 @@ import type { OpenedFromState } from '@/shared/lib/navigation';
 import { overRecordLimit } from '@/shared/lib/money';
 import { isOffline } from '@/shared/lib/offline';
 import { lowerFirst } from '@/shared/lib/text';
-import { showUndoToast } from '@/shared/lib/undo';
+import { PROBLEM_WINDOW_MS, showUndoToast } from '@/shared/lib/undo';
 import {
   NO_DOLLAR_ACCOUNT,
   NOT_UNDERSTOOD,
@@ -31,8 +31,8 @@ import { validateCaptureText } from '../model/validateCaptureText';
 import { capturedRecordKeys } from './invalidation';
 import { useQuickCapture } from './mutations';
 
-function notify(notice: CaptureNotice): void {
-  showUndoToast({ kind: 'info', title: notice.title, detail: notice.detail });
+function notify(notice: CaptureNotice, showMs?: number): void {
+  showUndoToast({ kind: 'info', title: notice.title, detail: notice.detail, showMs });
 }
 
 /**
@@ -82,7 +82,8 @@ export function useSendCapture() {
     try {
       result = await capture.mutateAsync({ text, userId, userName: userName || undefined, clientId: attempt.current.clientId });
     } catch (error) {
-      notify(sendFailedNotice(error));
+      // Why it failed and what to do take two lines: they stay long enough to read (Mini App audit 2026-12)
+      notify(sendFailedNotice(error), PROBLEM_WINDOW_MS);
       if (!timedOut(error)) return 'kept';
       // No answer at all: the server may have written the records anyway, and Home should show them
       for (const queryKey of capturedRecordKeys(userId)) queryClient.invalidateQueries({ queryKey });

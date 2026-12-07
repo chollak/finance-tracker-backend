@@ -78,6 +78,7 @@ describe('period totals for Home (FT-111)', () => {
       needsReview: { count: 0, totalMinor: 0 },
       excludedMovementsMinor: 0,
       usd: { present: false, missingRate: false, rateMinor: null },
+      usdConverted: { income: false, expense: false },
     });
   });
 
@@ -99,6 +100,8 @@ describe('period totals for Home (FT-111)', () => {
     expect(result.needsReview).toEqual({ count: 1, totalMinor: sum(45000) });
     expect(result.excludedMovementsMinor).toBe(sum(500000));
     expect(result.usd).toEqual({ present: true, missingRate: false, rateMinor: 1265000 });
+    // Only income has dollars inside: «≈» goes before the income tile alone
+    expect(result.usdConverted).toEqual({ income: true, expense: false });
   });
 
   it('leaves dollars out without a rate and says so', async () => {
@@ -111,6 +114,8 @@ describe('period totals for Home (FT-111)', () => {
     expect(result.incomeMinor).toBe(0);
     expect(result.expenseMinor).toBe(sum(18000));
     expect(result.usd).toEqual({ present: true, missingRate: true, rateMinor: null });
+    // Left out, not converted: no «≈»
+    expect(result.usdConverted).toEqual({ income: false, expense: false });
   });
 
   it('refuses a period it cannot read', async () => {

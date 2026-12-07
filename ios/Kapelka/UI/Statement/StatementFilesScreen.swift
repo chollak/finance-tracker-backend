@@ -36,7 +36,9 @@ struct StatementFilesScreen: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             StatementBottom(
                 note: note,
-                title: flow.isBusy ? "Сверяю…" : "Проверить \(StatementText.operationsToDo(flow.reviewOperations.count))",
+                // «Проверить 0 операций» before a file read oddly (UI/UX audit 2026-12)
+                title: flow.isBusy ? "Сверяю…" : flow.reviewOperations.isEmpty
+                    ? "Проверить" : "Проверить \(StatementText.operationsToDo(flow.reviewOperations.count))",
                 enabled: flow.canReview
             ) {
                 Task { await flow.startReview() }

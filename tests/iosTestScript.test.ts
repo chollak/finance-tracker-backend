@@ -7,7 +7,7 @@ import path from 'path';
  * `ios/scripts/test.sh` (#323): the run a PR that changes `ios/` must pass before the merge. Each test runs the real
  * script, copied into a scratch `ios/`, with `xcrun` and `xcodebuild` replaced by stand-ins on PATH: what it asks
  * `xcodebuild` for and how it ends when the machine has no simulator to run on, and that two runs never share one
- * simulator (#563).
+ * simulator (#563); that each copy of the project builds apart from the run and tests on a simulator of its own (#690).
  *
  * Every test starts bash, the stand-ins and the script itself, several times when two runs meet, and the waiting ones
  * sleep on purpose: hence the suite's own timeout, not Jest's 5 s (#582). Two things keep them short. The script looks
@@ -24,6 +24,8 @@ const AIR = 'C48F27FF-A7AC-4156-825D-345448E839A2';
 const SE = '5E3D0000-0000-4000-8000-0000000000A1';
 const OLD_PRO = '0D1D0000-0000-4000-8000-0000000000B2';
 const IPAD = '0A1B2C3D-0000-4000-8000-000000000001';
+/** The UDIDs the stand-in `xcrun simctl create` gives, in turn */
+const MADE = ['00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002'];
 const SIMULATORS = [
   '== Devices ==',
   '-- iOS 27.1 --',
@@ -51,6 +53,8 @@ const POLL_SECONDS = '0.1';
 let bin: string;
 let root: string;
 let calls: string;
+let made: string;
+let simctl: string;
 
 beforeAll(() => {
   // The stand-ins every test shares: each runs the body the current test wrote into its own root
@@ -66,15 +70,42 @@ afterAll(() => {
 
 beforeEach(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'ios-test-sh-'));
-  calls = path.join(root, 'xcodebuild.args');
+  calls = path.join(root, 'xcodebuild.calls');
+  made = path.join(root, 'simctl.create');
+  simctl = path.join(root, 'simctl.log');
   fs.mkdirSync(path.join(root, 'ios', 'scripts'), { recursive: true });
   fs.mkdirSync(path.join(root, 'ios', 'Kapelka.xcodeproj'));
   fs.mkdirSync(path.join(root, 'stand-ins'));
   fs.copyFileSync(SCRIPT, path.join(root, 'ios', 'scripts', 'test.sh'));
   fs.writeFileSync(path.join(root, 'ios', 'Kapelka.xcodeproj', 'project.pbxproj'), '// no team\n');
-  standIn('xcodebuild', `printf '%s\\n' "$@" > "${calls}"\ncat "${path.join(root, 'xcodebuild.out')}"\nexit "\${XCODEBUILD_EXIT:-0}"`);
+  standIn(
+    'xcodebuild',
+    [
+      `{ printf '%s\\n' "$@"; echo ---; } >> "${calls}"`,
+      'if [ "$1" = build-for-testing ]; then echo "** TEST BUILD SUCCEEDED **"; exit "${BUILD_EXIT:-0}"; fi',
+      `cat "${path.join(root, 'xcodebuild.out')}"`,
+      'exit "${XCODEBUILD_EXIT:-0}"',
+    ].join('\n'),
+  );
   xcodebuildPrints(GREEN_OUTPUT);
   simulators(SIMULATORS);
+  // simctl: `list` prints the simulators, `create` adds one under its own iOS and prints its UDID, the rest is noted
+  const list = path.join(root, 'simulators.txt');
+  standIn(
+    'xcrun',
+    [
+      'case "$1 $2" in',
+      `  "simctl list") cat "${list}" ;;`,
+      '  "simctl create")',
+      '    [ -z "${CREATE_FAILS:-}" ] || { echo "simctl: cannot create" >&2; exit 1; }',
+      `    printf '%s\\n' "$3|$4|$5" >> "${made}"`,
+      `    udid="$(printf '00000000-0000-4000-8000-%012d' "$(wc -l < "${made}" | tr -d ' ')")"`,
+      `    printf '%s\\n' "-- iOS 27.1 --" "    $3 ($udid) (Shutdown) " >> "${list}"`,
+      '    echo "$udid" ;;',
+      `  *) printf '%s\\n' "$*" >> "${simctl}" ;;`,
+      'esac',
+    ].join('\n'),
+  );
   // No xcodebuild of this machine counts: the fixtures' UDIDs are real ones, another sub-chat may be testing on them
   standIn('pgrep', 'exit 1');
 });
@@ -91,7 +122,6 @@ function standIn(name: string, body: string): void {
 /** What `xcrun simctl list devices available` prints */
 function simulators(list: string): void {
   fs.writeFileSync(path.join(root, 'simulators.txt'), `${list}\n`);
-  standIn('xcrun', `cat "${path.join(root, 'simulators.txt')}"`);
 }
 
 /** What the stand-in `xcodebuild` prints before it ends */
@@ -110,9 +140,9 @@ function environment(env: Record<string, string>): Record<string, string> {
   };
 }
 
-function run(env: Record<string, string> = {}, args: string[] = []) {
-  const result = spawnSync('bash', [path.join(root, 'ios', 'scripts', 'test.sh'), ...args], {
-    cwd: root,
+function run(env: Record<string, string> = {}, args: string[] = [], copy = root) {
+  const result = spawnSync('bash', [path.join(copy, 'ios', 'scripts', 'test.sh'), ...args], {
+    cwd: copy,
     encoding: 'utf8',
     env: environment(env),
     timeout: 10_000,
@@ -136,7 +166,7 @@ function start(env: Record<string, string> = {}): Promise<{ code: number | null;
 function slowXcodebuild(log: string, seconds = 1): void {
   standIn(
     'xcodebuild',
-    `udid="$(printf '%s\\n' "$@" | sed -n 's/^platform=iOS Simulator,id=//p')"\necho "start $udid" >> "${log}"\nsleep ${seconds}\necho "end $udid" >> "${log}"\ncat "${path.join(root, 'xcodebuild.out')}"`,
+    `[ "$1" = build-for-testing ] && exit 0\nudid="$(printf '%s\\n' "$@" | sed -n 's/^platform=iOS Simulator,id=//p')"\necho "start $udid" >> "${log}"\nsleep ${seconds}\necho "end $udid" >> "${log}"\ncat "${path.join(root, 'xcodebuild.out')}"`,
   );
 }
 
@@ -147,8 +177,29 @@ async function startOf(log: string): Promise<void> {
   }
 }
 
+/** The arguments of every xcodebuild the script started, in order */
+function xcodebuildCalls(): string[][] {
+  if (!fs.existsSync(calls)) return [];
+  return fs
+    .readFileSync(calls, 'utf8')
+    .split('---\n')
+    .filter((call) => call !== '')
+    .map((call) => call.trimEnd().split('\n'));
+}
+
+/** The arguments of the last run of the tests, null when none ran */
 function xcodebuildArgs(): string[] | null {
-  return fs.existsSync(calls) ? fs.readFileSync(calls, 'utf8').trimEnd().split('\n') : null;
+  return xcodebuildCalls().filter((call) => call[0] === 'test-without-building').at(-1) ?? null;
+}
+
+/** What `simctl create` was asked for: name, device type, runtime of each simulator made */
+function created(): string[][] {
+  return fs.existsSync(made) ? fs.readFileSync(made, 'utf8').trimEnd().split('\n').map((line) => line.split('|')) : [];
+}
+
+/** Where the script keeps the copy of each simulator it made */
+function stateDir(): string {
+  return path.join(root, 'Library', 'Caches', 'Kapelka', 'simulators');
 }
 
 function valueOf(flag: string): string | undefined {
@@ -158,19 +209,39 @@ function valueOf(flag: string): string | undefined {
 }
 
 describe('ios/scripts/test.sh', () => {
-  it('runs the tests on the first available iPhone and never collects simulator diagnostics', () => {
+  it('builds for testing, then runs the tests without building and never collects simulator diagnostics', () => {
     const { code } = run();
 
     expect(code).toBe(0);
-    expect(xcodebuildArgs()?.[0]).toBe('test');
-    expect(valueOf('-destination')).toBe(`platform=iOS Simulator,id=${PRO}`);
+    expect(xcodebuildCalls().map((call) => call[0])).toEqual(['build-for-testing', 'test-without-building']);
+    const [build, test] = xcodebuildCalls();
+    expect(build).toContain('-derivedDataPath');
+    expect(test.slice(1, test.indexOf('-collect-test-diagnostics'))).toEqual(build.slice(1));
     expect(valueOf('-collect-test-diagnostics')).toBe('never');
   });
 
-  it('passes its own arguments on to xcodebuild', () => {
-    run({}, ['-only-testing:KapelkaTests/OutboxTests']);
+  it('passes the arguments that choose tests to the run only, and the rest to both steps', () => {
+    run({}, ['-only-testing:KapelkaTests/OutboxTests', '-skip-testing', 'KapelkaTests/SlowTests', 'SWIFT_OPTIMIZATION_LEVEL=-Onone']);
 
-    expect(xcodebuildArgs()).toContain('-only-testing:KapelkaTests/OutboxTests');
+    const [build, test] = xcodebuildCalls();
+    expect(build).toContain('SWIFT_OPTIMIZATION_LEVEL=-Onone');
+    expect(build).not.toContain('-only-testing:KapelkaTests/OutboxTests');
+    expect(build).not.toContain('KapelkaTests/SlowTests');
+    expect(test).toContain('SWIFT_OPTIMIZATION_LEVEL=-Onone');
+    expect(test).toContain('-only-testing:KapelkaTests/OutboxTests');
+    expect(valueOf('-skip-testing')).toBe('KapelkaTests/SlowTests');
+  });
+
+  it('runs the tests again without building when KAPELKA_SKIP_BUILD is set', () => {
+    expect(run({ KAPELKA_SKIP_BUILD: '1' }).code).toBe(0);
+
+    expect(xcodebuildCalls().map((call) => call[0])).toEqual(['test-without-building']);
+  });
+
+  it('ends with the code of the build and runs no test when the build fails', () => {
+    expect(run({ BUILD_EXIT: '65' }).code).toBe(65);
+
+    expect(xcodebuildArgs()).toBeNull();
   });
 
   it('takes a simulator named in KAPELKA_SIMULATOR, by name or by UDID', () => {
@@ -210,13 +281,82 @@ describe('ios/scripts/test.sh', () => {
     expect(valueOf('-destination')).toBe(`platform=iOS Simulator,id=${IPAD}`);
   });
 
-  it('picks an iPhone with brackets in its name when it comes first', () => {
+  it('makes its simulator from an iPhone with brackets in its name when it comes first', () => {
     simulators(
       `== Devices ==\n-- iOS 26.4 --\n    iPad (A16) (${IPAD}) (Shutdown) \n    iPhone 17 (528) (${SE}) (Shutdown) \n    iPhone Air (${AIR}) (Shutdown) `,
     );
 
     expect(run().code).toBe(0);
-    expect(valueOf('-destination')).toBe(`platform=iOS Simulator,id=${SE}`);
+    expect(created()).toEqual([[expect.stringMatching(/^Kapelka \d+$/), 'iPhone 17 (528)', 'com.apple.CoreSimulator.SimRuntime.iOS-26-4']]);
+    expect(valueOf('-destination')).toBe(`platform=iOS Simulator,id=${MADE[0]}`);
+  });
+
+  describe('a simulator of its own for every copy of the project (#690)', () => {
+    it('makes one from the first iPhone, named after the copy, and keeps where the copy is', () => {
+      const { code, stderr } = run();
+
+      expect(code).toBe(0);
+      expect(created()).toEqual([
+        [expect.stringMatching(/^Kapelka \d+$/), 'iPhone 17 Pro', 'com.apple.CoreSimulator.SimRuntime.iOS-27-1'],
+      ]);
+      expect(stderr).toContain(`(${MADE[0]}, iPhone 17 Pro, iOS 27.1) for this copy`);
+      expect(valueOf('-destination')).toBe(`platform=iOS Simulator,id=${MADE[0]}`);
+      expect(fs.readFileSync(path.join(stateDir(), `${MADE[0]}.path`), 'utf8').trim()).toBe(
+        fs.realpathSync(path.join(root, 'ios')),
+      );
+    });
+
+    it('finds it by name on the next run instead of making another', () => {
+      run();
+      run();
+
+      expect(created()).toHaveLength(1);
+      expect(xcodebuildCalls().filter((call) => call[0] === 'test-without-building')).toHaveLength(2);
+      expect(valueOf('-destination')).toBe(`platform=iOS Simulator,id=${MADE[0]}`);
+    });
+
+    it('gives another copy of the project another simulator', () => {
+      const other = path.join(root, 'other');
+      fs.cpSync(path.join(root, 'ios'), path.join(other, 'ios'), { recursive: true });
+
+      run();
+      run({}, [], other);
+
+      const names = created().map(([name]) => name);
+      expect(names).toHaveLength(2);
+      expect(new Set(names).size).toBe(2);
+      expect(valueOf('-destination')).toBe(`platform=iOS Simulator,id=${MADE[1]}`);
+    });
+
+    it('deletes the simulators of copies that are gone and keeps the others', () => {
+      const gone = '00000000-0000-4000-8000-0000000000D1';
+      const kept = '00000000-0000-4000-8000-0000000000D2';
+      fs.mkdirSync(stateDir(), { recursive: true });
+      fs.writeFileSync(path.join(stateDir(), `${gone}.path`), `${path.join(root, 'removed-worktree', 'ios')}\n`);
+      fs.writeFileSync(path.join(stateDir(), `${kept}.path`), `${root}\n`);
+
+      const { code, stderr } = run();
+
+      expect(code).toBe(0);
+      expect(fs.readFileSync(simctl, 'utf8').trimEnd().split('\n')).toEqual([`simctl shutdown ${gone}`, `simctl delete ${gone}`]);
+      expect(fs.existsSync(path.join(stateDir(), `${gone}.path`))).toBe(false);
+      expect(fs.existsSync(path.join(stateDir(), `${kept}.path`))).toBe(true);
+      expect(stderr).toContain(`Deleted simulator ${gone}`);
+    });
+
+    it('runs on the first iPhone, shared, when it cannot make one', () => {
+      const { code, stderr } = run({ CREATE_FAILS: '1' });
+
+      expect(code).toBe(0);
+      expect(stderr).toContain(`running on iPhone 17 Pro (${PRO}), shared with other copies`);
+      expect(valueOf('-destination')).toBe(`platform=iOS Simulator,id=${PRO}`);
+    });
+
+    it('makes none when KAPELKA_SIMULATOR names one', () => {
+      run({ KAPELKA_SIMULATOR: 'iPhone Air' });
+
+      expect(created()).toEqual([]);
+    });
   });
 
   it('shows what xcodebuild prints', () => {
@@ -301,9 +441,10 @@ describe('ios/scripts/test.sh', () => {
       const log = path.join(root, 'runs.log');
       slowXcodebuild(log);
 
-      const first = start();
+      // Two copies that name the same simulator
+      const first = start({ KAPELKA_SIMULATOR: PRO });
       await startOf(log);
-      const second = start();
+      const second = start({ KAPELKA_SIMULATOR: PRO });
       const [one, two] = await Promise.all([first, second]);
 
       expect(one.code).toBe(0);
@@ -317,6 +458,27 @@ describe('ios/scripts/test.sh', () => {
       expect(two.stderr).toContain(`Simulator ${PRO} is busy with another run of ios/scripts/test.sh: waiting`);
     });
 
+    it('lets two runs of one copy make one simulator and take turns on it', async () => {
+      const log = path.join(root, 'runs.log');
+      slowXcodebuild(log);
+
+      const first = start({});
+      await startOf(log);
+      const second = start({});
+      const [one, two] = await Promise.all([first, second]);
+
+      expect(one.code).toBe(0);
+      expect(two.code).toBe(0);
+      expect(created()).toHaveLength(1);
+      expect(fs.readFileSync(log, 'utf8').trimEnd().split('\n')).toEqual([
+        `start ${MADE[0]}`,
+        `end ${MADE[0]}`,
+        `start ${MADE[0]}`,
+        `end ${MADE[0]}`,
+      ]);
+      expect(two.stderr).toContain(`Simulator ${MADE[0]} is busy with another run of ios/scripts/test.sh: waiting`);
+    });
+
     it('does not wait for a run on another simulator', async () => {
       const log = path.join(root, 'runs.log');
       slowXcodebuild(log);
@@ -326,7 +488,7 @@ describe('ios/scripts/test.sh', () => {
       expect(one.code).toBe(0);
       expect(two.code).toBe(0);
       expect(fs.readFileSync(log, 'utf8').trimEnd().split('\n').slice(0, 2).sort()).toEqual([
-        `start ${PRO}`,
+        `start ${MADE[0]}`,
         `start ${AIR}`,
       ]);
       expect(two.stderr).not.toContain('busy');
@@ -343,9 +505,9 @@ describe('ios/scripts/test.sh', () => {
       const { code, stderr } = run();
 
       expect(code).toBe(0);
-      expect(stderr).toContain(`Simulator ${PRO} is busy with another xcodebuild (4242): waiting`);
-      expect(fs.readFileSync(asked, 'utf8')).toContain(PRO);
-      expect(xcodebuildArgs()?.[0]).toBe('test');
+      expect(stderr).toContain(`Simulator ${MADE[0]} is busy with another xcodebuild (4242): waiting`);
+      expect(fs.readFileSync(asked, 'utf8')).toContain(MADE[0]);
+      expect(xcodebuildArgs()).not.toBeNull();
     });
 
     it('says once that it waits and gives up with code 2 when another run holds the simulator too long', async () => {
@@ -363,7 +525,7 @@ describe('ios/scripts/test.sh', () => {
       expect(second.stderr.match(/is busy/g)).toHaveLength(1);
       expect(second.stderr).toContain('name another simulator in KAPELKA_SIMULATOR');
       expect(second.stderr).toContain('the tests did not run');
-      expect(fs.readFileSync(log, 'utf8').trimEnd().split('\n')).toEqual([`start ${PRO}`, `end ${PRO}`]);
+      expect(fs.readFileSync(log, 'utf8').trimEnd().split('\n')).toEqual([`start ${MADE[0]}`, `end ${MADE[0]}`]);
     });
 
     it('says once that it waits and gives up with code 2 when an xcodebuild without the script never ends', () => {

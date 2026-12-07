@@ -89,6 +89,18 @@ struct AnalyticsTests {
         #expect(year.totalMinor == 35_000_000 + 104_000_000 + 141_850_000)
     }
 
+    @Test("шкала столбиков — по самому высокому столбику показанного периода, не прошлого")
+    func scaleOfThePeriodShown() throws {
+        let (book, today) = try Self.book()
+        for span in [AnalyticsSpan.week, .month, .year] {
+            for back in 0..<4 {
+                let period = AnalyticsPeriod.containing(today, span: span).shifted(-back)
+                let report = AnalyticsReport.make(book, kind: .expense, period: period, today: today)
+                #expect(report.scaleMinor == (report.buckets.map(\.amountMinor).max() ?? 0), "\(span) −\(back)")
+            }
+        }
+    }
+
     @Test("слова досок: итог, сравнение, вывод, легенда, доллары")
     func words() throws {
         let (book, today) = try Self.book()
@@ -123,7 +135,7 @@ struct AnalyticsTests {
         }
         #expect(first.label == "Расходы · август")
         #expect(first.compare == "Первый месяц учёта — сравнивать пока не с чем")
-        #expect(first.insight == "Больше всего — продукты: 86% расходов")
+        #expect(first.insight == "Больше всего — «Продукты»: 86% расходов")
         #expect(august.stepper.canGoBack == false)
     }
 

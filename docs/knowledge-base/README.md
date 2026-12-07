@@ -10,7 +10,7 @@ Finance Tracker Backend — это backend система для управле�
 
 - **Backend**: Node.js, TypeScript, Express
 - **Database**: SQLite (TypeORM), схема — миграциями; путь Supabase убран в FT-090
-- **AI**: OpenAI (Whisper `whisper-1` для транскрипции, `gpt-4.1-mini` для парсинга; модели — `WHISPER_MODEL` и `OPENAI_MODEL`)
+- **AI**: OpenAI (`gpt-transcribe` для транскрипции, `gpt-6-luna` для парсинга; модели — `WHISPER_MODEL` и `OPENAI_MODEL`)
 - **Bot**: Telegraf (Telegram Bot Framework)
 - **Frontend**: React + Vite
 - **Development**: ts-node-dev, Jest
@@ -32,7 +32,9 @@ Finance Tracker Backend — это backend система для управле�
 Как устроена система, модули, паттерны проектирования:
 
 - [**Overview**](01-architecture/overview.md) - Clean Architecture layers, dependency flow
-- [**Modules**](01-architecture/modules.md) - 13 модулей системы, их зависимости
+- [**Modules**](01-architecture/modules.md) - 15 модулей системы, их зависимости; «Кратко: все модули» — сводка
+- [**Principles**](01-architecture/principles.md) - архитектурные решения и принципы (MUST FOLLOW): один источник правды, id vs имена, нормализация на входе, категории
+- [**Project Structure**](01-architecture/project-structure.md) - где что лежит, статика, точки интеграции
 - [**Patterns**](01-architecture/patterns.md) - Repository, DI, Factory, Use Case, Result Pattern
 - [**Runtime / Process Mode**](01-architecture/runtime-process-mode.md) - API/Bot/Worker process-mode decision
 - [**API / Domain Consistency Audit**](01-architecture/api-domain-consistency-audit.md) - FT-018 controller/use-case/API contract audit
@@ -53,9 +55,15 @@ Finance Tracker Backend — это backend система для управле�
 Как работать с проектом:
 
 - [**Quick Start**](08-development/quick-start.md) - Запуск проекта, environment setup
+- [**Commands**](08-development/commands.md) - все npm-команды и скрипты
+- [**Environment**](08-development/environment.md) - переменные окружения и правила env-файлов
+- [**Logging**](08-development/logging.md) - Winston, категории, что никогда не попадает в лог (#269)
+- [**Project State**](08-development/project-state.md) - режим работы, история вех, правила quick capture
+- [**Documentation Rules**](08-development/documentation-rules.md) - когда и что обновлять в документации
 - [**Adding Features**](08-development/adding-features.md) - Как добавлять use cases, endpoints, модули
 - [**Database Guide**](08-development/database-guide.md) - SQLite через TypeORM, миграции
 - [**Troubleshooting**](08-development/troubleshooting.md) - Частые проблемы и решения
+- [**Server**](08-development/server.md) - Живой экземпляр в облаке (Hostinger VPS + Tailscale, #453): автодеплой с откатом, `ops.yml`, `health.yml`, бэкап restic
 - [**Live Instance**](08-development/live-instance.md) - Живой экземпляр на ПК (WSL, systemd, `tailscale serve`): установка, обновление, откат, логи (FT-156), ночной бэкап и восстановление (FT-157)
 - [**Capture Phrase Set**](08-development/capture-phrase-set.md) - Набор типичных фраз для проверки разбора: офлайн-тест в `verify` и `npm run eval:capture` с настоящей моделью (#307)
 - [**Test Logging & Contract Cleanup**](08-development/test-logging-and-contract-cleanup.md) - FT-017 findings and cleanup plan

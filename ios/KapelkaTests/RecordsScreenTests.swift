@@ -83,14 +83,14 @@ struct RecordsScreenTests {
         // Dollars at the copy's rate (12 600 сум), with «≈» — the board's «≈ +16 118 000 сум» at its 12 650
         #expect(list.days.map(\.total?.text) == [
             "\u{2212}210\u{00A0}400\u{00A0}сум",
-            "≈\u{00A0}+16\u{00A0}103\u{00A0}000\u{00A0}сум",
+            "\u{2212}177\u{00A0}000\u{00A0}сум · ≈\u{00A0}+16\u{00A0}280\u{00A0}000\u{00A0}сум",
             "\u{2212}239\u{00A0}000\u{00A0}сум",
         ])
         let first = try #require(list.days.first?.rows.first?.line)
         #expect(first.name == "Продукты")
         #expect(first.caption == "Супермаркет · Карта")
         #expect(first.color == "peach")
-        #expect(first.amount == "\u{2212}186\u{00A0}400")
+        #expect(first.amount == "\u{2212}186\u{00A0}400\u{00A0}сум")
         let dollars = try #require(list.days[1].rows.first { $0.id == "r5" }?.line)
         #expect(dollars.amount == "+300,00\u{00A0}USD")
         #expect(dollars.isIncome)

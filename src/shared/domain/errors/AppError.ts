@@ -53,6 +53,8 @@ const NOT_FOUND_RESOURCES = {
   'Audit candidate': 'audit_candidate',
   Goal: 'goal',
   User: 'user',
+  'Merchant rule': 'merchant_rule',
+  'Savings goal': 'savings_goal',
 } as const;
 
 export type NotFoundResource = keyof typeof NOT_FOUND_RESOURCES;

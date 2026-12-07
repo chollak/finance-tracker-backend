@@ -163,7 +163,7 @@ npm run verify
    checks a script only when it runs
 4. `npm run lint:webapp` — ESLint over `webapp/` (`webapp/eslint.config.js`); a warning fails it too
    (`--max-warnings 0`, #296)
-5. `npm run test:ci` — Jest tests serially (`jest --runInBand`)
+5. `npm run test:ci` — Jest tests on half the cores (`jest --maxWorkers=50%`)
 6. `npm run test:webapp` — webapp Vitest tests
 7. `npm run build:webapp` — webapp production build
 8. `npm run check:fonts`, `npm run check:tokens` — self-hosted fonts in the build, generated Pastel tokens up to date
@@ -189,7 +189,7 @@ The code follows Clean Architecture principles with layers for `domain`, `applic
 
 ### Module interactions
 
-The application is organized into 13 app modules (`TransactionModule`, `VoiceProcessingModule`, `QuickCaptureModule`, `CategoryModule`, `AccountModule`, `UserModule`, `BotMessageModule`, `NotificationModule`, `AuditModule` and others — the full list is in `CLAUDE.md`), created once in `createModules()` (`src/appModules.ts`) and shared between the HTTP server and the Telegram bot. For example, `voiceProcessing` depends on `transaction` through `CreateTransactionUseCase` — voice commands are transcribed and immediately recorded as transactions.
+The application is organized into 13 app modules (`TransactionModule`, `VoiceProcessingModule`, `QuickCaptureModule`, `CategoryModule`, `AccountModule`, `UserModule`, `BotMessageModule`, `NotificationModule`, `AuditModule` and others — the full list is in `docs/knowledge-base/01-architecture/modules.md`), created once in `createModules()` (`src/appModules.ts`) and shared between the HTTP server and the Telegram bot. For example, `voiceProcessing` depends on `transaction` through `CreateTransactionUseCase` — voice commands are transcribed and immediately recorded as transactions.
 
 See [docs/knowledge-base/01-architecture/modules.md](docs/knowledge-base/01-architecture/modules.md) for the full module dependency graph.
 

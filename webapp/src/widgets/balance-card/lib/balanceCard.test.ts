@@ -5,9 +5,9 @@ import type { PeriodTotals } from '@/entities/transaction';
 import { balanceAmountClass, balanceCardModel, spendShare } from './balanceCard';
 
 /**
- * FT-111, #367, board «Главная» (docs/pastel/components/BalanceCard.md): the default account large, the
- * total of the accounts exactly as GET /api/accounts gives it in a line under it, the accounts it is made
- * of, and one line — what share of the month's income is spent.
+ * FT-111, #367, board «Главная» (docs/pastel/components/BalanceCard.md), UI/UX audit 2026-12: with two visible
+ * accounts and more the total exactly as GET /api/accounts gives it large and the default account in a line under it
+ * (as in iOS), the accounts it is made of, and one line — what share of the month's income is spent.
  */
 
 function account(overrides: Partial<Account>): Account {
@@ -53,39 +53,40 @@ function totals(incomeMinor: number, expenseMinor: number): PeriodTotals {
 }
 
 describe('balance card', () => {
-  it('shows the default account large, under its name', () => {
+  it('shows the total of GET /api/accounts as it is large, under «Всего на N счетах»', () => {
     const model = balanceCardModel(OVERVIEW, 'card');
 
-    expect(model.title).toBe('Карта');
-    expect(model.amount).toBe(`3${NBSP}180${NBSP}000`);
+    expect(model.title).toBe('Всего на 3 счетах');
+    expect(model.amount).toBe(`9${NBSP}743${NBSP}000`);
     expect(model.unit).toBe('сум');
-    expect(balanceCardModel({ ...OVERVIEW, accounts: [account({ id: 'card', balanceMinor: -12_000_000 })] }, 'card').amount).toBe(
-      `${MINUS}120${NBSP}000`
-    );
+    expect(balanceCardModel({ ...OVERVIEW, totalMinor: -12_000_000 }, 'card').amount).toBe(`${MINUS}120${NBSP}000`);
+  });
+
+  it('puts the default account in the line under the total', () => {
+    expect(balanceCardModel(OVERVIEW, 'card').total).toEqual({
+      label: 'Карта',
+      value: `3${NBSP}180${NBSP}000`,
+      spoken: `Карта: 3${NBSP}180${NBSP}000${NBSP}сум. Все счета`,
+    });
   });
 
   it('falls back to the account the server writes a record to: the first visible one in сум', () => {
     // Not chosen, deleted, hidden, in dollars — the same rule as `defaultRecordAccount`
     for (const defaultAccountId of [null, 'gone', 'old', 'usd']) {
-      expect(balanceCardModel(OVERVIEW, defaultAccountId)).toMatchObject({ title: 'Наличные', amount: `1${NBSP}250${NBSP}000`, unit: 'сум' });
+      expect(balanceCardModel(OVERVIEW, defaultAccountId).total).toMatchObject({ label: 'Наличные', value: `1${NBSP}250${NBSP}000` });
     }
   });
 
-  it('puts the total of GET /api/accounts as it is in the line «Всего на N счетах»', () => {
-    const model = balanceCardModel(OVERVIEW, 'card');
-
-    expect(model.total).toEqual({
-      label: 'Всего на 3 счетах',
-      value: `9${NBSP}743${NBSP}000`,
-      spoken: `Всего на 3 счетах: 9${NBSP}743${NBSP}000${NBSP}сум`,
+  it('shows one visible account large, under its name, even below zero', () => {
+    expect(balanceCardModel({ ...OVERVIEW, accounts: [account({ id: 'card', balanceMinor: -12_000_000 })] }, 'card')).toMatchObject({
+      title: 'Карта',
+      amount: `${MINUS}120${NBSP}000`,
     });
-    expect(balanceCardModel({ ...OVERVIEW, totalMinor: -12_000_000 }, 'card').total?.value).toBe(`${MINUS}120${NBSP}000`);
   });
 
   it('declines «на N счетах»', () => {
     const label = (count: number) =>
-      balanceCardModel({ ...OVERVIEW, accounts: Array.from({ length: count }, (_, index) => account({ id: String(index) })) }, null).total
-        ?.label;
+      balanceCardModel({ ...OVERVIEW, accounts: Array.from({ length: count }, (_, index) => account({ id: String(index) })) }, null).title;
 
     expect(label(2)).toBe('Всего на 2 счетах');
     expect(label(5)).toBe('Всего на 5 счетах');
@@ -111,7 +112,7 @@ describe('balance card', () => {
     ]);
   });
 
-  it('shows the first visible account in its own currency when none is in сум, the total named with its unit', () => {
+  it('shows the total in сум when no account is in сум, the first account in the line with its unit', () => {
     const dollars: AccountsOverview = {
       ...OVERVIEW,
       accounts: [
@@ -122,8 +123,8 @@ describe('balance card', () => {
     };
     const model = balanceCardModel(dollars, null);
 
-    expect(model).toMatchObject({ title: 'Доллары', amount: '420,00', unit: 'USD' });
-    expect(model.total?.value).toBe(`6${NBSP}578${NBSP}000${NBSP}сум`);
+    expect(model).toMatchObject({ title: 'Всего на 2 счетах', amount: `6${NBSP}578${NBSP}000`, unit: 'сум' });
+    expect(model.total).toMatchObject({ label: 'Доллары', value: `420,00${NBSP}USD` });
   });
 
   it('shows the total alone when there is no visible account', () => {
@@ -152,16 +153,16 @@ describe('balance card', () => {
     };
 
     expect(balanceCardModel(dollars, null)).toMatchObject({
-      title: 'Доллары',
-      amount: '420,00',
+      title: 'Всего на 2 счетах',
+      amount: `1${NBSP}670,50`,
       unit: 'USD',
       // The same currency as the large amount, so without the unit
-      total: { label: 'Всего на 2 счетах', value: `1${NBSP}670,50`, spoken: `Всего на 2 счетах: 1${NBSP}670,50${NBSP}USD` },
+      total: { label: 'Доллары', value: '420,00', spoken: `Доллары: 420,00${NBSP}USD. Все счета` },
       missingRateNote: null,
     });
     // A hidden сум account changes nothing: it is not in the total either
     const withHidden = { ...dollars, accounts: [...dollars.accounts, OVERVIEW.accounts[3]] };
-    expect(balanceCardModel(withHidden, null).total?.value).toBe(`1${NBSP}670,50`);
+    expect(balanceCardModel(withHidden, null).amount).toBe(`1${NBSP}670,50`);
   });
 
   it('makes a long amount smaller instead of wrapping it', () => {
@@ -191,15 +192,15 @@ describe('in dollars (FT-137, «Сум / USD»)', () => {
   const USD = { currency: 'USD' as const, rateMinor: 1_265_000 };
 
   it('shows the account at the rate in effect: 3 180 000 сум at 12 650 is 251,38 USD', () => {
-    expect(balanceCardModel(OVERVIEW, 'card', USD)).toMatchObject({ title: 'Карта', amount: '251,38', unit: 'USD' });
+    expect(balanceCardModel(OVERVIEW, 'card', USD).total).toEqual({
+      label: 'Карта',
+      value: '251,38',
+      spoken: `Карта: 251,38${NBSP}USD. Все счета`,
+    });
   });
 
   it('shows the total in USD as before: the board’s 9 743 000 сум at 12 650 is 770,20 USD', () => {
-    expect(balanceCardModel(OVERVIEW, 'card', USD).total).toEqual({
-      label: 'Всего на 3 счетах',
-      value: '770,20',
-      spoken: `Всего на 3 счетах: 770,20${NBSP}USD`,
-    });
+    expect(balanceCardModel(OVERVIEW, 'card', USD)).toMatchObject({ title: 'Всего на 3 счетах', amount: '770,20', unit: 'USD' });
   });
 
   it('keeps every account of the list in its own currency', () => {
@@ -218,21 +219,21 @@ describe('in dollars (FT-137, «Сум / USD»)', () => {
       missingRate: false,
     };
 
-    expect(balanceCardModel(dollarsOnly, null, { currency: 'USD', rateMinor: 1_285_037 }).total?.value).toBe('420,00');
+    expect(balanceCardModel(dollarsOnly, null, { currency: 'USD', rateMinor: 1_285_037 }).amount).toBe('420,00');
   });
 
   it('leaves the account and the total in сум when сум are shown', () => {
     const model = balanceCardModel(OVERVIEW, 'card', { currency: 'UZS', rateMinor: 1_265_000 });
 
-    expect(model).toMatchObject({ amount: `3${NBSP}180${NBSP}000`, unit: 'сум' });
-    expect(model.total?.value).toBe(`9${NBSP}743${NBSP}000`);
+    expect(model).toMatchObject({ amount: `9${NBSP}743${NBSP}000`, unit: 'сум' });
+    expect(model.total?.value).toBe(`3${NBSP}180${NBSP}000`);
   });
 
   it('stays in сум without a rate', () => {
     const model = balanceCardModel(OVERVIEW, 'card', { currency: 'USD', rateMinor: null });
 
-    expect(model).toMatchObject({ amount: `3${NBSP}180${NBSP}000`, unit: 'сум' });
-    expect(model.total?.value).toBe(`9${NBSP}743${NBSP}000`);
+    expect(model).toMatchObject({ amount: `9${NBSP}743${NBSP}000`, unit: 'сум' });
+    expect(model.total?.value).toBe(`3${NBSP}180${NBSP}000`);
   });
 });
 

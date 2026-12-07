@@ -153,6 +153,30 @@ struct RecordRepeatTests {
         #expect(list.notice == nil)
     }
 
+    @Test("«Разделить» (#720): запись оставляет остаток, части — записи того же дня, счёта и заметки в своих категориях")
+    func split() async throws {
+        let harness = try OfflineHarness(phrases: [Self.offline])
+        try await harness.seeded([
+            CopyFixtures.record("rec-1", seq: 0, amountMinor: 10_000_000, description: "Чек", date: "2026-11-20"),
+        ])
+        let list = await list(harness)
+
+        #expect(!(await list.split("rec-1", parts: [SplitPart(categoryId: "home", amountMinor: 10_000_000)])))
+        #expect(await list.split("rec-1", parts: [
+            SplitPart(categoryId: "home", amountMinor: 3_000_000),
+            SplitPart(categoryId: "cafe", amountMinor: 2_000_000),
+        ]))
+
+        let records = try await harness.copy.records()
+        let original = try #require(records.first { $0.id == "rec-1" })
+        #expect(original.amountMinor == 5_000_000)
+        let parts = records.filter { $0.id.hasPrefix(CopyRecord.queuedPrefix) }
+        #expect(parts.map(\.amountMinor).sorted() == [2_000_000, 3_000_000])
+        #expect(parts.allSatisfy { $0.date == "2026-11-20" && $0.description == "Чек" && $0.accountId == CopyFixtures.card })
+        #expect(Set(parts.compactMap(\.categoryId)) == ["home", "cafe"])
+        #expect(list.notice?.message == "Разделил на 3 части")
+    }
+
     @Test("со связью уходит готовой записью на /record, а не фразой; после тайм-аута — тем же clientId, запись одна")
     func sentOnceAfterTimeout() async throws {
         let harness = try OfflineHarness(

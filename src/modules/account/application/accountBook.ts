@@ -45,7 +45,9 @@ export function summarizeAccounts(
     if (account.currency === 'UZS') totalMinor += account.balanceMinor;
     else if (usedRate) totalMinor += convertUsdToUzsMinor(account.balanceMinor, usedRate.rateMinor);
   }
-  return { accounts: withBalances, totalMinor, rate: usedRate, missingRate: hasUsd && !usedRate };
+  // Only a dollar balance that is not zero is left out without a rate: a dollar account at 0 changes no total
+  const usdLeftOut = visible.some(account => account.currency === 'USD' && account.balanceMinor !== 0);
+  return { accounts: withBalances, totalMinor, rate: usedRate, missingRate: usdLeftOut && !usedRate };
 }
 
 function toResolved(account: Account, matchedBy: ResolvedAccount['matchedBy']): ResolvedAccount {

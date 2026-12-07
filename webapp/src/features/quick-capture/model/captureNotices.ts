@@ -139,12 +139,21 @@ function field(error: unknown, key: 'name' | 'message' | 'statusCode' | 'code'):
  * A send that failed. `apiClient` rejects with plain `{ message, statusCode }` objects, not `Error`s, so
  * nothing here assumes `instanceof Error`. The text stays in the field in every case.
  */
+/** The phrase was not read: the AI did not answer (Mini App audit 2026-12). Manual entry works without it. */
+export const CAPTURE_AI_UNAVAILABLE: CaptureNotice = {
+  title: 'Не получилось разобрать текст',
+  detail: 'Текст остался в поле — попробуйте ещё раз или введите вручную',
+};
+
 export function sendFailedNotice(error: unknown): CaptureNotice {
   if (field(error, 'name') === 'CaptureTextError') {
     const message = field(error, 'message');
     return { title: typeof message === 'string' ? message : 'Не удалось разобрать текст', detail: 'Исправьте текст и отправьте снова' };
   }
   if (field(error, 'code') === REQUEST_TIMEOUT_CODE) return CAPTURE_TIMED_OUT;
+  // The server's own answer: the AI that reads the phrase did not answer. A gateway's 502 without the server is not
+  // this one — the server is down, and manual entry would not help either
+  if (field(error, 'code') === 'EXTERNAL_SERVICE_ERROR') return CAPTURE_AI_UNAVAILABLE;
   switch (field(error, 'statusCode')) {
     case 0:
       return { title: 'Нет связи с сервером', detail: 'Текст остался в поле — отправьте, когда связь вернётся' };

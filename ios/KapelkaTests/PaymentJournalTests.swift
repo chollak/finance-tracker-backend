@@ -101,7 +101,7 @@ final class PaymentJournalTests {
         #expect(run.texts == [
             "начало",
             "в очереди · \(try clientId(harness)) · Shop · 10,00 €",
-            "не отправляется: валюта EUR — Kapelka пишет только сумы и доллары, запишите в Mini App",
+            "не отправляется: валюта EUR — Kapelka пишет только сумы и доллары, запишите оплату вручную",
             "уведомление поставлено",
         ])
         #expect(await harness.transport.requests.isEmpty)

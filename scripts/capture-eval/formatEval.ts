@@ -3,6 +3,10 @@ import { EvalResult, PhraseResult, PhraseRun } from './runEval';
 
 export interface EvalHeader {
   model: string;
+  /** The reasoning effort the requests carried (#694); none for a model that does not take it. */
+  effort?: string;
+  /** Time and tokens of the answered requests, in words (#694). */
+  requests?: string;
   today: string;
   repeat: number;
   /** How the request differs from the app's, in words; empty — as the app sends it. */
@@ -37,7 +41,8 @@ function phraseBlock(result: PhraseResult, repeat: number): string {
  */
 export function formatEval({ results, summary }: EvalResult, header: EvalHeader): string {
   const lines: string[] = [
-    `Набор фраз: ${summary.phrases} (день фраз — ${header.today}); модель ${header.model}`,
+    `Набор фраз: ${summary.phrases} (день фраз — ${header.today}); модель ${header.model}` +
+      (header.effort ? `, рассуждение ${header.effort}` : ''),
     `Запрос: ${header.trial.length ? header.trial.join(', ') : 'как в приложении'}; повторов на фразу: ${header.repeat}`,
   ];
   if (header.localPatterns) {
@@ -51,6 +56,7 @@ export function formatEval({ results, summary }: EvalResult, header: EvalHeader)
   );
   if (header.repeat > 1) lines.push(`  фраз с разбросом (прогоны записали разное): ${share(summary.unstablePhrases, summary.byAI)}`);
   if (summary.failedRuns > 0) lines.push(`  прогонов без ответа модели: ${summary.failedRuns}`);
+  if (header.requests) lines.push(`  ${header.requests}`);
   lines.push(
     '  расхождения по полям (прогонов):',
     ...FIELDS.map(field => `    ${FIELD_NAMES[field]}: ${summary.byField[field]}`),

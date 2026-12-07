@@ -103,16 +103,29 @@ private struct RecordCardForm: View {
                         .foregroundStyle(.red)
                 }
             }
+            if let merchant = card.ruleMerchant, let category = card.category {
+                RecordCardRule(card: card, merchant: merchant, category: category.name)
+            }
             if card.canRepeat {
                 Section {
                     // The saved record is repeated, not the changes on the card: with them it waits for «Готово»
                     Button {
                         Task { await card.repeatToday() }
                     } label: {
+                        // Left, as «Разделить» under it (UX audit 2026-12-06)
                         Label("Повторить сегодня", systemImage: "plus.square.on.square")
-                            .frame(maxWidth: .infinity)
                     }
                     .disabled(!card.repeatsNow)
+                    // Several categories in one payment (#720): «Продукты» and «Дом» of one receipt
+                    NavigationLink(value: RecordCard.Step.split) {
+                        Label("Разделить на категории", systemImage: "square.split.2x1")
+                    }
+                    .disabled(!card.repeatsNow)
+                } footer: {
+                    // Grey without a word read as broken (UX audit 2026-12-06)
+                    if !card.repeatsNow {
+                        Text("Сначала сохраните правки — «Готово».")
+                    }
                 }
             }
             Section {
@@ -129,7 +142,8 @@ private struct RecordCardForm: View {
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
         .background(PastelColor.background.color.ignoresSafeArea())
-        .navigationTitle(card.draft.type == .income ? "Доход" : "Расход")
+        // «Расход / Доход» is the switch right under it: the title names the record, not its type (UX audit 2026-12-06)
+        .navigationTitle(card.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
@@ -240,6 +254,33 @@ private struct RecordCardReview: View {
         } header: {
             Label("Проверить", systemImage: "exclamationmark.circle")
                 .foregroundStyle(.orange)
+        }
+    }
+}
+
+/// «Всегда «Кафе» для «KORZINKA»» (roadmap №4): one tap, and the next payments there need no correction.
+private struct RecordCardRule: View {
+    let card: RecordCard
+    let merchant: String
+    let category: String
+
+    var body: some View {
+        Section {
+            if card.ruleMade {
+                Label("Всегда «\(category)» для «\(merchant)»", systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(PastelColor.ink.color)
+            } else {
+                Button {
+                    Task { await card.makeRule() }
+                } label: {
+                    Label("Всегда «\(category)» для «\(merchant)»", systemImage: "wand.and.stars")
+                }
+                .disabled(card.isMakingRule)
+            }
+        } footer: {
+            Text(card.ruleMade
+                ? "Следующие оплаты и выписки этого магазина сразу попадут сюда. Правила — в настройках."
+                : "Следующие оплаты и выписки этого магазина сразу попадут в эту категорию.")
         }
     }
 }

@@ -1,0 +1,16 @@
+# The pulse (#453): `kapelka-ops.sh pulse` tells healthchecks.io whether the service answers /api/health with 200.
+# Silence for 15 minutes — a mail and a Telegram message from healthchecks.io, even when the whole server is down.
+
+[Unit]
+Description=Kapelka pulse to healthchecks.io
+
+[Service]
+Type=oneshot
+User=__USER__
+WorkingDirectory=__APP_DIR__
+ExecStart=__APP_DIR__/ops/server/kapelka-ops.sh pulse
+TimeoutStartSec=2min
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=kapelka-pulse
+NoNewPrivileges=true

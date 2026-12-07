@@ -72,7 +72,7 @@ struct AnalyticsChartData: Equatable, Sendable {
     /// «По дням», «По месяцам».
     let title: String
     let bars: [Bar]
-    /// The top of the scale: the highest bar of this period and of the one before.
+    /// The top of the scale: the highest bar of this period.
     let scaleMinor: Int
     /// «В среднем 109 200 сум в день».
     let average: String
@@ -170,7 +170,8 @@ extension AnalyticsPage {
             let text = "\(name): \(AnalyticsWords.som(amount))"
             return words.previous.map { "\(text) — \($0.inside) не было" } ?? text
         case let .largest(name, share):
-            return "Больше всего — \(AnalyticsWords.inSentence(name)): \(share)% \(AnalyticsWords.genitive(report.kind))"
+            // The name as the list below writes it: lowercased it read as another category (UI/UX audit 2026-12)
+            return "Больше всего — «\(name)»: \(share)% \(AnalyticsWords.genitive(report.kind))"
         case let .tooEarly(days, left):
             let text = "Пока записи за \(days) \(AnalyticsWords.plural(days, "день", "дня", "дней")) — выводы через "
                 + "\(left) \(AnalyticsWords.plural(left, "день", "дня", "дней"))"

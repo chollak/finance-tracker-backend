@@ -1,0 +1,11 @@
+# Starts kapelka-backup.service once a day (#453), before the 04:30 window of unattended reboots.
+
+[Unit]
+Description=Daily Kapelka offsite backup
+
+[Timer]
+OnCalendar=*-*-* 04:00:00 Asia/Tashkent
+Persistent=true
+
+[Install]
+WantedBy=timers.target

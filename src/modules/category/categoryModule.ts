@@ -1,6 +1,8 @@
 import { CategoryRepository } from './domain/categoryRepository';
+import { MerchantRuleRepository } from './domain/merchantRule';
 import { CategoryCatalog } from './application/categoryCatalog';
 import { CreateCategoryUseCase, DeleteCategoryUseCase, ListCategoriesUseCase, UpdateCategoryUseCase } from './application/categoryUseCases';
+import { MerchantRuleBook } from './application/merchantRules';
 import { RepositoryFactory } from '../../shared/infrastructure/database/repositoryFactory';
 
 /**
@@ -10,13 +12,24 @@ import { RepositoryFactory } from '../../shared/infrastructure/database/reposito
  */
 export class CategoryModule {
   private catalog: CategoryCatalog;
+  private merchantRules?: MerchantRuleBook;
 
-  constructor(private repository: CategoryRepository) {
+  /** Without a repository of rules the app's database is used, on first need. */
+  constructor(private repository: CategoryRepository, private merchantRuleRepository?: MerchantRuleRepository) {
     this.catalog = new CategoryCatalog(repository);
   }
 
   static create(): CategoryModule {
-    return new CategoryModule(RepositoryFactory.createCategoryRepository());
+    return new CategoryModule(RepositoryFactory.createCategoryRepository(), RepositoryFactory.createMerchantRuleRepository());
+  }
+
+  /** «Магазин → категория» (roadmap №4): the user's rules, read by card payments and statements. */
+  getMerchantRules(): MerchantRuleBook {
+    this.merchantRules ??= new MerchantRuleBook(
+      this.merchantRuleRepository ?? RepositoryFactory.createMerchantRuleRepository(),
+      this.catalog
+    );
+    return this.merchantRules;
   }
 
   getCatalog(): CategoryCatalog {

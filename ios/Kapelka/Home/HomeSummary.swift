@@ -17,6 +17,8 @@ struct HomeInput: Sendable {
     var queued = 0
     /// What «Проверить» already took away on this phone (#657); `nil` — nothing yet, every new payment counts.
     var reviewSeen: ReviewSeen?
+    /// «Это не регулярный» and «Напоминать» of the regular payments (roadmap №2).
+    var regularChoices = RegularChoices()
 }
 
 /// Home after the board «Главная» of the Mini App (FT-111): the balance card, the month's tiles, the queue's line and
@@ -44,21 +46,26 @@ struct HomeSummary: Equatable, Sendable {
     }
 
     struct Card: Equatable, Sendable {
-        /// The account shown large: the default one (`defaultAccountId` while visible and in сум), else the first
-        /// visible in сум, else the first visible; «Всего на счетах» without one.
+        /// «Всего на 3 счетах» with two visible accounts and more (the total large, UI/UX audit 2026-12); one account —
+        /// its name; none — «Всего на счетах».
         let title: String
         /// «9 743 000» — without the unit.
         let amount: String
         let unit: String
-        /// «Всего на 3 счетах» with its amount; only with two visible accounts and more.
-        let total: Line?
+        /// The line that opens the accounts, with its amount and unit: the default account under the total
+        /// («Карта · 975 000 сум»; `defaultAccountId` while visible and in сум, else the first visible in сум); with
+        /// only dollar accounts and no rate — «Всего на 2 счетах» under the account. Only with two visible accounts
+        /// and more.
+        let accountsLine: Line?
         /// Each visible account in its own currency, for the card opened.
         let accounts: [AccountLine]
-        /// The account shown large; `nil` — the total instead, no visible account.
+        /// The account shown large, its balance checked by a tap; `nil` — the total is large.
         var main: AccountLine? = nil
         /// The dollars are not in the total: no rate yet.
         let missingRateNote: String?
         let share: Share
+        /// «Можно тратить сегодня» (roadmap №7): with a plan of the month it stands in place of `share`.
+        var plan: MonthPlan? = nil
     }
 
     /// The one line under the balance (`spendShare` of the Mini App).
@@ -74,7 +81,7 @@ struct HomeSummary: Equatable, Sendable {
     struct Tile: Equatable, Sendable {
         /// «Доход за октябрь».
         let label: String
-        /// «+16 295 000», «−7 684 400», «0».
+        /// «+16 295 000 сум», «−7 684 400 сум», «0 сум».
         let value: String
     }
 
@@ -95,7 +102,7 @@ struct HomeSummary: Equatable, Sendable {
         let letter: String
         /// A Pastel colour of the category: `mint`, `peach`…
         let color: String
-        /// «−25 000», «+1 200,50 USD» — сумы without the unit, as the board.
+        /// «−25 000 сум», «+1 200,50 USD».
         let amount: String
         let isIncome: Bool
         let needsReview: Bool
@@ -112,6 +119,18 @@ struct HomeSummary: Equatable, Sendable {
     let days: [Day]
     /// «Проверить · N» (#657): empty — no card.
     var review: HomeReview
+    /// «Скоро» (roadmap №2): regular payments expected in the next `RegularSoon.days` days; empty — no card.
+    var soon: [RegularSoon] = []
+    /// Every regular payment found (#719): the reminders the day before are planned from them.
+    var regular: [RegularPayment] = []
+    /// The plan of the month set, in minor units of сум; `nil` — none.
+    var planMinor: Int? = nil
+    /// What the plan's sheet suggests without a plan: the average month of the last three.
+    var planSuggestionMinor: Int? = nil
+    /// The balance at the month's end (roadmap №8); `nil` in the first days of the month.
+    var forecast: MonthForecast? = nil
+    /// «Итоги ноября» (roadmap №5): the first `MonthRecap.days` days of a month.
+    var recap: MonthRecap? = nil
 
     static let recentLimit = 5
     static let firstRecordHint =
@@ -136,18 +155,66 @@ extension HomeSummary {
             }
         }
         let monthName = HomeWords.monthNominative[month.month - 1]
+        let todayParts = tashkent.dateComponents([.year, .month, .day], from: now)
+        let today = String(format: "%04d-%02d-%02d", todayParts.year ?? 0, todayParts.month ?? 0, todayParts.day ?? 0)
+        let regular = RegularPayments.find(input.records, categories: input.categories, today: today)
+            .filter(input.regularChoices.shows)
+        let planMinor = MonthPlan.planMinor(input.settings)
+        let upcomingMinor = regular
+            .filter { $0.currency == "UZS" && $0.nextDay > today && $0.nextDay <= month.to }
+            .reduce(0) { $0 + $1.amountMinor }
+        let dayOfMonth = todayParts.day ?? 1
+        let daysInMonth = Int(month.to.suffix(2)) ?? 30
+        var shown = card(balances, defaultAccountId: defaultAccountId(input.settings), totals: totals, month: month.month)
+        shown.plan = planMinor.map { plan in
+            MonthPlan.make(
+                planMinor: plan, spentMinor: totals.expenseMinor,
+                spentTodayMinor: book.month(MonthRange(from: today, to: today)).expenseMinor,
+                upcomingMinor: upcomingMinor, daysLeft: daysInMonth - dayOfMonth + 1
+            )
+        }
         return HomeSummary(
-            card: card(balances, defaultAccountId: defaultAccountId(input.settings), totals: totals, month: month.month),
-            income: Tile(label: "Доход за \(monthName)", value: number(totals.incomeMinor, sign: true)),
-            expense: Tile(label: "Расход за \(monthName)", value: number(-totals.expenseMinor, sign: true)),
+            card: shown,
+            income: Tile(label: "Доход за \(monthName)", value: number(totals.incomeMinor, sign: true, unit: true)),
+            expense: Tile(label: "Расход за \(monthName)", value: number(-totals.expenseMinor, sign: true, unit: true)),
             monthNote: totals.missingRate ? "Доллары не вошли в итоги месяца: курса пока нет" : nil,
             queued: input.queued > 0 ? "\(input.queued) в очереди" : nil,
             days: days(input.records, categories: input.categories, now: now),
             review: HomeReview.make(
                 input.records, categories: input.categories, accounts: input.accounts,
                 seen: input.reviewSeen ?? ReviewSeen(owner: "", since: 0, ids: []), now: now, calendar: tashkent
-            )
+            ),
+            soon: RegularSoon.make(regular, today: today),
+            regular: regular,
+            planMinor: planMinor,
+            planSuggestionMinor: planMinor == nil ? MonthPlan.suggestion(previousMonths(book, before: month)) : nil,
+            forecast: MonthForecast.make(
+                totalMinor: balances.totalMinor, spentMinor: totals.expenseMinor, upcomingMinor: upcomingMinor,
+                dayOfMonth: dayOfMonth, daysInMonth: daysInMonth, monthName: HomeWords.monthPrepositional[month.month - 1],
+                lastDay: "\(daysInMonth) \(HomeWords.monthGenitive[month.month - 1])"
+            ),
+            recap: dayOfMonth <= MonthRecap.days ? recap(book, month: month, categories: input.categories) : nil
         )
+    }
+
+    /// The month before `month` summed up, against the one before it.
+    private static func recap(_ book: MoneyBook, month: MonthRange, categories: [CopyCategory]) -> MonthRecap? {
+        guard let first = DayNumber.of(month.from), let previous = MonthRange(containing: DayNumber.text(first - 1)),
+              let start = DayNumber.of(previous.from), let before = MonthRange(containing: DayNumber.text(start - 1))
+        else { return nil }
+        return MonthRecap.make(book, month: previous, before: before, categories: categories)
+    }
+
+    /// The totals of the three months before `month`, the nearest first.
+    private static func previousMonths(_ book: MoneyBook, before month: MonthRange) -> [MonthTotals] {
+        var ranges: [MonthRange] = []
+        var day = month.from
+        for _ in 0..<3 {
+            guard let number = DayNumber.of(day), let previous = MonthRange(containing: DayNumber.text(number - 1)) else { break }
+            ranges.append(previous)
+            day = previous.from
+        }
+        return ranges.map { book.month($0) }
     }
 
     /// Tashkent's calendar: the days of the server.
@@ -189,18 +256,37 @@ extension HomeSummary {
         let visible = summary.accounts.filter { !$0.account.isHidden }
         let inSum = visible.filter { $0.account.currency == "UZS" }
         let main = inSum.first { $0.id == defaultAccountId } ?? inSum.first ?? visible.first
-        let label = "Всего на \(visible.count) \(HomeWords.accountsIn(visible.count))"
-        let totalShown = visible.count > 1
+        // Two accounts and more: the total large (UI/UX audit 2026-12, P1) — one account large read as «all I have».
+        // Only dollar accounts without a rate leave nothing to add up: then the account, as before
+        let totalLarge = visible.count > 1 && !(inSum.isEmpty && summary.missingRate)
+        let shared = (
+            accounts: visible.map(line),
+            missingRateNote: visible.count > 1 && summary.missingRate ? "Доллары не вошли в итог: курса пока нет" : nil,
+            share: share(totals, month: month)
+        )
+        if totalLarge {
+            return Card(
+                title: "Всего на \(visible.count) \(HomeWords.accountsIn(visible.count))",
+                amount: number(summary.totalMinor),
+                unit: MoneyText.unit("UZS"),
+                accountsLine: main.map { Line(label: $0.account.name, value: MoneyText.format(minor: $0.balanceMinor, currency: $0.account.currency)) },
+                accounts: shared.accounts,
+                main: nil,
+                missingRateNote: shared.missingRateNote,
+                share: shared.share
+            )
+        }
         let large = main.map { ($0.balanceMinor, $0.account.currency) } ?? (summary.totalMinor, "UZS")
+        let label = "Всего на \(visible.count) \(HomeWords.accountsIn(visible.count))"
         return Card(
             title: main?.account.name ?? "Всего на счетах",
             amount: number(large.0, currency: large.1),
             unit: MoneyText.unit(large.1),
-            total: totalShown ? Line(label: label, value: number(summary.totalMinor, unit: large.1 != "UZS")) : nil,
-            accounts: visible.map(line),
+            accountsLine: visible.count > 1 ? Line(label: label, value: MoneyText.format(minor: summary.totalMinor, currency: "UZS")) : nil,
+            accounts: shared.accounts,
             main: main.map(line),
-            missingRateNote: totalShown && summary.missingRate ? "Доллары не вошли в итог: курса пока нет" : nil,
-            share: share(totals, month: month)
+            missingRateNote: shared.missingRateNote,
+            share: shared.share
         )
     }
 
@@ -276,7 +362,7 @@ extension HomeSummary {
         return Row(
             id: record.id, title: name, caption: note, letter: String(name.prefix(1)).uppercased(),
             color: category?.color ?? "mist",
-            amount: number(signed, currency: record.currency, sign: true, unit: record.currency != "UZS"),
+            amount: number(signed, currency: record.currency, sign: true, unit: true),
             isIncome: record.type == .income, needsReview: record.needsReview
         )
     }
@@ -297,6 +383,9 @@ enum HomeWords {
     /// «Доход за октябрь».
     static let monthNominative = ["январь", "февраль", "март", "апрель", "май", "июнь", "июль", "август", "сентябрь",
                                   "октябрь", "ноябрь", "декабрь"]
+    /// «К 31 октября».
+    static let monthGenitive = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября",
+                                "октября", "ноября", "декабря"]
     /// «В октябре потрачено».
     static let monthPrepositional = ["январе", "феврале", "марте", "апреле", "мае", "июне", "июле", "августе",
                                      "сентябре", "октябре", "ноябре", "декабре"]

@@ -174,8 +174,8 @@ describe('«Сум / USD» in the header of Home', () => {
     expect(header?.contains(group())).toBe(true);
     expect(segment('Сум').getAttribute('aria-pressed')).toBe('true');
     expect(segment('USD').getAttribute('aria-pressed')).toBe('false');
-    expect(balance()).toContain(`Карта 3${NBSP}180${NBSP}000 сум`);
-    expect(balance()).toContain(`Всего на 3 счетах 9${NBSP}743${NBSP}000`);
+    expect(balance()).toContain(`Всего на 3 счетах 9${NBSP}743${NBSP}000 сум`);
+    expect(balance()).toContain(`Карта 3${NBSP}180${NBSP}000`);
   });
 
   it('turns the balance card and the month tiles into dollars at the rate in effect', async () => {
@@ -187,8 +187,8 @@ describe('«Сум / USD» in the header of Home', () => {
 
     expect(segment('USD').getAttribute('aria-pressed')).toBe('true');
     // The default account at the rate, the total under it as before
-    expect(balance()).toContain('Карта 251,38 USD');
-    expect(balance()).toContain('Всего на 3 счетах 770,20');
+    expect(balance()).toContain('Всего на 3 счетах 770,20 USD');
+    expect(balance()).toContain('Карта 251,38');
     expect(tile('Доход')).toContain(`+1${NBSP}288,14`);
     expect(tile('Расход')).toContain(`${MINUS}607,46`);
   });
@@ -209,8 +209,8 @@ describe('«Сум / USD» in the header of Home', () => {
     await renderHome();
 
     expect(segment('USD').getAttribute('aria-pressed')).toBe('true');
-    expect(balance()).toContain('Карта 251,38 USD');
-    expect(balance()).toContain('Всего на 3 счетах 770,20');
+    expect(balance()).toContain('Всего на 3 счетах 770,20 USD');
+    expect(balance()).toContain('Карта 251,38');
   });
 
   it('goes back to сум with «Сум»', async () => {
@@ -220,8 +220,8 @@ describe('«Сум / USD» in the header of Home', () => {
 
     await press(segment('Сум'));
 
-    expect(balance()).toContain(`Карта 3${NBSP}180${NBSP}000 сум`);
-    expect(balance()).toContain(`Всего на 3 счетах 9${NBSP}743${NBSP}000`);
+    expect(balance()).toContain(`Всего на 3 счетах 9${NBSP}743${NBSP}000 сум`);
+    expect(balance()).toContain(`Карта 3${NBSP}180${NBSP}000`);
     expect(tile('Доход')).toContain(`+16${NBSP}295${NBSP}000`);
     expect(apiClient.patch).toHaveBeenCalledWith(API_ENDPOINTS.SETTINGS, { displayCurrency: 'UZS' });
   });
@@ -234,8 +234,8 @@ describe('«Сум / USD» in the header of Home', () => {
     await press(segment('USD'));
 
     expect(segment('Сум').getAttribute('aria-pressed')).toBe('true');
-    expect(balance()).toContain(`Карта 3${NBSP}180${NBSP}000 сум`);
-    expect(balance()).toContain(`Всего на 3 счетах 9${NBSP}743${NBSP}000`);
+    expect(balance()).toContain(`Всего на 3 счетах 9${NBSP}743${NBSP}000 сум`);
+    expect(balance()).toContain(`Карта 3${NBSP}180${NBSP}000`);
     expect(shownToast()).toMatchObject({ kind: 'info', title: 'Не получилось переключить валюту' });
   });
 });
@@ -255,8 +255,8 @@ describe('without a USD rate', () => {
 
     expect(apiClient.patch).not.toHaveBeenCalled();
     expect(segment('Сум').getAttribute('aria-pressed')).toBe('true');
-    expect(balance()).toContain(`Карта 3${NBSP}180${NBSP}000 сум`);
-    expect(balance()).toContain(`Всего на 2 счетах 4${NBSP}430${NBSP}000`);
+    expect(balance()).toContain(`Всего на 2 счетах 4${NBSP}430${NBSP}000 сум`);
+    expect(balance()).toContain(`Карта 3${NBSP}180${NBSP}000`);
     expect(shownToast()).toMatchObject({ kind: 'info', title: 'Курса доллара пока нет', detail: 'Покажем в долларах, когда появится курс' });
   });
 
@@ -265,8 +265,8 @@ describe('without a USD rate', () => {
     await renderHome();
 
     expect(segment('Сум').getAttribute('aria-pressed')).toBe('true');
-    expect(balance()).toContain(`Карта 3${NBSP}180${NBSP}000 сум`);
-    expect(balance()).toContain(`Всего на 2 счетах 4${NBSP}430${NBSP}000`);
+    expect(balance()).toContain(`Всего на 2 счетах 4${NBSP}430${NBSP}000 сум`);
+    expect(balance()).toContain(`Карта 3${NBSP}180${NBSP}000`);
     expect(tile('Доход')).toContain(`+16${NBSP}295${NBSP}000`);
     expect(client.getQueryData<UserSettings>(settingsKeys.detail(USER_ID))?.displayCurrency).toBe('USD');
   });

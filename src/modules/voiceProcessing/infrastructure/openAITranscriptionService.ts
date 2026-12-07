@@ -15,10 +15,19 @@ import { AnalysisContext, buildCategoryPrompt, buildExpenseCategoryPrompt } from
 import { ItemWithoutAmount } from '../domain/processedTransaction';
 import { normalizeSemanticType } from '../../transaction/domain/transactionSemanticType';
 import { createLogger, LogCategory } from '../../../shared/infrastructure/logging';
+import { getMetrics, timed } from '../../../shared/application/metrics';
 import { addDaysToDateOnly, todayDateOnly, weekdayOfDateOnly } from '../../../shared/domain/dates/dateOnly';
 import { AiAnswerMoney, aiAnswerMoney, aiAnswerType } from '../domain/aiAnswer';
 
 const logger = createLogger(LogCategory.OPENAI);
+
+/**
+ * The reasoning effort of a chat request (#694): the configured one, except for the gpt-4 and gpt-3.5 lines, which
+ * answer 400 to the parameter — so a rollback to gpt-4.1-mini by `OPENAI_MODEL` alone keeps working.
+ */
+function reasoningOf(model: string): Pick<OpenAI.Chat.ChatCompletionCreateParamsNonStreaming, 'reasoning_effort'> {
+  return /^gpt-(3|4)/.test(model) ? {} : { reasoning_effort: AppConfig.OPENAI_REASONING_EFFORT };
+}
 
 /** The amount and currency of an item (#506); one to check is logged by its kind only, never its value (#269). */
 function moneyOf(item: { amount?: unknown; currency?: unknown }): AiAnswerMoney {
@@ -87,10 +96,19 @@ export class OpenAITranscriptionService implements TranscriptionService {
     });
   }
 
+  /** A chat completion, counted (#703): calls, failures, time and tokens — never the messages or the answer. */
+  private async chat(body: OpenAI.Chat.ChatCompletionCreateParamsNonStreaming): Promise<OpenAI.Chat.ChatCompletion> {
+    const request = { ...reasoningOf(body.model), ...body };
+    const response = await timed('openai.chat', () => this.openai.chat.completions.create(request));
+    getMetrics().count('openai.chat.tokens', response.usage?.total_tokens ?? 0);
+    return response;
+  }
+
   async transcribe(filePath: string): Promise<string> {
     try {
       const fileStream = fs.createReadStream(filePath);
-      const response = await this.openai.audio.transcriptions.create(
+      // Calls, failures and time counted (#703)
+      const response = await timed('openai.transcribe', () => this.openai.audio.transcriptions.create(
         {
           model: AppConfig.WHISPER_MODEL,
           file: fileStream,
@@ -100,7 +118,7 @@ export class OpenAITranscriptionService implements TranscriptionService {
         },
         // No retry (FT-145): the file goes up as a stream, which cannot be sent a second time
         { maxRetries: 0 }
-      );
+      ));
       return response.text;
     } catch (error) {
       throw ErrorFactory.externalService(
@@ -138,7 +156,7 @@ export class OpenAITranscriptionService implements TranscriptionService {
         { role: 'user', content: text },
       ];
 
-      const response = await this.openai.chat.completions.create({
+      const response = await this.chat({
         model: AppConfig.OPENAI_MODEL,
         messages,
         response_format: { type: 'json_object' },
@@ -172,7 +190,7 @@ export class OpenAITranscriptionService implements TranscriptionService {
         prompts.USER_MERCHANT_CATEGORY(buildExpenseCategoryPrompt(context.categories)),
         context.presetNames
       );
-      const response = await this.openai.chat.completions.create({
+      const response = await this.chat({
         model: AppConfig.OPENAI_MODEL,
         messages: [
           { role: 'system', content: prompts.SYSTEM_MERCHANT_CATEGORY },
@@ -186,6 +204,29 @@ export class OpenAITranscriptionService implements TranscriptionService {
       if (!content) throw new Error(ERROR_MESSAGES.OPENAI_ERROR);
       const category = JSON.parse(withoutCodeFence(content))?.category;
       return typeof category === 'string' && category.trim() ? category.trim() : 'Другое';
+    } catch (error) {
+      if (error instanceof ExternalServiceError) throw error;
+      throw ErrorFactory.externalService('OpenAI Chat', error instanceof Error ? error : undefined);
+    }
+  }
+
+  /**
+   * «Спросить Kapelka» (roadmap №9): the answer to a question from the facts the server counted. Short, plain text.
+   * A failure — or an empty answer — throws.
+   */
+  async answerQuestion(question: string, facts: string): Promise<string> {
+    try {
+      const response = await this.chat({
+        model: AppConfig.OPENAI_MODEL,
+        messages: [
+          { role: 'system', content: OPENAI_PROMPTS.RU.SYSTEM_ASK },
+          { role: 'user', content: `Факты:\n${facts}` },
+          { role: 'user', content: question },
+        ],
+      });
+      const content = response.choices[0]?.message?.content?.trim();
+      if (!content) throw new Error(ERROR_MESSAGES.OPENAI_ERROR);
+      return content;
     } catch (error) {
       if (error instanceof ExternalServiceError) throw error;
       throw ErrorFactory.externalService('OpenAI Chat', error instanceof Error ? error : undefined);

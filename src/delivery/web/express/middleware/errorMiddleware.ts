@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { AppError, ValidationError, ExternalServiceError, ConfigurationError } from '../../../../shared/domain/errors/AppError';
 import { ERROR_MESSAGES } from '../../../../shared/domain/constants/messages';
 import { createLogger, LogCategory } from '../../../../shared/infrastructure/logging';
+import { getMetrics } from '../../../../shared/application/metrics';
 
 const logger = createLogger(LogCategory.HTTP);
 
@@ -142,6 +143,8 @@ export function requestLogger(req: Request, res: Response, next: NextFunction): 
   // Log response when finished
   res.on('finish', () => {
     const duration = Date.now() - start;
+    // Answers by class for the morning digest (#703)
+    getMetrics().count(`http.${Math.floor(res.statusCode / 100)}xx`);
     logger.debug(`${req.method} ${req.path} - ${res.statusCode} (${duration}ms)`);
 
     // Log slow requests

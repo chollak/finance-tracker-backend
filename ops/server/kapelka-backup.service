@@ -1,0 +1,20 @@
+# The nightly offsite backup on the cloud server (#453): ops/server/backup-offsite.sh. Installed by
+# ops/server/bootstrap.sh with __USER__ and __APP_DIR__ filled in; see docs/knowledge-base/08-development/server.md.
+
+[Unit]
+Description=Kapelka database backup, off the server with restic
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=__USER__
+WorkingDirectory=__APP_DIR__
+ExecStart=__APP_DIR__/ops/server/backup-offsite.sh
+TimeoutStartSec=30min
+Nice=10
+IOSchedulingClass=idle
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=kapelka-backup
+NoNewPrivileges=true

@@ -140,6 +140,33 @@ describe('backControl — which «Назад» a screen gets', () => {
 });
 
 describe('syncTelegramBackButton', () => {
+  it('while a sheet is open, a press closes the sheet and does not leave the screen', () => {
+    const button = fakeButton();
+    const goBack = vi.fn();
+    const closeSheet = vi.fn();
+
+    syncTelegramBackButton(button, '/transactions', goBack, closeSheet);
+    button.press();
+
+    expect(closeSheet).toHaveBeenCalledTimes(1);
+    expect(goBack).not.toHaveBeenCalled();
+  });
+
+  it('on Home a sheet shows the BackButton, so Android’s back closes the sheet, not the Mini App', () => {
+    const button = fakeButton();
+    const closeSheet = vi.fn();
+
+    const cleanup = syncTelegramBackButton(button, '/', vi.fn(), closeSheet);
+    expect(button.visible).toBe(true);
+    button.press();
+    expect(closeSheet).toHaveBeenCalledTimes(1);
+
+    cleanup();
+    syncTelegramBackButton(button, '/', vi.fn());
+    expect(button.visible).toBe(false);
+    expect(button.handlerCount()).toBe(0);
+  });
+
   it('shows the BackButton on a nested screen and a press goes back', () => {
     const button = fakeButton();
     const goBack = vi.fn();

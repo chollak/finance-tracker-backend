@@ -24,6 +24,8 @@ final class RecordCard: Identifiable {
     /// The screens of the card, pushed in its own navigation: no sheet over the sheet.
     enum Step: Hashable, Sendable {
         case amount, category, account, date, note
+        /// «Разделить» (#720).
+        case split
     }
 
     /// The draft: the record's fields as the card shows them.
@@ -62,6 +64,9 @@ final class RecordCard: Identifiable {
     private let original: Draft
     /// «Повторить сегодня» is offered (#663): read once when the card opens, not in each drawing.
     let canRepeat: Bool
+    /// «Всегда в эту категорию» (roadmap №4): `nil` — not pressed; the rule's category once the server took it.
+    private(set) var ruleCategoryId: String?
+    private(set) var isMakingRule = false
 
     init(record: Record, place: Place, firstStep: Step? = nil, list: RecordsList) {
         id = record.id
@@ -80,6 +85,37 @@ final class RecordCard: Identifiable {
     }
 
     // MARK: What the card shows
+
+    /// The card's title: the merchant, else «Операция» — «Расход / Доход» is the switch under it.
+    var title: String {
+        let merchant = record.merchant?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return merchant.isEmpty ? "Операция" : merchant
+    }
+
+    /// The merchant of an expense, for «Всегда «Кафе» для «KORZINKA»» (roadmap №4); `nil` — no rule offered.
+    var ruleMerchant: String? {
+        guard list.merchantRules != nil, draft.type == .expense, draft.categoryId != nil,
+              let merchant = record.merchant?.trimmingCharacters(in: .whitespacesAndNewlines),
+              merchant.contains(where: \.isLetter) else { return nil }
+        return merchant
+    }
+
+    /// The rule says the category chosen now.
+    var ruleMade: Bool { ruleCategoryId != nil && ruleCategoryId == draft.categoryId }
+
+    /// «Всегда в эту категорию»: the next payments and statement rows of this merchant go to the chosen category.
+    func makeRule() async {
+        guard let merchant = ruleMerchant, let categoryId = draft.categoryId, let rules = list.merchantRules else { return }
+        isMakingRule = true
+        problem = nil
+        switch await rules.put(merchant, categoryId) {
+        case let .success(rule):
+            ruleCategoryId = rule.categoryId
+        case let .failure(failure):
+            problem = "Правило не сохранилось: \(failure.reason)"
+        }
+        isMakingRule = false
+    }
 
     /// Something differs from the record: «Отмена» asks nothing, a swipe down asks «Отменить правки?» (#664).
     var isChanged: Bool { draft != original }
@@ -101,7 +137,22 @@ final class RecordCard: Identifiable {
     var unit: String { MoneyText.unit(draft.currency) }
 
     var category: CopyCategory? {
-        draft.categoryId.flatMap { id in list.copyCategories.first { $0.id == id } }
+        draft.categoryId.flatMap { id in allCategories.first { $0.id == id } }
+    }
+
+    /// Added by «Новая категория» (#711) and not in the copy yet: the copy takes them with its next synchronisation.
+    private(set) var added: [CopyCategory] = []
+
+    /// The copy's categories and the ones just added.
+    var allCategories: [CopyCategory] {
+        let copy = list.copyCategories
+        return copy + added.filter { new in !copy.contains { $0.id == new.id } }
+    }
+
+    /// A category «Новая категория» added: listed until the copy has it.
+    func took(_ category: CopyCategory) {
+        guard !allCategories.contains(where: { $0.id == category.id }) else { return }
+        added.append(category)
     }
 
     var account: CopyAccount? {
@@ -124,7 +175,7 @@ final class RecordCard: Identifiable {
 
     /// The visible categories of the draft's type, and the record's own when it is hidden — never a list without it.
     var categories: [CopyCategory] {
-        list.copyCategories.filter { $0.type == draft.type && (!$0.isHidden || $0.id == record.categoryId) }
+        allCategories.filter { $0.type == draft.type && (!$0.isHidden || $0.id == record.categoryId) }
     }
 
     /// The visible accounts, and the record's own when it is hidden.
@@ -297,6 +348,14 @@ final class RecordCard: Identifiable {
 
     /// «Повторить сегодня» (#663): the record as it is saved written again today; the card closes, «Записано: …» with
     /// «Отменить» is on the list's bar. Off while the card holds changes (`repeatsNow`).
+    /// «Разделить» (#720): parts go as records of their own, the record keeps the rest; the card closes.
+    func split(_ parts: [SplitPart]) async -> Bool {
+        guard repeatsNow else { return false }
+        let done = await list.split(id, parts: parts)
+        if done { close() }
+        return done
+    }
+
     func repeatToday() async {
         guard repeatsNow else { return }
         close()

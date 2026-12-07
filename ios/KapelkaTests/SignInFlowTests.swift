@@ -78,6 +78,36 @@ final class SignInFlowTests {
         #expect(await harness.transport.requests.count == 4)
     }
 
+    @Test("подтверждение поймал таймер: экран ушёл с ожидания и отменил опрос — сессия всё равно берётся")
+    func confirmedByTimerSurvivesTheScreen() async throws {
+        let gate = Gate()
+        let (_, session, flow) = make([
+            SignInReply.started,
+            SignInReply.status("confirmed"),
+            .held(gate, SignInReply.opened),
+        ])
+        await flow.appeared()
+        await flow.start()
+
+        // The screen's `.task(id: screen)`: SwiftUI cancels it as `screen` leaves «waiting»
+        let polling = Task { await flow.keepAsking() }
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by: .seconds(5))
+        while flow.screen != .signingIn, clock.now < deadline {
+            await Task.yield()
+        }
+        #expect(flow.screen == .signingIn)
+        polling.cancel()
+        gate.open()
+        await polling.value
+        while !session.isSignedIn, clock.now < deadline {
+            await Task.yield()
+        }
+
+        #expect(session.isSignedIn)
+        #expect(session.client.session == SignInReply.sessionSecret)
+    }
+
     @Test("«Это не я» — снова начало и почему")
     func rejected() async throws {
         let (_, session, flow) = make([SignInReply.started, SignInReply.status("rejected")])

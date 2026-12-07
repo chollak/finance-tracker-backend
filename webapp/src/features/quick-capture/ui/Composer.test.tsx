@@ -344,7 +344,8 @@ describe('sending a phrase (FT-146)', () => {
 
     expect(status()).toBe('');
     expect(field()?.value).toBe(PHRASE);
-    expect(shownToast()).toMatchObject({ kind: 'info', title: 'Не удалось записать' });
+    // The AI did not answer: the toast says so, offers manual entry and stays 7 seconds to read (Mini App audit 2026-12)
+    expect(shownToast()).toMatchObject({ kind: 'info', title: 'Не получилось разобрать текст', showMs: 7000 });
   });
 
   it('gives up after QUICK_CAPTURE_TIMEOUT_MS: the toast says so and the phrase stays in the field', async () => {

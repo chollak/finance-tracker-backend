@@ -89,15 +89,23 @@ export function backControl(pathname: string, hasTelegramBackButton: boolean): '
 
 /**
  * Puts Telegram's BackButton in the state the screen at `pathname` needs: shown and wired to `goBack`
- * on a nested screen, hidden on Home. Returns the cleanup that unwires the press, so moving between
+ * on a nested screen, hidden on Home; while a sheet is open, shown and wired to `closeSheet` instead. Returns the cleanup that unwires the press, so moving between
  * screens never leaves two handlers (one press, two steps back). Visibility is not reset in the
  * cleanup: between two nested screens the button stays put instead of blinking.
  */
 export function syncTelegramBackButton(
   button: TelegramBackButtonApi,
   pathname: string,
-  goBack: () => void
+  goBack: () => void,
+  closeSheet: (() => void) | null = null
 ): () => void {
+  // An open sheet takes the press first, on Home too: Android's back would otherwise close the whole Mini App, and
+  // on a nested screen leave the screen under the sheet
+  if (closeSheet) {
+    button.onClick(closeSheet);
+    button.show();
+    return () => button.offClick(closeSheet);
+  }
   if (backControl(pathname, true) !== 'telegram') {
     button.hide();
     return () => {};
@@ -114,9 +122,10 @@ export function syncTelegramBackButton(
 export function keepTelegramBackButtonInStep(
   webApp: TelegramBackButtonHost | undefined,
   pathname: string,
-  goBack: () => void
+  goBack: () => void,
+  closeSheet: (() => void) | null = null
 ): () => void {
   const button = telegramBackButton(webApp);
   if (!button) return () => {};
-  return syncTelegramBackButton(button, pathname, goBack);
+  return syncTelegramBackButton(button, pathname, goBack, closeSheet);
 }

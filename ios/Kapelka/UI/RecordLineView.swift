@@ -10,6 +10,9 @@ struct RecordLineView: View {
     let line: RecordLine
 
     @Environment(\.dynamicTypeSize) private var typeSize
+    /// The circle grows with the type, up to 60 pt: at the largest sizes 40 pt looked tiny beside the name (UX audit
+    /// 2026-12-06).
+    @ScaledMetric(relativeTo: .subheadline) private var scaledCircle: CGFloat = 40
 
     /// The row's height on the boards (`size-row`).
     static let minHeight: CGFloat = 60
@@ -22,10 +25,10 @@ struct RecordLineView: View {
             Text(line.letter)
                 .font(.subheadline.weight(.heavy))
                 .foregroundStyle(PastelColor.pastelInk.color)
-                .frame(width: Self.circle, height: Self.circle)
+                .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+                .frame(width: min(scaledCircle, 60), height: min(scaledCircle, 60))
                 .background(PastelColor.pastel(line.color).color, in: Circle())
-                // The circle does not grow with the type: it is the category's sign, not text to read
-                .dynamicTypeSize(...DynamicTypeSize.xLarge)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     // `type-body-strong`: 15 pt bold, as the boards' name
@@ -81,9 +84,7 @@ extension HomeSummary.Row {
             caption: caption,
             color: color,
             amount: amount,
-            // Сумы go without the unit on screen, another currency with its code; VoiceOver says the unit
-            spokenAmount: amount.last?.isLetter == true
-                ? amount : amount + MoneyText.nonBreakingSpace + MoneyText.unit("UZS"),
+            spokenAmount: amount,
             isIncome: isIncome,
             needsReview: needsReview
         )

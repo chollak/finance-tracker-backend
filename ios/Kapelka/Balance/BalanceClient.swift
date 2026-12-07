@@ -30,6 +30,7 @@ enum BalanceFailure: Error, Equatable, Sendable {
         case .later(.offline): "Нет связи с сервером. Остаток сверяется только при связи — попробуйте, когда она будет"
         case .later(.noAnswer): "Сервер не ответил — попробуйте ещё раз"
         case .later(.busy): "Сервер просит подождать — попробуйте через минуту"
+        case .later(.serverError): "Сервер ответил ошибкой — попробуйте ещё раз"
         case let .queueWaiting(count): "Сначала уйдут записи из очереди (\(count)) — сверьте, когда они отправятся"
         case .accountGone: "Счёт удалён или скрыт"
         case .accountHidden: "Счёт скрыт — сверить остаток можно только у видимого счёта"

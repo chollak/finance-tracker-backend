@@ -10,8 +10,48 @@ struct HomeReview: Equatable, Sendable {
     let count: Int
     /// «Новые оплаты Apple Pay и записи под вопросом».
     let caption: String
+    /// Why each row is here, by record id (#715): the «!» alone did not say it.
+    var reasons: [String: Reason] = [:]
+    /// Two rows and more of one merchant (roadmap №3): «Ок» for all of them at once, the largest first.
+    var merchants: [MerchantGroup] = []
+
+    /// The rows of one merchant (or one note), with the category the last of them got.
+    struct MerchantGroup: Equatable, Sendable, Identifiable {
+        let id: String
+        let name: String
+        let category: String?
+        let ids: [String]
+
+        /// «4 записи · Продукты».
+        var caption: String {
+            [WrittenText.records(ids.count), category].compactMap { $0 }.joined(separator: " · ")
+        }
+    }
+
+    /// Why a record is in «Проверить».
+    enum Reason: Equatable, Sendable {
+        /// An Apple Pay payment under «!»: its card has no account on this phone, so the server took the default one.
+        case accountGuessed
+        /// «!» of a phrase: the parse was unsure — the category, the amount or the account.
+        case unsure
+        /// A new Apple Pay payment, nothing doubtful: one look.
+        case newPayment
+
+        var text: String {
+            switch self {
+            case .accountGuessed: "Счёт выбран сам: карта не связана со счётом"
+            case .unsure: "Не уверен в разборе: проверьте категорию и сумму"
+            case .newPayment: "Новая оплата Apple Pay"
+            }
+        }
+
+        var isQuestion: Bool { self != .newPayment }
+    }
 
     static let empty = HomeReview(days: [], count: 0, caption: "")
+
+    /// Some payment is here because its card has no account (#715): the screen offers to link the cards.
+    var hasGuessedAccounts: Bool { reasons.values.contains(.accountGuessed) }
 
     var isEmpty: Bool { count == 0 }
 
@@ -19,7 +59,7 @@ struct HomeReview: Equatable, Sendable {
     var title: String { "\(Self.title) · \(count)" }
 
     static let title = "Проверить"
-    static let hint = "Смахните вправо — «Ок». Коснитесь, чтобы поправить."
+    static let hint = "Нажмите ✓ или смахните вправо — «Ок». Коснитесь записи, чтобы поправить."
     static let doneTitle = "Всё проверено"
     static let doneText = "Здесь появятся новые оплаты Apple Pay и записи под вопросом"
 
@@ -39,13 +79,17 @@ struct HomeReview: Equatable, Sendable {
     ) -> HomeReview {
         let newSince = max(seen.since, Int(now.timeIntervalSince1970 - paymentWindow))
         var found: [CopyRecord] = []
+        var reasons: [String: Reason] = [:]
         var payments = 0
         var unsure = 0
         for record in records where record.isShownInHistory {
             if record.needsReview {
                 unsure += 1
+                // A payment's «!» is the account (`recordPayment`: `reviewUnlessNamed`); its category is the merchant's
+                reasons[record.id] = record.source == applePay ? .accountGuessed : .unsure
             } else if isNewPayment(record, since: newSince, seen: seen) {
                 payments += 1
+                reasons[record.id] = .newPayment
             } else {
                 continue
             }
@@ -61,8 +105,35 @@ struct HomeReview: Equatable, Sendable {
         return HomeReview(
             days: RecordDays.grouped(items, now: now, calendar: calendar, lastDayComplete: true, usdRateMinor: nil),
             count: found.count,
-            caption: caption(payments: payments, unsure: unsure)
+            caption: caption(payments: payments, unsure: unsure),
+            reasons: reasons,
+            merchants: merchants(found, categories: byId)
         )
+    }
+
+    /// The rows of one merchant, two and more; the newest record names the group.
+    static func merchants(_ records: [CopyRecord], categories: [String: CopyCategory]) -> [MerchantGroup] {
+        var groups: [String: [CopyRecord]] = [:]
+        var order: [String] = []
+        for record in records {
+            let merchant = (record.merchant ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let label = merchant.isEmpty ? record.description.trimmingCharacters(in: .whitespacesAndNewlines) : merchant
+            guard !label.isEmpty else { continue }
+            let key = label.lowercased().split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            if groups[key] == nil { order.append(key) }
+            groups[key, default: []].append(record)
+        }
+        return order.compactMap { key -> MerchantGroup? in
+            guard let list = groups[key], list.count > 1 else { return nil }
+            let sorted = list.sorted { ($0.date, $0.createdAt ?? "") > ($1.date, $1.createdAt ?? "") }
+            let newest = sorted[0]
+            let merchant = (newest.merchant ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            return MerchantGroup(
+                id: key, name: merchant.isEmpty ? newest.description.trimmingCharacters(in: .whitespacesAndNewlines) : merchant,
+                category: newest.categoryId.flatMap { categories[$0]?.name }, ids: sorted.map(\.id)
+            )
+        }
+        .sorted { ($0.ids.count, $1.name) > ($1.ids.count, $0.name) }
     }
 
     /// The same without a record «Ок» took away a moment ago: the row goes at once, the count with it.
@@ -73,7 +144,14 @@ struct HomeReview: Equatable, Sendable {
             return rows.isEmpty ? nil : RecordDay(id: day.id, title: day.title, total: nil, rows: rows)
         }
         let count = days.reduce(0) { $0 + $1.rows.count }
-        return count == 0 ? .empty : HomeReview(days: days, count: count, caption: caption)
+        let merchants = merchants.compactMap { group -> MerchantGroup? in
+            let left = group.ids.filter { !ids.contains($0) }
+            return left.count > 1 ? MerchantGroup(id: group.id, name: group.name, category: group.category, ids: left) : nil
+        }
+        return count == 0 ? .empty : HomeReview(
+            days: days, count: count, caption: caption, reasons: reasons.filter { !ids.contains($0.key) },
+            merchants: merchants
+        )
     }
 
     private static func isNewPayment(_ record: CopyRecord, since: Int, seen: ReviewSeen) -> Bool {
@@ -86,7 +164,7 @@ struct HomeReview: Equatable, Sendable {
         switch (payments > 0, unsure > 0) {
         case (true, true): "Новые оплаты Apple Pay и записи под вопросом"
         case (true, false): "Новые оплаты Apple Pay"
-        default: "Записи под вопросом: проверьте категорию"
+        default: "Записи под вопросом"
         }
     }
 }

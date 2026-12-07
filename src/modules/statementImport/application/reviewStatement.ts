@@ -25,14 +25,15 @@ export class ReviewStatementUseCase {
     const foreign = request.cards.find(card => !accounts.some(account => account.id === card.accountId));
     if (foreign) return ResultHelper.failure(new NotFoundError('Account', foreign.accountId));
 
-    const [records, moves, categories, learnedMerchants, links] = await Promise.all([
+    const [records, moves, categories, learnedMerchants, merchantRules, links] = await Promise.all([
       this.sources.records(input.userId),
       this.sources.moves(input.userId),
       this.sources.categories(input.userId),
       this.learnedMerchants(),
+      this.merchantRules(input.userId),
       this.ledger.findImported(input.userId, request.operations.map(operation => operation.externalId)),
     ]);
-    const review = reviewStatement(request, { accounts, records, moves, categories, learnedMerchants, links });
+    const review = reviewStatement(request, { accounts, records, moves, categories, learnedMerchants, merchantRules, links });
     const { summary } = review;
     logger.info('Statement reviewed', {
       operations: summary.operations,
@@ -43,6 +44,17 @@ export class ReviewStatementUseCase {
       skip: summary.skip.count,
     });
     return ResultHelper.success(review);
+  }
+
+  /** The user's rules «магазин → категория» (roadmap №4); when they cannot be read, the review guesses without them. */
+  private async merchantRules(userId: string): Promise<ReadonlyMap<string, string>> {
+    if (!this.sources.merchantRules) return new Map();
+    try {
+      return await this.sources.merchantRules(userId);
+    } catch (error) {
+      logger.warn('Merchant rules could not be read; the statement is reviewed without them', errorFields(error));
+      return new Map();
+    }
   }
 
   /** Learned merchants are a file of patterns: when it cannot be read, the review guesses without them. */

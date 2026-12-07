@@ -131,6 +131,16 @@ describe('POST /api/quick-capture/payment (FT-176)', () => {
     expect(await written()).toEqual([expect.objectContaining({ amountMinor, currency: 'UZS' })]);
   });
 
+  it('takes needsReview: true for an amount the phone chose, and refuses a needsReview that is not true or false', async () => {
+    const res = await pay({ ...PAYMENT, amount: '2500.00', merchant: 'Проезд', needsReview: true });
+    expect(res.status).toBe(200);
+    expect(res.body.data.transactions[0]).toMatchObject({ amountMinor: 250_000, needsReview: true });
+
+    const refused = await pay({ ...PAYMENT, clientId: 'another-client-id', needsReview: 'yes' });
+    expect(refused.status).toBe(400);
+    expect(JSON.stringify(refused.body)).toContain('needsReview must be true or false');
+  });
+
   it('ignores the userId, source and text the body names', async () => {
     const res = await pay({ ...PAYMENT, userId: OTHER_ALLOWED, source: 'miniapp', text: 'кофе 500' });
 

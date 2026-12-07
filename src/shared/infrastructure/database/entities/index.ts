@@ -20,3 +20,5 @@ export { AppSignature } from './AppSignature';
 export { SyncTombstone } from './SyncTombstone';
 export { StatementImport } from './StatementImport';
 export { CaptureLeftover } from './CaptureLeftover';
+export { MerchantRule } from './MerchantRule';
+export { SavingsGoal } from './SavingsGoal';

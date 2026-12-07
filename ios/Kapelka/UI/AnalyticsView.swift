@@ -21,6 +21,9 @@ struct AnalyticsView: View {
     /// Made once, when the tab first shows: a new view value — the root drawn again — makes no new model.
     @State private var analytics: AnalyticsModel?
     @State private var path: [AnalyticsRoute] = []
+    /// The tile's request already opened: `.task` runs again each time the tab shows, and the same request reset the
+    /// period chosen since to the month (UI/UX audit 2026-12: «Год» was not kept).
+    @State private var opened: UUID?
 
     var body: some View {
         let analytics = analytics
@@ -36,7 +39,11 @@ struct AnalyticsView: View {
                 refresh: { await analyticsModel().refresh() },
                 category: { key in await analyticsModel().category(key) },
                 openSettings: openSettings,
-                openCapture: openCapture
+                openCapture: openCapture,
+                regular: { [copy = model.services.copy] in
+                    await RegularPaymentsSource.read(copy, choices: StoredRegularChoices.shared.read())
+                },
+                ask: AskService.live(model.services.accounts)
             ),
             records: model.records
         )
@@ -45,7 +52,8 @@ struct AnalyticsView: View {
         .task { await analyticsModel().watch() }
         .task(id: model.queueState) { await analyticsModel().reload() }
         .task(id: request?.id) {
-            guard let request else { return }
+            guard let request, request.id != opened else { return }
+            opened = request.id
             path = []
             await analyticsModel().open(request.kind)
         }
@@ -73,6 +81,10 @@ struct AnalyticsActions {
     var category: (String) async -> AnalyticsCategoryPage? = { _ in nil }
     var openSettings: () -> Void = {}
     var openCapture: () -> Void = {}
+    /// «Регулярные платежи» (#719); none in the screenshots.
+    var regular: (() async -> [RegularPayment])?
+    /// «Спросить Kapelka» (roadmap №9); none in the screenshots.
+    var ask: AskService?
 }
 
 /// Analytics as it is drawn, from its state alone: the screenshots of the boards take it without the app's services.
@@ -95,11 +107,36 @@ struct AnalyticsScreen: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
             }
+            // The last lines clear «Записать…» and the tabs over the bottom (UX audit 2026-12-06)
+            .contentMargins(.bottom, 72, for: .scrollContent)
             .background(PastelColor.background.color.ignoresSafeArea())
             .refreshable { await actions.refresh() }
             .navigationTitle("Аналитика")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                if let regular = actions.regular {
+                    ToolbarItem(placement: .topBarLeading) {
+                        NavigationLink {
+                            RegularPaymentsView(load: regular, records: records, choices: StoredRegularChoices.shared)
+                        } label: {
+                            // A word, not the icon alone (UI/UX audit 2026-12): «⇄» read as «swap»
+                            Label("Регулярные", systemImage: "repeat")
+                                .labelStyle(.titleOnly)
+                        }
+                        .accessibilityLabel("Регулярные платежи")
+                    }
+                }
+                if let ask = actions.ask {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        NavigationLink {
+                            AskView(service: ask)
+                        } label: {
+                            Label("Спросить", systemImage: "questionmark.bubble")
+                                .labelStyle(.titleOnly)
+                        }
+                        .accessibilityLabel("Спросить Kapelka")
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     SettingsButton(action: actions.openSettings)
                 }

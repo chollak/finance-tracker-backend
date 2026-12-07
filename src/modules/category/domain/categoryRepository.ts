@@ -20,7 +20,7 @@ export interface CategoryRepository {
   /** Throws CategoryNameTakenError when the name is taken. */
   create(category: Category): Promise<Category>;
   /** Throws CategoryNameTakenError when the new name is taken. */
-  update(id: string, changes: Partial<Pick<Category, 'name' | 'color' | 'isHidden' | 'sortOrder'>>): Promise<Category>;
+  update(id: string, changes: Partial<Pick<Category, 'name' | 'color' | 'isHidden' | 'sortOrder' | 'parentId'>>): Promise<Category>;
   /** Highest sortOrder among the user's own (non-«Другое») categories of a type, or 0. */
   maxSortOrder(userId: string, type: CategoryType): Promise<number>;
   /**

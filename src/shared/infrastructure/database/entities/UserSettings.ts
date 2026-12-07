@@ -47,6 +47,10 @@ export class UserSettings {
   @Column({ name: 'display_currency', default: 'UZS' })
   displayCurrency!: string;
 
+  /** «План месяца» of iOS (roadmap №7): expenses planned for the month, minor units of сум; null — none. */
+  @Column('bigint', { name: 'month_plan_minor', nullable: true, transformer: bigintNumber })
+  monthPlanMinor!: number | null;
+
   @CreateDateColumn({ name: 'created_at' })
   createdAt!: Date;
 

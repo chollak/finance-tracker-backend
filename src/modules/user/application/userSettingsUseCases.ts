@@ -4,6 +4,7 @@ import {
   AUDIT_TIMES,
   DAILY_SUMMARY_TIMES,
   DISPLAY_CURRENCIES,
+  MONTH_PLAN_MAX_MINOR,
   RECEIPT_TIPS_LIMIT,
   THEME_PREFERENCES,
   UserSettings,
@@ -42,6 +43,11 @@ const tipsCount: FieldRule = value =>
   Number.isInteger(value) && (value as number) >= 0 && (value as number) <= RECEIPT_TIPS_LIMIT
     ? null
     : `must be an integer from 0 to ${RECEIPT_TIPS_LIMIT}`;
+const planOrNull: FieldRule = value =>
+  value === null ||
+  (Number.isSafeInteger(value) && (value as number) > 0 && (value as number) <= MONTH_PLAN_MAX_MINOR)
+    ? null
+    : `must be null or a whole number of minor units from 1 to ${MONTH_PLAN_MAX_MINOR}`;
 
 /**
  * Fields PATCH /api/settings accepts and how each is checked. `defaultAccountId` must also be one of
@@ -59,6 +65,7 @@ const RULES: Record<string, FieldRule> = {
   auditInviteSnoozedUntil: dateOrNull,
   defaultAccountId: idOrNull,
   displayCurrency: oneOf(DISPLAY_CURRENCIES),
+  monthPlanMinor: planOrNull,
 };
 
 /** Check a PATCH body: an object with at least one known field, each value valid. Unknown fields are refused. */

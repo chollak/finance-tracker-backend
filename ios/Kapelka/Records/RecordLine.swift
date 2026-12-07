@@ -12,7 +12,8 @@ struct RecordLine: Equatable, Sendable {
     let letter: String
     /// A Pastel colour of the category: `mint`, `peach`…; `mist` for an unknown one.
     let color: String
-    /// «−186 400», «+300,00 USD»: сумы without the unit, as the boards — another currency with it.
+    /// «−186 400 сум», «+300,00 USD»: always with the unit (UI/UX audit 2026-12: the rows without «сум» under day
+    /// totals with it read as two kinds of numbers).
     let amount: String
     /// What VoiceOver says of the amount: always with the unit — «−186 400 сум».
     let spokenAmount: String
@@ -41,11 +42,9 @@ struct RecordLine: Equatable, Sendable {
             .joined(separator: ", ")
     }
 
-    /// A record's amount the boards' way: сумы without «сум», another currency with its code.
+    /// A record's amount with its sign and unit: «−25 000 сум», «+300,00 USD».
     static func amount(minor: Int, currency: String) -> String {
-        let text = MoneyText.format(minor: minor, currency: currency, sign: .always)
-        let sum = MoneyText.nonBreakingSpace + MoneyText.unit("UZS")
-        return currency == "UZS" && text.hasSuffix(sum) ? String(text.dropLast(sum.count)) : text
+        MoneyText.format(minor: minor, currency: currency, sign: .always)
     }
 
     /// The name of a record without a category.

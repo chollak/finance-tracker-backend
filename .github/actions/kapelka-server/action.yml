@@ -1,0 +1,55 @@
+name: Connect to the Kapelka server
+description: >-
+  Joins the tailnet as an ephemeral tag:ci node through Tailscale workload identity federation (no stored secret;
+  the trust credential accepts only this repository's main) and makes `ssh kapelka-server` reach the user kapelka on
+  the server over Tailscale SSH. Prints nothing about the address. See docs/knowledge-base/08-development/server.md.
+
+inputs:
+  client-id:
+    description: Tailscale federated identity client id (secret TS_OAUTH_CLIENT_ID)
+    required: true
+  audience:
+    description: Tailscale federated identity audience (secret TS_AUDIENCE)
+    required: true
+  host:
+    description: The server's machine name in the tailnet
+    required: false
+    default: kapelka
+
+runs:
+  using: composite
+  steps:
+    - name: Tailscale
+      uses: tailscale/github-action@v4
+      with:
+        oauth-client-id: ${{ inputs.client-id }}
+        audience: ${{ inputs.audience }}
+        tags: tag:ci
+        log-mode: quiet
+
+    - name: SSH config
+      shell: bash
+      env:
+        HOST: ${{ inputs.host }}
+      run: |
+        set -euo pipefail
+        ip="$(tailscale ip -4 "$HOST" 2>/dev/null | head -n 1 || true)"
+        if [ -z "$ip" ]; then
+          echo "::error::the server '$HOST' is not in the tailnet or not reachable from tag:ci"
+          exit 1
+        fi
+        echo "::add-mask::$ip"
+        mkdir -p ~/.ssh
+        chmod 700 ~/.ssh
+        # Tailscale SSH: the peer is authenticated by the tailnet, there is no host key to pin
+        cat > ~/.ssh/config <<CONF
+        Host kapelka-server
+          HostName $ip
+          User kapelka
+          StrictHostKeyChecking no
+          UserKnownHostsFile /dev/null
+          LogLevel ERROR
+          ServerAliveInterval 15
+          ServerAliveCountMax 8
+        CONF
+        ssh kapelka-server true

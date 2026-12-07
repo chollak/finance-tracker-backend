@@ -10,6 +10,10 @@ enum QueueWait: String, Codable, Equatable, Sendable {
     case noAnswer
     /// 429: the server asks to wait until `QueueState.notBefore`.
     case busy
+    /// Kapelka itself answered with an error of its own (a JSON body with a `code`) other than `INTERNAL_ERROR`: the
+    /// AI service failed (`EXTERNAL_SERVICE_ERROR`), the configuration… It did answer, so «не ответил» would be untrue;
+    /// a try later may go (UX audit 2026-12-06). Only the capture's client tells it apart — the others say `noAnswer`.
+    case serverError
 
     /// A request that got no answer at all.
     static func of(_ error: any Error) -> QueueWait {

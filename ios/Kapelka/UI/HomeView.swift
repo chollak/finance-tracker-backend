@@ -19,11 +19,16 @@ struct HomeView: View {
     @State private var home: HomeModel? = nil
     /// «Сверить остаток» from the balance card (#670), made with the tab; `nil` without the client.
     @State private var balanceChecks: BalanceChecks? = nil
+    /// «Цели» (roadmap №10): the server's goals with the copy's balances.
+    @State private var goals: GoalsModel? = nil
 
     var body: some View {
         HomeScreen(
             state: home?.state ?? .loading,
-            refresh: { await homeModel().refresh() },
+            refresh: {
+                await homeModel().refresh()
+                await goals?.load()
+            },
             openSettings: openSettings,
             openRecords: openRecords,
             openCapture: openCapture,
@@ -31,23 +36,34 @@ struct HomeView: View {
             records: model.records,
             openAnalytics: openAnalytics,
             confirmReview: { id in await homeModel().confirmReview(id, by: model.records.confirmReview) },
-            balanceChecks: balanceChecks
+            balanceChecks: balanceChecks,
+            unlinkedCards: model.cards.filter { $0.isUnlinked }.map(\.card),
+            setPlan: { minor in await model.setMonthPlan(minor)?.message },
+            goals: model.auth.isSignedIn ? goals : nil
         )
         .sheet(item: model.records.cardBinding(.home)) { RecordCardSheet(card: $0) }
         .onAppear {
             if balanceChecks == nil {
                 balanceChecks = model.balanceAdjuster().map(BalanceChecks.init)
             }
+            if goals == nil {
+                goals = GoalsModel(service: .live(model.services.accounts)) { await model.copyAccountRows() }
+            }
+            model.records.reviewUndone = { await homeModel().reload() }
         }
         .recordsNoticeBar(model.records)
         .task { await homeModel().watch() }
+        .task(id: model.auth.isSignedIn) {
+            if model.auth.isSignedIn { await goals?.load() }
+        }
         .task(id: model.queueState) { await homeModel().queueChanged(model.queueState) }
     }
 
     private func homeModel() -> HomeModel {
         if let home { return home }
         let made = HomeModel(
-            copy: model.services.copy, memory: model.services.balanceCheck, review: model.services.reviewSeen
+            copy: model.services.copy, memory: model.services.balanceCheck, review: model.services.reviewSeen,
+            reminders: SystemRegularReminders(), regularChoices: StoredRegularChoices.shared
         )
         home = made
         return made
@@ -71,8 +87,16 @@ struct HomeScreen: View {
     var confirmReview: ((String) async -> Void)?
     /// «Сверить остаток» from the balance card (#670); none in the screenshots of the boards of Home.
     var balanceChecks: BalanceChecks?
+    /// Wallet cards with no account (#715): named over «Проверить».
+    var unlinkedCards: [String] = []
+    /// «План месяца» (roadmap №7): saved on the server, the answer is the problem to show; none in the screenshots.
+    var setPlan: ((Int?) async -> String?)?
+    /// «Цели» (roadmap №10); none in the screenshots and before the sign-in.
+    var goals: GoalsModel?
 
     @State private var showsReview = false
+    @State private var showsGoals = false
+    @State private var showsPlan = false
     @State private var checking: BalanceCorrection?
 
     var body: some View {
@@ -96,9 +120,12 @@ struct HomeScreen: View {
             .toolbar {
                 if let openStatement {
                     ToolbarItem(placement: .topBarLeading) {
+                        // A word, not the icon alone (UI/UX audit 2026-12): nobody found it behind the icon
                         Button(action: openStatement) {
-                            Label("Сверка по выписке", systemImage: "doc.text.magnifyingglass")
+                            Label("Сверка", systemImage: "doc.text.magnifyingglass")
+                                .labelStyle(.titleOnly)
                         }
+                        .accessibilityLabel("Сверка по выписке")
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
@@ -118,7 +145,7 @@ struct HomeScreen: View {
             VStack(alignment: .leading, spacing: 12) {
                 HomeBalanceCard(card: summary.card, check: balanceChecks.map { checks in
                     { account in checking = checks.correction(for: account.target) }
-                }, checks: balanceChecks)
+                }, checks: balanceChecks, openPlan: setPlan == nil ? nil : { showsPlan = true })
                 HomeTiles(income: summary.income, expense: summary.expense, note: summary.monthNote, open: openAnalytics)
                 if !summary.review.isEmpty {
                     HomeReviewLine(review: summary.review) { showsReview = true }
@@ -126,11 +153,38 @@ struct HomeScreen: View {
                 if let queued = summary.queued {
                     HomeQueueLine(text: queued, action: openCapture)
                 }
+                if !summary.soon.isEmpty {
+                    HomeSoonCard(soon: summary.soon)
+                }
+                if let recap = summary.recap {
+                    HomeRecapCard(recap: recap, open: openAnalytics.map { open in { open(.expense) } })
+                }
+                if let forecast = summary.forecast {
+                    HomeForecastCard(forecast: forecast)
+                }
+                if let goals, goals.loaded, goals.problem == nil || !goals.goals.isEmpty {
+                    HomeGoalsCard(lines: goals.lines) { showsGoals = true }
+                }
                 HomeRecent(days: summary.days, openRecords: openRecords, records: records)
+            }
+            .sheet(isPresented: $showsPlan) {
+                if let setPlan {
+                    MonthPlanSheet(
+                        currentMinor: summary.planMinor, suggestionMinor: summary.planSuggestionMinor, save: setPlan
+                    )
+                }
+            }
+            .navigationDestination(isPresented: $showsGoals) {
+                if let goals {
+                    GoalsScreen(model: goals)
+                }
             }
             // Here, not on the card: the list stays open with «Всё проверено» after the last «Ок»
             .navigationDestination(isPresented: $showsReview) {
-                HomeReviewScreen(review: summary.review, records: records, confirm: confirmReview)
+                HomeReviewScreen(
+                    review: summary.review, records: records, confirm: confirmReview, unlinkedCards: unlinkedCards,
+                    openSettings: confirmReview == nil ? nil : openSettings
+                )
             }
         }
     }
@@ -241,5 +295,118 @@ struct HomeQueueLine: View {
         }
         .buttonStyle(.plain)
         .accessibilityHint("Открыть запись")
+    }
+}
+
+/// «Скоро» (roadmap №2): the regular payments expected in the next days — the name, when and the usual amount.
+struct HomeSoonCard: View {
+    let soon: [RegularSoon]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Скоро")
+                .font(.headline.weight(.bold))
+                .foregroundStyle(PastelColor.ink.color)
+                .accessibilityAddTraits(.isHeader)
+                .padding(.horizontal, 4)
+            VStack(spacing: 0) {
+                ForEach(soon) { payment in
+                    HStack(spacing: 12) {
+                        Text(payment.letter)
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(PastelColor.pastelInk.color)
+                            .frame(width: 40, height: 40)
+                            .background(PastelColor.pastel(payment.color).color, in: Circle())
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(payment.name)
+                                .font(.body.weight(.semibold))
+                                .foregroundStyle(PastelColor.ink.color)
+                                .lineLimit(1)
+                            Text(payment.when)
+                                .font(.footnote.weight(.medium))
+                                .foregroundStyle(PastelColor.muted.color)
+                        }
+                        Spacer(minLength: 8)
+                        Text(payment.amount)
+                            .font(.subheadline.weight(.heavy).monospacedDigit())
+                            .foregroundStyle(PastelColor.ink.color)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.6)
+                    }
+                    .frame(minHeight: 56)
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 4)
+            .background(PastelColor.card.color, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        }
+    }
+}
+
+/// The balance at the month's end (roadmap №8): one line and how it is counted.
+struct HomeForecastCard: View {
+    let forecast: MonthForecast
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: "chart.line.downtrend.xyaxis")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(PastelColor.ink.color)
+                .frame(width: 40, height: 40)
+                .background(PastelColor.track.color, in: Circle())
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(forecast.title)
+                    .font(.body.weight(.bold))
+                    .foregroundStyle(PastelColor.ink.color)
+                    .monospacedDigit()
+                Text(forecast.detail)
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(PastelColor.muted.color)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(16)
+        .background(PastelColor.card.color, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// «Итоги ноября» (roadmap №5): the month before in three lines — spent, against the one before, the top categories.
+struct HomeRecapCard: View {
+    let recap: MonthRecap
+    var open: (() -> Void)?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(recap.title)
+                .font(.headline.weight(.bold))
+                .foregroundStyle(PastelColor.pastelInk.color)
+                .accessibilityAddTraits(.isHeader)
+            Text(recap.spent)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(PastelColor.pastelInk.color)
+            ForEach(recap.top, id: \.self) { line in
+                Text(line)
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(PastelColor.pastelInk.color)
+                    .monospacedDigit()
+            }
+            if let open {
+                Button("Открыть аналитику", action: open)
+                    .font(.footnote.weight(.bold))
+                    .foregroundStyle(PastelColor.pastelInk.color)
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 44)
+                    .background(PastelColor.card.color.opacity(0.6), in: Capsule())
+                    .buttonStyle(.plain)
+                    .padding(.top, 4)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .background(PastelColor.pastel("sky").color, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
     }
 }

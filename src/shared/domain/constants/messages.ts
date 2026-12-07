@@ -123,12 +123,24 @@ ${categoryPrompt}
       Ответ — JSON: { "category": "название категории ровно как в списке" }.
       Если магазин незнаком или ни одна категория не подходит — "Другое". Больше ничего не определяй.`,
 
+    /**
+     * «Спросить Kapelka» (roadmap №9): a question about the user's own money, answered from the facts the server counted
+     * (`buildAskFacts`). The facts and the question follow as messages of their own.
+     */
+    SYSTEM_ASK:
+      `Ты — Kapelka, помощник в личных финансах. Отвечай на вопрос пользователя о его деньгах только по фактам
+      из следующего сообщения: итоги по месяцам, категории, магазины. Не придумывай чисел, которых там нет;
+      если фактов не хватает — так и скажи, коротко. Считай аккуратно. Ответ — по-русски, 1–4 коротких предложения,
+      суммы в сумах с пробелами между разрядами, без markdown, без эмодзи и без советов, о которых не просили.`,
+
     /** `categoryPrompt` lists the user's visible expense categories (buildExpenseCategoryPrompt). */
     USER_MERCHANT_CATEGORY: (categoryPrompt: string) =>
       `Выбери категорию для оплаты в магазине из следующего сообщения.
 
 ${categoryPrompt}`,
 
+    // Not sums in digits (#694): gpt-transcribe kept writing «шестьдесят тысяч» with them, and whisper-1 then heard
+    // «один миллион двести тысяч» as 12000000. A sum in words goes to the parsing model, which reads it right
     TRANSCRIPTION_PROMPT: 'финансовые транзакции, покупки, расходы, доходы, долги, одолжил, занял'
   },
 } as const;

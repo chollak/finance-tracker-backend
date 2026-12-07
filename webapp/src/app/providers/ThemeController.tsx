@@ -11,11 +11,13 @@ function applyTheme(theme: ResolvedTheme) {
   const background = pastelColors[theme].bg;
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', background);
 
-  // The screen lives under Telegram's header: paint it with the same background.
+  // The screen lives between Telegram's header and bottom bar: paint them with the same background.
   const telegram = window.Telegram?.WebApp;
   try {
     telegram?.setHeaderColor?.(background);
     telegram?.setBackgroundColor?.(background);
+    // Bot API 7.10: the strip under the page (home indicator) in the same colour, not Telegram's own
+    if (telegram?.isVersionAtLeast?.('7.10')) telegram.setBottomBarColor?.(background);
   } catch {
     // older Telegram clients reject custom colours — the page still renders correctly
   }

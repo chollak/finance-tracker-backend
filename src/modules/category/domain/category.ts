@@ -26,6 +26,11 @@ export interface Category {
   sortOrder: number;
   /** Key of the starter category this one came from (stable across renames); null for the user's own. */
   presetKey: string | null;
+  /**
+   * The category this one sits inside («Семья → Жена», iOS «Новая категория»); null for a top-level one. One level only:
+   * a subcategory has no subcategories of its own. Absent means null. Records of a subcategory are its own.
+   */
+  parentId?: string | null;
 }
 
 export function isCategoryColor(value: unknown): value is CategoryColor {

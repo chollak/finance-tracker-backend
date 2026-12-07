@@ -353,13 +353,14 @@ X-Shortcut-Capture-Token: <SHORTCUT_CAPTURE_TOKEN>
 | `accountName` | `string` | no | The Kapelka account the phone maps the card to (FT-179 settings), up to 100 characters. Blank or `null` is none. |
 | `clientId` | `string` | **yes** | One per payment, the same on every retry: letters, digits and `-`, up to 64 (a UUID). |
 | `capturedAt` | `string` | no — send it | When the payment was made (the automation ran), in the format of [Time of input](#time-of-input-capturedat). The record is dated by its Tashkent day, with the same limits: older than 30 days — `400`, more than 24 hours ahead — the server's day. Without it — the server's today. |
+| `needsReview` | `boolean` | no | `true` — the phone chose the amount, not Wallet: an Express Transit tap (metro, bus) Wallet gave no amount and no merchant for, written with the fare from the app's settings and the merchant «Проезд». The record awaits review («Проверить») whatever its account. `false`, `null` or absent — as usual. Any other value is refused: `needsReview must be true or false`. |
 | `userName` | `string` | no | Accepted, not stored: no record keeps a name (#438). |
 
 `userId`, `source` and `text` in the body are ignored: the owner comes from auth (a Shortcut token writes for
 `SHORTCUT_CAPTURE_OWNER`), the source is always `apple_pay`. Unknown fields are ignored.
 
 Validation order: `amount` format → `amount` range → `currency` → `merchant` → `accountName` → `clientId` →
-`capturedAt` format. The limits of `capturedAt` are checked after a repeat of the `clientId` is answered.
+`capturedAt` format → `needsReview`. The limits of `capturedAt` are checked after a repeat of the `clientId` is answered.
 
 ### What is written
 
@@ -541,6 +542,7 @@ repeats and `capturedAt` rules as a phrase and a payment; the records are `ios_s
 | `accountId` | optional | The user's account; without it the default account of the currency. |
 | `clientId` | required | As for a payment: the queue repeats the record until it gets an answer. |
 | `capturedAt` | optional | The moment of the tap; the record is dated by its day (FT-175). |
+| `date` | optional | `YYYY-MM-DD` (#720): the record's day, over `capturedAt` and without its limits — a part of a record split on the phone keeps that record's day. |
 
 `needsReview` is `false`: nothing was assumed. The answer is the same `QuickCaptureResult` as a phrase's (`status:
 saved`, `text` — the note); a repeat of a `clientId` answers with the record the first one wrote, `repeated: true`.

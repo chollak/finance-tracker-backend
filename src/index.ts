@@ -6,17 +6,39 @@ import { startTelegramBot, TelegramBotHandle } from './delivery/messaging/telegr
 import { createModules } from './appModules';
 import { AppConfig } from './shared/infrastructure/config/appConfig';
 import { ConfigurationError } from './shared/domain/errors/AppError';
-import { initializeDatabases, closeDatabase } from './shared/infrastructure/database/database.config';
-import { createLogger, LogCategory } from './shared/infrastructure/logging';
+import { initializeDatabases, closeDatabase, AppDataSource } from './shared/infrastructure/database/database.config';
+import { createLogger, flushLogs, LogCategory } from './shared/infrastructure/logging';
 import { registerLoggerFactory } from './shared/application/logging';
 import { BOT_STOP_GRACE_MS, closeHttpServer, createGracefulShutdown } from './delivery/runtime/gracefulShutdown';
 import { createBotFailureHandler } from './delivery/runtime/botFailurePolicy';
+import { flushErrorTracking, startErrorTracking } from './shared/infrastructure/observability/errorTracking';
+import { startMetrics } from './shared/infrastructure/metrics/startMetrics';
 
 // Register infrastructure logger for application layer use
 // This is the composition root - where we wire up dependencies
 registerLoggerFactory(createLogger);
 
 const logger = createLogger(LogCategory.SYSTEM);
+
+// Errors with their stack to the error tracker (#704); nothing without ERROR_TRACKING_DSN
+if (startErrorTracking()) logger.info('Error tracking on');
+
+/**
+ * A crash is an `error` line first (#702, #704): it reaches the journal, the admins' alert and the tracker. Then the
+ * process exits 1 as Node would, after a moment for the alert and the tracker to send — systemd starts it again.
+ */
+function exitOnCrash(kind: 'uncaughtException' | 'unhandledRejection', reason: unknown): void {
+  logger.error(`Process crashed: ${kind}`, reason instanceof Error ? reason : new Error(String(reason)));
+  void flushOutside().finally(() => setTimeout(() => process.exit(1), 500));
+}
+
+/** What is still batched for the tracker and Better Stack Logs (#704, #705), at most two seconds. */
+function flushOutside(): Promise<unknown> {
+  const limit = new Promise(resolve => setTimeout(resolve, 2000).unref());
+  return Promise.race([Promise.all([flushErrorTracking(2000), flushLogs()]), limit]);
+}
+process.on('uncaughtException', error => exitOnCrash('uncaughtException', error));
+process.on('unhandledRejection', reason => exitOnCrash('unhandledRejection', reason));
 
 // Environment validation function
 function validateEnv(): void {
@@ -39,6 +61,8 @@ async function startApplication() {
     
     // Initialize database first: the app's connection and its migrations, then the read-only one of sync (#480)
     await initializeDatabases();
+    // Counters of calls, failures and answers, and the morning digest to the admins (#703)
+    const metrics = startMetrics(AppDataSource);
 
     const { categoryModule, accountModule, fxModule, transactionModule, voiceModule, quickCaptureModule, userModule, subscriptionModule, botMessageModule, notificationModule, exportModule, authModule, auditModule, syncModule, statementImportModule } = createModules();
     // Tombstones of the iOS app's copy older than 90 days (#480)
@@ -76,12 +100,15 @@ async function startApplication() {
         closeHttpServer: () => closeHttpServer(server),
         // The statement commit's own connection (#626), then the app's two
         closeDatabase: async () => {
+          // The counters in memory first: they are written to the database (#703)
+          await metrics.stop();
           await statementImportModule.close();
           await closeDatabase();
         },
       },
       // A macrotask before exiting lets the last log lines reach stdout (journald)
-      { exit: code => setImmediate(() => process.exit(code)), logger }
+      // and the lines still batched for Better Stack go first (#705)
+      { exit: code => void flushOutside().finally(() => setImmediate(() => process.exit(code))), logger }
     );
     const onPollingFailed = createBotFailureHandler({ nodeEnv: AppConfig.NODE_ENV, shutdown, logger });
 

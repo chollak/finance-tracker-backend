@@ -48,3 +48,9 @@ enum RecordRepeat {
         return kept
     }
 }
+
+/// A part of a record split by «Разделить» (#720): its category and amount, in the record's currency.
+struct SplitPart: Equatable, Sendable {
+    let categoryId: String
+    let amountMinor: Int
+}

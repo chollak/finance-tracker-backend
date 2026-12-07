@@ -67,7 +67,7 @@ struct CaptureClient: CaptureSending {
             request = try Self.request(for: capture, to: configuration, accountName: account)
         } catch {
             // A payment without an amount is refused when queued and never pending; this only keeps it from looping
-            return .rejected("Kapelka не может отправить эту запись — запишите её в Mini App")
+            return .rejected("Kapelka не может отправить эту запись — запишите её вручную")
         }
         let outcome: SendOutcome
         do {
@@ -158,8 +158,10 @@ struct CaptureClient: CaptureSending {
             // `RefuseRedirects`), 404 and any other 4xx — another server or a proxy at the address, a server without
             // this route. Unlike 400, 401, 403 and 429, none of them says the record was not written, so it may be on
             // the server (FT-256); the same `clientId` makes the next try safe. On the card — «Сервер не ответил»
-            // (`QueueWait.noAnswer`).
-            return .retryLater(after: nil, wait: .noAnswer, mayBeOnServer: true)
+            // (`QueueWait.noAnswer`). Kapelka's own error with a code is Kapelka's answer: «Сервер ответил ошибкой»
+            // (`QueueWait.serverError`)
+            let wait: QueueWait = ServerError(body: body)?.code == nil ? .noAnswer : .serverError
+            return .retryLater(after: nil, wait: wait, mayBeOnServer: true)
         }
     }
 }
@@ -184,6 +186,8 @@ private struct PaymentBody: Encodable {
     let accountName: String?
     let clientId: String
     let capturedAt: String
+    /// `true` only for a transit tap with the fare of the settings (#734); otherwise not sent.
+    let needsReview: Bool?
 
     /// Throws for a payment that stays on the phone: one never goes out without an amount and its currency.
     init(_ capture: Capture, _ payment: Payment, accountName: String?) throws(PaymentNotSendable) {
@@ -196,6 +200,7 @@ private struct PaymentBody: Encodable {
         self.accountName = accountName
         clientId = capture.clientId.uuidString.lowercased()
         capturedAt = CapturedAt.string(capture)
+        needsReview = payment.amountGuessed == true ? true : nil
     }
 }
 
@@ -213,6 +218,7 @@ private struct ReadyRecordBody: Encodable {
     let accountId: String?
     let clientId: String
     let capturedAt: String
+    let date: String?
 
     init(_ capture: Capture, _ record: ReadyRecord) {
         amountMinor = record.amountMinor
@@ -224,6 +230,7 @@ private struct ReadyRecordBody: Encodable {
         accountId = record.accountId
         clientId = capture.clientId.uuidString.lowercased()
         capturedAt = CapturedAt.string(capture)
+        date = record.date
     }
 }
 

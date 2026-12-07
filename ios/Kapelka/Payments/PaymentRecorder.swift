@@ -32,7 +32,11 @@ struct PaymentRecorder: Sendable {
         cards.noticed(input.card)
         var payment = input
         payment.currency = input.card.flatMap(cards.currency(for:)) ?? input.currency
+        // A transit tap Wallet gave no amount for is written with this fare, for review (#734)
+        payment.transitFareMinor = cards.transitFareMinor
         let capture = try await queue.addPayment(payment)
+        // Its card without an account: the account the user confirms for this payment will link it (#717)
+        cards.rememberPayment(capture.clientId, card: input.card)
         await journal.step(run, JournalText.queued(capture))
         if capture.state == .pending {
             await send()

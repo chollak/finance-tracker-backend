@@ -134,11 +134,11 @@ struct WalletAmountTests {
     @Test(
         "почему оплата осталась на телефоне — на «вы» (#312)",
         arguments: [
-            (WalletAmount.Problem.missing, "Wallet не передал сумму — запишите в Mini App"),
-            (.zero, "Wallet передал сумму 0 — запишите в Mini App"),
-            (.unreadable, "не понял сумму «12 UZS» — запишите в Mini App"),
-            (.noCurrency, "в сумме нет валюты — укажите валюту карты в настройках Kapelka, а эту оплату запишите в Mini App"),
-            (.otherCurrency("EUR"), "валюта EUR — Kapelka пишет только сумы и доллары, запишите в Mini App"),
+            (WalletAmount.Problem.missing, "Wallet не передал сумму — запишите оплату вручную"),
+            (.zero, "Wallet передал сумму 0 — запишите оплату вручную"),
+            (.unreadable, "не понял сумму «12 UZS» — запишите оплату вручную"),
+            (.noCurrency, "в сумме нет валюты — укажите валюту карты в настройках Kapelka, а эту оплату запишите вручную"),
+            (.otherCurrency("EUR"), "валюта EUR — Kapelka пишет только сумы и доллары, запишите оплату вручную"),
         ]
     )
     func reasons(problem: WalletAmount.Problem, expected: String) {

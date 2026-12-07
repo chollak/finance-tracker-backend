@@ -1,26 +1,30 @@
 import SwiftUI
 
 /// The balance card of Home (`docs/pastel/components/BalanceCard.md`, the Mini App's `BalanceCard`): `primary` — dark in
-/// the light theme, light in the dark one; the default account large, «Всего на N счетах» opening the accounts inside
-/// the card, and the share of the month's income spent with its bar. A tap on the account shown large or on one of the
-/// card opened checks its balance against the bank's (#670, «Сверить остаток»).
+/// the light theme, light in the dark one; with two accounts and more «Всего на N счетах» large and the default account
+/// under it opening the accounts inside the card (UI/UX audit 2026-12: one account large read as all the money), and
+/// the share of the month's income spent with its bar. A tap on the account shown large or on one of the card opened
+/// checks its balance against the bank's (#670, «Сверить остаток»).
 struct HomeBalanceCard: View {
     let card: HomeSummary.Card
     /// «Сверить остаток» of an account; `nil` — the screenshots of the boards, an app without the client.
     var check: ((HomeSummary.AccountLine) -> Void)? = nil
     /// The accounts checked from Home: the adjustment each got, with «Вернуть».
     var checks: BalanceChecks? = nil
+    /// «План месяца» (roadmap №7): the line under the balance opens it; `nil` — the screenshots.
+    var openPlan: (() -> Void)? = nil
 
     @State private var expanded: Bool
 
     /// `expanded` — the accounts open from the start: the screenshots.
     init(
         card: HomeSummary.Card, check: ((HomeSummary.AccountLine) -> Void)? = nil, checks: BalanceChecks? = nil,
-        expanded: Bool = false
+        expanded: Bool = false, openPlan: (() -> Void)? = nil
     ) {
         self.card = card
         self.check = check
         self.checks = checks
+        self.openPlan = openPlan
         _expanded = State(initialValue: expanded)
     }
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -33,8 +37,8 @@ struct HomeBalanceCard: View {
                 checkStatus(of: main)
             }
 
-            if let total = card.total {
-                totalButton(total)
+            if let line = card.accountsLine {
+                accountsButton(line)
             }
             if let note = card.missingRateNote {
                 Text(note)
@@ -81,7 +85,7 @@ struct HomeBalanceCard: View {
         }
     }
 
-    private func totalButton(_ total: HomeSummary.Line) -> some View {
+    private func accountsButton(_ total: HomeSummary.Line) -> some View {
         Button {
             withAnimation(.easeOut(duration: 0.15)) { expanded.toggle() }
         } label: {
@@ -108,8 +112,7 @@ struct HomeBalanceCard: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        // Without its unit beside the сум account shown large
-        .accessibilityLabel("\(total.label): \(total.value.hasSuffix("USD") || total.value.hasSuffix("сум") ? total.value : "\(total.value) сум")")
+        .accessibilityLabel("\(total.label): \(total.value)")
         .accessibilityValue(expanded ? "открыто" : "закрыто")
         .accessibilityHint("Показать остатки по счетам")
     }
@@ -181,6 +184,56 @@ struct HomeBalanceCard: View {
     }
 
     @ViewBuilder private var share: some View {
+        if let plan = card.plan {
+            planLine(plan)
+        } else {
+            VStack(alignment: .leading, spacing: 10) {
+                shareOfIncome
+                if let openPlan {
+                    Button("Задать план месяца", action: openPlan)
+                        .font(.footnote.weight(.bold))
+                        .foregroundStyle(PastelColor.onPrimary.color)
+                        .padding(.horizontal, 16)
+                        .frame(minHeight: 44)
+                        .background(PastelColor.heroTrack.color, in: Capsule())
+                        .buttonStyle(.plain)
+                        .accessibilityHint("Сколько тратить в месяц — и сколько можно сегодня")
+                }
+            }
+        }
+    }
+
+    /// «Можно тратить сегодня 145 000 сум» with the plan's bar; a tap changes the plan.
+    @ViewBuilder private func planLine(_ plan: MonthPlan) -> some View {
+        let face = VStack(alignment: .leading, spacing: 8) {
+            GeometryReader { geometry in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(PastelColor.heroTrack.color)
+                    Capsule().fill(PastelColor.heroFill.color)
+                        .frame(width: geometry.size.width * CGFloat(plan.bar) / 100)
+                }
+            }
+            .frame(height: 8)
+            .accessibilityHidden(true)
+            (Text("\(plan.lead)\u{00A0}") + Text(plan.amount).fontWeight(.heavy).foregroundColor(PastelColor.onPrimary.color))
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(PastelColor.onPrimaryMuted.color)
+            Text(plan.detail)
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(PastelColor.onPrimaryMuted.color)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        if let openPlan {
+            Button(action: openPlan) { face.contentShape(Rectangle()) }
+                .buttonStyle(.plain)
+                .accessibilityElement(children: .combine)
+                .accessibilityHint("Изменить план месяца")
+        } else {
+            face.accessibilityElement(children: .combine)
+        }
+    }
+
+    @ViewBuilder private var shareOfIncome: some View {
         switch card.share {
         case let .hint(text):
             Text(text)

@@ -44,7 +44,7 @@ struct HomeModelTests {
             return
         }
         #expect(after.card.amount == "\(Self.minus)30\(Self.nbsp)000")
-        #expect(after.expense.value == "\(Self.minus)30\(Self.nbsp)000")
+        #expect(after.expense.value == "\(Self.minus)30\(Self.nbsp)000\(Self.nbsp)сум")
     }
 
     /// The server counted «Карта» as 20 000 сум of expenses, the copy as 25 000.

@@ -42,6 +42,7 @@ export class CategoryCatalog implements CategoryResolver, UserCategorySource {
         isOther: preset.isOther,
         sortOrder: preset.sortOrder,
         presetKey: preset.key,
+        parentId: null,
       }))
     );
     return this.repository.findByUserId(userId);

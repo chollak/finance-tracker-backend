@@ -103,6 +103,7 @@ export class QuickCaptureService {
       merchant: request.merchant,
       accountName: request.accountName,
       clientId: request.clientId,
+      ...(request.needsReview ? { needsReview: true } : {}),
       // Checked after the repeat, as for a phrase (FT-175)
       date: request.capturedAt ? this.dayOfCapturedAt(request.capturedAt) : todayDateOnly(this.now()),
     });
@@ -115,6 +116,7 @@ export class QuickCaptureService {
       status: result.status,
       merchant: Boolean(request.merchant),
       accountName: Boolean(request.accountName),
+      needsReview: Boolean(request.needsReview),
     });
     return result;
   }
@@ -125,7 +127,8 @@ export class QuickCaptureService {
 
     if (!this.createRecord) throw ErrorFactory.configuration('Ready records are not wired into quick capture');
     const transaction: Transaction = {
-      date: request.capturedAt ? this.dayOfCapturedAt(request.capturedAt) : todayDateOnly(this.now()),
+      // The day of a split record's part (#720), else the day of the tap
+      date: request.date ?? (request.capturedAt ? this.dayOfCapturedAt(request.capturedAt) : todayDateOnly(this.now())),
       category: '',
       categoryId: request.categoryId,
       description: request.note,

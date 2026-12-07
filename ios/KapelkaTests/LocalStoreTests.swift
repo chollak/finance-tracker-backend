@@ -44,6 +44,24 @@ struct LocalStoreTests {
         #expect(try await harness.store.checks() == .object(["cursor": .number(42)]))
     }
 
+    @Test("подкатегория хранится с родителем (#711)")
+    func categoryParent() async throws {
+        let harness = try StoreHarness()
+        let wife = CopyCategory(
+            id: "wife", type: .expense, name: "Жена", color: "rose", isHidden: false, isOther: false, sortOrder: 90,
+            presetKey: nil, seq: 4, parentId: CopyFixtures.food
+        )
+        let page = SyncPage(
+            epoch: "epoch-1", cursor: 4, transactions: [], accounts: [], moves: [],
+            categories: [CopyFixtures.category(CopyFixtures.food, seq: 3, name: "Продукты"), wife],
+            settings: CopyFixtures.settings, usdRate: CopyFixtures.usdRate, checks: .object(["cursor": .number(4)])
+        )
+        _ = try await harness.store.apply(page, owner: CopyFixtures.owner, generation: 0, at: Date())
+        let stored = try await harness.store.categories()
+        #expect(stored.first { $0.id == "wife" } == wife)
+        #expect(stored.first { $0.id == CopyFixtures.food }?.parentId == nil)
+    }
+
     @Test("промежуточная страница не трогает время синхронизации и прежние checks")
     func middlePage() async throws {
         let harness = try StoreHarness()

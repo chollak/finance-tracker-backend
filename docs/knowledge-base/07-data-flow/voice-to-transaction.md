@@ -39,7 +39,7 @@ flowchart TD
     F0 -->|нет| F1{Чат ждёт сумму?<br/>«Сумму», «Сколько?», крупная}
     F1 -->|только сумма| F2[Меняет сумму или записывает<br/>названное без суммы]
     F1 -->|нет или другое| G[Enhanced Prompt<br/>+ Learning Patterns]
-    G --> H[OpenAI Chat API<br/>gpt-4.1-mini]
+    G --> H[OpenAI Chat API<br/>gpt-6-luna]
     H --> I[Parsed Transactions<br/>+ withoutAmount]
     T[Текст: быстрый путь<br/>или тот же запрос к ИИ] --> W
     I --> W[ParsedRecordWriter.writeParsed<br/>сверка с фразой: «сум», «вернули»<br/>одна запись на пункт]
@@ -121,7 +121,7 @@ ffmpeg -y -i <голос> <голос>.mp3
 ```typescript
 const response = await openai.audio.transcriptions.create(
   {
-    model: AppConfig.WHISPER_MODEL,             // env WHISPER_MODEL, по умолчанию "whisper-1"
+    model: AppConfig.WHISPER_MODEL,             // env WHISPER_MODEL, по умолчанию "gpt-transcribe"
     file: fs.createReadStream(filePath),
     response_format: "json",
     language: OPENAI_PROMPTS.RU.LANGUAGE,       // "ru"
@@ -256,14 +256,14 @@ WSL отстают после сна), бот пишет в лог с `warn`, а
 
 ---
 
-### 6. OpenAI Transaction Parsing (`gpt-4.1-mini`)
+### 6. OpenAI Transaction Parsing (`gpt-6-luna`)
 **Service:** `OpenAITranscriptionService.analyzeInput(text, { categories, presetNames, today })` — и для голоса, и для
 текста, который не взял быстрый путь.
 
 **API Call:**
 ```typescript
 const response = await openai.chat.completions.create({
-  model: AppConfig.OPENAI_MODEL, // env OPENAI_MODEL, по умолчанию "gpt-4.1-mini"
+  model: AppConfig.OPENAI_MODEL, // env OPENAI_MODEL, по умолчанию "gpt-6-luna"; reasoning_effort — OPENAI_REASONING_EFFORT, по умолчанию "none"
   messages, // три сообщения из шага 5
   response_format: { type: "json_object" }
 });

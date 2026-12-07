@@ -31,6 +31,17 @@ describe('month tiles', () => {
     expect(income.ariaLabel).toBe(`Доход за октябрь: +16${NBSP}295${NBSP}000${NBSP}сум. Открыть аналитику`);
   });
 
+  it('put «≈» before the sum that has dollars converted at the rate inside, and only before it', () => {
+    const withDollars = { ...totals(1_629_500_000, 400_028_900), usdConverted: { income: false, expense: true } };
+    const [income, expense] = summaryTiles(withDollars, 10);
+
+    expect(income.value).toBe(`+16${NBSP}295${NBSP}000`);
+    expect(expense.value).toBe(`≈${NBSP}${MINUS}4${NBSP}000${NBSP}289`);
+    expect(expense.ariaLabel).toBe(`Расход за октябрь: примерно ${MINUS}4${NBSP}000${NBSP}289${NBSP}сум. Открыть аналитику`);
+    // Nothing yet: no «≈» before 0
+    expect(summaryTiles({ ...totals(0, 0), usdConverted: { income: true, expense: true } }, 10)[0].value).toBe('0');
+  });
+
   it('show 0 when the month has nothing yet', () => {
     const [income, expense] = summaryTiles(totals(0, 0), 10);
 

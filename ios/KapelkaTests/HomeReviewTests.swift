@@ -67,8 +67,24 @@ struct HomeReviewTests {
         #expect(Self.review([Self.payment("p")], seen: none).caption == "Новые оплаты Apple Pay")
         #expect(
             Self.review([CopyFixtures.record("u", seq: 0, needsReview: true)], seen: none).caption
-                == "Записи под вопросом: проверьте категорию"
+                == "Записи под вопросом"
         )
+    }
+
+    @Test("причина в строке: оплата с «!» — счёт выбран сам, фраза — не уверен в разборе, новая оплата — просто новая (#715)")
+    func reasons() {
+        var guessed = Self.payment("pay-guessed")
+        guessed.needsReview = true
+        let review = Self.review(
+            [guessed, Self.payment("pay-new"), CopyFixtures.record("phrase", seq: 0, needsReview: true)],
+            seen: ReviewSeen(owner: "1", since: 0, ids: [])
+        )
+        #expect(review.reasons == ["pay-guessed": .accountGuessed, "pay-new": .newPayment, "phrase": .unsure])
+        #expect(review.hasGuessedAccounts)
+        #expect(HomeReview.Reason.accountGuessed.text == "Счёт выбран сам: карта не связана со счётом")
+        let left = review.without(["pay-guessed"])
+        #expect(left.reasons == ["pay-new": .newPayment, "phrase": .unsure])
+        #expect(!left.hasGuessedAccounts)
     }
 
     @Test("строка «Ок» уходит сразу, пустой день — с ней")
@@ -83,6 +99,24 @@ struct HomeReviewTests {
         #expect(left.count == 1)
         #expect(left.days.map(\.id) == ["2026-11-30"])
         #expect(review.without(["p1", "u"]) == .empty)
+    }
+
+    @Test("пакетная проверка: магазин от двух записей — одной строкой «Ок все», уходит с «Ок» строк (роадмап №3)")
+    func merchants() {
+        let review = Self.review(
+            [
+                Self.payment("k1"), Self.payment("k2", date: "2026-11-30"), Self.payment("k3", date: "2026-11-29"),
+                CopyFixtures.record("u1", seq: 0, needsReview: true), CopyFixtures.record("u2", seq: 0, needsReview: true),
+                CopyFixtures.record("once", seq: 0, needsReview: true, description: "такси"),
+            ],
+            seen: ReviewSeen(owner: "1", since: 0, ids: [])
+        )
+        #expect(review.merchants.map(\.name) == ["Korzinka", "кофе"])
+        #expect(review.merchants[0].ids == ["k1", "k2", "k3"])
+        #expect(review.merchants[0].caption == "3 записи · Продукты")
+        let left = review.without(["k1", "u1"])
+        #expect(left.merchants.map(\.name) == ["Korzinka"])
+        #expect(left.merchants[0].ids == ["k2", "k3"])
     }
 
     @Test("память: другой аккаунт начинает заново, просмотренные хранятся и ограничены")
@@ -111,14 +145,16 @@ struct HomeReviewTests {
 
     // MARK: «Ок» without a connection
 
-    private func seeded() async throws -> (OfflineHarness, RecordsList, HomeModel, KeptReviewMemory) {
+    private func seeded(
+        wait: @escaping @Sendable (Duration) async -> Void = { _ in }
+    ) async throws -> (OfflineHarness, RecordsList, HomeModel, KeptReviewMemory) {
         let harness = try OfflineHarness()
         try await harness.seeded([
             CopyFixtures.record("rec-unsure", seq: 0, needsReview: true),
             Self.payment("rec-pay"),
             CopyFixtures.record("rec-plain", seq: 0, date: "2026-11-30"),
         ])
-        let list = harness.makeList()
+        let list = harness.makeList(wait: wait)
         await list.reload()
         let memory = KeptReviewMemory(since: 0)
         list.reviewMemory = memory
@@ -157,6 +193,27 @@ struct HomeReviewTests {
         #expect(review(home)?.isEmpty == true)
         // A payment looked at is no edit: nothing more goes to the server
         #expect(await harness.queue.state().operations.count == 1)
+    }
+
+    @Test("«Ок» — «Проверено · Отменить»; два «Ок» подряд — «Проверено 2»; «Отменить» возвращает обе строки (аудит UI/UX)")
+    func undoConfirm() async throws {
+        // The bar stays until the test says so: «Отменить» is pressed within its 5 s
+        let timer = ManualTimer()
+        let (harness, list, home, _) = try await seeded(wait: timer.onMain)
+        defer { withExtendedLifetime(harness) {} }
+        list.reviewUndone = { await home.reload() }
+
+        await home.confirmReview("rec-unsure", by: list.confirmReview)
+        #expect(list.notice?.confirmed?.label == "Проверено")
+        await home.confirmReview("rec-pay", by: list.confirmReview)
+        #expect(list.notice?.confirmed?.label == "Проверено 2")
+        #expect(review(home)?.isEmpty == true)
+
+        await list.undoConfirmed()
+
+        #expect(list.notice == nil)
+        #expect(list.record(id: "rec-unsure")?.needsReview == true)
+        #expect(review(home)?.days.flatMap(\.rows).map(\.id).sorted() == ["rec-pay", "rec-unsure"])
     }
 
     @Test("правка оплаты в «Записях» убирает её из «Проверить»")

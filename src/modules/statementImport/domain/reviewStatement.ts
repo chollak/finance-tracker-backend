@@ -6,7 +6,7 @@ import { Transaction } from '../../transaction/domain/transactionEntity';
 import { merchantKey } from '../../voiceProcessing/domain/lessonWords';
 import { addDaysToDateOnly } from '../../../shared/domain/dates/dateOnly';
 import { addToHistory, guessCategory, MerchantHistory, RecordType } from './categoryGuessing';
-import { amountGapOf, assignClosest, closenessOf, Edge, MATCH_WINDOW, OperationMoment } from './operationMatching';
+import { amountGapOf, assignClosest, closenessOf, Edge, MATCH_WINDOW, OperationMoment, postedLaterOf } from './operationMatching';
 import { ImportedTarget } from './statementLedger';
 import { StatementOperation, StatementOperationKind } from './statementOperation';
 import {
@@ -21,6 +21,8 @@ export interface ReviewData {
   moves: readonly AccountMove[];
   categories: readonly Category[];
   learnedMerchants: ReadonlyMap<string, string>;
+  /** The user's rules «магазин → категория» (roadmap №4), `merchantKey` → category id; empty without any. */
+  merchantRules?: ReadonlyMap<string, string>;
   links: ReadonlyMap<string, ImportedTarget>;
 }
 
@@ -71,7 +73,9 @@ export function reviewStatement(request: StatementReviewRequest, data: ReviewDat
   matchMoves(open(rows, decisions), decisions, data.moves, used);
   const history = matchRecords(open(rows, decisions), decisions, data.records, used);
   pairTransfers(open(rows, decisions), decisions);
-  const context = { categories: data.categories, learnedMerchants: data.learnedMerchants, history };
+  const context = {
+    categories: data.categories, learnedMerchants: data.learnedMerchants, merchantRules: data.merchantRules ?? new Map(), history,
+  };
   for (const row of open(rows, decisions)) decisions.set(row.index, decide(row, data.accounts, context));
 
   return collect(rows, decisions);
@@ -242,7 +246,8 @@ function keysOf(row: Row): string[] {
 }
 
 /**
- * Records already written for the operations — the same account, direction and amount, close in time — and the history
+ * Records already written for the operations — the same account, direction and amount, close in time, or dated up to
+ * `MATCH_WINDOW.postingDays` days before a row the bank dated by its posting (#645) — and the history
  * of categories by merchant for the guess: the user's records, plus each row found here under the bank's own name.
  */
 function matchRecords(rows: readonly Row[], decisions: Map<number, Decision>, records: readonly Transaction[], used: Used): MerchantHistory {
@@ -255,7 +260,8 @@ function matchRecords(rows: readonly Row[], decisions: Map<number, Decision>, re
   const edges: Edge[] = [];
   for (const row of rows) {
     for (const record of keysOf(row).flatMap(key => candidates.get(key) ?? [])) {
-      const closeness = closenessOf(row.moment, { date: record.date, createdAt: record.createdAt ?? null });
+      const moment = { date: record.date, createdAt: record.createdAt ?? null };
+      const closeness = closenessOf(row.moment, moment) ?? postedLaterOf(row.moment, moment);
       if (closeness) edges.push({ operation: row.index, candidate: record.id!, closeness });
     }
   }

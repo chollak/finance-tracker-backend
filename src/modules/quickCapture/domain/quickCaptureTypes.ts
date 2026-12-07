@@ -64,6 +64,11 @@ export interface PaymentCaptureRequest {
   clientId: string;
   /** When the payment was made, by the phone; the record is dated by its day (FT-175). */
   capturedAt?: Date;
+  /**
+   * The phone chose the amount, not Wallet: a transit tap Wallet gave no amount for, written with the fare from the
+   * app's settings. The record awaits review («Проверить»).
+   */
+  needsReview?: boolean;
 }
 
 /** How long the strings of a ready record may be: the ids the phone takes from its copy, the note, the merchant. */
@@ -92,6 +97,11 @@ export interface ReadyRecordCaptureRequest {
   clientId: string;
   /** When it was tapped, by the phone; the record is dated by its day (FT-175). */
   capturedAt?: Date;
+  /**
+   * `YYYY-MM-DD`: the day the record is for, over `capturedAt` — a part of a record split on the phone keeps the
+   * record's day (#720), however long ago it was.
+   */
+  date?: string;
 }
 
 /** Port to the transaction module: the records a capture with this client id created (FT-106). */

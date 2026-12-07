@@ -4,6 +4,13 @@ import Foundation
 /// names none: one automation serves several cards, so its own «Валюта» cannot tell a dollar card from a сум one.
 struct CardAccount: Codable, Equatable, Identifiable, Sendable {
     let card: String
+
+    /// No account goes with its payments (#715): none chosen, or a hidden one — the server takes the default one and
+    /// puts «!» on the payment.
+    var isUnlinked: Bool {
+        account.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isAccountHidden
+    }
+
     /// The account's name: what goes to the server as `accountName`.
     var account: String
     /// The id of the account chosen from the server's list (#415): by it a rename on the server is seen. `nil` for a
@@ -57,6 +64,11 @@ final class CardAccountStore: @unchecked Sendable {
     static let accountLimit = 100
 
     private static let key = "cardAccounts"
+    /// «Проезд без суммы» (#734): the fare in whole сум a transit tap without an amount is written with; 0 — not
+    /// written, it stays on the phone. The settings write it through `@AppStorage` under the same key.
+    static let transitFareKey = "transitFareSum"
+    /// Tashkent's metro and bus by card, 2026-12 (TBC: «2,500.00 UZS», «Avtomatlashtirilgan T»).
+    static let defaultTransitFareSum = 2_500
     /// When the settings last read the accounts from the server (#433).
     private static let serverReadKey = "cardAccounts.serverReadAt"
 
@@ -66,6 +78,12 @@ final class CardAccountStore: @unchecked Sendable {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+    }
+
+    /// The fare of «Проезд без суммы» in hundredths of a сум; `nil` — turned off.
+    var transitFareMinor: Int? {
+        let sum = defaults.object(forKey: Self.transitFareKey) as? Int ?? Self.defaultTransitFareSum
+        return sum > 0 ? sum * 100 : nil
     }
 
     /// In the order the cards first paid.
@@ -96,6 +114,55 @@ final class CardAccountStore: @unchecked Sendable {
     func currency(for card: String) -> PaymentCurrency? {
         guard let card = Payment.tidy(card) else { return nil }
         return cards.first { $0.card == card }?.currency
+    }
+
+    // MARK: - Learning a card's account (#717)
+
+    private static let paymentsKey = "cardAccounts.payments"
+    /// At most so many payments are kept: the oldest go; «Проверить» looks at the last weeks.
+    static let paymentsLimit = 500
+
+    /// A payment of an unlinked card went into the queue: its card is kept by the payment's `clientId`, so that the
+    /// account the user confirms for it later links the card (`learn`).
+    func rememberPayment(_ clientId: UUID, card: String?) {
+        guard let card = Payment.tidy(card), cards.first(where: { $0.card == card })?.isUnlinked ?? true else { return }
+        lock.withLock {
+            var pairs = (defaults.array(forKey: Self.paymentsKey) as? [[String]]) ?? []
+            pairs.removeAll { $0.first == clientId.uuidString }
+            pairs.append([clientId.uuidString, card])
+            if pairs.count > Self.paymentsLimit { pairs.removeFirst(pairs.count - Self.paymentsLimit) }
+            defaults.set(pairs, forKey: Self.paymentsKey)
+        }
+    }
+
+    /// The card of a payment `rememberPayment` kept; `nil` — not kept or its card was linked then.
+    func card(ofPayment clientId: UUID) -> String? {
+        let pairs = (defaults.array(forKey: Self.paymentsKey) as? [[String]]) ?? []
+        return pairs.last { $0.first == clientId.uuidString }.flatMap { $0.count > 1 ? $0[1] : nil }
+    }
+
+    /// The user confirmed `account` for a payment of `card` — «Ок» in «Проверить», or the account chosen in its card:
+    /// a card still without an account takes it, so its next payments go there without «!». A card linked already, or
+    /// to a hidden account, is left as the settings have it. `true` — linked now.
+    @discardableResult
+    func learn(card: String, account: CopyAccount) -> Bool {
+        guard !account.isHidden, account.name.count <= Self.accountLimit else { return false }
+        return lock.withLock {
+            var cards = load()
+            guard let index = cards.firstIndex(where: { $0.card == card }) else {
+                cards.append(CardAccount(card: card, account: account.name, accountId: account.id,
+                                         accountCurrency: account.currency))
+                store(cards)
+                return true
+            }
+            guard cards[index].account.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+            cards[index] = CardAccount(
+                card: card, account: account.name, accountId: account.id, accountCurrency: account.currency,
+                currency: cards[index].currency
+            )
+            store(cards)
+            return true
+        }
     }
 
     /// The settings' «Сохранить»: the cards shown, as edited, and the cards swiped away. A card that came while the

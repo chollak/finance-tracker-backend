@@ -14,7 +14,7 @@
     "dev:backend": "ts-node-dev src/index.ts",
     "dev:frontend": "cd webapp && npm run dev",
     "test": "jest",
-    "test:ci": "jest --runInBand",
+    "test:ci": "jest --maxWorkers=50%",
     "install:webapp": "cd webapp && npm install",
     "build:webapp": "node scripts/build-webapp.js",
     "postinstall": "npm run install:webapp && npm run build:webapp",
@@ -42,6 +42,9 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
+    "@logtail/node": "^0.6.1",
+    "@logtail/winston": "^0.6.1",
+    "@sentry/node": "^10.78.0",
     "dotenv": "^16.4.5",
     "express": "^4.21.1",
     "express-rate-limit": "^8.2.1",

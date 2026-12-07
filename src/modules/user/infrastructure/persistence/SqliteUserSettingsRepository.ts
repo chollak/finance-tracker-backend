@@ -78,6 +78,7 @@ export class SqliteUserSettingsRepository implements UserSettingsRepository {
       receiptTipsSeen: Number(entity.receiptTipsSeen ?? 0),
       auditInviteSnoozedUntil: entity.auditInviteSnoozedUntil ?? null,
       displayCurrency,
+      monthPlanMinor: entity.monthPlanMinor ?? null,
     };
   }
 }

@@ -73,6 +73,13 @@ final class RecordsList {
     /// Which Apple Pay payments were looked at — an edit, «Ок» of «Проверить» (#657): a new payment leaves it. `nil` —
     /// none kept.
     @ObservationIgnored var reviewMemory: (any ReviewMemory)?
+    /// «Отменить» after «Ок» put rows back in «Проверить»: Home reads again — a payment new again changes no copy.
+    @ObservationIgnored var reviewUndone: @MainActor () async -> Void = {}
+    /// The user confirmed an account for a record (#717): «Ок» of a record with «!», or another account chosen. The
+    /// app links an Apple Pay payment's card to it (`AppModel`).
+    @ObservationIgnored var accountConfirmed: @MainActor (Record, String) -> Void = { _, _ in }
+    /// «Магазин → категория» on the server (roadmap №4): the card's «Всегда в эту категорию»; `nil` — not offered.
+    @ObservationIgnored var merchantRules: MerchantRules?
     /// The marks of the edits of a payment running now (#679): a failed one takes back only a mark none of them kept.
     @ObservationIgnored private var seenHolds = SeenMarkHolds()
 
@@ -507,6 +514,40 @@ final class RecordsList {
         }
     }
 
+    /// «Разделить» (#720): the record keeps what is left in its category; each part becomes a record of its own on the
+    /// record's day, account, note and merchant — through the queue, as «Повторить». `false` — nothing was changed.
+    func split(_ id: String, parts: [SplitPart]) async -> Bool {
+        guard let stored = history.all[id], let base = repeated(id), !parts.isEmpty else { return false }
+        let rest = stored.amountMinor - parts.reduce(0) { $0 + $1.amountMinor }
+        guard rest > 0, parts.allSatisfy({ $0.amountMinor > 0 }) else { return false }
+        do {
+            // As the card's own change of the amount: what the copy showed goes as seen
+            let seen = record(id: id)?.seenValues ?? [.amountMinor: .int(stored.amountMinor)]
+            try await edit(id, [.amountMinor: .int(rest)], seen: seen)
+        } catch {
+            bar.takeOver()
+            bar.say("Не разделил: \(error.reason)")
+            feedback(.editFailed)
+            return false
+        }
+        var written = 0
+        for part in parts {
+            let name = history.categories.first { $0.id == part.categoryId }?.name ?? base.categoryName
+            let ready = ReadyRecord(
+                amountMinor: part.amountMinor, currency: base.currency, type: base.type, categoryId: part.categoryId,
+                note: base.note, accountId: base.accountId, categoryName: name, merchant: base.merchant,
+                date: String(stored.date.prefix(10))
+            )
+            if (try? await copy.write(ready)) != nil { written += 1 }
+        }
+        feedback(written == parts.count ? .editSaved : .editFailed)
+        bar.takeOver()
+        bar.say(written == parts.count
+                ? "Разделил на \(parts.count + 1) части"
+                : "Разделил не всё: \(parts.count - written) из \(parts.count) не записались — добавьте их вручную")
+        return true
+    }
+
     private func repeated(_ id: String) -> ReadyRecord? {
         history.all[id].flatMap { RecordRepeat.ready($0, categories: history.categories, accounts: history.accounts) }
     }
@@ -530,6 +571,34 @@ final class RecordsList {
             await reload()
             bar.say("Не отменил: \(editFailure(error).reason)")
             feedback(.editFailed)
+        }
+    }
+
+    /// «Отменить» after «Ок» in «Проверить» (UI/UX audit 2026-12): «!» goes back on the records that had it, a new
+    /// payment is new again on this phone. The card linked to its account by «Ок» (#717) stays linked.
+    func undoConfirmed() async {
+        guard let confirmed = bar.startUndoingConfirmed() else { return }
+        var failure: RecordsFailure?
+        for item in confirmed.items {
+            if item.wasFlagged {
+                do {
+                    try await copy.edit(item.id, [.needsReview: .bool(true)], seen: [.needsReview: .bool(false)])
+                } catch {
+                    let reason = editFailure(error)
+                    if reason != .recordGone { failure = reason }
+                }
+            } else {
+                reviewMemory?.forget(item.id)
+            }
+        }
+        await reload()
+        await reviewUndone()
+        bar.dismiss()
+        if let failure {
+            bar.say("Не отменил: \(failure.reason)")
+            feedback(.editFailed)
+        } else {
+            feedback(.editSaved)
         }
     }
 
@@ -579,11 +648,45 @@ final class RecordsList {
         }
     }
 
+    /// «Категория для всех» of «Проверить» (roadmap №3): every record of a merchant into one category — «?» goes too,
+    /// one already there is only confirmed — and, with `merchant`, the rule «магазин → категория» for the next ones
+    /// (roadmap №4). The bar says how many and whether the rule went.
+    func chooseCategoryForAll(_ categoryId: String, ids: [String], merchant: String?) async {
+        for id in ids {
+            guard let record = record(id: id) else { continue }
+            if record.categoryId == categoryId {
+                await confirmReview(id)
+            } else {
+                await chooseCategory(categoryId, of: id)
+                markPaymentSeen(id)
+            }
+        }
+        let name = history.categories.first { $0.id == categoryId }?.name ?? "категорию"
+        var message = "«\(name)» — \(WrittenText.records(ids.count))"
+        if let merchant, let merchantRules {
+            switch await merchantRules.put(merchant, categoryId) {
+            case .success: message += ". Новые оплаты «\(merchant)» пойдут туда же"
+            case let .failure(failure): message += ". Правило не сохранилось: \(failure.reason)"
+            }
+        }
+        bar.say(message)
+    }
+
     /// One change of the card, shown at once and sent by the queue; `seen` — the record as the card saw it (#664).
+    /// A word on the bar from outside the list: a card that learned its account (#717).
+    func say(_ message: String) {
+        bar.say(message)
+    }
+
     func update(
         _ id: String, _ changes: [EditField: EditValue], seen: [EditField: EditValue] = [:]
     ) async throws(RecordsFailure) {
+        let before = record(id: id)
         try await edit(id, changes, seen: seen)
+        // An Apple Pay payment's account chosen by hand: its card learns it (#717)
+        if let before, case let .string(accountId)? = changes[.accountId], !accountId.isEmpty {
+            accountConfirmed(before, accountId)
+        }
     }
 
     // MARK: «!» (FT-254)
@@ -595,10 +698,14 @@ final class RecordsList {
         guard record.needsReview else {
             markPaymentSeen(id)
             feedback(.editSaved)
+            bar.offerConfirmed(.init(id: id, wasFlagged: false))
             return
         }
         do {
             try await edit(id, [.needsReview: .bool(false)], seen: [.needsReview: .bool(true)])
+            // «Ок» of a payment whose account was guessed: the account is right, its card learns it (#717)
+            if let accountId = record.accountId { accountConfirmed(record, accountId) }
+            bar.offerConfirmed(.init(id: id, wasFlagged: true))
         } catch {
             if error != .recordGone {
                 bar.say(error.message)

@@ -8,7 +8,7 @@ import { fromMinor } from '../../../shared/domain/money/money';
 import { errorFields, getLogger, LogCategory } from '../../../shared/application/logging';
 import { TranscriptionService } from '../domain/transcriptionService';
 import { UserCategorySource } from '../domain/categoryPrompt';
-import { categoryNamedBy, categoryNamedIn, CategoryOfRecord, LearnedCategoryWords } from '../domain/categoryGuess';
+import { categoryNamedBy, categoryNamedIn, CategoryOfRecord, LearnedCategoryWords, MerchantRuleSource } from '../domain/categoryGuess';
 import { merchantKey } from '../domain/lessonWords';
 import { CaptureAssumption, DetectedTransaction } from '../domain/processedTransaction';
 import { analysisContextFor, learnedWordsFor, recordCategoriesFor } from './captureSources';
@@ -31,10 +31,13 @@ export interface RecordPaymentInput {
   clientId: string;
   /** YYYY-MM-DD on the user's calendar: the day of the payment. */
   date: string;
+  /** The phone chose the amount (a transit tap without one from Wallet): the record awaits review. */
+  needsReview?: boolean;
 }
 
 /**
- * How the category was chosen: by a correction of a payment at this very merchant (FT-184), by the merchant's words,
+ * How the category was chosen: by the user's rule for this merchant (roadmap №4) or a correction of a payment at this
+ * very merchant (FT-184) — both `merchant` —, by the merchant's words,
  * by the AI, or «Другое» because none could.
  */
 type CategoryChoice = { name: string; chosenBy: 'merchant' | 'words' | 'ai' | 'fallback' };
@@ -51,7 +54,8 @@ export class RecordPaymentUseCase {
     private openAIService: TranscriptionService,
     private createTransactionUseCase: CreateTransactionUseCase,
     private categorySource?: UserCategorySource,
-    private learnedWords?: LearnedCategoryWords
+    private learnedWords?: LearnedCategoryWords,
+    private merchantRules?: MerchantRuleSource
   ) {}
 
   async execute(input: RecordPaymentInput): Promise<Result<DetectedTransaction>> {
@@ -70,7 +74,7 @@ export class RecordPaymentUseCase {
       clientId: input.clientId,
       type: 'expense',
       semanticType: 'expense',
-      needsReview: false,
+      needsReview: input.needsReview === true,
       userId: input.userId,
       userName: input.userName,
       merchant: input.merchant,
@@ -123,6 +127,8 @@ export class RecordPaymentUseCase {
     learned: ReadonlyMap<string, readonly string[]>
   ): Promise<CategoryChoice> {
     if (!merchant) return { name: OTHER, chosenBy: 'fallback' };
+    const ruled = await this.ruledCategoryOf(merchant, userId);
+    if (ruled) return { name: ruled.name, chosenBy: 'merchant' };
     const categories = await recordCategoriesFor(this.categorySource, userId);
     const corrected = await this.correctedCategoryOf(merchant, categories);
     if (corrected) return { name: corrected.name, chosenBy: 'merchant' };
@@ -134,6 +140,17 @@ export class RecordPaymentUseCase {
     } catch (error) {
       logger.warn('The AI could not choose the category of a payment; it goes to «Другое»', errorFields(error));
       return { name: OTHER, chosenBy: 'fallback' };
+    }
+  }
+
+  /** The category of the user's own rule for this merchant (roadmap №4); a rule that cannot be read gives none. */
+  private async ruledCategoryOf(merchant: string, userId: string): Promise<{ name: string } | null> {
+    if (!this.merchantRules) return null;
+    try {
+      return await this.merchantRules.categoryFor(userId, merchant);
+    } catch (error) {
+      logger.warn('Merchant rules could not be read; the payment is categorised without them', errorFields(error));
+      return null;
     }
   }
 

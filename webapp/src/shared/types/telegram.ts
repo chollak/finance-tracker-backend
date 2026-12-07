@@ -51,6 +51,8 @@ export interface TelegramWebApp {
   setHeaderColor(color: string): void;
   setBackgroundColor(color: string): void;
   setBottomBarColor?(color: string): void;
+  /** Bot API 7.7: a downward swipe no longer minimises or closes the Mini App. */
+  disableVerticalSwipes?(): void;
 
   // Main Button
   MainButton: {
