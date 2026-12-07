@@ -24,11 +24,3 @@ export function pluralWithCount(count: number, one: string, few: string, many: s
 export function pluralDays(count: number): string {
   return pluralRu(count, 'день', 'дня', 'дней');
 }
-
-export function pluralTransactions(count: number): string {
-  return pluralRu(count, 'транзакция', 'транзакции', 'транзакций');
-}
-
-export function pluralVoiceInputs(count: number): string {
-  return pluralRu(count, 'голосовое сообщение', 'голосовых сообщения', 'голосовых сообщений');
-}

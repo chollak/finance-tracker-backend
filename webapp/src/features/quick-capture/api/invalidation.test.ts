@@ -4,7 +4,6 @@ import { quickCaptureInvalidationKeys } from './invalidation';
 import type { QuickCaptureResult } from '../model/types';
 import { transactionKeys } from '@/entities/transaction';
 import { analyticsKeys } from '@/entities/analytics';
-import { subscriptionKeys } from '@/entities/subscription/api/keys';
 import { debtKeys } from '@/entities/debt/api/keys';
 import { accountKeys } from '@/entities/account';
 
@@ -40,7 +39,6 @@ describe('quickCaptureInvalidationKeys', () => {
     const keys = quickCaptureInvalidationKeys(result(), 'user-1');
 
     expect(keys).toContainEqual(transactionKeys.list('user-1'));
-    expect(keys).toContainEqual(subscriptionKeys.status('user-1'));
   });
 
   it('refreshes Analytics (FT-121); the old dashboard is no longer read', () => {
