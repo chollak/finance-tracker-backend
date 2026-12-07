@@ -1,0 +1,301 @@
+{
+  "$comment": "Примеры ответов API по схемам docs/api/openapi.yaml (#785). Jest сверяет каждый со схемой своего имени (tests/apiExamples.test.ts), iOS декодирует их своими Codable (ios/KapelkaTests/ApiExamplesTests.swift). Поменялся ответ — поменяй схему и пример.",
+  "QuickCaptureResult": [
+    {
+      "status": "saved",
+      "text": "кофе 25к",
+      "source": "ios_shortcut",
+      "transactions": [
+        {
+          "id": "rec-coffee",
+          "amount": 25000,
+          "amountMinor": 2500000,
+          "currency": "UZS",
+          "accountId": "acc-card",
+          "accountName": "Карта",
+          "assumptions": [
+            { "kind": "thousands", "written": "25к", "amount": 25000 },
+            { "kind": "account", "name": "Карта", "reason": "default" }
+          ],
+          "type": "expense",
+          "semanticType": "expense",
+          "category": "Кафе",
+          "categoryId": "cat-cafe",
+          "description": "кофе",
+          "date": "2026-12-07",
+          "confidence": 0.93,
+          "needsReview": false,
+          "countsAsRealExpense": true
+        }
+      ],
+      "debts": [],
+      "ack": { "title": "Записал", "summary": "Кафе · 25 000 сум", "actions": ["edit", "delete"] },
+      "review": { "reasons": [] }
+    },
+    {
+      "status": "needs_review",
+      "text": "кофе 25к, такси, машина 1.2 млрд, 55$ продукты, перевёл 200к с карты на наличные",
+      "source": "miniapp",
+      "transactions": [
+        {
+          "id": "rec-food",
+          "amount": 55,
+          "amountMinor": 5500,
+          "currency": "USD",
+          "accountId": "acc-card",
+          "accountName": "Карта",
+          "assumptions": [
+            { "kind": "category", "name": "Продукты" },
+            { "kind": "currency", "currency": "USD", "reason": "no_usd_account" }
+          ],
+          "type": "expense",
+          "semanticType": "expense",
+          "category": "Продукты",
+          "categoryId": "cat-food",
+          "description": "продукты",
+          "merchant": "Korzinka",
+          "date": "2026-12-07",
+          "needsReview": true,
+          "countsAsRealExpense": true
+        }
+      ],
+      "debts": [],
+      "ack": { "title": "Записал, проверьте", "summary": "Продукты · 55 USD", "details": "Такси — без суммы", "actions": ["edit", "delete", "review"] },
+      "review": { "reasons": ["transaction_needs_review"] },
+      "withoutAmount": [
+        { "description": "такси", "category": "Транспорт", "type": "expense", "semanticType": "expense", "date": "2026-12-07", "paymentKind": "cash" }
+      ],
+      "notWritten": [
+        { "description": "машина", "reason": "amount_too_large" },
+        { "description": "перевод", "reason": "own_transfer", "fromAccount": "Карта", "toAccount": "Наличные" }
+      ],
+      "transfers": [
+        { "id": "move-1", "fromAccount": "Карта", "toAccount": "Наличные", "amountMinor": 20000000, "currency": "UZS", "date": "2026-12-07" }
+      ]
+    },
+    {
+      "status": "saved",
+      "text": "кофе 25к",
+      "source": "ios_shortcut",
+      "transactions": [
+        {
+          "id": "rec-coffee",
+          "amount": 25000,
+          "amountMinor": 2500000,
+          "currency": "UZS",
+          "accountId": "acc-card",
+          "type": "expense",
+          "semanticType": "expense",
+          "category": "Кафе",
+          "categoryId": "cat-cafe",
+          "description": "кофе",
+          "date": "2026-12-07",
+          "needsReview": false,
+          "countsAsRealExpense": true,
+          "deletedAt": "2026-12-07T10:00:00.000Z"
+        }
+      ],
+      "debts": [],
+      "ack": { "title": "Уже записано", "summary": "Кафе · 25 000 сум", "actions": ["edit", "delete"] },
+      "review": { "reasons": [] },
+      "repeated": true
+    },
+    {
+      "status": "no_transaction",
+      "text": "привет",
+      "transactions": [],
+      "debts": [],
+      "ack": { "title": "Не нашёл операцию", "summary": "Напишите сумму: «кофе 25к»", "actions": [] },
+      "review": { "reasons": [] }
+    }
+  ],
+  "SyncAnswer": [
+    {
+      "epoch": "epoch-1",
+      "cursor": 7,
+      "hasMore": false,
+      "reset": false,
+      "transactions": [
+        {
+          "id": "rec-coffee",
+          "date": "2026-12-07",
+          "category": "Кафе",
+          "categoryId": "cat-cafe",
+          "categoryColor": "peach",
+          "accountId": "acc-card",
+          "currency": "UZS",
+          "source": "ios_shortcut",
+          "description": "кофе",
+          "amount": 25000,
+          "amountMinor": 2500000,
+          "type": "expense",
+          "semanticType": "expense",
+          "needsReview": false,
+          "userId": "user-1",
+          "createdAt": "2026-12-07T09:00:00.000Z",
+          "merchant": "Bon",
+          "isArchived": false,
+          "deletedAt": null,
+          "clientId": "client-1",
+          "updatedAt": "2026-12-07T09:00:00.000Z",
+          "seq": 5
+        },
+        {
+          "id": "rec-old",
+          "date": "2026-09-01",
+          "category": "Другое",
+          "categoryId": "cat-other",
+          "accountId": "acc-card",
+          "description": "",
+          "amount": 10000,
+          "amountMinor": 1000000,
+          "type": "expense",
+          "userId": "user-1",
+          "deletedAt": "2026-12-06T09:00:00.000Z",
+          "clientId": null,
+          "updatedAt": "2026-12-06T09:00:00.000Z",
+          "seq": 4
+        }
+      ],
+      "accounts": [
+        {
+          "id": "acc-card",
+          "userId": "user-1",
+          "name": "Карта",
+          "kind": "card",
+          "currency": "UZS",
+          "openingBalanceMinor": 100000000,
+          "openingDate": "2026-12-01",
+          "openingAt": "2026-12-01T08:00:00.000Z",
+          "isHidden": false,
+          "sortOrder": 10,
+          "seq": 1
+        },
+        {
+          "id": "acc-cash",
+          "userId": "user-1",
+          "name": "Наличные",
+          "kind": "cash",
+          "currency": "UZS",
+          "openingBalanceMinor": 0,
+          "openingDate": "2026-12-01",
+          "openingAt": null,
+          "isHidden": false,
+          "sortOrder": 20,
+          "seq": 2
+        }
+      ],
+      "moves": [
+        {
+          "id": "move-1",
+          "userId": "user-1",
+          "kind": "transfer",
+          "fromAccountId": "acc-card",
+          "toAccountId": "acc-cash",
+          "fromAmountMinor": 20000000,
+          "toAmountMinor": 20000000,
+          "dealRateMinor": null,
+          "cbuRateMinor": null,
+          "date": "2026-12-07",
+          "note": null,
+          "clientId": "client-2",
+          "createdAt": "2026-12-07T09:30:00.000Z",
+          "deletedAt": null,
+          "seq": 6
+        }
+      ],
+      "categories": [
+        {
+          "id": "cat-cafe",
+          "userId": "user-1",
+          "type": "expense",
+          "name": "Кафе",
+          "color": "peach",
+          "isHidden": false,
+          "isOther": false,
+          "sortOrder": 10,
+          "presetKey": "cafe",
+          "parentId": null,
+          "seq": 3
+        },
+        {
+          "id": "cat-wife",
+          "userId": "user-1",
+          "type": "expense",
+          "name": "Жена",
+          "color": "rose",
+          "isHidden": false,
+          "isOther": false,
+          "sortOrder": 20,
+          "presetKey": null,
+          "parentId": "cat-cafe",
+          "seq": 3
+        }
+      ],
+      "deleted": [
+        { "entity": "transaction", "id": "rec-gone", "seq": 7 }
+      ],
+      "settings": {
+        "userId": "user-1",
+        "theme": "telegram",
+        "dailySummaryEnabled": true,
+        "dailySummaryTime": "21:00",
+        "auditEnabled": true,
+        "auditTime": "10:00",
+        "goalAlertsEnabled": true,
+        "fxOwnRateMinor": null,
+        "fxOwnSince": null,
+        "defaultAccountId": "acc-card",
+        "onboardedAt": "2026-12-01T08:00:00.000Z",
+        "receiptTipsSeen": 0,
+        "auditInviteSnoozedUntil": null,
+        "displayCurrency": "UZS",
+        "monthPlanMinor": 500000000
+      },
+      "usdRate": {
+        "effective": { "rateMinor": 1265000, "source": "cbu", "date": "2026-12-07" },
+        "cbu": { "rateMinor": 1265000, "date": "2026-12-07", "fetchedAt": "2026-12-07T04:00:00.000Z" },
+        "own": null
+      },
+      "checks": {
+        "cursor": 7,
+        "accounts": [
+          { "id": "acc-card", "balanceMinor": 77500000 },
+          { "id": "acc-cash", "balanceMinor": 20000000 }
+        ],
+        "totalMinor": 97500000,
+        "month": { "from": "2026-12-01", "to": "2026-12-31", "incomeMinor": 0, "expenseMinor": 2500000, "needsReviewCount": 0 }
+      }
+    },
+    {
+      "epoch": "epoch-1",
+      "cursor": 2,
+      "hasMore": true,
+      "reset": true,
+      "transactions": [],
+      "accounts": [],
+      "moves": [],
+      "categories": [],
+      "deleted": [],
+      "settings": {
+        "userId": "user-1",
+        "theme": "dark",
+        "dailySummaryEnabled": false,
+        "dailySummaryTime": "21:00",
+        "auditEnabled": false,
+        "auditTime": "10:00",
+        "goalAlertsEnabled": false,
+        "fxOwnRateMinor": 1270000,
+        "fxOwnSince": "2026-11-01",
+        "defaultAccountId": null,
+        "onboardedAt": null,
+        "receiptTipsSeen": 3,
+        "auditInviteSnoozedUntil": "2026-12-10",
+        "displayCurrency": "USD",
+        "monthPlanMinor": null
+      },
+      "usdRate": { "effective": null, "cbu": null, "own": null },
+      "checks": null
+    }
+  ]
+}

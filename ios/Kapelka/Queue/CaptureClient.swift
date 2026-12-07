@@ -245,52 +245,55 @@ private enum CapturedAt {
 }
 
 private struct SuccessBody: Decodable {
-    struct Payload: Decodable {
-        struct Ack: Decodable {
-            let title: String
-            let summary: String
-        }
+    let success: Bool
+    let data: CaptureAnswer
+}
 
-        let status: CaptureStatus
-        let ack: Ack
-        let transactions: [CapturedRecord]
-        let withoutAmount: [CapturedWithoutAmount]
-        let notWritten: [CapturedNotWritten]
-        let repeated: Bool
-
-        private enum CodingKeys: String, CodingKey {
-            case status
-            case ack
-            case transactions
-            case withoutAmount
-            case notWritten
-            case repeated
-        }
-
-        // The status and the ack make it Kapelka's answer; what was written is read as far as this build can
-        init(from decoder: any Decoder) throws {
-            let container = try decoder.container(keyedBy: CodingKeys.self)
-            status = try container.decode(CaptureStatus.self, forKey: .status)
-            ack = try container.decode(Ack.self, forKey: .ack)
-            transactions = container.lenientList(CapturedRecord.self, forKey: .transactions)
-            withoutAmount = container.lenientList(CapturedWithoutAmount.self, forKey: .withoutAmount)
-            notWritten = container.lenientList(CapturedNotWritten.self, forKey: .notWritten)
-            repeated = (try? container.decodeIfPresent(Bool.self, forKey: .repeated)) ?? false
-        }
-
-        var reply: CaptureReply {
-            CaptureReply(
-                status: status,
-                title: ack.title,
-                summary: ack.summary,
-                records: transactions,
-                withoutAmount: withoutAmount,
-                notWritten: notWritten,
-                repeated: repeated
-            )
-        }
+/// `data` of a successful `POST /api/quick-capture`, `/payment` or `/record` — `QuickCaptureResult` of
+/// docs/api/openapi.yaml (#785); ApiExamplesTests decodes the shared examples with it.
+struct CaptureAnswer: Decodable {
+    struct Ack: Decodable {
+        let title: String
+        let summary: String
     }
 
-    let success: Bool
-    let data: Payload
+    let status: CaptureStatus
+    let ack: Ack
+    let transactions: [CapturedRecord]
+    let withoutAmount: [CapturedWithoutAmount]
+    let notWritten: [CapturedNotWritten]
+    let repeated: Bool
+
+    private enum CodingKeys: String, CodingKey {
+        case status
+        case ack
+        case transactions
+        case withoutAmount
+        case notWritten
+        case repeated
+    }
+
+    // The status and the ack make it Kapelka's answer; what was written is read as far as this build can
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        status = try container.decode(CaptureStatus.self, forKey: .status)
+        ack = try container.decode(Ack.self, forKey: .ack)
+        transactions = container.lenientList(CapturedRecord.self, forKey: .transactions)
+        withoutAmount = container.lenientList(CapturedWithoutAmount.self, forKey: .withoutAmount)
+        notWritten = container.lenientList(CapturedNotWritten.self, forKey: .notWritten)
+        repeated = (try? container.decodeIfPresent(Bool.self, forKey: .repeated)) ?? false
+    }
+
+    var reply: CaptureReply {
+        CaptureReply(
+            status: status,
+            title: ack.title,
+            summary: ack.summary,
+            records: transactions,
+            withoutAmount: withoutAmount,
+            notWritten: notWritten,
+            repeated: repeated
+        )
+    }
 }
+

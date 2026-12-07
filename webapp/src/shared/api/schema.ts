@@ -1343,7 +1343,7 @@ export interface components {
         SyncRecord: {
             accountId?: string;
             amount: number;
-            amountMinor?: number;
+            amountMinor: number;
             category: string;
             categoryColor?: string;
             categoryId?: string;

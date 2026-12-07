@@ -1295,7 +1295,7 @@ components:
       description: Запись копии iOS — как в истории, без исходного текста и разбора.
       type: object
       additionalProperties: false
-      required: [id, date, category, description, amount, type, userId, deletedAt, clientId, updatedAt, seq]
+      required: [id, date, category, description, amount, amountMinor, type, userId, deletedAt, clientId, updatedAt, seq]
       properties:
         id: { type: string }
         date: { type: string }

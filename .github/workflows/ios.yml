@@ -10,6 +10,10 @@ on:
     paths:
       - 'ios/**'
       - '.github/workflows/ios.yml'
+      # Shared with the app's tests: the API schema's examples (#785) and the money cases of sync (#482)
+      - 'docs/api/**'
+      - 'tests/fixtures/api/**'
+      - 'tests/fixtures/sync/**'
   workflow_dispatch:
 
 # A new push to the same PR cancels the run still going
