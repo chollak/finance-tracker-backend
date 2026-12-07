@@ -97,10 +97,8 @@ webapp/
 
 The project follows a Feature-Sliced Design style layout. The components of «Пастель» live in `src/shared/ui/pastel/`
 and every screen is built of them (#290); there is no separate design-system package. Outside `pastel/`,
-`src/shared/ui/` keeps the error boundary and five shadcn primitives (`badge`, `button`, `card`, `progress`,
-`skeleton`). They, `sonner`, `@radix-ui/react-slot` and `@radix-ui/react-progress` serve only the limit and
-subscription widgets (`widgets/usage-limits`, `entities/subscription/ui`, `features/limit-warning`), which no screen
-shows; they stay until the decision on #319.
+`src/shared/ui/` keeps only the error boundary. The old limit and subscription widgets and their shadcn primitives were
+removed after #319 (limits are off, the bot sells nothing); if limits come back, their screens are drawn in «Пастели».
 
 Every page loads its own code (#291): the router's lazy imports go through `src/app/router/pageLoaders.ts`, one `import('@/pages/<page>')` per page module, and there is no `src/pages/index.ts` barrel — one import of a barrel of all the pages would put every screen into a single chunk, and Home would download all of them. The build names these chunks `page-<page>-*.js`; the screens of one page module (analytics, the accounts, voice and receipts offline) share its chunk.
 

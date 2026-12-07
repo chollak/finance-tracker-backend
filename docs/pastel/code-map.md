@@ -93,10 +93,9 @@ webapp, проверка шрифтов и токенов, dependency-cruiser.
 React 19, Vite 7 с `vite-plugin-pwa`, Tailwind 4 (`@theme inline` в `app/styles/globals.css`, токены «Пастели» —
 сгенерированный `pastel-tokens.css`), компоненты «Пастели» в `shared/ui/pastel/` (шторка — Radix Dialog), TanStack
 Query, zustand, Dexie, React Router 7; ESLint входит в `verify` (#296). Библиотеки графиков, `motion`, React Hook Form
-и Zod нет (recharts убран в FT-121, motion — в #289, React Hook Form и Zod — в #290). Вне `pastel/` в `shared/ui` — `error-boundary` и пять
-примитивов shadcn (`badge`, `button`, `card`, `progress`, `skeleton`); они, `sonner`, `@radix-ui/react-slot` и
-`@radix-ui/react-progress` нужны только виджетам лимитов и подписки (`widgets/usage-limits`,
-`entities/subscription/ui`, `features/limit-warning`), которые ни один экран не показывает, — до решения по #319.
+и Zod нет (recharts убран в FT-121, motion — в #289, React Hook Form и Zod — в #290). Вне `pastel/` в `shared/ui` — только `error-boundary`.
+Виджеты лимитов и подписки, их примитивы shadcn, `sonner` и `@radix-ui/react-{slot,progress}` удалены после #319
+(лимиты выключены); если лимиты вернутся, их экраны рисуются в «Пастели».
 
 Feature-Sliced Design: `app`, `pages` (16), `widgets` (7), `features` (11), `entities` (10), `shared`. 444 файла, из
 них 136 — тесты Vitest: чистые функции, компоненты и экраны (jsdom). `entities/debt` — только ключи кэша `debtKeys`:

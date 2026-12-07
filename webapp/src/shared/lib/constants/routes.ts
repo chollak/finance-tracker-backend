@@ -202,9 +202,4 @@ export const API_ENDPOINTS = {
 
   // Quick Capture — one line of natural text → saved records (docs/QUICK_CAPTURE_API.md)
   QUICK_CAPTURE: '/quick-capture',
-
-  // Subscription
-  SUBSCRIPTION: {
-    STATUS: (userId: string) => `/subscription/${userId}`,
-  },
 } as const;

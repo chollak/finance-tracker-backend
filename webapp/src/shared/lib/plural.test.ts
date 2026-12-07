@@ -3,8 +3,6 @@ import {
   pluralRu,
   pluralWithCount,
   pluralDays,
-  pluralTransactions,
-  pluralVoiceInputs,
 } from './plural';
 
 const forms = ['бюджет', 'бюджета', 'бюджетов'] as const;
@@ -74,21 +72,6 @@ describe('pluralWithCount', () => {
 describe('domain helpers', () => {
   it.each([
     [pluralDays, ['день', 'дня', 'дней', 'дней', 'день', 'день']],
-    [
-      pluralTransactions,
-      ['транзакция', 'транзакции', 'транзакций', 'транзакций', 'транзакция', 'транзакция'],
-    ],
-    [
-      pluralVoiceInputs,
-      [
-        'голосовое сообщение',
-        'голосовых сообщения',
-        'голосовых сообщений',
-        'голосовых сообщений',
-        'голосовое сообщение',
-        'голосовое сообщение',
-      ],
-    ],
   ])('agrees for 1, 2, 5, 11, 21, 101', (helper, expected) => {
     expect([1, 2, 5, 11, 21, 101].map((n) => helper(n))).toEqual(expected);
   });

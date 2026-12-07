@@ -9,7 +9,6 @@ import { useUserStore } from '@/entities/user';
 import { accountKeys } from '@/entities/account';
 import { analyticsKeys } from '@/entities/analytics';
 import { auditKeys } from '@/entities/audit';
-import { subscriptionKeys } from '@/entities/subscription/api/keys';
 import type { CreateTransactionDTO, Transaction } from '@/shared/types';
 import type { QueuedRecordInput } from '../model/outbox';
 import { transactionKeys } from './keys';
@@ -37,7 +36,6 @@ const ON_SCREEN = {
   history: transactionKeys.history(USER, WHOLE_HISTORY),
   analytics: analyticsKeys.month(USER, undefined, 'expense'),
   audit: auditKeys.current(USER),
-  subscription: subscriptionKeys.status(USER),
 } satisfies Record<string, QueryKey>;
 
 const READ_ONCE = Object.fromEntries(Object.keys(ON_SCREEN).map((name) => [name, 1]));

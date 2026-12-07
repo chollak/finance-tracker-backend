@@ -3,7 +3,6 @@ import { apiClient, requestFailure } from '@/shared/api';
 import { API_ENDPOINTS } from '@/shared/lib/constants';
 import type { Transaction, CreateTransactionDTO } from '@/shared/types';
 import { transactionKeys } from './keys';
-import { subscriptionKeys } from '@/entities/subscription/api/keys';
 import { haptic } from '@/shared/lib/haptic';
 import { balanceReaderKeys } from './balanceReaders';
 import { createRecord, deleteRecord, restoreRecord } from './serverRecords';
@@ -142,6 +141,4 @@ export async function patchTransaction(
  */
 export function refreshAfterRecordsChanged(queryClient: QueryClient, userId: string): void {
   invalidateBalanceReaders(queryClient, userId);
-  // Usage limits count records (limits are off, decision Д3; their screens wait for #319)
-  queryClient.invalidateQueries({ queryKey: subscriptionKeys.status(userId) });
 }
