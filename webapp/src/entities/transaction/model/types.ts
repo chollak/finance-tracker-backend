@@ -23,6 +23,8 @@ export interface PeriodTotals {
   needsReview: { count: number; totalMinor: number };
   excludedMovementsMinor: number;
   usd: { present: boolean; missingRate: boolean; rateMinor: number | null };
+  /** Which sum has dollars converted at the rate inside: «≈» before it (Mini App audit 2026-12). Older servers omit it. */
+  usdConverted?: { income: boolean; expense: boolean };
 }
 
 /**
