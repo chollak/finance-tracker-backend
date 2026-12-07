@@ -58,6 +58,11 @@ struct HomeReview: Equatable, Sendable {
     /// «Проверить · 3».
     var title: String { "\(Self.title) · \(count)" }
 
+    /// «Проверить 3 записи»: the line of «Нужно внимание» (#815).
+    var line: String {
+        "\(Self.title) \(count) \(RussianPlural.form(count, one: "запись", few: "записи", many: "записей"))"
+    }
+
     static let title = "Проверить"
     static let hint = "Нажмите ✓ или смахните вправо — «Ок». Коснитесь записи, чтобы поправить."
     static let doneTitle = "Всё проверено"

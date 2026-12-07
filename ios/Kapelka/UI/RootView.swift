@@ -35,6 +35,14 @@ struct RootView: View {
         }
         .captureAccessory { accessory }
         .tint(.primary)
+        // «Сверка по выписке» over the tabs (#628): from the header of «Записи» (#815) and from a shared file
+        .fullScreenCover(isPresented: Binding(get: { statement != nil }, set: { if !$0 { statement = nil } })) {
+            if let statement {
+                StatementFlowView(flow: statement) {
+                    self.statement = nil
+                }
+            }
+        }
         .playsHaptics(of: model.services.feedback)
         .sheet(isPresented: $navigation.showsCapture, onDismiss: navigation.captureDismissed) {
             CaptureSheet(model: model, navigation: navigation)
@@ -108,7 +116,7 @@ struct RootView: View {
         )
     }
 
-    /// The shared files in «Сверка по выписке» over Home — the flow open already takes them as more files, one at «Готово»
+    /// The shared files in «Сверка по выписке» over the tabs — the flow open already takes them as more files, one at «Готово»
     /// gives way to a new one. Without the sign-in they wait: Home asks for it. The flow removes each copy once read;
     /// without a flow to read them they go at once, and a sign-in that never comes leaves them to the next launch's sweep.
     private func openSharedFiles() {
@@ -132,20 +140,11 @@ struct RootView: View {
             HomeView(
                 model: model,
                 home: tabs.home(model),
-                goals: tabs.goals(model),
                 openSettings: openSettings,
                 openRecords: { navigation.tab = .records },
                 openCapture: { navigation.openCapture(.look) },
-                openAnalytics: { navigation.openAnalytics($0) },
-                openStatement: model.services.statements == nil ? nil : { statement = model.makeStatementFlow() }
+                openAnalytics: { navigation.openAnalytics($0) }
             )
-            .fullScreenCover(isPresented: Binding(get: { statement != nil }, set: { if !$0 { statement = nil } })) {
-                if let statement {
-                    StatementFlowView(flow: statement) {
-                        self.statement = nil
-                    }
-                }
-            }
         } else {
             SignInTab(model: model, title: "Главная", openSettings: openSettings)
         }
@@ -175,7 +174,7 @@ struct RootView: View {
         let signedIn = model.auth.isSignedIn
         switch RecordsTab.content(isSignedIn: signedIn, hasCopy: !signedIn && model.records.hasCopy) {
         case .records:
-            RecordsView(list: model.records, openSettings: openSettings)
+            RecordsView(list: model.records, openSettings: openSettings, openStatement: openStatement)
         case .signedOutCopy:
             RecordsView(list: model.records, openSettings: openSettings, signIn: { showsSignIn = true })
                 .sheet(isPresented: $showsSignIn) {
@@ -184,6 +183,11 @@ struct RootView: View {
         case .signIn:
             SignInTab(model: model, openSettings: openSettings)
         }
+    }
+
+    /// «Сверка по выписке» from «Записи»; `nil` without the server's statements.
+    private var openStatement: (() -> Void)? {
+        model.services.statements == nil ? nil : { statement = model.makeStatementFlow() }
     }
 
     private func openSettings() {

@@ -72,21 +72,35 @@ struct HomeScreenshotTests {
         return input
     }
 
-    @Test("главная, светлая и тёмная, обычный и крупный шрифт; без связи; после первого запуска")
+    @Test("главная, светлая и тёмная, обычный и крупный шрифт; без связи; после первого запуска; план и «Нужно внимание»")
     func screens() async throws {
         let folder = try #require(Self.folder)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let variants: [(String, HomeInput)] = [
-            ("Home", Self.input()),
-            ("HomeQueued", Self.input(queued: 2)),
-            ("HomeFresh", Self.input(fresh: true)),
-            ("HomeReview", Self.input(queued: 1, review: true)),
+        var planned = Self.input(queued: 1, review: true)
+        planned.settings = .object(["defaultAccountId": .string("card"), "monthPlanMinor": .number(1_200_000_000)])
+        var attention = HomeSummary.make(planned, now: Self.now)
+        // «Скоро» from a fixture: two payments, a third left out
+        attention.soon = [
+            RegularSoon(id: "net", name: "Интернет", when: "Завтра", amount: "≈\u{00A0}150\u{00A0}000\u{00A0}сум",
+                        letter: "И", color: "sky"),
+            RegularSoon(id: "gym", name: "Спортзал", when: "Через 3 дня", amount: "≈\u{00A0}300\u{00A0}000\u{00A0}сум",
+                        letter: "С", color: "lilac"),
+            RegularSoon(id: "tv", name: "Netflix", when: "Через 6 дней", amount: "≈\u{00A0}10,99\u{00A0}USD",
+                        letter: "N", color: "rose"),
         ]
-        for (name, input) in variants {
-            let summary = HomeSummary.make(input, now: Self.now)
+        let variants: [(String, HomeSummary)] = [
+            ("Home", HomeSummary.make(Self.input(), now: Self.now)),
+            ("HomeQueued", HomeSummary.make(Self.input(queued: 2), now: Self.now)),
+            ("HomeFresh", HomeSummary.make(Self.input(fresh: true), now: Self.now)),
+            ("HomeReview", HomeSummary.make(Self.input(queued: 1, review: true), now: Self.now)),
+            // #815: the plan in the balance and «Нужно внимание» with all three kinds of lines
+            ("HomePlan", attention),
+        ]
+        for (name, summary) in variants {
             for style in [UIUserInterfaceStyle.light, .dark] {
                 let theme = style == .dark ? "Dark" : ""
-                try await shot(summary, style: style, type: .large, height: 844, to: folder.appending(path: "\(name)\(theme).png"))
+                try await shot(summary, style: style, type: .large, height: name == "HomePlan" ? 1_300 : 844,
+                               to: folder.appending(path: "\(name)\(theme).png"))
                 try await shot(summary, style: style, type: .accessibility2, height: 1_900,
                                to: folder.appending(path: "\(name)\(theme)Large.png"))
             }

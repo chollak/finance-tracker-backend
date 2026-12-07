@@ -203,9 +203,14 @@ struct HomeBalanceCard: View {
         }
     }
 
-    /// «Можно тратить сегодня 145 000 сум» with the plan's bar; a tap changes the plan.
+    /// «Потрачено 1 200 000 из 3 000 000 сум» over the plan's bar, and «Можно ещё 180 000 сум в день до 31 декабря»
+    /// (#815); a tap changes the plan.
     @ViewBuilder private func planLine(_ plan: MonthPlan) -> some View {
         let face = VStack(alignment: .leading, spacing: 8) {
+            Text(plan.spent)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(PastelColor.onPrimaryMuted.color)
+                .monospacedDigit()
             GeometryReader { geometry in
                 ZStack(alignment: .leading) {
                     Capsule().fill(PastelColor.heroTrack.color)
@@ -215,12 +220,11 @@ struct HomeBalanceCard: View {
             }
             .frame(height: 8)
             .accessibilityHidden(true)
-            (Text("\(plan.lead)\u{00A0}") + Text(plan.amount).fontWeight(.heavy).foregroundColor(PastelColor.onPrimary.color))
+            (Text("\(plan.lead)\u{00A0}") + Text(plan.amount).fontWeight(.heavy).foregroundColor(PastelColor.onPrimary.color)
+                + Text(plan.tail.map { " \($0)" } ?? ""))
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(PastelColor.onPrimaryMuted.color)
-            Text(plan.detail)
-                .font(.footnote.weight(.medium))
-                .foregroundStyle(PastelColor.onPrimaryMuted.color)
+                .monospacedDigit()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         if let openPlan {

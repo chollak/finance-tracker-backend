@@ -1,25 +1,25 @@
 import Foundation
 
-/// «Сколько можно тратить сегодня» (roadmap №7, 2026-12): the month's plan of expenses (`monthPlanMinor` of the
-/// settings) against what is spent, the regular payments still to come this month (#719) set aside, spread evenly over
-/// the days left — as Revolut's daily limit and Дзен-мани's «свободные деньги». Counted on Tashkent's calendar month.
+/// The month's plan on Home's balance card (roadmap №7, #815): «Потрачено 1 200 000 из 3 000 000 сум» with its bar,
+/// and «Можно ещё 180 000 сум в день до 31 декабря» — what is left of the plan (`monthPlanMinor` of the settings)
+/// spread evenly over the days left, today included. Counted on Tashkent's calendar month.
 struct MonthPlan: Equatable, Sendable {
     enum State: Equatable, Sendable {
-        /// «Можно тратить сегодня 145 000 сум».
-        case today
-        /// Today over its share; the month still holds.
-        case todayOver
+        /// «Можно ещё 180 000 сум в день до 31 декабря».
+        case within
         /// The month's expenses passed the plan.
         case monthOver
     }
 
     let state: State
-    /// «Можно тратить сегодня», «Сегодня сверх плана на», «План месяца превышен на».
+    /// «Потрачено 1 200 000 из 3 000 000 сум».
+    let spent: String
+    /// «Можно ещё», «План превышен на».
     let lead: String
-    /// «145 000 сум».
+    /// «180 000 сум».
     let amount: String
-    /// «Потрачено 47% плана · до конца месяца 12 дней»; with regular payments ahead — «…, впереди регулярные 450 000 сум».
-    let detail: String
+    /// «в день до 31 декабря»; over the plan — none.
+    let tail: String?
     /// The share of the plan spent, 0…100.
     let bar: Int
 
@@ -30,29 +30,27 @@ struct MonthPlan: Equatable, Sendable {
         return Int(value)
     }
 
-    /// `spentMinor` — the month's expenses in сум, today's in it; `upcomingMinor` — regular payments in сум expected
-    /// after today and before the month ends; `daysLeft` — today included.
-    static func make(planMinor: Int, spentMinor: Int, spentTodayMinor: Int, upcomingMinor: Int, daysLeft: Int) -> MonthPlan {
-        let days = max(1, daysLeft)
+    /// `spentMinor` — the month's expenses in сум, today's in it; `daysLeft` — today included; `lastDay` — «31 декабря».
+    static func make(planMinor: Int, spentMinor: Int, daysLeft: Int, lastDay: String) -> MonthPlan {
         let bar = min(100, max(0, Int((Double(spentMinor) * 100 / Double(planMinor)).rounded())))
-        var detail = "Потрачено \(bar)% плана · до конца месяца \(days) \(RussianPlural.form(days, one: "день", few: "дня", many: "дней"))"
-        if upcomingMinor > 0 {
-            detail += ", впереди регулярные \(money(upcomingMinor))"
-        }
+        let spent = "Потрачено \(MoneyText.bare(minor: spentMinor, currency: "UZS")) из \(money(planMinor))"
         if spentMinor > planMinor {
             return MonthPlan(
-                state: .monthOver, lead: "План месяца превышен на", amount: money(spentMinor - planMinor),
-                detail: detail, bar: 100
+                state: .monthOver, spent: spent, lead: "План превышен на", amount: money(spentMinor - planMinor),
+                tail: nil, bar: 100
             )
         }
-        // Today's share: what the month has left before today, the regular payments set aside, by the days left
-        let beforeToday = spentMinor - spentTodayMinor
-        let perDay = max(0, planMinor - beforeToday - upcomingMinor) / days
-        let left = perDay - spentTodayMinor
-        if left >= 0 {
-            return MonthPlan(state: .today, lead: "Можно тратить сегодня", amount: money(left), detail: detail, bar: bar)
-        }
-        return MonthPlan(state: .todayOver, lead: "Сегодня сверх плана на", amount: money(-left), detail: detail, bar: bar)
+        return MonthPlan(
+            state: .within, spent: spent, lead: "Можно ещё",
+            amount: money(perDayMinor(planMinor: planMinor, spentMinor: spentMinor, daysLeft: daysLeft)),
+            tail: "в день до \(lastDay)", bar: bar
+        )
+    }
+
+    /// What is left of the plan by the days left, today included: (план − потрачено) / дни, never under zero; a day at
+    /// least.
+    static func perDayMinor(planMinor: Int, spentMinor: Int, daysLeft: Int) -> Int {
+        max(0, planMinor - spentMinor) / max(1, daysLeft)
     }
 
     /// A suggestion for the plan: the average month of expenses of the last three whole months with any, rounded up
