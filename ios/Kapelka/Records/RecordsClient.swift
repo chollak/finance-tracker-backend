@@ -124,6 +124,23 @@ struct RecordsClient: Sendable {
         _ = try await call(.deleteMerchantRule(merchantKey), answer: DeletedRule.self)
     }
 
+    /// «Цели» (roadmap №10).
+    func savingsGoals() async throws(RecordsFailure) -> [SavingsGoal] {
+        try await call(.savingsGoals, answer: [SavingsGoal].self)
+    }
+
+    func addSavingsGoal(_ fields: SavingsGoalFields) async throws(RecordsFailure) -> SavingsGoal {
+        try await call(.addSavingsGoal(fields), answer: SavingsGoal.self)
+    }
+
+    func changeSavingsGoal(_ id: String, _ fields: SavingsGoalFields) async throws(RecordsFailure) -> SavingsGoal {
+        try await call(.changeSavingsGoal(id, fields), answer: SavingsGoal.self)
+    }
+
+    func deleteSavingsGoal(_ id: String) async throws(RecordsFailure) {
+        _ = try await call(.deleteSavingsGoal(id), answer: DeletedRule.self)
+    }
+
     /// «План месяца» (roadmap №7): `PATCH /api/settings` with `monthPlanMinor`; `nil` takes the plan away.
     func setMonthPlan(_ minor: Int?) async throws(RecordsFailure) {
         _ = try await call(.monthPlan(minor), answer: SettingsAnswer.self)
@@ -213,6 +230,10 @@ private enum Route {
     case merchantRules
     case putMerchantRule(merchant: String, categoryId: String)
     case deleteMerchantRule(String)
+    case savingsGoals
+    case addSavingsGoal(SavingsGoalFields)
+    case changeSavingsGoal(String, SavingsGoalFields)
+    case deleteSavingsGoal(String)
 
     /// For the log: never ids, amounts or names.
     var name: String {
@@ -226,6 +247,10 @@ private enum Route {
         case .merchantRules: "merchant rules"
         case .putMerchantRule: "put merchant rule"
         case .deleteMerchantRule: "delete merchant rule"
+        case .savingsGoals: "savings goals"
+        case .addSavingsGoal: "add savings goal"
+        case .changeSavingsGoal: "change savings goal"
+        case .deleteSavingsGoal: "delete savings goal"
         }
     }
 
@@ -277,6 +302,22 @@ private enum Route {
         case let .deleteMerchantRule(key):
             request = URLRequest(url: api.appending(path: "merchant-rules").appending(path: key))
             request.httpMethod = "DELETE"
+        case .savingsGoals:
+            request = URLRequest(url: api.appending(path: "savings-goals"))
+            request.httpMethod = "GET"
+        case let .addSavingsGoal(fields):
+            request = URLRequest(url: api.appending(path: "savings-goals"))
+            request.httpMethod = "POST"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = fields.body
+        case let .changeSavingsGoal(id, fields):
+            request = URLRequest(url: api.appending(path: "savings-goals").appending(path: id))
+            request.httpMethod = "PATCH"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = fields.body
+        case let .deleteSavingsGoal(id):
+            request = URLRequest(url: api.appending(path: "savings-goals").appending(path: id))
+            request.httpMethod = "DELETE"
         }
         request.timeoutInterval = RecordsClient.timeout
         request.setValue("application/json", forHTTPHeaderField: "Accept")
@@ -285,7 +326,7 @@ private enum Route {
     }
 }
 
-/// `DELETE /api/merchant-rules/:key` answers with the key: only that it came back.
+/// A `DELETE` answers with what went: only that it came back.
 private struct DeletedRule: Decodable {}
 
 /// The settings the PATCH answers with: only that they came back.
