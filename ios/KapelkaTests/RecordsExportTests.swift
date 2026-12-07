@@ -50,9 +50,9 @@ struct RecordsExportTests {
     @Test("401 — сессия забыта, нужно войти")
     func signedOut() async throws {
         let ended = EndedSessions()
-        let client = Self.client(FakeTransport([.http(401, body: #"{"success":false}"#)]), signedOut: { await ended.add($0) })
+        let client = Self.client(FakeTransport([.http(401, body: #"{"success":false}"#)]), signedOut: { ended.add($0) })
         await #expect(throws: ExportFailure.signedOut) { try await client.download() }
-        #expect(await ended.values == [TestSettings.session])
+        #expect(ended.value == [TestSettings.session])
     }
 
     @Test("500 и 429 — попробовать позже; без адреса — ничего не уходит")
@@ -77,14 +77,5 @@ struct RecordsExportTests {
         #expect(RecordsExportClient.fileName(#"attachment; filename="../../etc/x.csv""#) == "kapelka.csv")
         #expect(RecordsExportClient.fileName(#"attachment; filename="x.exe""#) == "kapelka.csv")
         #expect(RecordsExportClient.fileName(nil) == "kapelka.csv")
-    }
-}
-
-/// The sessions the client reported as ended.
-private actor EndedSessions {
-    private(set) var values: [String] = []
-
-    func add(_ session: String) {
-        values.append(session)
     }
 }
