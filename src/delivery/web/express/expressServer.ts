@@ -6,6 +6,7 @@ import { SubscriptionModule } from '../../../modules/subscription/subscriptionMo
 import { QuickCaptureModule } from '../../../modules/quickCapture/quickCaptureModule';
 import { createTransactionRouter } from '../../../modules/transaction/presentation/controllers/transactionController';
 import { createAnalyticsRoutes } from '../../../modules/transaction/presentation/controllers/analyticsController';
+import { createRegularPaymentsRoutes } from '../../../modules/transaction/presentation/controllers/regularPaymentsController';
 import { createAskRoutes } from '../../../modules/transaction/presentation/controllers/askController';
 import { createQuickCaptureRouter } from '../../../modules/quickCapture/presentation/controllers/quickCaptureController';
 import { createSettingsRoutes } from '../../../modules/user/presentation/controllers/settingsController';
@@ -192,6 +193,8 @@ export function buildServer(
     if (askKapelka) {
       router.use('/ask', createAskRoutes(askKapelka, userModule));
     }
+    // «Скоро» on Home of the Mini App (#789): the regular payments of the next days
+    router.use('/regular-payments', createRegularPaymentsRoutes(transactionModule.getSoonPaymentsUseCase(), userModule));
   }
 
   // A bank statement as operations (#624), the file up to 5 MB on this route only; what was accepted of it written (#626)

@@ -13,6 +13,7 @@ import { AccountResolver } from './domain/accountResolver';
 import { CategoryLessons } from './domain/categoryLessons';
 import { PeriodTotalsService, UsdRateSource } from './application/periodTotalsService';
 import { AskKapelkaUseCase, QuestionAnswerer } from './application/askKapelka';
+import { GetSoonPaymentsUseCase } from './application/getSoonPayments';
 import { Transaction } from './domain/transactionEntity';
 import { RepositoryFactory } from '../../shared/infrastructure/database/repositoryFactory';
 import { SubscriptionModule } from '../subscription/subscriptionModule';
@@ -130,6 +131,11 @@ export class TransactionModule {
   /** A question about the user's own money (roadmap №9). Needs the answerer. */
   getAskKapelkaUseCase(): AskKapelkaUseCase | undefined {
     return this.questionAnswerer ? new AskKapelkaUseCase(this.repository, this.periodTotals, this.questionAnswerer) : undefined;
+  }
+
+  /** «Скоро» on Home of the Mini App (#789): the regular payments of the next days. */
+  getSoonPaymentsUseCase(): GetSoonPaymentsUseCase {
+    return new GetSoonPaymentsUseCase(this.repository);
   }
 
   /** The frequent expenses for the quick chips over the composer (FT-114). */
