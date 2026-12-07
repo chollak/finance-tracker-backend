@@ -39,6 +39,7 @@ struct HomeView: View {
             if balanceChecks == nil {
                 balanceChecks = model.balanceAdjuster().map(BalanceChecks.init)
             }
+            model.records.reviewUndone = { await homeModel().reload() }
         }
         .recordsNoticeBar(model.records)
         .task { await homeModel().watch() }

@@ -41,19 +41,35 @@ struct RecordsNotice: Equatable, Identifiable, Sendable {
         var label: String { "Записано: \(line)" }
     }
 
+    /// «Ок» of «Проверить» (UI/UX audit 2026-12): «Проверено» with «Отменить» — a row taken off by a stray swipe comes
+    /// back. «Ок» after «Ок» within the bar's time joins it: «Проверено 3», one «Отменить» for all.
+    struct Confirmed: Equatable, Sendable {
+        struct Item: Equatable, Sendable {
+            let id: String
+            /// It had «!»: «Отменить» puts it back; otherwise it was a new payment, only looked at on this phone.
+            let wasFlagged: Bool
+        }
+
+        let items: [Item]
+        var isUndoing = false
+
+        var label: String { items.count > 1 ? "Проверено \(items.count)" : "Проверено" }
+    }
+
     /// New for each bar: the 5 s of one bar do not end the next.
     let id: Int
     let undo: Undo?
     /// What went wrong with an edit; over «Удалено · Вернуть» when there is both.
     let message: String?
     var written: Written? = nil
+    var confirmed: Confirmed? = nil
 
     /// The records «Вернуть» brings back; none when the bar does not offer it.
     var restorable: [String] { undo?.ids ?? [] }
 
     /// The whole bar in one line: what VoiceOver says.
     var text: String {
-        [message, written?.label, undo?.label].compactMap { $0 }.joined(separator: ". ")
+        [message, written?.label, confirmed?.label, undo?.label].compactMap { $0 }.joined(separator: ". ")
     }
 }
 
@@ -99,6 +115,22 @@ final class RecordsNoticeBar {
         put(undo: nil, message: nil, written: written)
     }
 
+    /// «Ок» in «Проверить»: «Проверено · Отменить»; joins the «Проверено» the bar shows already.
+    func offerConfirmed(_ item: RecordsNotice.Confirmed.Item) {
+        var items = notice?.confirmed.flatMap { $0.isUndoing ? nil : $0.items } ?? []
+        items.removeAll { $0.id == item.id }
+        items.append(item)
+        put(undo: nil, message: nil, confirmed: RecordsNotice.Confirmed(items: items))
+    }
+
+    /// `false` when the bar offers no «Проверено» or its «Отменить» is on its way already.
+    func startUndoingConfirmed() -> RecordsNotice.Confirmed? {
+        guard var confirmed = notice?.confirmed, !confirmed.isUndoing else { return nil }
+        confirmed.isUndoing = true
+        put(undo: nil, message: nil, confirmed: confirmed)
+        return confirmed
+    }
+
     /// `false` when the bar does not offer this write or its «Отменить» is on its way already.
     func startUndoingWrite(_ clientId: UUID) -> Bool {
         guard var written = notice?.written, written.clientId == clientId, !written.isUndoing else { return false }
@@ -136,18 +168,22 @@ final class RecordsNoticeBar {
         notice = nil
     }
 
-    private func put(undo: RecordsNotice.Undo?, message: String?, written: RecordsNotice.Written? = nil) {
-        guard undo != nil || message != nil || written != nil else {
+    private func put(
+        undo: RecordsNotice.Undo?, message: String?, written: RecordsNotice.Written? = nil,
+        confirmed: RecordsNotice.Confirmed? = nil
+    ) {
+        guard undo != nil || message != nil || written != nil || confirmed != nil else {
             notice = nil
             return
         }
         shownCount += 1
-        let shownNow = RecordsNotice(id: shownCount, undo: undo, message: message, written: written)
+        let shownNow = RecordsNotice(id: shownCount, undo: undo, message: message, written: written, confirmed: confirmed)
         notice = shownNow
         Task { [wait] in
             await wait(Self.time)
             // A newer bar keeps its own 5 s; «Вернуть» or «Отменить» on its way waits for the answer
             guard notice?.id == shownNow.id, shownNow.undo?.isRestoring != true, shownNow.written?.isUndoing != true,
+                  shownNow.confirmed?.isUndoing != true,
                   !keepsOpen() else { return }
             notice = nil
         }

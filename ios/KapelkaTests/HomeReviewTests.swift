@@ -175,6 +175,25 @@ struct HomeReviewTests {
         #expect(await harness.queue.state().operations.count == 1)
     }
 
+    @Test("«Ок» — «Проверено · Отменить»; два «Ок» подряд — «Проверено 2»; «Отменить» возвращает обе строки (аудит UI/UX)")
+    func undoConfirm() async throws {
+        let (harness, list, home, _) = try await seeded()
+        defer { withExtendedLifetime(harness) {} }
+        list.reviewUndone = { await home.reload() }
+
+        await home.confirmReview("rec-unsure", by: list.confirmReview)
+        #expect(list.notice?.confirmed?.label == "Проверено")
+        await home.confirmReview("rec-pay", by: list.confirmReview)
+        #expect(list.notice?.confirmed?.label == "Проверено 2")
+        #expect(review(home)?.isEmpty == true)
+
+        await list.undoConfirmed()
+
+        #expect(list.notice == nil)
+        #expect(list.record(id: "rec-unsure")?.needsReview == true)
+        #expect(review(home)?.days.flatMap(\.rows).map(\.id).sorted() == ["rec-pay", "rec-unsure"])
+    }
+
     @Test("правка оплаты в «Записях» убирает её из «Проверить»")
     func editMarksSeen() async throws {
         let (harness, list, home, _) = try await seeded()

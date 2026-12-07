@@ -22,7 +22,8 @@ private struct RecordsNoticeBarModifier: ViewModifier {
                         notice: notice,
                         restore: { Task { await list.restoreDeleted() } },
                         dismiss: list.dismissNotice,
-                        undoWrite: { Task { await list.undoWritten() } }
+                        undoWrite: { Task { await list.undoWritten() } },
+                        undoConfirmed: { Task { await list.undoConfirmed() } }
                     )
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
@@ -42,6 +43,8 @@ struct RecordsNoticeView: View {
     let dismiss: () -> Void
     /// «Отменить» of a quick chip (#655).
     var undoWrite: () -> Void = {}
+    /// «Отменить» of «Ок» in «Проверить».
+    var undoConfirmed: () -> Void = {}
 
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -53,6 +56,9 @@ struct RecordsNoticeView: View {
             }
             if let written = notice.written {
                 actionRow(written.label, button: "Отменить", busy: written.isUndoing, action: undoWrite)
+            }
+            if let confirmed = notice.confirmed {
+                actionRow(confirmed.label, button: "Отменить", busy: confirmed.isUndoing, action: undoConfirmed)
             }
             if let undo = notice.undo {
                 actionRow(undo.label, button: "Вернуть", busy: undo.isRestoring, action: restore)

@@ -44,7 +44,7 @@ struct HomeReview: Equatable, Sendable {
     var title: String { "\(Self.title) · \(count)" }
 
     static let title = "Проверить"
-    static let hint = "Смахните вправо — «Ок». Коснитесь, чтобы поправить."
+    static let hint = "Нажмите ✓ или смахните вправо — «Ок». Коснитесь записи, чтобы поправить."
     static let doneTitle = "Всё проверено"
     static let doneText = "Здесь появятся новые оплаты Apple Pay и записи под вопросом"
 
