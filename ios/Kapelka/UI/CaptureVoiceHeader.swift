@@ -59,7 +59,9 @@ struct CaptureVoiceHeader: View {
         }
     }
 
-    static let prompt = "Нажмите на микрофон и скажите: «кофе 25 тысяч»"
+    // For the field and the microphone both: the sheet opens with the keyboard, the microphone is beside it (UI/UX
+    // audit 2026-12)
+    static let prompt = "Напишите или скажите: «кофе 25 тысяч»"
     static let typedPrompt = "Напишите в поле ниже: «кофе 25 тысяч»"
     private static let prompts: Set<String> = [prompt, typedPrompt]
 

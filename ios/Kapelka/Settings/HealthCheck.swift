@@ -184,7 +184,7 @@ private extension TokenCheck {
     var text: String {
         switch self {
         case .accepted: "Сервер доступен, токен принят"
-        case .refused: "Сервер не принял токен"
+        case .refused: "Сервер не принял токен — скопируйте его заново, без пробелов и русских букв"
         case .notSetUp: "На сервере не задан токен — задайте его и перезапустите Kapelka"
         case .unknown: "Сервер доступен, токен не проверен — попробуйте позже"
         case .missing: "Сервер доступен — вставьте токен"

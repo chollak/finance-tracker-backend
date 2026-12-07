@@ -364,7 +364,7 @@ enum SettingsMessage {
         case .badAddress: badAddress
         case .badToken: "Токен — латиница и цифры, без пробелов"
         case .noToken: "Вставьте токен"
-        case let .keychain(status): "Keychain не сохранил токен (код \(status))"
+        case let .keychain(status): "Не получилось сохранить токен на телефоне. Перезапустите Kapelka и попробуйте снова (код \(status))"
         case let .accountTooLong(card): "Счёт для «\(card)» длиннее \(CardAccountStore.accountLimit) символов"
         }
     }

@@ -21,7 +21,7 @@ struct PhoneSetupView: View {
             } header: {
                 Text("Адрес сервера")
             } footer: {
-                Text("Адрес ПК в tailnet, как у Mini App.")
+                Text("Тот же адрес, что открывает Mini App, — с https://.")
             }
             .pastelCard()
 

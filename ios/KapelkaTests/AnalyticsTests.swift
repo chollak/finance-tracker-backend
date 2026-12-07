@@ -135,7 +135,7 @@ struct AnalyticsTests {
         }
         #expect(first.label == "Расходы · август")
         #expect(first.compare == "Первый месяц учёта — сравнивать пока не с чем")
-        #expect(first.insight == "Больше всего — продукты: 86% расходов")
+        #expect(first.insight == "Больше всего — «Продукты»: 86% расходов")
         #expect(august.stepper.canGoBack == false)
     }
 

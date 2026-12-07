@@ -75,7 +75,7 @@ struct HealthCheckTests {
         let (report, requests) = await Self.check(.http(200, body: Self.healthy), reply)
 
         #expect(report == .kapelka(botWorks: true, token: .refused))
-        #expect(report.text == "Сервер не принял токен")
+        #expect(report.text == "Сервер не принял токен — скопируйте его заново, без пробелов и русских букв")
         #expect(requests.count == 2)
     }
 

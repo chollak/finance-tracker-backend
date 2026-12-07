@@ -50,7 +50,8 @@ struct SignInView: View {
                 .accessibilityLabel(flow.screen == .signingIn ? "Вход подтверждён. Открываю Kapelka" : "Проверяю вход")
         case .start:
             header(
-                symbol: "rectangle.portrait.and.arrow.right",
+                // Not the door with an arrow: it read as «Выйти» (UI/UX audit 2026-12)
+                symbol: "person.crop.circle.badge.plus",
                 title: "Траты и доходы — голосом, текстом и фото чека",
                 text: "Kapelka живёт в Telegram. Войдите тем же аккаунтом — в приложении будут те же счета и записи, "
                     + "что в боте."
