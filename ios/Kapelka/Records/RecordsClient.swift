@@ -100,6 +100,11 @@ struct RecordsClient: Sendable {
         try await call(.changeCategory(id, change), answer: AddedCategory.self).copy
     }
 
+    /// «План месяца» (roadmap №7): `PATCH /api/settings` with `monthPlanMinor`; `nil` takes the plan away.
+    func setMonthPlan(_ minor: Int?) async throws(RecordsFailure) {
+        _ = try await call(.monthPlan(minor), answer: SettingsAnswer.self)
+    }
+
     private func call<Answer: Decodable>(
         _ route: Route,
         answer: Answer.Type
@@ -178,6 +183,7 @@ private enum Route {
     case accounts
     case addCategory(NewCategory)
     case changeCategory(String, CategoryChange)
+    case monthPlan(Int?)
 
     /// For the log: never ids, amounts or names.
     var name: String {
@@ -185,6 +191,7 @@ private enum Route {
         case .accounts: "accounts"
         case .addCategory: "add category"
         case .changeCategory: "change category"
+        case .monthPlan: "month plan"
         }
     }
 
@@ -208,6 +215,11 @@ private enum Route {
             request.httpMethod = "PATCH"
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = change.body
+        case let .monthPlan(minor):
+            request = URLRequest(url: api.appending(path: "settings"))
+            request.httpMethod = "PATCH"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = minor.map { Data(#"{"monthPlanMinor":\#($0)}"#.utf8) } ?? Data(#"{"monthPlanMinor":null}"#.utf8)
         }
         request.timeoutInterval = RecordsClient.timeout
         request.setValue("application/json", forHTTPHeaderField: "Accept")
@@ -215,6 +227,9 @@ private enum Route {
         return request
     }
 }
+
+/// The settings the PATCH answers with: only that they came back.
+private struct SettingsAnswer: Decodable {}
 
 private struct Envelope<Payload: Decodable>: Decodable {
     let success: Bool

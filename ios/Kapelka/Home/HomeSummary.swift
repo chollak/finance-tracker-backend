@@ -62,6 +62,8 @@ struct HomeSummary: Equatable, Sendable {
         /// The dollars are not in the total: no rate yet.
         let missingRateNote: String?
         let share: Share
+        /// «Можно тратить сегодня» (roadmap №7): with a plan of the month it stands in place of `share`.
+        var plan: MonthPlan? = nil
     }
 
     /// The one line under the balance (`spendShare` of the Mini App).
@@ -119,6 +121,10 @@ struct HomeSummary: Equatable, Sendable {
     var soon: [RegularSoon] = []
     /// Every regular payment found (#719): the reminders the day before are planned from them.
     var regular: [RegularPayment] = []
+    /// The plan of the month set, in minor units of сум; `nil` — none.
+    var planMinor: Int? = nil
+    /// What the plan's sheet suggests without a plan: the average month of the last three.
+    var planSuggestionMinor: Int? = nil
 
     static let recentLimit = 5
     static let firstRecordHint =
@@ -146,8 +152,21 @@ extension HomeSummary {
         let todayParts = tashkent.dateComponents([.year, .month, .day], from: now)
         let today = String(format: "%04d-%02d-%02d", todayParts.year ?? 0, todayParts.month ?? 0, todayParts.day ?? 0)
         let regular = RegularPayments.find(input.records, categories: input.categories, today: today)
+        let planMinor = MonthPlan.planMinor(input.settings)
+        var shown = card(balances, defaultAccountId: defaultAccountId(input.settings), totals: totals, month: month.month)
+        shown.plan = planMinor.map { plan in
+            let upcoming = regular
+                .filter { $0.currency == "UZS" && $0.nextDay > today && $0.nextDay <= month.to }
+                .reduce(0) { $0 + $1.amountMinor }
+            let daysLeft = (DayNumber.of(month.to) ?? 0) - (DayNumber.of(today) ?? 0) + 1
+            return MonthPlan.make(
+                planMinor: plan, spentMinor: totals.expenseMinor,
+                spentTodayMinor: book.month(MonthRange(from: today, to: today)).expenseMinor,
+                upcomingMinor: upcoming, daysLeft: daysLeft
+            )
+        }
         return HomeSummary(
-            card: card(balances, defaultAccountId: defaultAccountId(input.settings), totals: totals, month: month.month),
+            card: shown,
             income: Tile(label: "Доход за \(monthName)", value: number(totals.incomeMinor, sign: true, unit: true)),
             expense: Tile(label: "Расход за \(monthName)", value: number(-totals.expenseMinor, sign: true, unit: true)),
             monthNote: totals.missingRate ? "Доллары не вошли в итоги месяца: курса пока нет" : nil,
@@ -158,8 +177,22 @@ extension HomeSummary {
                 seen: input.reviewSeen ?? ReviewSeen(owner: "", since: 0, ids: []), now: now, calendar: tashkent
             ),
             soon: RegularSoon.make(regular, today: today),
-            regular: regular
+            regular: regular,
+            planMinor: planMinor,
+            planSuggestionMinor: planMinor == nil ? MonthPlan.suggestion(previousMonths(book, before: month)) : nil
         )
+    }
+
+    /// The totals of the three months before `month`, the nearest first.
+    private static func previousMonths(_ book: MoneyBook, before month: MonthRange) -> [MonthTotals] {
+        var ranges: [MonthRange] = []
+        var day = month.from
+        for _ in 0..<3 {
+            guard let number = DayNumber.of(day), let previous = MonthRange(containing: DayNumber.text(number - 1)) else { break }
+            ranges.append(previous)
+            day = previous.from
+        }
+        return ranges.map { book.month($0) }
     }
 
     /// Tashkent's calendar: the days of the server.

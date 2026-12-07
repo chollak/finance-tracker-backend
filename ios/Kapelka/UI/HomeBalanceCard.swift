@@ -11,17 +11,20 @@ struct HomeBalanceCard: View {
     var check: ((HomeSummary.AccountLine) -> Void)? = nil
     /// The accounts checked from Home: the adjustment each got, with «Вернуть».
     var checks: BalanceChecks? = nil
+    /// «План месяца» (roadmap №7): the line under the balance opens it; `nil` — the screenshots.
+    var openPlan: (() -> Void)? = nil
 
     @State private var expanded: Bool
 
     /// `expanded` — the accounts open from the start: the screenshots.
     init(
         card: HomeSummary.Card, check: ((HomeSummary.AccountLine) -> Void)? = nil, checks: BalanceChecks? = nil,
-        expanded: Bool = false
+        expanded: Bool = false, openPlan: (() -> Void)? = nil
     ) {
         self.card = card
         self.check = check
         self.checks = checks
+        self.openPlan = openPlan
         _expanded = State(initialValue: expanded)
     }
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -181,6 +184,56 @@ struct HomeBalanceCard: View {
     }
 
     @ViewBuilder private var share: some View {
+        if let plan = card.plan {
+            planLine(plan)
+        } else {
+            VStack(alignment: .leading, spacing: 10) {
+                shareOfIncome
+                if let openPlan {
+                    Button("Задать план месяца", action: openPlan)
+                        .font(.footnote.weight(.bold))
+                        .foregroundStyle(PastelColor.onPrimary.color)
+                        .padding(.horizontal, 16)
+                        .frame(minHeight: 44)
+                        .background(PastelColor.heroTrack.color, in: Capsule())
+                        .buttonStyle(.plain)
+                        .accessibilityHint("Сколько тратить в месяц — и сколько можно сегодня")
+                }
+            }
+        }
+    }
+
+    /// «Можно тратить сегодня 145 000 сум» with the plan's bar; a tap changes the plan.
+    @ViewBuilder private func planLine(_ plan: MonthPlan) -> some View {
+        let face = VStack(alignment: .leading, spacing: 8) {
+            GeometryReader { geometry in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(PastelColor.heroTrack.color)
+                    Capsule().fill(PastelColor.heroFill.color)
+                        .frame(width: geometry.size.width * CGFloat(plan.bar) / 100)
+                }
+            }
+            .frame(height: 8)
+            .accessibilityHidden(true)
+            (Text("\(plan.lead)\u{00A0}") + Text(plan.amount).fontWeight(.heavy).foregroundColor(PastelColor.onPrimary.color))
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(PastelColor.onPrimaryMuted.color)
+            Text(plan.detail)
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(PastelColor.onPrimaryMuted.color)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        if let openPlan {
+            Button(action: openPlan) { face.contentShape(Rectangle()) }
+                .buttonStyle(.plain)
+                .accessibilityElement(children: .combine)
+                .accessibilityHint("Изменить план месяца")
+        } else {
+            face.accessibilityElement(children: .combine)
+        }
+    }
+
+    @ViewBuilder private var shareOfIncome: some View {
         switch card.share {
         case let .hint(text):
             Text(text)

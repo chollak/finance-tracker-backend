@@ -44,7 +44,15 @@ export interface UserSettings {
    * shows сум whatever is chosen here, and comes back to dollars once a rate is known.
    */
   displayCurrency: DisplayCurrency;
+  /**
+   * The month's plan of expenses in minor units of сум (iOS «План месяца», roadmap №7, 2026-12): what «Можно тратить
+   * сегодня» counts from. Null — no plan; the card shows the share of income spent.
+   */
+  monthPlanMinor: number | null;
 }
+
+/** The largest plan accepted: 10 billion сум, as an amount of a record. */
+export const MONTH_PLAN_MAX_MINOR = 1_000_000_000_000;
 
 export function defaultUserSettings(userId: string): UserSettings {
   return {
@@ -62,6 +70,7 @@ export function defaultUserSettings(userId: string): UserSettings {
     receiptTipsSeen: 0,
     auditInviteSnoozedUntil: null,
     displayCurrency: 'UZS',
+    monthPlanMinor: null,
   };
 }
 

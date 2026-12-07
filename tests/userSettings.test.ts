@@ -29,6 +29,16 @@ describe('user settings (FT-098)', () => {
       expect(ok({ auditTime: '11:00' })).toBe(false);
     });
 
+    it('accepts a month plan of whole minor units, or null (roadmap №7)', () => {
+      expect(ok({ monthPlanMinor: 800_000_000 })).toBe(true);
+      expect(ok({ monthPlanMinor: null })).toBe(true);
+      expect(ok({ monthPlanMinor: 0 })).toBe(false);
+      expect(ok({ monthPlanMinor: -1 })).toBe(false);
+      expect(ok({ monthPlanMinor: 1.5 })).toBe(false);
+      expect(ok({ monthPlanMinor: '800000' })).toBe(false);
+      expect(ok({ monthPlanMinor: 1_000_000_000_001 })).toBe(false);
+    });
+
     it('checks flags, dates and counters', () => {
       expect(ok({ dailySummaryEnabled: false, auditEnabled: true, goalAlertsEnabled: false })).toBe(true);
       expect(ok({ dailySummaryEnabled: 'no' })).toBe(false);
@@ -103,8 +113,18 @@ describe('user settings (FT-098)', () => {
         receiptTipsSeen: 0,
         auditInviteSnoozedUntil: null,
         displayCurrency: 'UZS',
+        monthPlanMinor: null,
       });
       expect(await db.dataSource.query('SELECT * FROM user_settings')).toEqual([]);
+    });
+
+    it('keeps the month plan and clears it with null (roadmap №7)', async () => {
+      const set = await server.request('PATCH', '/api/settings', { devUser: 111, body: { monthPlanMinor: 800_000_000 } });
+      expect(set.status).toBe(200);
+      expect(set.body.data.monthPlanMinor).toBe(800_000_000);
+      expect((await server.request('GET', '/api/settings', { devUser: 111 })).body.data.monthPlanMinor).toBe(800_000_000);
+      const cleared = await server.request('PATCH', '/api/settings', { devUser: 111, body: { monthPlanMinor: null } });
+      expect(cleared.body.data.monthPlanMinor).toBeNull();
     });
 
     it('remembers the display currency of Home between launches (FT-137)', async () => {

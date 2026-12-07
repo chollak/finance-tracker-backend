@@ -32,7 +32,8 @@ struct HomeView: View {
             openAnalytics: openAnalytics,
             confirmReview: { id in await homeModel().confirmReview(id, by: model.records.confirmReview) },
             balanceChecks: balanceChecks,
-            unlinkedCards: model.cards.filter { $0.isUnlinked }.map(\.card)
+            unlinkedCards: model.cards.filter { $0.isUnlinked }.map(\.card),
+            setPlan: { minor in await model.setMonthPlan(minor)?.message }
         )
         .sheet(item: model.records.cardBinding(.home)) { RecordCardSheet(card: $0) }
         .onAppear {
@@ -76,8 +77,11 @@ struct HomeScreen: View {
     var balanceChecks: BalanceChecks?
     /// Wallet cards with no account (#715): named over «Проверить».
     var unlinkedCards: [String] = []
+    /// «План месяца» (roadmap №7): saved on the server, the answer is the problem to show; none in the screenshots.
+    var setPlan: ((Int?) async -> String?)?
 
     @State private var showsReview = false
+    @State private var showsPlan = false
     @State private var checking: BalanceCorrection?
 
     var body: some View {
@@ -126,7 +130,7 @@ struct HomeScreen: View {
             VStack(alignment: .leading, spacing: 12) {
                 HomeBalanceCard(card: summary.card, check: balanceChecks.map { checks in
                     { account in checking = checks.correction(for: account.target) }
-                }, checks: balanceChecks)
+                }, checks: balanceChecks, openPlan: setPlan == nil ? nil : { showsPlan = true })
                 HomeTiles(income: summary.income, expense: summary.expense, note: summary.monthNote, open: openAnalytics)
                 if !summary.review.isEmpty {
                     HomeReviewLine(review: summary.review) { showsReview = true }
@@ -138,6 +142,13 @@ struct HomeScreen: View {
                     HomeSoonCard(soon: summary.soon)
                 }
                 HomeRecent(days: summary.days, openRecords: openRecords, records: records)
+            }
+            .sheet(isPresented: $showsPlan) {
+                if let setPlan {
+                    MonthPlanSheet(
+                        currentMinor: summary.planMinor, suggestionMinor: summary.planSuggestionMinor, save: setPlan
+                    )
+                }
             }
             // Here, not on the card: the list stays open with «Всё проверено» after the last «Ок»
             .navigationDestination(isPresented: $showsReview) {
