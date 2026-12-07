@@ -88,7 +88,7 @@ struct AccountSection: View {
         confirmsDelete = false
         deleting = true
         Task {
-            do {
+            do throws(SignInFailure) {
                 try await auth.deleteMyData()
             } catch {
                 deleteFailure = DeleteMyDataDialog.failure(error)
