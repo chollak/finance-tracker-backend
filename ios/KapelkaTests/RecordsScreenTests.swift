@@ -90,7 +90,7 @@ struct RecordsScreenTests {
         #expect(first.name == "Продукты")
         #expect(first.caption == "Супермаркет · Карта")
         #expect(first.color == "peach")
-        #expect(first.amount == "\u{2212}186\u{00A0}400")
+        #expect(first.amount == "\u{2212}186\u{00A0}400\u{00A0}сум")
         let dollars = try #require(list.days[1].rows.first { $0.id == "r5" }?.line)
         #expect(dollars.amount == "+300,00\u{00A0}USD")
         #expect(dollars.isIncome)

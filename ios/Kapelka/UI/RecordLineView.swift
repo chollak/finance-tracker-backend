@@ -81,9 +81,7 @@ extension HomeSummary.Row {
             caption: caption,
             color: color,
             amount: amount,
-            // Сумы go without the unit on screen, another currency with its code; VoiceOver says the unit
-            spokenAmount: amount.last?.isLetter == true
-                ? amount : amount + MoneyText.nonBreakingSpace + MoneyText.unit("UZS"),
+            spokenAmount: amount,
             isIncome: isIncome,
             needsReview: needsReview
         )

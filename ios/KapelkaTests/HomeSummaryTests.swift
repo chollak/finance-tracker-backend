@@ -37,7 +37,7 @@ struct HomeSummaryTests {
         CopyFixtures.category(CopyFixtures.salary, seq: 2, name: "Зарплата", type: .income),
     ]
 
-    @Test("карточка: крупно — счёт по умолчанию, под ним «Всего на 2 счетах» и итог в сумах")
+    @Test("карточка: крупно — «Всего на 2 счетах» в сумах, под ним счёт по умолчанию с единицей")
     func card() {
         var input = HomeInput()
         input.accounts = [
@@ -50,14 +50,14 @@ struct HomeSummaryTests {
 
         let card = HomeSummary.make(input, now: Self.now).card
 
-        #expect(card.title == "Карта")
-        #expect(card.amount == "975\(Self.nbsp)000")
+        #expect(card.title == "Всего на 2 счетах")
+        #expect(card.amount == "1\(Self.nbsp)475\(Self.nbsp)000")
         #expect(card.unit == "сум")
-        #expect(card.total == HomeSummary.Line(label: "Всего на 2 счетах", value: "1\(Self.nbsp)475\(Self.nbsp)000"))
+        #expect(card.accountsLine == HomeSummary.Line(label: "Карта", value: "975\(Self.nbsp)000\(Self.nbsp)сум"))
         #expect(card.accounts.map(\.label) == ["Наличные", "Карта"])
         #expect(card.missingRateNote == nil)
-        // «Сверить остаток» from the card (#670): the account shown large and every row carry their balance
-        #expect(card.main?.target == BalanceTarget(id: "card", name: "Карта", currency: "UZS", balanceMinor: 97_500_000))
+        // «Сверить остаток» from the card (#670): the total large is not an account — every row carries its balance
+        #expect(card.main == nil)
         #expect(card.accounts.map(\.balanceMinor) == [50_000_000, 97_500_000])
         #expect(card.accounts.map(\.currency) == ["UZS", "UZS"])
         #expect(HomeSummary.balances(input).accounts.first { $0.id == "card" }?.balanceMinor == 97_500_000)
@@ -67,15 +67,32 @@ struct HomeSummaryTests {
     func oneAccountAndMissingRate() {
         var input = HomeInput()
         input.accounts = [Self.account("card", name: "Карта")]
-        #expect(HomeSummary.make(input, now: Self.now).card.total == nil)
+        let one = HomeSummary.make(input, now: Self.now).card
+        #expect(one.accountsLine == nil)
+        #expect(one.title == "Карта")
+        #expect(one.main?.target == BalanceTarget(id: "card", name: "Карта", currency: "UZS", balanceMinor: 0))
 
         input.accounts.append(Self.account("usd", name: "Доллары", currency: "USD", opening: 10_000))
         let card = HomeSummary.make(input, now: Self.now).card
-        #expect(card.total?.label == "Всего на 2 счетах")
+        #expect(card.title == "Всего на 2 счетах")
+        #expect(card.accountsLine?.label == "Карта")
         #expect(card.missingRateNote == "Доллары не вошли в итог: курса пока нет")
     }
 
-    @Test("плитки месяца — по Ташкенту: доход «+», расход «−», без единицы")
+    @Test("только долларовые счета без курса — крупно счёт, итог строкой под ним")
+    func onlyDollarsWithoutRate() {
+        var input = HomeInput()
+        input.accounts = [
+            Self.account("usd", name: "Доллары", currency: "USD", opening: 10_000),
+            Self.account("usd2", name: "Карта USD", currency: "USD", opening: 5_000),
+        ]
+        let card = HomeSummary.make(input, now: Self.now).card
+        #expect(card.title == "Доллары")
+        #expect(card.unit == "USD")
+        #expect(card.accountsLine?.label == "Всего на 2 счетах")
+    }
+
+    @Test("плитки месяца — по Ташкенту: доход «+», расход «−», с единицей")
     func tiles() {
         var input = HomeInput()
         input.accounts = [Self.account("card", name: "Карта")]
@@ -87,8 +104,8 @@ struct HomeSummaryTests {
 
         let summary = HomeSummary.make(input, now: Self.now)
 
-        #expect(summary.income == HomeSummary.Tile(label: "Доход за декабрь", value: "+1\(Self.nbsp)000\(Self.nbsp)000"))
-        #expect(summary.expense == HomeSummary.Tile(label: "Расход за декабрь", value: "\(Self.minus)25\(Self.nbsp)000"))
+        #expect(summary.income == HomeSummary.Tile(label: "Доход за декабрь", value: "+1\(Self.nbsp)000\(Self.nbsp)000\(Self.nbsp)сум"))
+        #expect(summary.expense == HomeSummary.Tile(label: "Расход за декабрь", value: "\(Self.minus)25\(Self.nbsp)000\(Self.nbsp)сум"))
         #expect(summary.card.share == .share(lead: "В декабре потрачено", percent: "3%", tail: "дохода", bar: 3))
     }
 
@@ -135,8 +152,8 @@ struct HomeSummaryTests {
         input.serverCursor = 7
         let summary = HomeSummary.make(input, now: Self.now)
         #expect(summary.card.amount == "\(Self.minus)20\(Self.nbsp)000")
-        #expect(summary.card.total?.value == "\(Self.minus)20\(Self.nbsp)000")
-        #expect(summary.expense.value == "\(Self.minus)20\(Self.nbsp)000")
+        #expect(summary.card.accountsLine?.value == "\(Self.minus)20\(Self.nbsp)000\(Self.nbsp)сум")
+        #expect(summary.expense.value == "\(Self.minus)20\(Self.nbsp)000\(Self.nbsp)сум")
     }
 
     @Test("последние записи: пять новых по дням, удалённых нет, имя и цвет категории")
@@ -161,7 +178,7 @@ struct HomeSummaryTests {
         #expect(salary.title == "Зарплата")
         #expect(salary.letter == "З")
         #expect(salary.color == "peach")
-        #expect(salary.amount == "+1\(Self.nbsp)000\(Self.nbsp)000")
+        #expect(salary.amount == "+1\(Self.nbsp)000\(Self.nbsp)000\(Self.nbsp)сум")
         #expect(salary.isIncome)
         #expect(days[0].rows[0].caption == "кофе")
     }

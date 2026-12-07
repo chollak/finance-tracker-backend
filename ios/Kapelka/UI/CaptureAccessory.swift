@@ -72,13 +72,15 @@ struct CaptureAccessoryField: View {
 }
 
 extension View {
-    /// The field over the tab bar: the bottom accessory on iOS 26, the tab bar minimised on scrolling down as in Music.
+    /// The field over the tab bar: the bottom accessory on iOS 26. The tab bar is never minimised (UI/UX audit 2026-12,
+    /// P1): minimised on scrolling down as in Music, it stayed a lone icon on every tab and «Записи» and «Аналитика»
+    /// went unfound.
     /// Before iOS 26 there is no accessory — each tab has the field at its bottom (`captureAccessoryBeforeIOS26`).
     @ViewBuilder
     func captureAccessory(@ViewBuilder _ accessory: () -> some View) -> some View {
         if #available(iOS 26.0, *) {
             tabViewBottomAccessory(content: accessory)
-                .tabBarMinimizeBehavior(.onScrollDown)
+                .tabBarMinimizeBehavior(.never)
         } else {
             self
         }

@@ -39,3 +39,22 @@ jobs:
       # The first iPhone of the runner, as on the Mac; the script makes a simulator of its own from it
       - name: Test
         run: ios/scripts/test.sh
+
+      # Screenshots of the screens the PR touches, to look at without a Mac: the suites `*ScreenshotTests` run only when
+      # asked (`KAPELKA_SCREENSHOTS`). Light and dark, 390 pt; the review downloads the artifact «screenshots».
+      - name: Screenshots
+        if: success()
+        run: |
+          mkdir -p "$RUNNER_TEMP/shots"
+          suites=$(cd ios/KapelkaTests && ls *ScreenshotTests.swift | sed 's/\.swift$//' | sed 's|^|-only-testing:KapelkaTests/|')
+          TEST_RUNNER_KAPELKA_SCREENSHOTS="$RUNNER_TEMP/shots" KAPELKA_SKIP_BUILD=1 ios/scripts/test.sh $suites || true
+          ls "$RUNNER_TEMP/shots" | wc -l
+
+      - name: Upload screenshots
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: ${{ runner.temp }}/shots
+          retention-days: 14
+          if-no-files-found: ignore

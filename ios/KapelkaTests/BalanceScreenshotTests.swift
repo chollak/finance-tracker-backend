@@ -120,10 +120,10 @@ private struct HomeCardChecked: View {
     private static let card: HomeSummary.Card = {
         let main = line("card", "Карта TBC", 318_000_000)
         return HomeSummary.Card(
-            title: "Карта TBC", amount: "3 180 000", unit: "сум",
-            total: HomeSummary.Line(label: "Всего на 3 счетах", value: "4 042 500"),
+            title: "Всего на 3 счетах", amount: "4 042 500", unit: "сум",
+            accountsLine: HomeSummary.Line(label: "Карта TBC", value: main.value),
             accounts: [main, line("cash", "Наличные", 74_000_000), line("usd", "Доллары", 9_500, "USD")],
-            main: main, missingRateNote: nil,
+            main: nil, missingRateNote: nil,
             share: .share(lead: "В декабре потрачено", percent: "47%", tail: "дохода", bar: 47)
         )
     }()
