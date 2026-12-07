@@ -93,6 +93,24 @@ export interface NotWrittenItem {
   toAccount?: string;
 }
 
+/**
+ * A transfer between two of the user's accounts that a phrase named (#763): made as a move, not a record — both
+ * balances change, «Всего» does not. «Отменить» deletes it by `id`.
+ */
+export interface CapturedTransfer {
+  /** The move's id. */
+  id: string;
+  /** The accounts by name: «Карта → Наличные». */
+  fromAccount: string;
+  toAccount: string;
+  amountMinor: number;
+  currency: 'UZS' | 'USD';
+  /** YYYY-MM-DD. */
+  date: string;
+  /** Made by an earlier send of the same capture (FT-106): nothing new was made. */
+  repeated?: boolean;
+}
+
 export interface ProcessedTransaction {
   text: string;
   transactions: DetectedTransaction[];
@@ -101,4 +119,6 @@ export interface ProcessedTransaction {
   withoutAmount?: ItemWithoutAmount[];
   /** Refused for what they say, so not written (#299); absent when there are none. */
   notWritten?: NotWrittenItem[];
+  /** Transfers between own accounts the phrase named (#763); absent when there are none. */
+  transfers?: CapturedTransfer[];
 }

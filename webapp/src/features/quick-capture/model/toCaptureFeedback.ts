@@ -35,7 +35,8 @@ export interface CaptureFeedback {
 export function toCaptureFeedback(result: QuickCaptureResult): CaptureFeedback {
   const savedTransactionCount = result.transactions.length;
   const savedDebtCount = result.debts.length;
-  const didPersist = savedTransactionCount > 0 || savedDebtCount > 0;
+  // A transfer between own accounts (#763) moved money: the balances are stale too
+  const didPersist = savedTransactionCount > 0 || savedDebtCount > 0 || (result.transfers?.length ?? 0) > 0;
 
   const tone: CaptureFeedbackTone =
     result.status === 'saved' ? 'success' : result.status === 'needs_review' ? 'warning' : 'info';

@@ -4,7 +4,9 @@ import {
   DetectedDebt,
   NotWrittenItem,
   NotWrittenReason,
+  CapturedTransfer,
 } from '../domain/processedTransaction';
+import { OwnTransfers } from '../domain/ownTransfers';
 import { AnalysisResult, ParsedDebt, ParsedTransaction } from '../domain/transcriptionService';
 import { CreateTransactionUseCase, PreparedRecord } from '../../transaction/application/createTransaction';
 import { CreateDebtUseCase } from '../../debt/application/createDebt';
@@ -196,7 +198,27 @@ interface ReadyWrite {
   detected: (id: string) => DetectedTransaction;
 }
 
-type PreparedWrite = ReadyWrite | { refused: NotWrittenItem };
+/** A transfer between own accounts the phrase named (#763): made by `OwnTransfers`, else refused as `refusal`. */
+interface TransferWrite {
+  transfer: {
+    fromAccountId: string;
+    toAccountId: string;
+    fromAccount: string;
+    toAccount: string;
+    amountMinor: number;
+    currency: 'UZS' | 'USD';
+    date: string;
+    note: string | null;
+    clientId?: string;
+    userId: string;
+  };
+  refusal: NotWrittenItem;
+}
+
+type PreparedWrite = ReadyWrite | TransferWrite | { refused: NotWrittenItem };
+
+/** What became of one record of a phrase: a transfer it named, too (#763). */
+type PhraseOutcome = RecordOutcome | { transferred: CapturedTransfer };
 
 /** Who writes and where from: the same for every record of a phrase. */
 interface WriteContext {
@@ -231,6 +253,8 @@ export interface RecordWrite extends WriteContext {
   itemCount: number;
   /** This record's own id, as is. */
   clientId?: string;
+  /** A transfer between own accounts the phrase names is made (#763), not refused; only a parsed phrase makes one. */
+  makesTransfers?: boolean;
 }
 
 export class ParsedRecordWriter {
@@ -238,7 +262,9 @@ export class ParsedRecordWriter {
     private createTransactionUseCase: CreateTransactionUseCase,
     // Debt parsing is off (decision Д2): the parser no longer reports debts, so this stays unused
     // until the debt module is removed.
-    private createDebtUseCase?: CreateDebtUseCase
+    private createDebtUseCase?: CreateDebtUseCase,
+    /** Makes a transfer a phrase names (#763); without it such a phrase is refused with both account names. */
+    private ownTransfers?: OwnTransfers
   ) {}
 
   /**
@@ -285,12 +311,15 @@ export class ParsedRecordWriter {
         hints,
         itemCount,
         clientId: phrase.clientId ? itemClientId(phrase.clientId, index) : undefined,
+        makesTransfers: true,
       },
     })));
     const transactionResults: DetectedTransaction[] = [];
     const notWritten: NotWrittenItem[] = [];
+    const transfers: CapturedTransfer[] = [];
     for (const outcome of outcomes) {
       if ('refused' in outcome) notWritten.push(outcome.refused);
+      else if ('transferred' in outcome) transfers.push(outcome.transferred);
       else transactionResults.push(outcome.written);
     }
 
@@ -302,6 +331,7 @@ export class ParsedRecordWriter {
       debts: debtResults,
       ...(withoutAmount.length ? { withoutAmount } : {}),
       ...(notWritten.length ? { notWritten } : {}),
+      ...(transfers.length ? { transfers } : {}),
     };
   }
 
@@ -311,7 +341,9 @@ export class ParsedRecordWriter {
    * be dropped with a line in the log, and the answer was «не нашёл операцию».
    */
   async writeRecord(p: ParsedTransaction, write: RecordWrite): Promise<RecordOutcome> {
-    const [outcome] = await this.writeRecords([{ p, write }]);
+    const [outcome] = await this.writeRecords([{ p, write: { ...write, makesTransfers: false } }]);
+    // Without `makesTransfers` a transfer is refused, never made
+    if ('transferred' in outcome) throw new Error('A single record made a transfer');
     return outcome;
   }
 
@@ -321,7 +353,7 @@ export class ParsedRecordWriter {
    * nothing written, and so does a failure of the write. Any such failure is a `CaptureNotSavedError` (#299); a refusal
    * of a record for what it says is its outcome.
    */
-  private async writeRecords(items: Array<{ p: ParsedTransaction; write: RecordWrite }>): Promise<RecordOutcome[]> {
+  private async writeRecords(items: Array<{ p: ParsedTransaction; write: RecordWrite }>): Promise<PhraseOutcome[]> {
     const prepared: PreparedWrite[] = [];
     for (const { p, write } of items) {
       prepared.push(await this.prepareRecord(p, write));
@@ -340,13 +372,51 @@ export class ParsedRecordWriter {
     }
 
     const createdOf = new Map(toWrite.map((item, index) => [item, created!.data[index]]));
+    // A transfer is named by a phrase of one item (`prepareRecord`), so it is never written next to records
+    const transferred = new Map<TransferWrite, PhraseOutcome>();
+    for (const item of prepared) {
+      if ('transfer' in item) transferred.set(item, await this.makeTransfer(item, items[0].write.input));
+    }
     return prepared.map(item => {
       if ('refused' in item) return item;
+      if ('transfer' in item) return transferred.get(item)!;
       const repeat = item.record.repeat;
       if (repeat) return { written: item.detected(repeat.id!), repeated: true };
       const record = createdOf.get(item)!;
       return { written: item.detected(record.id), repeated: record.repeat !== undefined };
     });
+  }
+
+  /** The transfer made, or refused with both names when the accounts do not allow it; a failure to store is thrown. */
+  private async makeTransfer(item: TransferWrite, input: 'text' | 'voice'): Promise<PhraseOutcome> {
+    const { transfer } = item;
+    let made;
+    try {
+      made = await this.ownTransfers!.transfer({
+        userId: transfer.userId,
+        fromAccountId: transfer.fromAccountId,
+        toAccountId: transfer.toAccountId,
+        amountMinor: transfer.amountMinor,
+        date: transfer.date,
+        note: transfer.note,
+        ...(transfer.clientId ? { clientId: transfer.clientId } : {}),
+      });
+    } catch (error) {
+      logger.error(`Failed to make a transfer from ${input} input`, error as Error, { userId: transfer.userId });
+      throw new CaptureNotSavedError();
+    }
+    if ('refused' in made) return { refused: item.refusal };
+    return {
+      transferred: {
+        id: made.id,
+        fromAccount: transfer.fromAccount,
+        toAccount: transfer.toAccount,
+        amountMinor: transfer.amountMinor,
+        currency: transfer.currency,
+        date: transfer.date,
+        ...(made.repeated ? { repeated: true } : {}),
+      },
+    };
   }
 
   /**
@@ -360,7 +430,7 @@ export class ParsedRecordWriter {
     userId: string,
     currency: 'UZS' | 'USD',
     semanticType: TransactionSemanticType
-  ): Promise<{ transfer?: { fromAccount: string; toAccount: string }; from?: string }> {
+  ): Promise<{ transfer?: { fromAccountId: string; toAccountId: string; fromAccount: string; toAccount: string }; from?: string }> {
     const ends = movementEnds(text);
     const named = async (words: string | undefined, kind?: 'cash' | 'card') => {
       if (!words && !kind) return null;
@@ -378,7 +448,7 @@ export class ParsedRecordWriter {
     const to = await named(ends.to, semanticType === 'cash_withdrawal' ? 'cash' : undefined);
     const left = from ?? (to ? await this.createTransactionUseCase.resolveAccount({ userId, currency }) : null);
     if (to && left && left.id !== to.id && left.currency === to.currency) {
-      return { transfer: { fromAccount: left.name, toAccount: to.name } };
+      return { transfer: { fromAccountId: left.id, toAccountId: to.id, fromAccount: left.name, toAccount: to.name } };
     }
     return from ? { from: from.id } : {};
   }
@@ -430,7 +500,22 @@ export class ParsedRecordWriter {
         const movement = await this.ownMovement(text, userId, currency, semanticType);
         if (movement.transfer) {
           logger.info(`A ${write.input} input named a transfer between own accounts`, { semanticType, userId });
-          return { refused: { description: nameOf(p), reason: 'own_transfer', ...movement.transfer } };
+          const { fromAccountId, toAccountId, fromAccount, toAccount } = movement.transfer;
+          const refusal: NotWrittenItem = { description: nameOf(p), reason: 'own_transfer', fromAccount, toAccount };
+          const amountMinor = Math.round(money.amount * MINOR_PER_MAJOR);
+          if (!this.ownTransfers || !write.makesTransfers || amountMinor < 1 || amountMinor > MAX_RECORD_AMOUNT_MINOR) {
+            return { refused: refusal };
+          }
+          return {
+            transfer: {
+              userId, fromAccountId, toAccountId, fromAccount, toAccount, amountMinor, currency,
+              date: transaction.date,
+              // The transfer's note: what the parser named it, never the whole phrase
+              note: p.description?.trim().slice(0, 200) || null,
+              ...(write.clientId ? { clientId: write.clientId } : {}),
+            },
+            refusal,
+          };
         }
         if (movement.from) transaction.accountId = movement.from;
       }

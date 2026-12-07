@@ -1,10 +1,12 @@
 import { todayDateOnly } from '../../../shared/domain/dates/dateOnly';
-import { CaptureAck, CaptureAckAction, CapturedNotWritten, CapturedTransaction } from '../domain/quickCaptureTypes';
+import { CaptureAck, CaptureAckAction, CapturedNotWritten, CapturedTransaction, CapturedTransfer } from '../domain/quickCaptureTypes';
 
 export interface BuildCaptureAckOptions {
   debtsDetected?: number;
   /** Records refused for what they say (#299): the ack names each with the reason. */
   notWritten?: CapturedNotWritten[];
+  /** Transfers between own accounts the phrase made (#763): a line each. */
+  transfers?: CapturedTransfer[];
   /** ISO date (YYYY-MM-DD) used to render "Сегодня"; the user's today by default. Injectable so the formatter stays pure in tests. */
   today?: string;
 }
@@ -96,6 +98,12 @@ function notWrittenReason(item: CapturedNotWritten): string {
   }
 }
 
+/** «Карта → Наличные · 200 000 сум» (#763). */
+function transferLine(transfer: CapturedTransfer): string {
+  const usd = transfer.currency === 'USD';
+  return `${transfer.fromAccount} → ${transfer.toAccount} · ${formatAmount(transfer.amountMinor / 100, usd)} ${usd ? 'USD' : 'сум'}`;
+}
+
 /** «Машина — сумма больше 1 000 000 000»; after written records, «Машина — не записал: сумма больше …». */
 function notWrittenLine(item: CapturedNotWritten, afterWritten: boolean): string {
   return `${capitalize(item.description)} — ${afterWritten ? 'не записал: ' : ''}${notWrittenReason(item)}`;
@@ -122,6 +130,17 @@ export function buildCaptureAck(
   const debtsDetected = options.debtsDetected ?? 0;
   const today = options.today ?? todayDateOnly();
   const notWritten = options.notWritten ?? [];
+  const transfers = options.transfers ?? [];
+
+  // Only transfers (#763): moved between the accounts, nothing spent
+  if (transactions.length === 0 && debtsDetected === 0 && transfers.length > 0) {
+    return withNotWritten({
+      title: transfers.length === 1 ? 'Перевёл' : `Перевёл ${transfers.length}`,
+      summary: transfers.map(transferLine).join('\n'),
+      details: 'Между вашими счетами — не входит в расходы',
+      actions: [],
+    }, notWritten);
+  }
 
   if (transactions.length === 0) {
     // A debt was persisted even though no transaction was: do not report "nothing found".

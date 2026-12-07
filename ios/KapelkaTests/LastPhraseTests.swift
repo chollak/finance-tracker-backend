@@ -446,6 +446,15 @@ struct LastPhraseTests {
         #expect(shown.deletion == nil)
     }
 
+    @Test("перевод между своими счетами из фразы — строка ответа сервера, удалять нечего (#763)")
+    func transferFromPhrase() throws {
+        let reply = CaptureReply(status: .saved, title: "Перевёл", summary: "Карта → Наличные · 200 000 сум")
+        let shown = try #require(card(state([phrase("перевёл 200к с карты на наличные", .sent, attempts: 1, reply: reply)])))
+
+        #expect(texts(shown) == ["Записал: Карта → Наличные · 200 000 сум"])
+        #expect(shown.deletion == nil)
+    }
+
     @Test("каждая причина отказа — своими словами; без суммы и отказ вместе (#558)")
     func notWrittenReasons() throws {
         let reply = CaptureReply(

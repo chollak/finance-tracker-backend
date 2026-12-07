@@ -12,6 +12,7 @@ import { UserCategorySource } from '../domain/categoryPrompt';
 import { analysisContextFor, learnedWordsFor } from './captureSources';
 import { LearnedCategoryWords } from '../domain/categoryGuess';
 import { ParsedRecordWriter } from './writeParsedRecords';
+import { OwnTransfers } from '../domain/ownTransfers';
 import { AudioConversionError, HeardTextTooLongError, NoSpeechDetectedError } from '../domain/voiceErrors';
 import { MAX_CAPTURE_TEXT_LENGTH } from '../domain/captureTextLimit';
 import { todayDateOnly } from '../../../shared/domain/dates/dateOnly';
@@ -77,9 +78,11 @@ export class ProcessVoiceInputUseCase {
     createDebtUseCase?: CreateDebtUseCase,
     private categorySource?: UserCategorySource,
     /** Learned words, so a category a learned pattern gives is not called a guess (FT-138). */
-    private learnedWords?: LearnedCategoryWords
+    private learnedWords?: LearnedCategoryWords,
+    /** Makes a transfer between own accounts a phrase names (#763). */
+    ownTransfers?: OwnTransfers
   ) {
-    this.writer = new ParsedRecordWriter(createTransactionUseCase, createDebtUseCase);
+    this.writer = new ParsedRecordWriter(createTransactionUseCase, createDebtUseCase, ownTransfers);
   }
 
   async execute(input: VoiceInput, options: ProcessVoiceOptions = {}): Promise<ProcessedTransaction> {

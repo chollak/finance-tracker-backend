@@ -15,6 +15,7 @@ import { fromMinor } from '../../../../shared/domain/money/money';
 import { ExternalServiceError, StorageError } from '../../../../shared/domain/errors/AppError';
 import { DetectedDebt } from '../../../../modules/voiceProcessing/domain/processedTransaction';
 import { notWrittenText } from '../utils/notWrittenText';
+import { sendTransferMessages } from './transferHandlers';
 import { isChatClosed } from '../utils/chatClosed';
 import { COMMAND } from '../utils/command';
 import { SubscriptionModule } from '../../../../modules/subscription/subscriptionModule';
@@ -443,8 +444,14 @@ async function capturePhrase(ctx: BotContext, phrase: PhraseCapture): Promise<vo
       return;
     }
 
+    // A transfer between own accounts the phrase named (#763): its own message, with «Отменить»
+    await sendTransferMessages(ctx, result.transfers);
     const withoutAmount = result.withoutAmount ?? [];
     const notWritten = result.notWritten ?? [];
+    if (result.transfers?.length && result.transactions.length === 0 && result.debts.length === 0 && withoutAmount.length === 0) {
+      if (notWritten.length > 0) await ctx.reply(notWrittenText(notWritten));
+      return;
+    }
     if (result.transactions.length === 0 && result.debts.length === 0 && withoutAmount.length === 0) {
       // Nothing to write: say how to write it, with an example (FT-123) — or what was refused and why (#299)
       if (notWritten.length > 0) await ctx.reply(notWrittenText(notWritten));
@@ -612,9 +619,17 @@ export function createVoiceMessageHandler(userModule?: UserModule, subscriptionM
         return;
       }
 
+      // A transfer between own accounts it named (#763): its own message, with «Отменить»
+      await sendTransferMessages(ctx, result.transfers);
       const withoutAmount = result.withoutAmount ?? [];
       const notWritten = result.notWritten ?? [];
-      if (result.transactions.length === 0 && (!result.debts || result.debts.length === 0) && withoutAmount.length === 0) {
+      const nothingElse = result.transactions.length === 0 && (!result.debts || result.debts.length === 0) && withoutAmount.length === 0;
+      if (nothingElse && result.transfers?.length) {
+        if (notWritten.length > 0) await ctx.reply(notWrittenText(notWritten));
+        incrementUsage(subscriptionModule, userId, 'voice_inputs').catch(() => {});
+        return;
+      }
+      if (nothingElse) {
         // Heard, but nothing to write («привет»): the answer to a text of the same words, with an example
         // (FT-123, board «Бот · не понял, не расслышал»). «Не расслышал» is for a voice with no words in it.
         // Heard and read, but refused for what it says: what and why (#299)

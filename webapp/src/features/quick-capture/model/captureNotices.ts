@@ -1,8 +1,8 @@
 import { REQUEST_TIMEOUT_CODE } from '@/shared/api';
-import { AMOUNT_TOO_LARGE, NBSP } from '@/shared/lib/money';
+import { AMOUNT_TOO_LARGE, NBSP, formatMinor } from '@/shared/lib/money';
 import { insideTelegram } from '@/shared/lib/telegram';
 import { capitalized, namesTitle } from '@/shared/lib/text';
-import type { CapturedNotWritten } from './types';
+import type { CapturedNotWritten, CapturedTransfer } from './types';
 
 /**
  * The short notices of the composer and the review (FT-114), shown as an info toast (Toast.md: a title and
@@ -64,6 +64,19 @@ export function withoutAmountLine(names: readonly string[]): string | null {
 export function withoutAmountNotice(names: readonly string[]): CaptureNotice | null {
   const shown = names.map((name) => name.trim()).filter(Boolean);
   return shown.length > 0 ? { title: namesTitle('Без суммы, не записал: ', shown), detail: `Напишите ${WITH_AMOUNT}` } : null;
+}
+
+/**
+ * A transfer the phrase made (#763), as the transfer form says one (`transferForm.ts`): «Перевод записан», «Карта →
+ * Наличные · 200 000 сум»; a few — how many, and the first.
+ */
+export function transfersNotice(transfers: readonly CapturedTransfer[]): CaptureNotice | null {
+  const [first] = transfers;
+  if (!first) return null;
+  const line = `${first.fromAccount} → ${first.toAccount} · ${formatMinor(first.amountMinor, first.currency)}`;
+  return transfers.length === 1
+    ? { title: 'Перевод записан', detail: line }
+    : { title: `Переводов записано: ${transfers.length}`, detail: `${line}; ещё${NBSP}${transfers.length - 1}` };
 }
 
 /** Money moved between two of the user's accounts: a transfer, made on the accounts screen, not a record. */

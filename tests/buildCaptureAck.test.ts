@@ -207,4 +207,22 @@ describe('buildCaptureAck', () => {
         .toBe('Такси · 1 234,50 сум · Транспорт');
     });
   });
+
+  describe('a transfer between own accounts made from the phrase (#763)', () => {
+    const transfer = { id: 'm-1', fromAccount: 'Карта', toAccount: 'Наличные', amountMinor: 20000000, currency: 'UZS' as const, date: TODAY };
+
+    it('is «Перевёл» with both accounts and the amount, not «Не нашёл»', () => {
+      expect(buildCaptureAck([], { today: TODAY, transfers: [transfer] })).toEqual({
+        title: 'Перевёл',
+        summary: 'Карта → Наличные · 200 000 сум',
+        details: 'Между вашими счетами — не входит в расходы',
+        actions: [],
+      });
+    });
+
+    it('dollars show cents', () => {
+      expect(buildCaptureAck([], { today: TODAY, transfers: [{ ...transfer, currency: 'USD', amountMinor: 5000 }] }).summary)
+        .toBe('Карта → Наличные · 50,00 USD');
+    });
+  });
 });

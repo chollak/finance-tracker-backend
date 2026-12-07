@@ -53,7 +53,47 @@ export class CreateMoveUseCase {
     this.rates = rates;
   }
 
-  async execute(input: { userId: string; body: Body }): Promise<Result<AccountMove>> {
+  /**
+   * A transfer a phrase named (#763): made once per client id — a capture the queue sends again returns the transfer
+   * the first one made, deleted or not, so «Отменить» is not undone by a repeat. Checked as any transfer.
+   */
+  async transferOnce(input: {
+    userId: string;
+    fromAccountId: string;
+    toAccountId: string;
+    amountMinor: number;
+    date: string;
+    note: string | null;
+    clientId?: string;
+  }): Promise<Result<{ move: AccountMove; repeated: boolean }>> {
+    const { userId, clientId } = input;
+    const earlier = async () => (clientId ? this.moves.findByClientId(userId, clientId) : null);
+    try {
+      const found = await earlier();
+      if (found) return ResultHelper.success({ move: found, repeated: true });
+    } catch (error) {
+      logger.error('Failed to look up a transfer by client id', error as Error);
+      return ResultHelper.failure(new StorageError('Failed to record a move'));
+    }
+    const made = await this.execute({
+      userId,
+      clientId,
+      body: {
+        kind: 'transfer',
+        fromAccountId: input.fromAccountId,
+        toAccountId: input.toAccountId,
+        amountMinor: input.amountMinor,
+        date: input.date,
+        note: input.note,
+      },
+    });
+    if (made.success) return ResultHelper.success({ move: made.data, repeated: false });
+    // The same capture twice at once: the unique index let one in — that one is the answer
+    const raced = made.error instanceof StorageError ? await earlier().catch(() => null) : null;
+    return raced ? ResultHelper.success({ move: raced, repeated: true }) : made;
+  }
+
+  async execute(input: { userId: string; body: Body; clientId?: string }): Promise<Result<AccountMove>> {
     try {
       const { body, userId } = input;
       if (!isMoveKind(body.kind)) return fail(`kind must be one of: ${MOVE_KINDS.join(', ')}`, 'kind');
@@ -88,7 +128,10 @@ export class CreateMoveUseCase {
         }
       }
 
-      const base = { id: randomUUID(), userId, fromAccountId: from.data.id, toAccountId: to.data.id, date, note: note.data };
+      const base = {
+        id: randomUUID(), userId, fromAccountId: from.data.id, toAccountId: to.data.id, date, note: note.data,
+        ...(input.clientId ? { clientId: input.clientId } : {}),
+      };
       const sameCurrency = from.data.currency === to.data.currency;
 
       if (body.kind === 'transfer') {

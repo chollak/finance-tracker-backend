@@ -68,6 +68,8 @@ export function createModules() {
   const voiceModule = new VoiceProcessingModule(
     openAIService, transactionModule, debtModule, categoryModule.getCatalog(), transactionLearning, categoryModule.getMerchantRules()
   );
+  // «перевёл 200к с карты на наличные» moves money between the accounts (#763), not a record
+  voiceModule.setOwnTransfers(accountModule.ownTransfers());
 
   // Shared quick-capture boundary: wraps the existing text pipeline for API/Telegram/Mini App clients
   // A repeated clientId returns the records the first capture wrote (FT-106) and what it did not write (#440)

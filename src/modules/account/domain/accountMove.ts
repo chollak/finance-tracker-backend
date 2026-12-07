@@ -32,6 +32,8 @@ export interface AccountMove {
   cbuRateMinor: number | null;
   date: string;
   note: string | null;
+  /** The client's id of the capture that made it (#763); absent or null when made by hand. */
+  clientId?: string | null;
   createdAt: Date;
   deletedAt: Date | null;
 }

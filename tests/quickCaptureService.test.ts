@@ -175,6 +175,29 @@ describe('QuickCaptureService', () => {
     });
   });
 
+  describe('a transfer between own accounts (#763)', () => {
+    const transfer = { id: 'm-1', fromAccount: 'Карта', toAccount: 'Наличные', amountMinor: 20000000, currency: 'UZS' as const, date: '2026-12-07' };
+
+    it('is saved, with the transfer and its ack', async () => {
+      const useCase = processTextInputReturning(processed({ text: 'перевёл 200к с карты на наличные', transfers: [transfer] }));
+
+      const result = await new QuickCaptureService(useCase).capture({ text: 'перевёл 200к с карты на наличные', userId: 'user-1', clientId: 'c-1' });
+
+      expect(result.status).toBe('saved');
+      expect(result.transfers).toEqual([transfer]);
+      expect(result.ack.title).toBe('Перевёл');
+      expect(result.repeated).toBeUndefined();
+    });
+
+    it('found made by an earlier send: repeated', async () => {
+      const useCase = processTextInputReturning(processed({ text: 'перевёл', transfers: [{ ...transfer, repeated: true }] }));
+
+      const result = await new QuickCaptureService(useCase).capture({ text: 'перевёл 200к с карты на наличные', userId: 'user-1', clientId: 'c-1' });
+
+      expect(result.repeated).toBe(true);
+    });
+  });
+
   describe('no transaction', () => {
     it('returns no_transaction when nothing was parsed', async () => {
       const useCase = processTextInputReturning(processed({ text: 'привет' }));

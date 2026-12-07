@@ -35,9 +35,10 @@ vi.mock('@/entities/category', async (importOriginal) => {
 const ACCOUNTS: Account[] = [
   { id: 'card', name: 'Карта', kind: 'card', currency: 'UZS', openingBalanceMinor: 0, openingDate: '2026-10-01', isHidden: false, sortOrder: 10, balanceMinor: 0 },
 ];
+const moves = vi.hoisted(() => ({ deleteMove: vi.fn() }));
 vi.mock('@/entities/account', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/entities/account')>();
-  return { ...actual, useAccounts: () => ({ data: { accounts: ACCOUNTS } }) };
+  return { ...actual, useAccounts: () => ({ data: { accounts: ACCOUNTS } }), deleteMove: moves.deleteMove };
 });
 vi.mock('@/entities/settings', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/entities/settings')>();
@@ -166,6 +167,25 @@ describe('a phrase that made nothing', () => {
     expect(navigate).not.toHaveBeenCalled();
     expect(shownToast()).toMatchObject({ kind: 'info', title: 'Не понял, что записать', detail: 'Напишите, что и сколько: «такси 18к»' });
     expect(shownToast()?.undo).toBeUndefined();
+  });
+});
+
+describe('a transfer between own accounts the phrase made (#763)', () => {
+  it('says it like the transfer form, empties the field, opens nothing; «Отменить» deletes the move', async () => {
+    moves.deleteMove.mockReset().mockResolvedValue(undefined);
+    mutateAsync.mockResolvedValue({
+      ...result([], 'перевёл 200к с карты на наличные'),
+      status: 'saved',
+      transfers: [{ id: 'move-1', fromAccount: 'Карта', toAccount: 'Наличные', amountMinor: 20_000_000, currency: 'UZS', date: '2026-12-07' }],
+    });
+
+    expect(await mountSend().send('перевёл 200к с карты на наличные')).toBe('transferred');
+
+    expect(navigate).not.toHaveBeenCalled();
+    expect(useCaptureStore.getState()).toMatchObject({ draft: '', review: null });
+    expect(shownToast()).toMatchObject({ kind: 'saved', title: 'Перевод записан', detail: `Карта → Наличные · 200${NBSP}000${NBSP}сум` });
+    await useUndoToastStore.getState().undoVisible();
+    expect(moves.deleteMove).toHaveBeenCalledWith(expect.anything(), '900000001', 'move-1');
   });
 });
 

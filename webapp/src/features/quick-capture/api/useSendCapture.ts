@@ -1,7 +1,7 @@
 import { useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { useAccounts } from '@/entities/account';
+import { deleteMove, useAccounts } from '@/entities/account';
 import { useCategories } from '@/entities/category';
 import { useSettings } from '@/entities/settings';
 import { writeOnDevice } from '@/entities/transaction';
@@ -21,6 +21,7 @@ import {
   notWrittenNotice,
   sendFailedNotice,
   tooLargeOnDeviceNotice,
+  transfersNotice,
   withoutAmountNotice,
   type CaptureNotice,
 } from '../model/captureNotices';
@@ -36,11 +37,12 @@ function notify(notice: CaptureNotice, showMs?: number): void {
 }
 
 /**
- * How a send ended: the review opened, the records were written on the device, the text stayed in the field (nothing
+ * How a send ended: the review opened, the records were written on the device, a transfer between own accounts was
+ * made (#763), the text stayed in the field (nothing
  * understood, or a send that failed), the wait ran out (FT-146: the composer gives the field its focus back), or
  * nothing was sent at all.
  */
-export type SendOutcome = 'review' | 'on-device' | 'kept' | 'timed-out' | 'skipped';
+export type SendOutcome = 'review' | 'on-device' | 'transferred' | 'kept' | 'timed-out' | 'skipped';
 
 const timedOut = (error: unknown): boolean =>
   typeof error === 'object' && error !== null && (error as { code?: unknown }).code === REQUEST_TIMEOUT_CODE;
@@ -92,6 +94,20 @@ export function useSendCapture() {
     attempt.current = null;
 
     const session = reviewSessionFrom(result, categories.data ?? []);
+    const transfers = result.transfers ?? [];
+    const moved = transfersNotice(transfers);
+    if (moved && !session.items.some((item) => !item.removed)) {
+      // Only a transfer between own accounts (#763): made, said like the transfer form does, «Отменить» deletes it.
+      showUndoToast({
+        kind: 'saved',
+        ...moved,
+        undo: async () => {
+          for (const transfer of transfers) await deleteMove(queryClient, userId, transfer.id);
+        },
+      });
+      useCaptureStore.getState().setDraft('');
+      return 'transferred';
+    }
     if (!session.items.some((item) => !item.removed)) {
       // Understood, only not written: «машина 1.2 млрд» refused (#558), «такси» without an amount (#304) — say what and
       // why; the text stays in the field to correct
