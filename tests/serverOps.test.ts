@@ -278,6 +278,25 @@ describe('check', () => {
     expect(result.code).toBe(1);
     expect(result.out).toContain('health=503');
     expect(result.out).toContain('/api/health ответил 503');
+    expect(result.out).not.toContain('бэкап вне сервера');
+  });
+
+  it('does not count an offsite backup that is not set up yet as a problem', async () => {
+    const result = await run(['check']);
+
+    expect(result.out).toContain('offsite_backup_age_hours=off');
+    expect(result.out).toContain('problems: none');
+    expect(result.code).toBe(0);
+  });
+
+  it('reports an offsite backup that is set up but never ran', async () => {
+    const config = path.join(root, '.config', 'kapelka');
+    fs.mkdirSync(config, { recursive: true });
+    fs.writeFileSync(path.join(config, 'ops.env'), 'RESTIC_REPOSITORY=s3:example/bucket\n');
+    const result = await run(['check']);
+
+    expect(result.code).toBe(1);
+    expect(result.out).toContain('offsite_backup_age_hours=never');
     expect(result.out).toContain('бэкап вне сервера: последний never');
   });
 
@@ -291,6 +310,13 @@ describe('check', () => {
     expect(result.out).toContain('problems: none');
     expect(result.code).toBe(0);
   });
+});
+
+it('skips the restore test while the offsite backup is not set up', async () => {
+  const result = await run(['restore-test']);
+
+  expect(result.code).toBe(0);
+  expect(result.out).toContain('offsite backup is off');
 });
 
 it('refuses an unknown action', async () => {
