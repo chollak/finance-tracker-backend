@@ -25,9 +25,16 @@ export interface OfflineSyncDeps {
   intervalMs?: number;
 }
 
-/** Reads that failed, or stand on what was kept on the device, are read again once the server is back. */
+/**
+ * Reads that failed, or stand on what was kept on the device, are read again once the server is back. A read TanStack
+ * Query already asks again on the browser's `online` (`refetchOnReconnect`) is not cancelled and asked a second time
+ * (#429): `cancelRefetch: false` joins the request under way.
+ */
 function refreshAfterReconnect(queryClient: QueryClient): void {
-  void queryClient.refetchQueries({ type: 'active', predicate: (query) => query.state.status === 'error' || query.isStale() });
+  void queryClient.refetchQueries(
+    { type: 'active', predicate: (query) => query.state.status === 'error' || query.isStale() },
+    { cancelRefetch: false }
+  );
 }
 
 /**

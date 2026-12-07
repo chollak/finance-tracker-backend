@@ -1,7 +1,8 @@
 import { useLayoutEffect, useRef, useState, type FocusEvent, type ReactNode, type RefObject } from 'react';
 import { cn } from '@/shared/lib/utils';
 import type { KeypadKey } from '@/shared/lib/money';
-import { BackButton, Button, CategoryTile, Keypad, ReadFailed, Segmented, SkeletonBlock } from '@/shared/ui/pastel';
+import { useIsOffline } from '@/shared/lib/offline';
+import { BackButton, Button, CategoryTile, Keypad, OfflineBar, READ_OFFLINE_TEXT, ReadFailed, Segmented, SkeletonBlock } from '@/shared/ui/pastel';
 import type { EntryType, ManualEntryModel } from '../model/manualEntry';
 
 /** Whether a list the screen needs is there: read, being read, or failed to read. */
@@ -135,6 +136,9 @@ export function ManualEntryView({
   onRetry,
 }: ManualEntryViewProps) {
   const { focused: noteFocused, listsRef, rowRef, onFocus: onNoteFocus, onBlur: onNoteBlur } = useNoteFocus();
+  // A list that could not be read without a connection: the «Нет связи» line stands once over the form, not inside the
+  // section under its heading (#429)
+  const offlineLine = useIsOffline() && (accounts === 'failed' || categories === 'failed');
 
   return (
     <div className="mx-auto flex h-[calc(100dvh-env(safe-area-inset-bottom))] w-full max-w-md flex-col gap-3 bg-bg px-4 pb-4 pt-2 text-ink">
@@ -178,9 +182,10 @@ export function ManualEntryView({
       >
         {!noteFocused && (
           <>
+            {offlineLine && <OfflineBar text={READ_OFFLINE_TEXT} />}
             <Section label="Счёт">
               {accounts === 'failed' ? (
-                <ReadFailed layout="row" text="Не получилось загрузить счета" onRetry={onRetry} />
+                <ReadFailed layout="row" text="Не получилось загрузить счета" onRetry={onRetry} offlineLine={false} />
               ) : accounts === 'loading' ? (
                 <div aria-busy="true" className="grid grid-cols-3 gap-2">
                   {[0, 1, 2].map((index) => <SkeletonBlock key={index} className="h-control" radius="tile" />)}
@@ -218,7 +223,7 @@ export function ManualEntryView({
 
             <Section label="Категория">
               {categories === 'failed' ? (
-                <ReadFailed layout="row" text="Не получилось загрузить категории" onRetry={onRetry} offlineLine={accounts !== 'failed'} />
+                <ReadFailed layout="row" text="Не получилось загрузить категории" onRetry={onRetry} offlineLine={false} />
               ) : categories === 'loading' ? (
                 <div aria-busy="true" className="grid grid-cols-4 gap-2">
                   {Array.from({ length: 8 }, (_, index) => <SkeletonBlock key={index} className="h-key" radius="tile" />)}

@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { onlineManager, QueryClient } from '@tanstack/react-query';
+import { onlineManager, QueryClient, QueryObserver } from '@tanstack/react-query';
 import { accountKeys } from '@/entities/account';
 import { transactionKeys } from '@/entities/transaction';
 import {
   addToOutbox,
   connectionLost,
+  createOfflineQueryClient,
   memoryOfflineStorage,
   offlineStorage,
   setOfflineStorage,
@@ -149,6 +150,42 @@ describe('going offline', () => {
     start();
 
     expect(onlineManager.isOnline()).toBe(false);
+  });
+});
+
+describe('when the connection is back (#429)', () => {
+  it('a stale read already asked again (TanStack Query does on `online`) is not cancelled and asked a second time', async () => {
+    queryClient = createOfflineQueryClient();
+    queryClient.mount();
+    start();
+    const keys = ['accounts', 'categories', 'settings'];
+    const answers = keys.map(() => vi.fn<() => void>());
+    const reads = keys.map((key, index) =>
+      vi.fn(
+        () =>
+          new Promise((resolve) => {
+            answers[index].mockImplementation(() => resolve({ key }));
+          })
+      )
+    );
+    const stops = keys.map((key, index) => {
+      queryClient.setQueryData([key], { key });
+      return new QueryObserver(queryClient, { queryKey: [key], queryFn: reads[index], staleTime: 0, refetchOnMount: false }).subscribe(() => {});
+    });
+    connectionLost();
+    keys.forEach((key) => void queryClient.refetchQueries({ queryKey: [key] }));
+    await settle();
+    reads.forEach((read) => expect(read).toHaveBeenCalledTimes(1));
+
+    useConnectivityStore.setState({ lost: false });
+    await settle();
+    answers.forEach((answer) => answer());
+    await settle();
+
+    reads.forEach((read) => expect(read).toHaveBeenCalledTimes(1));
+    keys.forEach((key) => expect(queryClient.getQueryData([key])).toEqual({ key }));
+    stops.forEach((stopObserver) => stopObserver());
+    queryClient.unmount();
   });
 });
 

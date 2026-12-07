@@ -4,8 +4,8 @@ import { create } from 'zustand';
  * Whether the app works without a connection (FT-129, OfflineBar.md). Two things say so:
  * - the device — the browser's `online`/`offline`;
  * - the server stopped answering while the device says it is online: a write got no answer at all, or the user chose
- *   «Записывать без связи» under a loading that takes too long. The next answer of the server (a write, the outbox, the
- *   health check) ends it.
+ *   «Записывать без связи» under a loading that takes too long. The next answer of the server (any request, the
+ *   outbox, the health check) ends it.
  */
 export interface ConnectivityState {
   browserOnline: boolean;

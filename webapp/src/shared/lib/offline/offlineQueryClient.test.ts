@@ -135,6 +135,19 @@ describe('with a connection', () => {
     expect(queryFn).toHaveBeenCalledTimes(1);
   });
 
+  it('a read with nothing to show that loses the connection while waiting to retry fails; it does not stay paused', async () => {
+    const queryFn = vi.fn(async () => Promise.reject(NO_ANSWER));
+    const observer = watch(queryFn, { retryDelay: 200 });
+    // The first try failed with a connection: a retry is planned
+    await vi.waitFor(() => expect(client.getQueryState(KEY)?.fetchFailureCount).toBe(1), { interval: 5 });
+
+    onlineManager.setOnline(false);
+
+    await vi.waitFor(() => expect(observer.getCurrentResult().status).toBe('error'));
+    expect(observer.getCurrentResult().fetchStatus).toBe('idle');
+    expect(queryFn).toHaveBeenCalledTimes(2);
+  });
+
   it('a read with nothing to show that loses the connection on the way fails; it does not wait to try again', async () => {
     const queryFn = vi.fn(async () => {
       onlineManager.setOnline(false);
@@ -154,5 +167,30 @@ describe('with a connection', () => {
       queries: { staleTime: 300_000, gcTime: 600_000, refetchOnWindowFocus: false },
       mutations: { retry: 0 },
     });
+  });
+});
+
+describe('the retry rule of a read with nothing to show (#429)', () => {
+  it('is the same function each time the options are prepared, so the observer sees no change', () => {
+    const own = (failureCount: number) => failureCount < 2;
+    const first = client.defaultQueryOptions({ queryKey: KEY, retry: own });
+    const again = client.defaultQueryOptions({ queryKey: KEY, retry: own });
+    expect(again.retry).toBe(first.retry);
+
+    const byDefault = client.defaultQueryOptions({ queryKey: KEY });
+    expect(client.defaultQueryOptions({ queryKey: KEY }).retry).toBe(byDefault.retry);
+    expect(byDefault.retry).not.toBe(first.retry);
+  });
+
+  it('re-rendering a read that has no data yet sends no observerOptionsUpdated', () => {
+    const own = () => false;
+    const queryFn = () => new Promise(() => {});
+    const observer = watch(queryFn, { retry: own });
+    const events: string[] = [];
+    stops.push(client.getQueryCache().subscribe((event) => events.push(event.type)));
+
+    for (let i = 0; i < 3; i += 1) observer.setOptions({ queryKey: KEY, queryFn, staleTime: 0, retry: own });
+
+    expect(events).not.toContain('observerOptionsUpdated');
   });
 });
