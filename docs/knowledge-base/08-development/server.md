@@ -11,7 +11,7 @@ Hostinger KVM 1 (4 ГБ, 1 vCPU, 50 ГБ NVMe, Ubuntu 24.04, оплачен на
 | Часть | Где | Что делает |
 | --- | --- | --- |
 | `kapelka.service` | сервер, systemd | тот же юнит, что на ПК (`ops/live/kapelka.service`), пользователь `kapelka`, копия `/home/kapelka/kapelka-live` |
-| `tailscale serve` | сервер | `https://kapelka.<tailnet>.ts.net` → `127.0.0.1:3000`, только для устройств tailnet |
+| `tailscale serve` | сервер | `https://kapelka.<tailnet>.ts.net` → `127.0.0.1:3000`, только для устройств tailnet; с `funnel-on` — тот же адрес открыт и из интернета (Tailscale Funnel, #775) |
 | ufw | сервер | входящие из интернета закрыты все, открыт `tailscale0` и UDP 41641 |
 | `kapelka-backup.timer` | сервер, 04:00 Ташкент | `ops/server/backup-offsite.sh`: `backup-db.sh` в `~/backups/local` (30 копий), restic → Backblaze B2 (14 дн / 8 нед / 12 мес) |
 | `kapelka-pulse.timer` | сервер, каждые 5 мин | `kapelka-ops.sh pulse` → healthchecks.io; тишина 15 мин — письмо и Telegram |
@@ -56,6 +56,7 @@ tailnet как эфемерный узел `tag:ci` через **workload identi
 | `disk` | место на диске, размер `data/` и локальных бэкапов |
 | `metrics` | счётчики приложения за 8 дней из `metrics_daily` (#703): `день имя значение`, только числа — так Claude видит, что происходит, из облака |
 | `bootstrap` | повторить `bootstrap.sh` из свежего `main` |
+| `funnel-on` / `funnel-off` | Tailscale Funnel (#775): адрес Mini App открыт из интернета / снова только tailnet. Входящих портов не нужно — трафик приходит через tailscaled, ufw не меняется. Кто может пользоваться — решает `ALLOWED_TELEGRAM_IDS`. Нужен один раз `nodeAttrs` `funnel` для `tag:kapelka-server` в политике Tailscale; `status` печатает `funnel=on|off`. Метка `/etc/kapelka/funnel` сохраняет Funnel при повторном `bootstrap` |
 
 ## Деплой и откат
 
