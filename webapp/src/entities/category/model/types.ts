@@ -1,20 +1,12 @@
-import type { PastelColor } from '@/shared/lib/pastel/categoryColors';
+import type { ApiSchema } from '@/shared/api';
 
-export type CategoryType = 'expense' | 'income';
+export type CategoryType = ApiSchema<'RecordType'>;
 
-/** A user's category as `GET /api/categories` returns it (FT-099, docs/pastel/api.md). */
-export interface Category {
-  id: string;
-  type: CategoryType;
-  name: string;
-  color: PastelColor;
-  isHidden: boolean;
-  /** «Другое» of its type: always last, never hidden. */
-  isOther: boolean;
-  sortOrder: number;
-  /** Starter category key, stable across renames; null for the user's own. */
-  presetKey: string | null;
-}
+/**
+ * A user's category as `GET /api/categories` returns it (FT-099, docs/api/openapi.yaml «StoredCategory»), without
+ * the owner: the Mini App shows only the signed-in user's own.
+ */
+export type Category = Omit<ApiSchema<'StoredCategory'>, 'userId'>;
 
 /** What the categories screen changes (FT-127): any of the name, the colour and whether it is hidden. */
 export type CategoryPatch = Partial<Pick<Category, 'name' | 'color' | 'isHidden'>>;

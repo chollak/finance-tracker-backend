@@ -2,12 +2,9 @@
 
 export type {
   AnalyticsType,
-  AnalyticsPeriod,
   AnalyticsChange,
   AnalyticsCategoryRow,
   AnalyticsInsight,
-  AnalyticsFirstDays,
-  AnalyticsUsd,
   AnalyticsFrame,
   AnalyticsDay,
   MonthAnalytics,

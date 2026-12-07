@@ -3,6 +3,7 @@ import http from 'http';
 import { AddressInfo } from 'net';
 import { errorHandler, notFoundHandler } from '../../src/delivery/web/express/middleware/errorMiddleware';
 import { resetSharedRateLimiters } from '../../src/delivery/web/express/middleware/rateLimitMiddleware';
+import { watchAnswer } from './apiContract';
 
 export interface LoopbackServer {
   server: http.Server;
@@ -20,11 +21,14 @@ export interface LoopbackServer {
  * Bound to 127.0.0.1, the kernel skips ports taken there.
  *
  * Like the app on start, the server begins with empty counters in the shared rate limiters: one test's requests never
- * count against the next.
+ * count against the next. Every JSON answer is checked against docs/api/openapi.yaml (#785, watchAnswer).
  */
 export async function listenOnLoopback(app: http.RequestListener): Promise<LoopbackServer> {
   await resetSharedRateLimiters();
-  const server = http.createServer(app);
+  const server = http.createServer((req, res) => {
+    watchAnswer(req, res);
+    app(req, res);
+  });
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject);
     server.listen(0, '127.0.0.1', () => resolve());

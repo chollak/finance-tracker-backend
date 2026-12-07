@@ -13,6 +13,10 @@ import { createHealthHandler } from '../src/delivery/web/express/routes/healthRo
 import { UserModule } from '../src/modules/user/userModule';
 import { ConfigurationError, ExternalServiceError, NotFoundError, ValidationError } from '../src/shared/domain/errors/AppError';
 import { listenOnLoopback } from './helpers/testServer';
+import { ignoreApiContractInThisFile } from './helpers/apiContract';
+
+// The routes here answer with fakes of the use cases: their answers are not the server's (#785)
+ignoreApiContractInThisFile();
 
 /**
  * Characterization/safety tests for the critical Express wiring in expressServer.ts:

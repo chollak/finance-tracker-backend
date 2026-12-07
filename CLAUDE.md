@@ -18,7 +18,7 @@
 
 ## Команды
 
-- `npm run verify` — полный гейт перед PR: сборка, типы тестов и скриптов, ESLint webapp, Jest на половине ядер (`test:ci`), Vitest webapp, сборка webapp, `check:fonts`, `check:tokens`, архитектурные проверки, мёртвый код (`check:dead`, knip).
+- `npm run verify` — полный гейт перед PR: сборка, типы тестов и скриптов, ESLint webapp, Jest на половине ядер (`test:ci`), Vitest webapp, сборка webapp, `check:fonts`, `check:tokens`, `check:api`, архитектурные проверки, мёртвый код (`check:dead`, knip).
 - `npm test` / `npm run test:ci` (`--maxWorkers=50%`; если набор падает только здесь, настоящую ошибку покажет `npx jest <файл> --runInBand`) — Jest из `tests/`; ts-jest типы не проверяет — это делает `npm run typecheck:tests`. `npm run typecheck:scripts`, `npm run lint:webapp` (`--max-warnings 0`), `npm run analyze` (dependency-cruiser).
 - `ios/scripts/test.sh` — тесты iOS: сборка отдельно, прогон на своём симуляторе копии «Kapelka <n>» (код 2 — не запустились). `verify` `ios/` не видит: все iOS-тесты PR гоняет CI «iOS» (`.github/workflows/ios.yml`), без неё зелёной не мержить; разработка перед PR — полный скрипт, проверка — затронутые наборы `ios/scripts/test.sh $(ios/scripts/affected-tests.sh)` (#690).
 - `npm run dev:full` (бэкенд :3000 + Vite :5173), `npm run dev:miniapp -- --chat-id=<id>` (туннель для телефона), `npm run build`, `npm run build:webapp`.
@@ -35,7 +35,7 @@ Winston с категориями (`LogCategory` в `src/shared/domain/ports/Log
 
 ## Архитектура
 
-Clean Architecture: модули в `src/modules/{module}/{domain,application,infrastructure,presentation}`, создаются в `createModules()` (`src/appModules.ts`), общие для Express (`src/delivery/web/express/`, API под `/api`) и Telegram-бота (`src/delivery/messaging/telegram/`). Список из 15 модулей с описанием — [`modules.md`](docs/knowledge-base/01-architecture/modules.md) «Кратко»; дашборда, долгов и бюджетов в коде нет (таблицы остаются — не удалять без «да»). React-webapp в `webapp/` собирается в `public/webapp/`; iOS-приложение — `ios/` ([`ios/README.md`](ios/README.md)).
+Clean Architecture: модули в `src/modules/{module}/{domain,application,infrastructure,presentation}`, создаются в `createModules()` (`src/appModules.ts`), общие для Express (`src/delivery/web/express/`, API под `/api`) и Telegram-бота (`src/delivery/messaging/telegram/`). Список из 15 модулей с описанием — [`modules.md`](docs/knowledge-base/01-architecture/modules.md) «Кратко»; дашборда, долгов и бюджетов в коде нет (таблицы остаются — не удалять без «да»). **Схема API** — [`docs/api/openapi.yaml`](docs/api/openapi.yaml) (#785): поменял ответ маршрута — поменяй схему и `npm run api:types`; тесты маршрутов сверяют ответы с ней, Mini App берёт типы из сгенерированного `webapp/src/shared/api/schema.ts` (не править). React-webapp в `webapp/` собирается в `public/webapp/`; iOS-приложение — `ios/` ([`ios/README.md`](ios/README.md)).
 
 **Обязательные принципы** (подробно — [`principles.md`](docs/knowledge-base/01-architecture/principles.md)):
 - Один источник правды на тип данных. Категории — таблица `categories`, свои у каждого пользователя (`CategoryModule`); копий списка в webapp и боте нет. `src/shared/domain/entities/Category.ts` — только словарь старых id и синонимов, новые категории туда не добавлять.

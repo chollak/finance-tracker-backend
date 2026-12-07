@@ -32,15 +32,4 @@ export {
 } from './model/validateCaptureText';
 export type { CaptureTextValidation, CaptureTextRejection } from './model/validateCaptureText';
 
-export type {
-  CaptureSource,
-  CaptureAssumption,
-  QuickCaptureStatus,
-  QuickCaptureResult,
-  CapturedTransaction,
-  CaptureAck,
-  CaptureAckAction,
-  CaptureReview as CaptureReviewReasons,
-  CaptureReviewReason,
-} from './model/types';
-export { CAPTURE_SOURCES } from './model/types';
+export type { QuickCaptureResult, CapturedTransaction } from './model/types';

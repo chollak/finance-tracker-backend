@@ -19,6 +19,7 @@ function totals(incomeMinor: number, expenseMinor: number): PeriodTotals {
     needsReview: { count: 0, totalMinor: 0 },
     excludedMovementsMinor: 0,
     usd: { present: false, missingRate: false, rateMinor: null },
+    usdConverted: { income: false, expense: false },
   };
 }
 

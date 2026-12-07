@@ -24,7 +24,8 @@
         "src/**/*.{ts,tsx}"
       ],
       "ignore": [
-        "src/shared/config/pastelTokens.ts"
+        "src/shared/config/pastelTokens.ts",
+        "src/shared/api/schema.ts"
       ],
       "ignoreDependencies": [
         "@fontsource-variable/manrope",
