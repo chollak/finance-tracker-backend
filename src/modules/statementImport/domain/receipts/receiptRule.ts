@@ -33,7 +33,7 @@ export interface ReceiptFields {
   creditMinor?: number;
   from: ReceiptCard | null;
   to: ReceiptCard | null;
-  /** The shop or service of a payment; '' for a transfer. */
+  /** The shop or service of a payment; for a transfer the recipient when `to` has no card (TBC, #647), else ''. */
   merchant: string;
   /** The state as written («Перевод отправлен», «ИСПОЛНЕНО»); '' when none. */
   statusLabel: string;

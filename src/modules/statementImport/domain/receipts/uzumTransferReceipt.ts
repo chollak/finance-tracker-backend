@@ -7,6 +7,8 @@ import { ReceiptCard, ReceiptRule } from './receiptRule';
  * payment's (`uzumReceipt.ts`), with English labels: «Sender» / «Receiver» `999999******NNNN`, «Sender name» /
  * «Receiver name», «Transaction ID» (a uuid), «Transaction date» and «Received date» «DD.MM.YYYY HH:MM:SS», local time,
  * «Receiver fee», «Receiver amount», «Sender fee», «Sender amount» «999,999.99 UZS» — a comma parts the thousands.
+ * A fee is a purchase of its own (`…:fee`): «Sender fee» when «Sender amount» does not hold it already, and «Receiver
+ * fee» when «Receiver amount» is what was sent less it (#647).
  *
  * The time is «Transaction date»; «Received date» is when the money reached the card. The debit is «Sender amount»,
  * the credit «Receiver amount»; «Sender fee» above 0 is a fee of its own. The receipt does not say whose the cards
@@ -37,19 +39,22 @@ function labelOf(line: string): Label | undefined {
  */
 function fieldsOf(doc: ReceiptDocument): Partial<Record<Label, string>> {
   const fields: Partial<Record<Label, string>> = {};
+  const underLabels: Partial<Record<Label, string>> = {};
   const waiting: Label[] = [];
   doc.normalized.forEach((line, index) => {
     const label = labelOf(line);
     if (label === undefined) {
       const next = waiting.shift();
-      if (next !== undefined) fields[next] = doc.lines[index].replace(/\t/g, ' ');
+      if (next !== undefined) underLabels[next] = doc.lines[index].replace(/\t/g, ' ');
       return;
     }
     const rest = doc.lines[index].slice(label.length).replace(/\t/g, ' ').trim();
     if (rest === '') waiting.push(label);
     else fields[label] ??= rest;
   });
-  return fields;
+  // A label left without its value (#647): read as columns, every value after it went to the label before — none is
+  // trusted, rather than a fee read as the amount
+  return waiting.length > 0 ? fields : { ...underLabels, ...fields };
 }
 
 function cardOf(card: string | undefined, name: string | undefined): ReceiptCard | null {
@@ -80,16 +85,26 @@ export const uzumTransferReceipt: ReceiptRule = {
     const amountMinor = sums(fields['sender amount']);
     const creditMinor = sums(fields['receiver amount']);
     const feeMinor = fields['sender fee'] === undefined ? 0 : sums(fields['sender fee']);
+    const receiverFeeMinor = fields['receiver fee'] === undefined ? 0 : sums(fields['receiver fee']);
     if (occurredAt === null || from === null || amountMinor === null || amountMinor <= 0) return 'incomplete';
-    // An amount in another currency on the other side or in the fee: not a receipt in sums
-    if ((fields['receiver amount'] !== undefined && creditMinor === null) || feeMinor === null) return 'incomplete';
+    // An amount in another currency on the other side or in a fee: not a receipt in sums
+    if ((fields['receiver amount'] !== undefined && creditMinor === null) || feeMinor === null || receiverFeeMinor === null) return 'incomplete';
+    // «Sender amount» with the fee in it already — what is left is exactly what the recipient got (#647): the fee is
+    // not added a second time
+    const withFee = feeMinor > 0 && creditMinor !== null && amountMinor - feeMinor === creditMinor;
+    const sentMinor = withFee ? amountMinor - feeMinor : amountMinor;
+    // «Receiver fee» taken from what was sent (#647): the move is what reached the card, the receiver's fee joins the
+    // sender's as the fee — the pair stays equal, and two own cards are still one move
+    const lessReceiverFee = receiverFeeMinor > 0 && creditMinor !== null && creditMinor + receiverFeeMinor === sentMinor;
+    const movedMinor = lessReceiverFee ? creditMinor : sentMinor;
+    const allFeesMinor = feeMinor + (lessReceiverFee ? receiverFeeMinor : 0);
     return {
       bank: 'uzum',
       receiptId: fields['transaction id'] ?? null,
       kind: to !== null && sameHolder(from, to) ? 'own_transfer' : 'transfer',
       occurredAt,
-      amountMinor,
-      totalMinor: feeMinor > 0 ? amountMinor + feeMinor : null,
+      amountMinor: movedMinor,
+      totalMinor: allFeesMinor > 0 ? movedMinor + allFeesMinor : null,
       ...(creditMinor !== null && creditMinor > 0 ? { creditMinor } : {}),
       from,
       to,

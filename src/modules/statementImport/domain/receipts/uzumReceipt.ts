@@ -5,6 +5,9 @@ import { ReceiptRule } from './receiptRule';
 /** A legal form at the start of a line: the supplier's name («OOO "…"», «ООО …», «АО …», «MChJ …»). */
 const LEGAL_FORM = /^(?:ooo|ооо|ao|ао|оао|чп|ип|mchj|xk|мчж|yatt)\b/;
 
+/** The bank's own legal line («АО "Uzum Bank"»), not a supplier; a supplier named «Uzum Market» is one (#647). */
+const BANK_ITSELF = /\buzum\W*bank\b/;
+
 /**
  * Uzum's receipt of a payment for a service (#629), a PDF named «<card mask>_DD.MM.YYYY_HH.MM.SS_uzum.pdf»: the
  * supplier's line («OOO …»), «Пункт обслуживания», «Терминал», «Время создания» / «Время оплаты» «DD.MM.YYYY
@@ -25,7 +28,7 @@ export const uzumReceipt: ReceiptRule = {
     const card = cardAfter(doc, [/карта/]);
     const amountMinor = amountAfter(doc, [/сумма платежа/, /стоимость услуги/]);
     if (occurredAt === null || card === null || amountMinor === null || amountMinor <= 0) return 'incomplete';
-    const supplierLine = (doc.lines.find((_, index) => LEGAL_FORM.test(doc.normalized[index]) && !/uzum/.test(doc.normalized[index])) ?? '')
+    const supplierLine = (doc.lines.find((_, index) => LEGAL_FORM.test(doc.normalized[index]) && !BANK_ITSELF.test(doc.normalized[index])) ?? '')
       .replace(/\t/g, ' ');
     const point = valueAfter(doc, [/пункт обслуживания/]) ?? '';
     const terminal = valueAfter(doc, [/терминал/]) ?? '';

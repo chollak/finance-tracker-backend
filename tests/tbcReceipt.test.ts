@@ -92,6 +92,27 @@ describe('TBC receipt (#648)', () => {
     })]);
   });
 
+  it('a field alone on its row does not take the next label\'s row: «Имя» empty above «Карта» (#647)', () => {
+    const noName = RECEIPTS.tbcOwnTransferLines.replace(/(Получатель\n)Имя IVANOV I\./, '$1Имя');
+    const [debit, credit] = parsed(noName).operations;
+    expect(debit.merchant).toBe('');
+    expect(credit.cardLast4).toBe('2222');
+  });
+
+  it('is TBC by «Фактическая сумма» and «Детали транзакции» without its number: the id is made of the fields (#647)', () => {
+    const receipt = parsed(RECEIPTS.tbcOwnTransfer.replace('№ TBC1234567890UZ\n', ''));
+    expect(receipt.bank).toBe('tbc');
+    expect(receipt.operations[0].externalId).toMatch(/^receipt:tbc:[0-9a-f]{20}$/);
+    expect(parsed(RECEIPTS.tbcOwnTransferLines.replace('№ TBC1234567890UZ\n', '')).operations[0].externalId).toBe(receipt.operations[0].externalId);
+  });
+
+  it('a move between own cards without the recipient\'s card names the recipient on the debit (#647)', () => {
+    const receipt = parsed(withType('Перевод между своими картами', ['Имя IVANOV I.', 'Счёт', 'Банк Saderat Bank']));
+    expect(receipt.operations).toEqual([expect.objectContaining({
+      direction: 'debit', kind: 'own_transfer', cardLast4: '1111', merchant: 'IVANOV I.',
+    })]);
+  });
+
   it('is TBC though the text names other banks', () => {
     for (const bank of ['Saderat Bank', 'Uzum Bank', 'Alif Bank', 'Payme']) {
       expect(parsed(RECEIPTS.tbcOwnTransfer.replace('Saderat Bank', bank)).bank).toBe('tbc');
@@ -160,6 +181,22 @@ describe('TBC receipt (#648)', () => {
       const [debit] = parsed(RECEIPTS.tbcOwnTransfer).operations;
       const review = reviewStatement({ operations: [debit], cards: CARDS }, data({ records: [record] }));
       expect(review.already).toEqual([expect.objectContaining({ match: expect.objectContaining({ kind: 'record', id: 'r1', by: 'time' }) })]);
+    });
+
+    it('the receipt first, then the statement: the bank row finds the record the receipt wrote (#647)', () => {
+      const [payment] = parsed(withType('Онлайн-транзакция', ['Имя DEMO SHOP', 'Счёт', 'Банк TBC Bank'])).operations;
+      // What the commit wrote for the receipt: a record of its own, `source: receipt`, at the receipt's moment
+      const written: Transaction = {
+        id: 'r-receipt', userId: USER, accountId: 'a-tbc', amount: 1500, amountMinor: payment.amountMinor, currency: 'UZS',
+        type: 'expense', date: '2026-12-01', createdAt: payment.occurredAt, source: 'receipt',
+        merchant: payment.merchant, category: 'Другое', categoryId: 'c-other', description: '',
+      };
+      const bankRow: StatementOperation = { ...statementRow, kind: 'purchase', merchant: 'DEMO SHOP' };
+      const review = reviewStatement({ operations: [bankRow], cards: CARDS }, data({ records: [written] }));
+      expect(review.already).toEqual([
+        expect.objectContaining({ match: expect.objectContaining({ kind: 'record', id: 'r-receipt', source: 'receipt' }) }),
+      ]);
+      expect([...review.new, ...review.transfer, ...review.ask]).toEqual([]);
     });
 
     it('without the statement, the two own cards make one move', () => {

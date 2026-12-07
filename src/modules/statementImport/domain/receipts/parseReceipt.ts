@@ -90,7 +90,8 @@ export function operationsOfReceipt(fields: ReceiptFields): StatementOperation[]
     amountMinor: fields.amountMinor,
     direction: 'debit',
     kind: transfer ? transferKind : 'purchase',
-    merchant: transfer ? fields.to?.name ?? '' : fields.merchant,
+    // A transfer names its recipient: by the recipient's card, else as the rule read it (TBC's block without a card, #647)
+    merchant: transfer ? fields.to?.name || fields.merchant : fields.merchant,
   }];
   if (transfer && fields.to) {
     operations.push({
