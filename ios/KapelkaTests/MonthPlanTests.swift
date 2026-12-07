@@ -19,6 +19,25 @@ struct MonthPlanTests {
         #expect(MonthPlan.perDayMinor(planMinor: 300_000_000, spentMinor: 0, daysLeft: 7) == 42_857_142)
     }
 
+    @Test("ожидаемые до конца месяца регулярные откладываются до деления на дни")
+    func perDayWithRegular() {
+        // (3 000 000 − 1 200 000 − 450 000) / 10 = 135 000
+        #expect(MonthPlan.perDayMinor(
+            planMinor: 300_000_000, spentMinor: 120_000_000, upcomingMinor: 45_000_000, daysLeft: 10
+        ) == 13_500_000)
+        // The regular payments take more than is left — zero
+        #expect(MonthPlan.perDayMinor(
+            planMinor: 300_000_000, spentMinor: 280_000_000, upcomingMinor: 45_000_000, daysLeft: 3
+        ) == 0)
+        let plan = MonthPlan.make(
+            planMinor: 300_000_000, spentMinor: 120_000_000, upcomingMinor: 45_000_000, daysLeft: 10, lastDay: "31 декабря"
+        )
+        #expect(plan.amount == "135\(Self.nbsp)000\(Self.nbsp)сум")
+        // Nothing more under the line: the caption is long already
+        #expect(plan.tail == "в день до 31 декабря")
+        #expect(plan.spent == "Потрачено 1\(Self.nbsp)200\(Self.nbsp)000 из 3\(Self.nbsp)000\(Self.nbsp)000\(Self.nbsp)сум")
+    }
+
     @Test("баланс с планом: «Потрачено X из Y сум» с полосой и «Можно ещё N в день до 31 декабря»")
     func within() {
         let plan = MonthPlan.make(planMinor: 300_000_000, spentMinor: 120_000_000, daysLeft: 10, lastDay: "31 декабря")
