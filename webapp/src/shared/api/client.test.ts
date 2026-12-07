@@ -166,7 +166,7 @@ describe('headers in a browser', () => {
   });
 });
 
-describe('whether a write reached the server (FT-129)', () => {
+describe('whether the server answered (FT-129, #429)', () => {
   const json = { 'content-type': 'application/json; charset=utf-8' };
 
   async function lostThenAnswered(response: Response) {
@@ -214,13 +214,24 @@ describe('whether a write reached the server (FT-129)', () => {
     expect(await serverAnswers()).toBe(false);
   });
 
-  it('a read never does: only a write and the health check bring the connection back', async () => {
+  it('so does a read (#429): the service worker answers no API request since #322, so the answer is the server\'s', async () => {
     fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ success: true, data: [] }), { status: 200, headers: json }));
     const { apiClient } = await client();
     const { useConnectivityStore } = await import('@/shared/lib/offline/connectivity');
     useConnectivityStore.setState({ browserOnline: true, lost: true });
 
     await apiClient.get('/accounts');
+
+    expect(useConnectivityStore.getState().lost).toBe(false);
+  });
+
+  it('a read answered by a gateway while the server is down does not', async () => {
+    fetchMock.mockResolvedValueOnce(new Response('<html>Bad gateway</html>', { status: 502, headers: { 'content-type': 'text/html' } }));
+    const { apiClient } = await client();
+    const { useConnectivityStore } = await import('@/shared/lib/offline/connectivity');
+    useConnectivityStore.setState({ browserOnline: true, lost: true });
+
+    await apiClient.get('/accounts').catch(() => undefined);
 
     expect(useConnectivityStore.getState().lost).toBe(true);
   });

@@ -118,9 +118,9 @@ class ApiClient {
           ...options.headers,
         },
       });
-      // The server answered a write (FT-129). Only a write brings the connection back here; while it is lost, the health
-      // check asks for it (`serverAnswers`). A read is left out as before #322, when the service worker could answer it
-      if (options.method && options.method !== 'GET' && answeredByServer(response)) connectionReached();
+      // The server answered (FT-129). Since #322 the service worker answers no API request, so a read's answer comes from
+      // the server too and brings the connection back at once (#429), not at the next health check (`serverAnswers`)
+      if (answeredByServer(response)) connectionReached();
 
       if (!response.ok) {
         noticeUnauthorized(endpoint, response.status);

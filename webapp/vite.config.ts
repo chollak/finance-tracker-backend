@@ -21,8 +21,11 @@ export default defineConfig({
         // deleted by the app at every start and at «Выйти» or a lost session (`dropLegacyApiCache`)
         runtimeCaching: [
           {
-            // Static assets - Cache First
-            urlPattern: /\.(js|css|png|jpg|jpeg|svg|woff2?)$/i,
+            // Built files of `assets/` - Cache First. Their names carry a hash, so a kept copy is never stale. Only this
+            // origin's `assets/` (#429): not `sw.js` or any other file the app fetches, not `/api/`, not another site's.
+            // A function, not a RegExp: workbox matches a RegExp against other origins too
+            urlPattern: ({ url, sameOrigin }) =>
+              sameOrigin && /^\/(?!api\/)(?:[^/]+\/)*assets\/[^/]+\.(js|css|png|jpg|jpeg|svg|woff2?)$/i.test(url.pathname),
             handler: 'CacheFirst',
             options: {
               cacheName: 'static-cache',

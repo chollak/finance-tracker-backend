@@ -76,6 +76,19 @@ describe('the lists of the manual entry that could not be read', () => {
     expect(lines(render({ categories: 'failed' }))).toBe(1);
   });
 
+  it('the line stands over the form, not inside the «Счёт» section under its heading (#429)', () => {
+    useConnectivityStore.setState({ browserOnline: false, lost: false });
+
+    for (const failed of [{ accounts: 'failed' }, { categories: 'failed' }] as const) {
+      render(failed);
+      const line = [...container.querySelectorAll('[role="status"]')].find((el) => el.textContent === READ_OFFLINE_TEXT);
+      expect(line).toBeDefined();
+      expect(line!.closest('section')).toBeNull();
+      const firstSection = container.querySelector('section[aria-label="Счёт"]')!;
+      expect(line!.compareDocumentPosition(firstSection) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+  });
+
   it('with a connection say only what is missing', () => {
     const both = render({ accounts: 'failed', categories: 'failed' });
 

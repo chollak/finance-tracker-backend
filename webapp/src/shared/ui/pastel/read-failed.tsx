@@ -3,7 +3,7 @@ import { Button } from './button';
 import { OfflineBar } from './offline-bar';
 
 /** What the line above a failed read says without a connection: the read comes back by itself (`startOfflineSync`). */
-export const READ_OFFLINE_TEXT = 'Нет связи — загрузится, когда она вернётся';
+export const READ_OFFLINE_TEXT = 'Нет связи — загрузится со связью';
 
 interface ReadFailedProps {
   /** What was not read: «Не удалось загрузить операции.» */
