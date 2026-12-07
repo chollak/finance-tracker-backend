@@ -16,26 +16,28 @@ struct CardAccountsSection: View {
             } else {
                 listState
             }
+            // A row of its own for each control: in one row the list gave a tap on «Счёт» to the menu «Валюта», and the
+            // account could not be chosen (Шукур, 2026-12-07)
             ForEach(form.rows) { row in
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(row.card)
-                        .font(.headline)
-                    accountField(row)
-                    if let note = form.note(for: row.card) {
-                        CardAccountNoteLine(note: note)
+                Text(row.card)
+                    .font(.headline)
+                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                        Button("Удалить", role: .destructive) { remove(row.card) }
                     }
-                    wrapping("Валюта", value: Self.currencyLabel(row.currency)) {
-                        Picker("Валюта", selection: currency(of: row)) {
-                            ForEach([PaymentCurrency?.none, .uzs, .usd], id: \.self) { currency in
-                                Text(Self.currencyLabel(currency)).tag(currency)
-                            }
+                accountField(row)
+                if let note = form.note(for: row.card) {
+                    CardAccountNoteLine(note: note)
+                        // The note's icon would move the row's separator in to the note's text
+                        .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
+                }
+                wrapping("Валюта", value: Self.currencyLabel(row.currency)) {
+                    Picker("Валюта", selection: currency(of: row)) {
+                        ForEach([PaymentCurrency?.none, .uzs, .usd], id: \.self) { currency in
+                            Text(Self.currencyLabel(currency)).tag(currency)
                         }
                     }
                 }
-                // The note's icon would move the row's separator in to the note's text
-                .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
             }
-            .onDelete { form.remove(at: $0) }
         } header: {
             Text("Карты → счета")
         } footer: {
@@ -91,6 +93,12 @@ struct CardAccountsSection: View {
                 .accessibilityLabel("Счёт")
             }
         }
+    }
+
+    /// A card swiped away; «Сохранить» removes it.
+    private func remove(_ card: String) {
+        guard let index = form.rows.firstIndex(where: { $0.card == card }) else { return }
+        form.remove(at: IndexSet(integer: index))
     }
 
     /// At the accessibility type sizes the value goes under its title, whole.
