@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { closeMiniApp, insideTelegram, telegramColorScheme } from './telegramEnvironment';
+import { closeMiniApp, insideTelegram, keepOpenOnSwipeDown, telegramColorScheme } from './telegramEnvironment';
 
 /**
  * Inside Telegram or by a direct link (FT-125, board «„Ещё“ в браузере»): the Telegram SDK is loaded in a plain
@@ -51,5 +51,43 @@ describe('closing the Mini App', () => {
 
     vi.stubGlobal('window', undefined);
     expect(() => closeMiniApp()).not.toThrow();
+  });
+});
+
+/** A downward swipe must not minimise the Mini App: a sheet dragged to close took the whole app with it. */
+describe('keeping the Mini App open on a swipe down', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const webApp = (version: string, initData = 'query_id=1&hash=abc') => ({
+    initData,
+    disableVerticalSwipes: vi.fn(),
+    isVersionAtLeast: (wanted: string) => Number(version) >= Number(wanted),
+  });
+
+  it('turns Telegram’s vertical swipes off from Bot API 7.7', () => {
+    const telegram = webApp('8.0');
+    vi.stubGlobal('window', { Telegram: { WebApp: telegram } });
+
+    keepOpenOnSwipeDown();
+    expect(telegram.disableVerticalSwipes).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves older clients and a plain browser alone', () => {
+    const old = webApp('7.6');
+    vi.stubGlobal('window', { Telegram: { WebApp: old } });
+    keepOpenOnSwipeDown();
+    expect(old.disableVerticalSwipes).not.toHaveBeenCalled();
+
+    const browser = webApp('8.0', '');
+    vi.stubGlobal('window', { Telegram: { WebApp: browser } });
+    keepOpenOnSwipeDown();
+    expect(browser.disableVerticalSwipes).not.toHaveBeenCalled();
+  });
+
+  it('a client that refuses the call does not break the start', () => {
+    const telegram = { ...webApp('8.0'), disableVerticalSwipes: vi.fn(() => { throw new Error('unsupported'); }) };
+    vi.stubGlobal('window', { Telegram: { WebApp: telegram } });
+
+    expect(() => keepOpenOnSwipeDown()).not.toThrow();
   });
 });

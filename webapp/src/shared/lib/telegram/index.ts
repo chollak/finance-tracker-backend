@@ -1,1 +1,1 @@
-export { closeMiniApp, insideTelegram, telegramColorScheme } from './telegramEnvironment';
+export { closeMiniApp, insideTelegram, keepOpenOnSwipeDown, telegramColorScheme } from './telegramEnvironment';

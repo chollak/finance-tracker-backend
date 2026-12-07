@@ -50,7 +50,7 @@ tailnet как эфемерный узел `tag:ci` через **workload identi
 | `start` / `stop` / `restart` | `systemctl enable --now` / `disable --now` / `restart` и ожидание здоровья |
 | `rollback` | на сборку до последнего деплоя (один шаг назад), с откатом миграций этого деплоя |
 | `backup-now` / `backup-init` / `restore-test` | бэкап сейчас; `restic init` один раз; восстановление последнего снимка в пустую папку, `integrity_check`, счётчик записей |
-| `configure` | секреты GitHub → `ops.env` |
+| `configure` | секреты GitHub → `ops.env`; секреты самого приложения `ERROR_TRACKING_DSN`, `LOGS_SOURCE_TOKEN`, `LOGS_INGEST_HOST` → `.env.local` с перезапуском службы, если что-то поменялось (#704, #705) |
 | `env-set` | одна несекретная настройка `.env.local` из списка (`ENABLE_TELEGRAM_POLLING`, `OPENAI_MODEL`, `WHISPER_MODEL`, `LOG_LEVEL`, `FREE_LIMITS_ENABLED`, `OPENAI_TIMEOUT_MS`, `OPENAI_MAX_RETRIES`, `ADMIN_ALERTS`); потом `restart` |
 | `web-app-url` | `WEB_APP_URL` и кнопка меню бота по имени сервера в tailnet (адрес не печатается); потом `restart` |
 | `disk` | место на диске, размер `data/` и локальных бэкапов |

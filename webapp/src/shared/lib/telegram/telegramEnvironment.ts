@@ -27,3 +27,19 @@ export function telegramColorScheme(): 'light' | 'dark' | null {
 export function closeMiniApp(): void {
   telegramWebApp()?.close();
 }
+
+/**
+ * Keeps the Mini App open when the user swipes down (Bot API 7.7): without it Telegram takes a downward swipe — a sheet
+ * dragged to close, a list pulled at its top — as «minimise the app», and a record being typed goes with it. Telegram's
+ * header still closes it. Older clients and a plain browser are left as they are.
+ */
+export function keepOpenOnSwipeDown(): void {
+  const telegram = telegramWebApp();
+  if (!telegram?.initData || !telegram.disableVerticalSwipes) return;
+  if (!telegram.isVersionAtLeast?.('7.7')) return;
+  try {
+    telegram.disableVerticalSwipes();
+  } catch {
+    // a client that knows the method but refuses it keeps its own swipe
+  }
+}

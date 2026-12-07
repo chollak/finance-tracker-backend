@@ -68,8 +68,12 @@ jobs:
           RESTIC_PASSWORD: ${{ secrets.RESTIC_PASSWORD }}
           AWS_ACCESS_KEY_ID: ${{ secrets.B2_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.B2_APPLICATION_KEY }}
+          # The app's own (#704, #705): into .env.local, the service restarts when one changed
+          ERROR_TRACKING_DSN: ${{ secrets.ERROR_TRACKING_DSN }}
+          LOGS_SOURCE_TOKEN: ${{ secrets.LOGS_SOURCE_TOKEN }}
+          LOGS_INGEST_HOST: ${{ secrets.LOGS_INGEST_HOST }}
         run: |
-          for key in HC_PING_URL HC_BACKUP_PING_URL RESTIC_REPOSITORY RESTIC_PASSWORD AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY; do
+          for key in HC_PING_URL HC_BACKUP_PING_URL RESTIC_REPOSITORY RESTIC_PASSWORD AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY ERROR_TRACKING_DSN LOGS_SOURCE_TOKEN LOGS_INGEST_HOST; do
             printf '%s=%s\n' "$key" "${!key}"
           done | ssh kapelka-server "kapelka-live/ops/server/kapelka-ops.sh configure"
 
