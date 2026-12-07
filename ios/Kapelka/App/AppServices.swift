@@ -62,6 +62,8 @@ struct AppServices: Sendable {
             keychain: .app,
             forgotten: {
                 await later.value?.signedOut()
+                // Receipts that waited for a connection are the account's (#647)
+                WaitingReceipts.app.removeAll()
             },
             signedIn: { account in
                 guard let copy = later.value else { return }

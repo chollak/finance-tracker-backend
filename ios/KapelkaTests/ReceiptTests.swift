@@ -317,4 +317,74 @@ struct ReceiptFlowTests {
         let bodies = await transport.requests.map { String(data: $0.httpBody ?? Data(), encoding: .utf8) ?? "" }
         #expect(bodies.allSatisfy { $0.contains("Uzum text") })
     }
+
+    @Test("без связи чек сохраняется на телефоне: новое открытие сверки показывает и отправляет его (#647)")
+    func offlineWaitsForNextOpening() async throws {
+        let (memory, clean) = try memory()
+        defer { clean() }
+        let waiting = WaitingReceipts(file: FileManager.default.temporaryDirectory
+            .appending(path: "647-\(UUID().uuidString)/waiting-receipts.json"))
+        defer { try? FileManager.default.removeItem(at: waiting.file.deletingLastPathComponent()) }
+        let settings = TestSettings()
+
+        let offline = FakeTransport([.failure(.notConnectedToInternet)])
+        let first = StatementFlow(
+            client: StatementClient(configuration: { settings.recordsAccess }, transport: offline),
+            memory: memory, loadBook: { Self.book }, synced: {},
+            receipts: ReceiptQueue(readFile: { _ in "Uzum text" }), waiting: waiting
+        )
+        await first.load()
+        await first.add([try receiptFile()])
+        let kept = try #require(waiting.all().first)
+        #expect(kept.text == "Uzum text")
+        #expect(kept.id == first.files.first?.id)
+
+        // The screen closed; the next opening sends it as it loads
+        let purchase = StatementBodies.operation("receipt:uzum:0123456789abcdef0123", card: "0455", source: "receipt")
+        let online = FakeTransport([.http(200, body: StatementBodies.parsed(source: "receipt", [purchase]))])
+        let second = StatementFlow(
+            client: StatementClient(configuration: { settings.recordsAccess }, transport: online),
+            memory: memory, loadBook: { Self.book }, synced: {},
+            receipts: ReceiptQueue(), waiting: waiting
+        )
+        await second.load()
+        #expect(second.files.map(\.id) == [kept.id])
+        #expect(second.operations.map(\.externalId) == ["receipt:uzum:0123456789abcdef0123"])
+        #expect(waiting.all().isEmpty)
+        let body = await online.requests.first.flatMap { $0.httpBody.flatMap { String(data: $0, encoding: .utf8) } }
+        #expect(body?.contains("Uzum text") == true)
+    }
+
+    @Test("ждущий чек: «Убрать файл» и отказ сервера стирают его текст с телефона (#647)")
+    func waitingGoes() async throws {
+        let (memory, clean) = try memory()
+        defer { clean() }
+        let waiting = WaitingReceipts(file: FileManager.default.temporaryDirectory
+            .appending(path: "647-\(UUID().uuidString)/waiting-receipts.json"))
+        defer { try? FileManager.default.removeItem(at: waiting.file.deletingLastPathComponent()) }
+        let settings = TestSettings()
+        let transport = FakeTransport([
+            .failure(.notConnectedToInternet),
+            .failure(.notConnectedToInternet),
+            .http(400, body: #"{"success":false,"error":{"code":"STATEMENT_UNREADABLE","message":"x","context":{"reason":"unknown_format"}}}"#),
+        ])
+        let flow = StatementFlow(
+            client: StatementClient(configuration: { settings.recordsAccess }, transport: transport),
+            memory: memory, loadBook: { Self.book }, synced: {},
+            receipts: ReceiptQueue(readFile: { _ in "Uzum text" }), waiting: waiting
+        )
+        await flow.load()
+        await flow.add([try receiptFile()])
+        await flow.add([try receiptFile()])
+        #expect(waiting.all().count == 2)
+
+        flow.remove(try #require(flow.files.first).id)
+        #expect(waiting.all().count == 1)
+        await flow.retry(try #require(flow.files.first).id)
+        #expect(waiting.all().isEmpty)
+
+        waiting.keep(id: UUID(), name: "a.pdf", text: "x")
+        waiting.removeAll()
+        #expect(waiting.all().isEmpty)
+    }
 }

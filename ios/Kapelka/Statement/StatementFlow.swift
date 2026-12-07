@@ -129,6 +129,8 @@ final class StatementFlow {
     private let synced: @Sendable () async -> Void
     private let receipts: ReceiptQueue
     private let inbox: SharedInbox
+    /// Receipts that wait for a connection (#647); `nil` — none kept (the tests that do not look).
+    private let waiting: WaitingReceipts?
 
     init(
         client: StatementClient,
@@ -137,6 +139,7 @@ final class StatementFlow {
         synced: @escaping @Sendable () async -> Void,
         receipts: ReceiptQueue = ReceiptQueue(),
         inbox: SharedInbox = .app,
+        waiting: WaitingReceipts? = nil,
         balance: BalanceAdjuster? = nil
     ) {
         balanceChecks = balance.map(BalanceChecks.init)
@@ -146,11 +149,13 @@ final class StatementFlow {
         self.synced = synced
         self.receipts = receipts
         self.inbox = inbox
+        self.waiting = waiting
     }
 
     // MARK: - Files and cards
 
     func load() async {
+        restoreWaiting()
         book = await loadBook()
         if book.accounts.isEmpty {
             // The first run: the copy on the phone has not come yet — bring it up once and read it again (#639)
@@ -160,6 +165,31 @@ final class StatementFlow {
             isLoadingBook = false
         }
         rememberedChoices()
+        await sendWaiting()
+    }
+
+    /// The receipts that waited for a connection come back as rows that did not go (#647), before anything else.
+    private func restoreWaiting() {
+        guard let waiting else { return }
+        let shown = Set(files.map(\.id))
+        let restored = waiting.all().filter { !shown.contains($0.id) }.map { receipt in
+            File(
+                id: receipt.id,
+                name: receipt.name,
+                state: .failed(StatementFailure.later(.offline).receiptMessage),
+                receiptText: receipt.text
+            )
+        }
+        files.insert(contentsOf: restored, at: 0)
+    }
+
+    /// Each waiting receipt is tried once as the screen opens: the connection may be back.
+    private func sendWaiting() async {
+        guard let waiting else { return }
+        let ids = Set(waiting.all().map(\.id))
+        for file in files where ids.contains(file.id) && canRetry(file) {
+            await retry(file.id)
+        }
     }
 
     /// Why a card cannot be given an account (#639): the accounts are still loading, the copy has none, or none is
@@ -292,8 +322,15 @@ final class StatementFlow {
         let state: File.State
         do {
             state = .read(try await client.receipt(text: text, fileName: name))
+            waiting?.remove(id)
         } catch {
             state = .failed(error.receiptMessage)
+            // No answer to go by: the text waits on the phone for the next opening (#647); a refusal does not
+            if case .later = error {
+                waiting?.keep(id: id, name: name, text: text)
+            } else {
+                waiting?.remove(id)
+            }
         }
         update(id) { $0.state = state }
     }
@@ -321,6 +358,7 @@ final class StatementFlow {
 
     func remove(_ id: UUID) {
         files.removeAll { $0.id == id }
+        waiting?.remove(id)
         problem = nil
     }
 

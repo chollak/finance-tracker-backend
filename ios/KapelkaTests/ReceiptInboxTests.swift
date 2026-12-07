@@ -144,6 +144,20 @@ struct ReceiptInboxTests {
         #expect(!Self.exists(copy))
     }
 
+    @Test("время попадания неизвестно — считается от запуска, который встретил копию первым (#647)")
+    func sweepCountsFromFirstSeen() throws {
+        let folder = try Folder()
+        let inbox = SharedInbox(directory: folder.inbox.directory, firstSeen: InboxFirstSeen(defaults: nil))
+        let copy = try folder.shared("unknown.pdf")
+        let first = Date()
+        inbox.sweep(now: first, added: { _ in nil })
+        #expect(Self.exists(copy))
+        inbox.sweep(now: first.addingTimeInterval(SharedInbox.launchGrace - 1), added: { _ in nil })
+        #expect(Self.exists(copy))
+        inbox.sweep(now: first.addingTimeInterval(SharedInbox.launchGrace + 1), added: { _ in nil })
+        #expect(!Self.exists(copy))
+    }
+
     @Test("копия — только файл прямо в папке Inbox приложения")
     func containsOnlyItsOwn() throws {
         let folder = try Folder()
