@@ -141,6 +141,9 @@ struct HomeScreen: View {
                 if !summary.soon.isEmpty {
                     HomeSoonCard(soon: summary.soon)
                 }
+                if let forecast = summary.forecast {
+                    HomeForecastCard(forecast: forecast)
+                }
                 HomeRecent(days: summary.days, openRecords: openRecords, records: records)
             }
             .sheet(isPresented: $showsPlan) {
@@ -313,5 +316,34 @@ struct HomeSoonCard: View {
             .padding(.vertical, 4)
             .background(PastelColor.card.color, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
         }
+    }
+}
+
+/// The balance at the month's end (roadmap №8): one line and how it is counted.
+struct HomeForecastCard: View {
+    let forecast: MonthForecast
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: "chart.line.downtrend.xyaxis")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(PastelColor.ink.color)
+                .frame(width: 40, height: 40)
+                .background(PastelColor.track.color, in: Circle())
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(forecast.title)
+                    .font(.body.weight(.bold))
+                    .foregroundStyle(PastelColor.ink.color)
+                    .monospacedDigit()
+                Text(forecast.detail)
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(PastelColor.muted.color)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(16)
+        .background(PastelColor.card.color, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .accessibilityElement(children: .combine)
     }
 }

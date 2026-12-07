@@ -75,3 +75,21 @@ struct MonthPlanTests {
         #expect(with.card.plan?.amount == "117\(Self.nbsp)647\(Self.nbsp)сум")
     }
 }
+
+@Suite("Прогноз остатка на конец месяца (роадмап №8)")
+struct MonthForecastTests {
+    @Test("остаток сейчас минус темп месяца на оставшиеся дни и регулярные; в первые дни — нет")
+    func forecast() throws {
+        let forecast = try #require(MonthForecast.make(
+            totalMinor: 500_000_000, spentMinor: 150_000_000, upcomingMinor: 45_000_000, dayOfMonth: 15,
+            daysInMonth: 31, monthName: "декабре", lastDay: "31 декабря"
+        ))
+        // 1 500 000 / 15 = 100 000 a day × 16 days = 1 600 000; 5 000 000 − 1 600 000 − 450 000 = 2 950 000
+        #expect(forecast.title == "К 31 декабря останется ≈\u{00A0}2\u{00A0}950\u{00A0}000\u{00A0}сум")
+        #expect(forecast.detail == "Если тратить, как в декабре, — 100\u{00A0}000\u{00A0}сум в день, и регулярные 450\u{00A0}000\u{00A0}сум. Будущие доходы не учтены.")
+        #expect(!forecast.isShort)
+        #expect(MonthForecast.make(
+            totalMinor: 0, spentMinor: 1, upcomingMinor: 0, dayOfMonth: 4, daysInMonth: 31, monthName: "", lastDay: ""
+        ) == nil)
+    }
+}

@@ -125,6 +125,8 @@ struct HomeSummary: Equatable, Sendable {
     var planMinor: Int? = nil
     /// What the plan's sheet suggests without a plan: the average month of the last three.
     var planSuggestionMinor: Int? = nil
+    /// The balance at the month's end (roadmap №8); `nil` in the first days of the month.
+    var forecast: MonthForecast? = nil
 
     static let recentLimit = 5
     static let firstRecordHint =
@@ -153,16 +155,17 @@ extension HomeSummary {
         let today = String(format: "%04d-%02d-%02d", todayParts.year ?? 0, todayParts.month ?? 0, todayParts.day ?? 0)
         let regular = RegularPayments.find(input.records, categories: input.categories, today: today)
         let planMinor = MonthPlan.planMinor(input.settings)
+        let upcomingMinor = regular
+            .filter { $0.currency == "UZS" && $0.nextDay > today && $0.nextDay <= month.to }
+            .reduce(0) { $0 + $1.amountMinor }
+        let dayOfMonth = todayParts.day ?? 1
+        let daysInMonth = Int(month.to.suffix(2)) ?? 30
         var shown = card(balances, defaultAccountId: defaultAccountId(input.settings), totals: totals, month: month.month)
         shown.plan = planMinor.map { plan in
-            let upcoming = regular
-                .filter { $0.currency == "UZS" && $0.nextDay > today && $0.nextDay <= month.to }
-                .reduce(0) { $0 + $1.amountMinor }
-            let daysLeft = (DayNumber.of(month.to) ?? 0) - (DayNumber.of(today) ?? 0) + 1
-            return MonthPlan.make(
+            MonthPlan.make(
                 planMinor: plan, spentMinor: totals.expenseMinor,
                 spentTodayMinor: book.month(MonthRange(from: today, to: today)).expenseMinor,
-                upcomingMinor: upcoming, daysLeft: daysLeft
+                upcomingMinor: upcomingMinor, daysLeft: daysInMonth - dayOfMonth + 1
             )
         }
         return HomeSummary(
@@ -179,7 +182,12 @@ extension HomeSummary {
             soon: RegularSoon.make(regular, today: today),
             regular: regular,
             planMinor: planMinor,
-            planSuggestionMinor: planMinor == nil ? MonthPlan.suggestion(previousMonths(book, before: month)) : nil
+            planSuggestionMinor: planMinor == nil ? MonthPlan.suggestion(previousMonths(book, before: month)) : nil,
+            forecast: MonthForecast.make(
+                totalMinor: balances.totalMinor, spentMinor: totals.expenseMinor, upcomingMinor: upcomingMinor,
+                dayOfMonth: dayOfMonth, daysInMonth: daysInMonth, monthName: HomeWords.monthPrepositional[month.month - 1],
+                lastDay: "\(daysInMonth) \(HomeWords.monthGenitive[month.month - 1])"
+            )
         )
     }
 
@@ -361,6 +369,9 @@ enum HomeWords {
     /// «Доход за октябрь».
     static let monthNominative = ["январь", "февраль", "март", "апрель", "май", "июнь", "июль", "август", "сентябрь",
                                   "октябрь", "ноябрь", "декабрь"]
+    /// «К 31 октября».
+    static let monthGenitive = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября",
+                                "октября", "ноября", "декабря"]
     /// «В октябре потрачено».
     static let monthPrepositional = ["январе", "феврале", "марте", "апреле", "мае", "июне", "июле", "августе",
                                      "сентябре", "октябре", "ноябре", "декабре"]
