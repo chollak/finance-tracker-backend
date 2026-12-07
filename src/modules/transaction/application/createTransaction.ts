@@ -32,6 +32,8 @@ export interface CreateTransactionOptions {
      * other — the name not found, not given, in another currency — awaits review.
      */
     reviewUnlessNamed?: boolean;
+    /** `AccountResolutionInput.createMissing`: a captured phrase may bring «Наличные» or «Доллары» to life. */
+    createMissing?: boolean;
   };
   /**
    * Automatic paths may write an amount whose currency no visible account has («55$» without a dollar
@@ -183,6 +185,7 @@ export class CreateTransactionUseCase {
         name: options.accountHint?.name,
         kind: options.accountHint?.kind,
         currency: transaction.accountId ? undefined : transaction.currency ?? 'UZS',
+        createMissing: options.accountHint?.createMissing,
       });
       if (!account.success) {
         return ResultHelper.failure(account.error);

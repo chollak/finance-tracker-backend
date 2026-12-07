@@ -5,6 +5,7 @@ import { todayDateOnly } from '../../../shared/domain/dates/dateOnly';
 import { AccountResolutionInput, AccountResolver, ResolvedAccount } from '../../transaction/domain/accountResolver';
 import { Account, AccountWithBalance, DEFAULT_ACCOUNT, accountNameKey, starterAccountId } from '../domain/account';
 import { AccountRepository } from '../domain/accountRepository';
+import { FIRST_LAUNCH_ACCOUNTS, FirstLaunchAccount, firstLaunchAccountId, firstLaunchSortOrder } from '../domain/firstLaunch';
 import { EffectiveRate, EffectiveRateProvider } from '../domain/fxRate';
 
 /** The user's default account id from settings (FT-098), or null. */
@@ -60,6 +61,21 @@ function namedIn(text: string, account: Account): boolean {
   if (!name) return false;
   const haystack = ` ${accountNameKey(text).replace(/[^\p{L}\p{N}]+/gu, ' ')} `;
   return haystack.includes(` ${name.replace(/[^\p{L}\p{N}]+/gu, ' ')} `);
+}
+
+/**
+ * The first-launch account (FT-109) a captured record asks for and the user never had — hidden ones count as had, so
+ * an account put away stays away: «нал» in сум without any cash account in сум brings «Наличные», «$» without any
+ * dollar account «Доллары». Null when the record needs none of them.
+ */
+function missingFirstLaunchAccount(accounts: Account[], input: AccountResolutionInput): FirstLaunchAccount | null {
+  const slot = input.currency === 'USD' ? 'usd' : input.kind === 'cash' ? 'cash' : null;
+  const row = FIRST_LAUNCH_ACCOUNTS.find(account => account.slot === slot);
+  if (!row) return null;
+  const had = row.slot === 'usd'
+    ? accounts.some(account => account.currency === 'USD')
+    : accounts.some(account => account.currency === row.currency && account.kind === row.kind);
+  return had ? null : row;
 }
 
 /**
@@ -124,7 +140,25 @@ export class AccountBook implements AccountResolver {
    * caller sees the mismatch.
    */
   async resolveForRecord(input: AccountResolutionInput): Promise<Result<ResolvedAccount>> {
-    const accounts = await this.listForUser(input.userId);
+    let accounts = await this.listForUser(input.userId);
+    if (input.createMissing && !input.accountId) {
+      const missing = missingFirstLaunchAccount(accounts, input);
+      if (missing) {
+        await this.repository.createIfMissing({
+          id: firstLaunchAccountId(input.userId, missing.slot),
+          userId: input.userId,
+          name: missing.name,
+          kind: missing.kind,
+          currency: missing.currency,
+          openingBalanceMinor: 0,
+          openingDate: todayDateOnly(),
+          openingAt: null,
+          isHidden: false,
+          sortOrder: firstLaunchSortOrder(FIRST_LAUNCH_ACCOUNTS.indexOf(missing)),
+        });
+        accounts = await this.repository.findByUserId(input.userId);
+      }
+    }
 
     if (input.accountId) {
       const picked = accounts.find(account => account.id === input.accountId);

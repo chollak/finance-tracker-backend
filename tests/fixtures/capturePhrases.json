@@ -192,7 +192,7 @@
       "aiSource": "recorded",
       "expected": {
         "records": [
-          {"type":"expense","semanticType":"expense","amountMinor":5500,"currency":"USD","date":"2026-11-18","category":"Покупки","account":"Карта","needsReview":true}
+          {"type":"expense","semanticType":"expense","amountMinor":5500,"currency":"USD","date":"2026-11-18","category":"Покупки","account":"Доллары","needsReview":false}
         ],
         "withoutAmount": []
       }
@@ -518,7 +518,7 @@
       "aiSource": "recorded",
       "expected": {
         "records": [
-          {"type":"expense","semanticType":"expense","amountMinor":999,"currency":"USD","date":"2026-11-18","category":"Связь","account":"Карта","needsReview":true}
+          {"type":"expense","semanticType":"expense","amountMinor":999,"currency":"USD","date":"2026-11-18","category":"Связь","account":"Доллары","needsReview":false}
         ],
         "withoutAmount": []
       }
@@ -535,7 +535,7 @@
       "expected": {
         "records": [
           {"type":"expense","semanticType":"expense","amountMinor":2500000,"currency":"UZS","date":"2026-11-18","category":"Кафе","account":"Наличные","needsReview":false},
-          {"type":"expense","semanticType":"expense","amountMinor":999,"currency":"USD","date":"2026-11-18","category":"Связь","account":"Карта","needsReview":true}
+          {"type":"expense","semanticType":"expense","amountMinor":999,"currency":"USD","date":"2026-11-18","category":"Связь","account":"Доллары","needsReview":false}
         ],
         "withoutAmount": []
       }
@@ -609,7 +609,7 @@
       "aiSource": "recorded",
       "expected": {
         "records": [
-          {"type":"income","semanticType":"income","amountMinor":30000,"currency":"USD","date":"2026-11-18","category":"Фриланс","account":"Карта","needsReview":true}
+          {"type":"income","semanticType":"income","amountMinor":30000,"currency":"USD","date":"2026-11-18","category":"Фриланс","account":"Доллары","needsReview":false}
         ],
         "withoutAmount": []
       }

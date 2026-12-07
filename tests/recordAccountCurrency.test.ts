@@ -109,7 +109,40 @@ describe('account and currency of every record (FT-103)', () => {
       expect(await stored(result.transactions[0].id)).toMatchObject({ amountMinor: 5500, currency: 'USD' });
     });
 
-    it('without a dollar account the dollars are kept and the record waits for review', async () => {
+    it('a user who never had a dollar account gets «Доллары» for «$» — and «Наличные» for «нал» (QA 2026-12-07)', async () => {
+      const dollars = await capture.execute('подписка 5$', 'user-1', { source: 'telegram' });
+      const cash = await capture.execute('такси 18к нал', 'user-1', { source: 'telegram' });
+
+      expect(dollars.transactions[0]).toMatchObject({ currency: 'USD', accountName: 'Доллары', needsReview: false });
+      expect(cash.transactions[0]).toMatchObject({ currency: 'UZS', accountName: 'Наличные' });
+      const accounts = await records.book.listForUser('user-1');
+      expect(accounts.map(a => [a.name, a.kind, a.currency, a.openingBalanceMinor])).toEqual(expect.arrayContaining([
+        ['Карта', 'card', 'UZS', 0],
+        ['Наличные', 'cash', 'UZS', 0],
+        ['Доллары', 'cash', 'USD', 0],
+      ]));
+      expect(accounts).toHaveLength(3);
+
+      // Once: the next «нал» and «$» go to the same accounts
+      await capture.execute('кофе 25к нал', 'user-1', { source: 'telegram' });
+      await capture.execute('наушники 55$', 'user-1', { source: 'telegram' });
+      expect(await records.book.listForUser('user-1')).toHaveLength(3);
+    });
+
+    it('an explicit writer gets no account it did not pick', async () => {
+      const card = (await records.book.listForUser('user-1'))[0];
+      const written = await records.create.execute({
+        userId: 'user-1', amount: 5, currency: 'USD', category: 'Связь', type: 'expense', date: '2026-10-16',
+        description: 'подписка', accountId: card.id,
+      } as Transaction);
+
+      expect(written.success).toBe(false);
+      expect(await records.book.listForUser('user-1')).toHaveLength(1);
+    });
+
+    it('with the dollar account hidden the dollars are kept and the record waits for review', async () => {
+      const hidden = await account('Доллары', 'cash', 'USD');
+      await records.accountRepository.update(hidden.id, { isHidden: true });
       const result = await capture.execute('наушники 55$', 'user-1', { source: 'miniapp' });
       const record = await stored(result.transactions[0].id);
 
@@ -122,7 +155,7 @@ describe('account and currency of every record (FT-103)', () => {
       // …a сум account cannot take it, a dollar account can
       const refused = await records.update.execute({ id: record.id!, accountId: card.id });
       expect(!refused.success && (refused.error as { statusCode?: number }).statusCode).toBe(400);
-      const dollars = await account('Доллары', 'cash', 'USD');
+      const dollars = await account('USD', 'cash', 'USD');
       const moved = await records.update.execute({ id: record.id!, accountId: dollars.id });
       expect(moved.success && moved.data.accountId).toBe(dollars.id);
       const balances = (await records.book.summary('user-1')).accounts;
