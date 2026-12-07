@@ -38,7 +38,7 @@ function getTelegramInitData(): string | null {
  * In development mode without Telegram, uses X-Dev-User-Id header (only with VITE_MOCK_USER_ID)
  * A browser sends neither: its session is an httpOnly cookie that goes with every same-origin request (FT-128)
  */
-function getAuthHeaders(): Record<string, string> {
+export function getAuthHeaders(): Record<string, string> {
   const headers: Record<string, string> = {};
 
   const initData = getTelegramInitData();

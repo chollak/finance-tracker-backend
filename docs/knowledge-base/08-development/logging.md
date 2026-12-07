@@ -59,3 +59,11 @@ Counters of what happens, numbers only (never a phrase, an amount or a category 
 - **From the cloud:** `ops.yml` → `metrics` prints the last 8 days of the table (`kapelka-ops.sh metrics`).
 
 A new counter: `getMetrics().count('area.thing')` or `timed('service.call', …)`, and a line in `digestText()` if it belongs in the digest.
+
+## The journal in Better Stack (#705)
+
+With `LOGS_SOURCE_TOKEN` (and `LOGS_INGEST_HOST`) set, Winston has a second transport (`logShipping.ts`, `@logtail/winston`): every line from `info` up, as masked as the journal's, goes to Better Stack Logs in batches. A failed send is dropped quietly. Shutdown and a crash wait up to two seconds for the last batch. Search there by `requestId`, `category` or time; Claude reads it through the Better Stack connector (#706).
+
+## Errors of the clients (#704)
+
+The Mini App reports what it caught — a screen that fell (`ErrorBoundary`), an uncaught error, a rejected promise — to `POST /api/client-errors` (`webapp/src/shared/api/clientErrors.ts`): the error's name, message and stack, the screen's path without its query; the same error once a session, ten reports at most. The server (`clientErrorRoutes.ts`, signed-in users, 30 reports per 15 minutes each) writes it as an `error` line of category `CLIENT` — «Client error: webapp render» — so it reaches the admins' alert, the tracker and Better Stack like the server's own errors. Addresses are cut out of the message and the stack (a bundle's URL names the server). The iOS app can send the same report with `platform: ios`.

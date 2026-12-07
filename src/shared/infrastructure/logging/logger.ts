@@ -17,6 +17,7 @@ import winston from 'winston';
 import { LogCategory, type LogCategoryType, type ILogger } from '../../domain/ports/Logger';
 import { redactContext, redactText } from './redact';
 import { currentRequestContext } from './requestContext';
+import { logShipping } from './logShipping';
 
 // Re-export from domain for backward compatibility
 export { LogCategory, type LogCategoryType, type ILogger };
@@ -66,10 +67,13 @@ function isTestLoggingDisabled(): boolean {
 /**
  * Main Winston logger instance
  */
+/** Better Stack Logs (#705) when its token is set; null otherwise. */
+const shipping = logShipping();
+
 const winstonLogger = winston.createLogger({
   level: getLogLevel(),
   format: process.env.NODE_ENV === 'production' ? prodFormat : devFormat,
-  transports: [new winston.transports.Console()],
+  transports: [new winston.transports.Console(), ...(shipping ? [shipping.transport] : [])],
   silent: isTestLoggingDisabled(),
   // Prevent unhandled rejections from crashing the app
   exitOnError: false,
@@ -198,6 +202,11 @@ export function createLogger(category: LogCategoryType | string): ILogger {
  * Default logger instance (for quick usage without category)
  */
 export const logger = createLogger(LogCategory.SYSTEM);
+
+/** Sends the journal lines still batched for Better Stack (#705): on shutdown and before exiting on a crash. */
+export function flushLogs(): Promise<void> {
+  return shipping ? shipping.flush() : Promise.resolve();
+}
 
 /**
  * Export winston logger for advanced use cases
