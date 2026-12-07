@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import type { Update } from 'telegraf/types';
 import { chatQueue, SLOW_UPDATE_MS, UPDATE_LIMIT_MS } from '../src/delivery/messaging/telegram/middleware/chatQueue';
 import { BotContext } from '../src/delivery/messaging/telegram/types';
+import { ExternalServiceError } from '../src/shared/domain/errors/AppError';
 import { TransactionModule } from '../src/modules/transaction/transactionModule';
 import { SqliteTransactionRepository } from '../src/modules/transaction/infrastructure/persistence/SqliteTransactionRepository';
 import { CategoryModule } from '../src/modules/category/categoryModule';
@@ -113,7 +114,8 @@ describe('one update of a chat at a time (#317)', () => {
       const slow = deferred();
       const handled = jest.fn();
 
-      const update = queue(contextOf(1, 10), async () => { await slow.promise; handled(); });
+      const phrase = { ...contextOf(1, 10), message: { text: 'такси 18к' } } as unknown as BotContext;
+      const update = queue(phrase, async () => { await slow.promise; handled(); });
       await flush();
       jest.advanceTimersByTime(SLOW_UPDATE_MS - 1);
       expect((await log.lines()).filter(line => line.includes('still being handled'))).toEqual([]);
@@ -122,6 +124,7 @@ describe('one update of a chat at a time (#317)', () => {
       const warned = (await log.lines()).filter(line => line.includes('still being handled'));
       expect(warned).toEqual([expect.stringContaining('warn')]);
       expect(warned[0]).toContain('"updateId":10');
+      expect(warned[0]).not.toContain('такси');
 
       slow.resolve();
       await update;
@@ -165,7 +168,7 @@ describe('one update of a chat at a time (#317)', () => {
       const queue = chatQueue();
       const hung = deferred();
       const failure = new Error('Telegram refused the confirmation');
-      const phrase = { ...contextOf(1, 10), message: { text: 'такси 18к' } } as unknown as BotContext;
+      const phrase = { ...contextOf(1, 10), from: { id: 597843119 }, message: { text: 'такси 18к' } } as unknown as BotContext;
 
       const update = queue(phrase, async () => { await hung.promise; throw failure; });
       await flush();
@@ -178,9 +181,30 @@ describe('one update of a chat at a time (#317)', () => {
       expect(late).toEqual([expect.stringContaining('error')]);
       expect(late[0]).toContain('"updateId":10');
       expect(late[0]).toContain('"updateType":"message"');
+      // The person, as `bot.catch` names them (#411)
+      expect(late[0]).toContain('"userId":597843119');
       expect(late[0]).toContain('Telegram refused the confirmation');
       expect(late[0]).not.toContain('такси');
       expect(jest.getTimerCount()).toBe(0);
+    });
+
+    it('a late AppError keeps its cause in errorContext, and still not the text (#411)', async () => {
+      const queue = chatQueue();
+      const hung = deferred();
+      const failure = new ExternalServiceError('OpenAI Chat', new Error('rate limit reached'));
+      const phrase = { ...contextOf(1, 13), message: { text: 'такси 18к' } } as unknown as BotContext;
+
+      const update = queue(phrase, async () => { await hung.promise; throw failure; });
+      await flush();
+      jest.advanceTimersByTime(UPDATE_LIMIT_MS);
+      hung.resolve();
+
+      await expect(update).rejects.toBe(failure);
+      const late = (await log.lines()).filter(line => line.includes('failed after the limit'));
+      expect(late).toEqual([expect.stringContaining('"updateId":13')]);
+      expect(late[0]).toContain('External service error: OpenAI Chat');
+      expect(late[0]).toContain('"errorContext":{"originalError":"rate limit reached"}');
+      expect(late[0]).not.toContain('такси');
     });
 
     it('the limit counts from the moment the update came, as Telegraf’s does, not from its turn in the chat', async () => {
@@ -457,7 +481,9 @@ describe('the bot on the real Telegraf: one batch of getUpdates (#317)', () => {
           otherDone.resolve();
         }
       }
-      for (let tick = 0; tick < 5; tick += 1) await flush();
+      // Long enough for the second update's lookup to start beside this one if the queue were below it; ends early once
+      // it has (#411: a fixed few ticks would quietly stop catching that when more awaits come before the lookup)
+      for (let tick = 0; tick < 50 && othersStarted === 0; tick += 1) await flush();
       if (othersStarted > 0) {
         await otherDone.promise;
         await flush();

@@ -74,7 +74,7 @@ function loggingLateFailure(ctx: BotContext, next: () => Promise<void>): () => P
         logger.error(
           'A Telegram update failed after the limit; polling had gone on without it, so nobody was told',
           error instanceof Error ? error : new Error(String(error)),
-          { updateId: ctx.update.update_id, updateType: ctx.updateType, afterMinutes: UPDATE_LIMIT_MS / 60_000 }
+          { userId: ctx.from?.id, updateId: ctx.update.update_id, updateType: ctx.updateType, afterMinutes: UPDATE_LIMIT_MS / 60_000 }
         );
       }
       throw error;
