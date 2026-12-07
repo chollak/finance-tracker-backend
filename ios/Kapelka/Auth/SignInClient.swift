@@ -186,6 +186,19 @@ struct SignInClient: Sendable {
         }
     }
 
+    /// «Удалить мои данные» (#786): `DELETE /api/me/data` with the session — the server deletes everything it keeps of
+    /// the person (#773). Only the request: the phone signs out after the server said yes (`AuthSession.deleteMyData`),
+    /// so a refusal or no network erases nothing here. A session the server no longer takes is forgotten, as in `user`.
+    func deleteMyData() async throws(SignInFailure) {
+        guard let session else { throw .signedOut }
+        do {
+            _ = try await call("DELETE", "api/me/data", cookie: (.session, session))
+        } catch .signedOut {
+            forget(ifStill: session)
+            throw .signedOut
+        }
+    }
+
     /// The server no longer takes the session a request went with (#467). Forgotten only if it is still the one on the
     /// phone: an answer to a request of the session before a new sign-in must not end the new one. `true` — it was. The
     /// copy and the session's operations stay: they wait for the sign-in (#481).
