@@ -51,6 +51,20 @@ struct SettingsView: View {
                                     subtitle: "Свои, подкатегории, скрытые"
                                 )
                             }
+                            // «Счета» (roadmap №6): add, rename, hide — with balances as Home counts them
+                            NavigationLink {
+                                AccountsView(model: AccountsModel(
+                                    read: { await model.copyAccountRows() },
+                                    add: { await model.addAccount($0) },
+                                    change: { await model.changeAccount($0, $1) }
+                                ))
+                            } label: {
+                                PastelSettingsRow(
+                                    icon: "creditcard",
+                                    title: "Счета",
+                                    subtitle: "Новый, переименовать, скрыть"
+                                )
+                            }
                         }
                     }
                 },

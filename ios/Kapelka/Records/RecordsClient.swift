@@ -100,6 +100,16 @@ struct RecordsClient: Sendable {
         try await call(.changeCategory(id, change), answer: AddedCategory.self).copy
     }
 
+    /// «Новый счёт» of «Настройки → Счета» (roadmap №6): on the server at once, then the copy follows.
+    func addAccount(_ account: NewAccount) async throws(RecordsFailure) -> RecordAccount {
+        try await call(.addAccount(account), answer: RecordAccount.self)
+    }
+
+    /// «Счета»: rename, hide or show.
+    func changeAccount(_ id: String, _ change: AccountChange) async throws(RecordsFailure) -> RecordAccount {
+        try await call(.changeAccount(id, change), answer: RecordAccount.self)
+    }
+
     /// «План месяца» (roadmap №7): `PATCH /api/settings` with `monthPlanMinor`; `nil` takes the plan away.
     func setMonthPlan(_ minor: Int?) async throws(RecordsFailure) {
         _ = try await call(.monthPlan(minor), answer: SettingsAnswer.self)
@@ -184,6 +194,8 @@ private enum Route {
     case addCategory(NewCategory)
     case changeCategory(String, CategoryChange)
     case monthPlan(Int?)
+    case addAccount(NewAccount)
+    case changeAccount(String, AccountChange)
 
     /// For the log: never ids, amounts or names.
     var name: String {
@@ -192,6 +204,8 @@ private enum Route {
         case .addCategory: "add category"
         case .changeCategory: "change category"
         case .monthPlan: "month plan"
+        case .addAccount: "add account"
+        case .changeAccount: "change account"
         }
     }
 
@@ -220,6 +234,16 @@ private enum Route {
             request.httpMethod = "PATCH"
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = minor.map { Data(#"{"monthPlanMinor":\#($0)}"#.utf8) } ?? Data(#"{"monthPlanMinor":null}"#.utf8)
+        case let .addAccount(account):
+            request = URLRequest(url: api.appending(path: "accounts"))
+            request.httpMethod = "POST"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try? JSONEncoder().encode(account)
+        case let .changeAccount(id, change):
+            request = URLRequest(url: api.appending(path: "accounts").appending(path: id))
+            request.httpMethod = "PATCH"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = change.body
         }
         request.timeoutInterval = RecordsClient.timeout
         request.setValue("application/json", forHTTPHeaderField: "Accept")
