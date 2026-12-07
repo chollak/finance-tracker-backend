@@ -20,3 +20,4 @@ export {
   useTelegramBackButton,
   type OpenedFromState,
 } from './useBack';
+export { openSheetForBack, topSheetClose, useTopSheetClose } from './sheetBack';
