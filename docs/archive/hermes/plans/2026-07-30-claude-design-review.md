@@ -1,3 +1,5 @@
+> Архив, не сверяется с кодом (перенесено 2026-12-07, #326). Действующее — доска Kapelka, `CLAUDE.md`, `docs/knowledge-base/`, `docs/pastel/`.
+
 # Claude Design Review — Finance Tracker Prototype
 
 Source artifact: `/home/shukur/.hermes/cache/documents/doc_1235f0836217_Telegram Finance Tracker Prototype.zip`

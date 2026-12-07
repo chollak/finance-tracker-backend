@@ -1,3 +1,5 @@
+> Архив, не сверяется с кодом (перенесено 2026-12-07, #326). Действующее — доска Kapelka, `CLAUDE.md`, `docs/knowledge-base/`, `docs/pastel/`.
+
 # Quick Action UI Redesign Roadmap
 
 > **For Hermes:** Use Claude Code for implementation and screenshot QA. Hermes orchestrates, final-checks real screenshots/diff/tests, updates `TASKS.md`, then commits/pushes. Do not implement broad backend/product work in UI slices.

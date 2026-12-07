@@ -1,3 +1,5 @@
+> Архив, не сверяется с кодом (перенесено 2026-12-07, #326). Действующее — доска Kapelka, `CLAUDE.md`, `docs/knowledge-base/`, `docs/pastel/`.
+
 # API-first AI Quick Capture Implementation Plan
 
 > **For Hermes:** Planning only. Do not implement from this document directly. When user approves execution, use `claude-code` workflow. Claude Code must do implementation **and QA/tests/screenshots**. Hermes only orchestrates, final-checks the Claude Code report/diff, then commits/pushes.

@@ -154,7 +154,7 @@ Backend-дашборда (/api/dashboard, DashboardService) нет с #205, бю
 ## Дополнительные ресурсы
 
 ### Существующая документация
-- [PROJECT_DOCUMENTATION.md](../../PROJECT_DOCUMENTATION.md) - исторический снимок технической документации
+- [PROJECT_DOCUMENTATION.md](../archive/PROJECT_DOCUMENTATION.md) - исторический снимок технической документации
 - [CLAUDE.md](../../CLAUDE.md) - Команды разработки для Claude Code
 - [USER_GUIDE.md](../../USER_GUIDE.md) - что умеют бот, Mini App и iPhone — для пользователя
 

@@ -7,7 +7,7 @@
 > `GET /api/quick-capture/ping` from #464 (2026-12-02), which also took the token off the six records routes FT-218 had
 > opened ([below](#the-token-reads-no-records-464)).
 > This document is derived from the code and tests listed under [Source of truth](#source-of-truth), **not** from the
-> earlier speculative spec in `.hermes/plans/2026-09-02_130400-api-first-quick-actions-spec.md`. Where the old spec and
+> earlier speculative spec in `docs/archive/hermes/plans/2026-09-02_130400-api-first-quick-actions-spec.md`. Where the old spec and
 > the shipped contract disagree, the shipped contract wins; the differences are listed in
 > [Planned but not implemented](#planned-but-not-implemented).
 
@@ -971,7 +971,7 @@ Referenced in the earlier plans/spec, absent from the shipped contract:
 
 | Item | Where it was proposed | Status |
 |---|---|---|
-| `occurredAt` request field | `.hermes/plans/2026-09-02_130400-api-first-quick-actions-spec.md` §5.2 | Not implemented; ignored if sent. The time of input `capturedAt` shipped instead (FT-175, see [above](#time-of-input-capturedat)). |
+| `occurredAt` request field | `docs/archive/hermes/plans/2026-09-02_130400-api-first-quick-actions-spec.md` §5.2 | Not implemented; ignored if sent. The time of input `capturedAt` shipped instead (FT-175, see [above](#time-of-input-capturedat)). |
 | `clientRequestId` idempotency key | same, §5.2 | Not implemented; ignored if sent. |
 | `draft` status + `POST /api/quick-actions/parse` / `/commit` | same, §5.3 | Not implemented. |
 | `error` status in the response body | same, §5.2 | Not implemented — errors are HTTP status codes. |

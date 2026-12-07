@@ -1,3 +1,5 @@
+> Архив, не сверяется с кодом (перенесено 2026-12-07, #326). Действующее — доска Kapelka, `CLAUDE.md`, `docs/knowledge-base/`, `docs/pastel/`.
+
 # API-first Quick Actions Finance Tracker Spec
 
 > **For Hermes:** This is the corrected product specification. It supersedes the earlier broader `quick-capture-product-spec` direction for now. Do not implement yet. When implementation starts, keep slices narrow, API-first, and verify with tests/screenshots/real iPhone Shortcut flow.

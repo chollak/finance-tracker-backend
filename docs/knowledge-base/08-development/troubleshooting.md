@@ -722,7 +722,7 @@ curl https://api.openai.com/v1/models \
 
 - [Quick Start](quick-start.md) - Setup guide
 - [Database Guide](database-guide.md) - Database issues
-- [`PROJECT_DOCUMENTATION.md`](../../../PROJECT_DOCUMENTATION.md) - Full docs
+- [`PROJECT_DOCUMENTATION.md`](../../archive/PROJECT_DOCUMENTATION.md) - historical snapshot (archive)
 
 ---
 
