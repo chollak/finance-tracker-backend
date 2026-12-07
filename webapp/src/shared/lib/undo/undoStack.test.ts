@@ -1,9 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { msUntilChange, popVisible, pruneExpired, UNDO_WINDOW_MS, visibleEntry, type UndoEntry } from './undoStack';
+import { msUntilChange, popVisible, PROBLEM_WINDOW_MS, pruneExpired, UNDO_WINDOW_MS, visibleEntry, type UndoEntry } from './undoStack';
 
 const entry = (id: string, createdAt: number): UndoEntry => ({ id, kind: 'saved', title: 'Записано', createdAt });
 
 describe('undo stack', () => {
+  it('keeps a problem to read longer than an action: 7 seconds instead of 4', () => {
+    const problem: UndoEntry = { ...entry('p', 0), kind: 'info', showMs: PROBLEM_WINDOW_MS };
+    expect(visibleEntry([problem], UNDO_WINDOW_MS + 1)?.id).toBe('p');
+    expect(msUntilChange([problem], 1000)).toBe(PROBLEM_WINDOW_MS - 1000);
+    expect(visibleEntry([problem], PROBLEM_WINDOW_MS)).toBeNull();
+  });
+
   it('shows the latest action for 4 seconds', () => {
     const stack = [entry('a', 0), entry('b', 1000)];
     expect(visibleEntry(stack, 1500)?.id).toBe('b');
