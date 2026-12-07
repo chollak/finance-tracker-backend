@@ -1,3 +1,5 @@
+> Архив, не сверяется с кодом (перенесено 2026-12-07, #326). Действующее — доска Kapelka, `CLAUDE.md`, `docs/knowledge-base/`, `docs/pastel/`.
+
 # Finance Tracker UI/UX Analysis & Recommendations
 
 **Date:** 2026-01-16

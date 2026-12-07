@@ -1,3 +1,5 @@
+> Архив, не сверяется с кодом (перенесено 2026-12-07, #326). Действующее — доска Kapelka, `CLAUDE.md`, `docs/knowledge-base/`, `docs/pastel/`.
+
 # Quick Capture-first Finance Tracker Product Spec
 
 > **For Hermes:** This is a product/technical specification before implementation. Do not start coding until Shukur explicitly approves the scope and task order. When implementation starts, use narrow TDD slices and keep Hermes as QA gatekeeper.

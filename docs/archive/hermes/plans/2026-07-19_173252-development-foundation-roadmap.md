@@ -1,3 +1,5 @@
+> Архив, не сверяется с кодом (перенесено 2026-12-07, #326). Действующее — доска Kapelka, `CLAUDE.md`, `docs/knowledge-base/`, `docs/pastel/`.
+
 # Development Foundation Roadmap
 
 > **For Hermes:** Use this plan as the implementation roadmap before starting product features. Do not implement subscription expiry automation yet unless Shukur explicitly re-prioritizes it.

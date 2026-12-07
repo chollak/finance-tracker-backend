@@ -1,3 +1,5 @@
+> Архив, не сверяется с кодом (перенесено 2026-12-07, #326). Действующее — доска Kapelka, `CLAUDE.md`, `docs/knowledge-base/`, `docs/pastel/`.
+
 # Finance Tracker - Full Audit Report
 
 > **⚠️ Historical audit — point-in-time snapshot from 2026-01-20 (banner added 2026-08-16).** Findings, counts, and endpoint inventories reflect the repo as of that date and are not kept in sync. In particular, the "8 modules" counts and Issue #16 (module-count mismatch) are resolved differently today: there are **7** app modules and dashboard is a service/controller assembled in Express, not a module.

@@ -1,3 +1,5 @@
+> Архив, не сверяется с кодом (перенесено 2026-12-07, #326). Действующее — доска Kapelka, `CLAUDE.md`, `docs/knowledge-base/`, `docs/pastel/`.
+
 # Claude Design Improvement Prompt — Finance Tracker
 
 Copy this prompt into Claude Design chat/input. Prefer chat/input over comments because this is a system-wide prototype improvement, not a tiny local comment.
