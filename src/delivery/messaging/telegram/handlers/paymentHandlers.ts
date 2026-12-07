@@ -10,25 +10,12 @@ import { TelegramPaymentService } from '../../../../modules/subscription/infrast
 import { SUBSCRIPTION_PRICE_STARS } from '../../../../modules/subscription/domain/subscription';
 import type { SubscriptionStatus } from '../../../../modules/subscription/application/getSubscription';
 import { BotContext } from '../types';
+import { botUserId } from '../utils/userCategories';
 import { commandTrigger } from '../utils/command';
 import { createLogger, LogCategory } from '../../../../shared/infrastructure/logging';
 
 const logger = createLogger(LogCategory.TELEGRAM);
 
-/**
- * Helper to get user UUID from telegram ID
- */
-async function getUserId(ctx: BotContext): Promise<string> {
-  const telegramId = String(ctx.from!.id);
-  const user = await ctx.modules.userModule.getGetOrCreateUserUseCase().execute({
-    telegramId,
-    userName: ctx.from?.username,
-    firstName: ctx.from?.first_name,
-    lastName: ctx.from?.last_name,
-    languageCode: ctx.from?.language_code,
-  });
-  return user.id;
-}
 
 /** /premium and an old buy button while limits are off (Д3): nothing to buy (#319). */
 export const EVERYTHING_FREE = 'Сейчас всё бесплатно — лимитов нет.';
@@ -58,7 +45,7 @@ export function registerPaymentHandlers(
   // Command to show subscription info and buy button. While limits are off (Д3) everything is free, so nothing is sold (#319)
   bot.command(commandTrigger('premium'), async (ctx) => {
     try {
-      const userId = await getUserId(ctx);
+      const userId = await botUserId(ctx);
       const status = await subscriptionModule
         .getGetSubscriptionUseCase()
         .execute(userId);
@@ -104,7 +91,7 @@ export function registerPaymentHandlers(
 
     try {
       // Get user UUID for payment payload
-      const userId = await getUserId(ctx);
+      const userId = await botUserId(ctx);
 
       await paymentService.sendPremiumInvoice({
         chatId,
@@ -155,7 +142,7 @@ export function registerPaymentHandlers(
       }
 
       // Get user UUID
-      const userId = await getUserId(ctx);
+      const userId = await botUserId(ctx);
 
       // CRITICAL: Save charge IDs for potential refunds
       const telegramPaymentChargeId = payment.telegram_payment_charge_id;
@@ -186,7 +173,7 @@ export function registerPaymentHandlers(
   bot.command(commandTrigger('cancel_subscription'), async (ctx) => {
     try {
       // Get user UUID
-      const userId = await getUserId(ctx);
+      const userId = await botUserId(ctx);
 
       const result = await subscriptionModule
         .getCancelSubscriptionUseCase()

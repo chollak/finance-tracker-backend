@@ -314,6 +314,69 @@ describe('the bot when the user lookup fails (#315)', () => {
     expect(description).toBe('такси');
   });
 
+  it('a voice: Telegram is not asked for the file when the user is not looked up (#443)', async () => {
+    const download = jest.requireMock('../src/delivery/messaging/telegram/utils/fileDownloader').downloadVoiceFile as jest.Mock;
+    download.mockClear();
+    userLookupDown();
+
+    await stand.say();
+
+    expect(lastSent()).toBe(RU.capture.notSavedVoice);
+    expect(stand.calls.map(call => call.method)).not.toContain('getFile');
+    expect(download).not.toHaveBeenCalled();
+  });
+
+  it('the user is looked up once per update: a text, a voice, the answer to «Сколько?» (#443)', async () => {
+    jest.spyOn(fsPromises, 'access').mockResolvedValue(undefined);
+    jest.spyOn(fsPromises, 'rename').mockResolvedValue(undefined);
+    jest.spyOn(fsPromises, 'unlink').mockResolvedValue(undefined);
+    parser.transcribe.mockResolvedValue('кофе 25 тысяч');
+    const lookups = jest.spyOn(SqliteUserRepository.prototype, 'getOrCreate');
+    const queries = jest.spyOn(SqliteUserRepository.prototype, 'findByTelegramId');
+
+    await stand.write('кофе 25 тысяч');
+    expect(lastSent()).toContain('Кофе');
+    expect(lookups).toHaveBeenCalledTimes(1);
+    expect(queries).toHaveBeenCalledTimes(1);
+
+    await stand.say();
+    expect(lookups).toHaveBeenCalledTimes(2);
+    expect(queries).toHaveBeenCalledTimes(2);
+
+    parser.analyzeInput.mockResolvedValue({ transactions: [], debts: [], withoutAmount: [{ description: 'такси', category: 'Транспорт', type: 'expense', date: '2026-11-18' }] });
+    await stand.write('такси');
+    await stand.write('18 тысяч');
+    expect(lookups).toHaveBeenCalledTimes(4);
+    expect(queries).toHaveBeenCalledTimes(4);
+  });
+
+  it('a failed lookup is not waited for again within the update: the bot answers after one try (#443)', async () => {
+    const lookups = jest.spyOn(SqliteUserRepository.prototype, 'getOrCreate').mockRejectedValue(new Error('SQLITE_BUSY: database is locked'));
+
+    await stand.write('кофе 25 тысяч');
+
+    expect(lastSent()).toBe(RU.capture.notSaved);
+    expect(lookups).toHaveBeenCalledTimes(1);
+  });
+
+  it('an answer Telegram sends again is not handled again while the user lookup fails: the guard reads what was done first (#443)', async () => {
+    const taxi = { description: 'такси', category: 'Транспорт', type: 'expense', date: '2026-11-18' };
+    parser.analyzeInput.mockResolvedValue({ transactions: [], debts: [], withoutAmount: [taxi] });
+    await stand.write('такси');
+    const answer = stand.textUpdate('18 тысяч');
+    await stand.deliver(answer);
+    const written = await recordOwners(ds);
+    expect(written).toEqual([expect.objectContaining({ amountMinor: 1_800_000 })]);
+    const answers = sent().length;
+
+    userLookupDown();
+    await stand.deliver(answer);
+
+    expect(await recordOwners(ds)).toEqual(written);
+    // Neither written again nor answered «не сохранено» for what is saved
+    expect(sent().slice(answers)).not.toContain(RU.capture.notSaved);
+  });
+
   it('a button under a record changes nothing and says so, instead of «Не нашёл эту запись»', async () => {
     await stand.write('кофе 25 тысяч');
     const confirmation = stand.sent().slice(-1)[0];

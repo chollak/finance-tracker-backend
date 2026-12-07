@@ -139,7 +139,8 @@ export function buildServer(
 
   // Public route: POST /api/quick-capture (the /api prefix is added in src/index.ts). The web voice routes /api/voice/*
   // are gone (#221): the bot takes a voice from Telegram itself, the iOS app hears it on the phone and sends text here
-  if (quickCaptureModule) {
+  // Only with the users (#443): a Telegram id is written under its user, never as it is (#315)
+  if (quickCaptureModule && userModule) {
     router.use(
       '/quick-capture',
       createQuickCaptureRouter(quickCaptureModule.getQuickCaptureService(), userModule)
