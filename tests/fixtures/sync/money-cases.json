@@ -79,6 +79,23 @@
         "missingRate": true,
         "month": { "from": "2026-12-01", "to": "2026-12-31", "incomeMinor": 0, "expenseMinor": 0, "needsReviewCount": 0 }
       }
+    },
+    {
+      "name": "a dollar account at zero without a rate: nothing is left out of the total, so no «dollars left out»",
+      "today": "2026-12-15",
+      "usdRate": null,
+      "accounts": [
+        { "id": "card", "name": "Карта", "kind": "card", "currency": "UZS", "openingBalanceMinor": 2000000, "openingDate": "2026-12-01", "openingAt": null, "isHidden": false },
+        { "id": "dollars", "name": "Доллары", "kind": "cash", "currency": "USD", "openingBalanceMinor": 0, "openingDate": "2026-12-01", "openingAt": null, "isHidden": false }
+      ],
+      "transactions": [],
+      "moves": [],
+      "expected": {
+        "balances": { "card": 2000000, "dollars": 0 },
+        "totalMinor": 2000000,
+        "missingRate": false,
+        "month": { "from": "2026-12-01", "to": "2026-12-31", "incomeMinor": 0, "expenseMinor": 0, "needsReviewCount": 0 }
+      }
     }
   ]
 }

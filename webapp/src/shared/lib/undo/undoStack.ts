@@ -19,13 +19,22 @@ export interface UndoEntry {
    * entries off the stack: their «Отменить» would undo something inside a flow that is already over.
    */
   group?: string;
+  /**
+   * How long it shows when 4 seconds are too short to read it: a send that failed says why and what to do in two
+   * lines (Mini App audit 2026-12). Without it — `UNDO_WINDOW_MS`.
+   */
+  showMs?: number;
   createdAt: number;
 }
 
 export const UNDO_WINDOW_MS = 4000;
+/** A problem the user has to read and act on: why the send failed and what to do. */
+export const PROBLEM_WINDOW_MS = 7000;
+
+const windowOf = (entry: UndoEntry) => entry.showMs ?? UNDO_WINDOW_MS;
 
 export function isLive(entry: UndoEntry, now: number): boolean {
-  return now - entry.createdAt < UNDO_WINDOW_MS;
+  return now - entry.createdAt < windowOf(entry);
 }
 
 export function pruneExpired(stack: UndoEntry[], now: number): UndoEntry[] {
@@ -47,5 +56,5 @@ export function popVisible(stack: UndoEntry[], now: number): { entry: UndoEntry 
 /** Milliseconds until the visible entry expires, so the UI can refresh exactly then. */
 export function msUntilChange(stack: UndoEntry[], now: number): number | null {
   const entry = visibleEntry(stack, now);
-  return entry ? Math.max(0, entry.createdAt + UNDO_WINDOW_MS - now) : null;
+  return entry ? Math.max(0, entry.createdAt + windowOf(entry) - now) : null;
 }

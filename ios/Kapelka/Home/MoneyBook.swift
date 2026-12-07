@@ -72,7 +72,9 @@ struct MoneyBook: Sendable {
             guard balance.account.currency == "USD", let rate = usdRateMinor else { return total }
             return total + uzsMinor(usdMinor: balance.balanceMinor, rateMinor: rate)
         }
-        return AccountsSummary(accounts: balances, totalMinor: total, missingRate: hasUsd && usdRateMinor == nil)
+        // Only a dollar balance that is not zero is left out without a rate: a dollar account at 0 changes no total
+        let usdLeftOut = hasUsd && visible.contains { $0.account.currency == "USD" && $0.balanceMinor != 0 }
+        return AccountsSummary(accounts: balances, totalMinor: total, missingRate: usdLeftOut && usdRateMinor == nil)
     }
 
     /// From the opening date on; on the opening day with `openingAt` only what was written from that second on — a
