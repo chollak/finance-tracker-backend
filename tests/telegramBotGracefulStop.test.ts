@@ -73,7 +73,7 @@ describe('the bot stops after the updates it is handling (FT-167)', () => {
       registerRecordHandlers: jest.fn(),
       closeAmountQuestionOnCommand: (_ctx: unknown, next: () => Promise<void>) => next(),
     }));
-    jest.doMock('../src/delivery/messaging/telegram/handlers/callbackHandlers', () => ({ registerCallbackHandlers: jest.fn() }));
+    jest.doMock('../src/delivery/messaging/telegram/handlers/callbackHandlers', () => ({ registerCallbackHandlers: jest.fn(), registerUnknownPressHandler: jest.fn() }));
 
     // The Bot API: getMe, deleteWebhook, one batch with the message, then a long poll that only an abort ends
     const { Telegram } = await import('telegraf');

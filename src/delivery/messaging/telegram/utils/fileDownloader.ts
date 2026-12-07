@@ -99,28 +99,46 @@ function voiceFileName(fileId: string): string {
 }
 
 /**
- * Downloads a voice file with fallback to temp directory
+ * A voice Telegram did not hand over (a 404 for an expired file, no network, a timeout): not the recognition's
+ * failure, so the chat hears «Не получилось обработать голосовое», not «сервис распознавания не ответил».
+ */
+export class VoiceDownloadError extends Error {
+  constructor(cause: unknown) {
+    super('The voice could not be downloaded from Telegram');
+    this.name = 'VoiceDownloadError';
+    (this as { cause?: unknown }).cause = cause;
+  }
+}
+
+/** The downloads directory when it can be written to, else the temp directory (logged once per such download). */
+async function voiceDir(): Promise<{ dir: string; prefix: string }> {
+  try {
+    const dir = getDownloadsDir();
+    await fs.promises.access(dir, fs.constants.W_OK);
+    return { dir, prefix: '' };
+  } catch (error) {
+    logger.warn('Cannot write to downloads directory, using temp directory', {
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return { dir: getTempDir(), prefix: 'voice_' };
+  }
+}
+
+/**
+ * Downloads a voice file into the downloads directory, or the temp directory when that one cannot be written to.
+ * A failed download is not tried again in the other directory: it failed on Telegram's side (QA 2026-12-07 — a 404 was
+ * logged as «Cannot write to downloads directory» and fetched twice).
  * @param fileUrl - URL of the voice file
  * @param fileId - Telegram file ID for naming
  * @returns Promise resolving to the local file path, a new one on every call
  */
 export async function downloadVoiceFile(fileUrl: string, fileId: string): Promise<string> {
-  const name = voiceFileName(fileId);
-  // Try primary downloads directory
+  const { dir, prefix } = await voiceDir();
+  const filePath = path.join(dir, `${prefix}${voiceFileName(fileId)}`);
   try {
-    const downloadsDir = getDownloadsDir();
-    const filePath = path.join(downloadsDir, name);
-    await downloadFile(fileUrl, filePath);
-    return filePath;
-  } catch (primaryError) {
-    logger.warn('Cannot write to downloads directory, using temp directory', {
-      error: primaryError instanceof Error ? primaryError.message : String(primaryError)
-    });
-
-    // Fallback to temp directory
-    const filePath = path.join(getTempDir(), `voice_${name}`);
-    await downloadFile(fileUrl, filePath);
-    return filePath;
+    return await downloadFile(fileUrl, filePath);
+  } catch (error) {
+    throw new VoiceDownloadError(error);
   }
 }
 
