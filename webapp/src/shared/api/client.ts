@@ -2,6 +2,9 @@ import { env } from '@/shared/config/env';
 import { connectionReached } from '@/shared/lib/offline/connectivity';
 import type { ApiResponse, ApiError } from './types';
 import { readServerError } from './readServerError';
+import { newRequestId, REQUEST_ID_HEADER } from './requestId';
+
+export { requestIdOf } from './requestId';
 
 /** How long a write may wait for the server before it counts as unanswered (FT-129): see `RequestOptions.timeoutMs`. */
 export interface RequestOptions {
@@ -105,6 +108,7 @@ class ApiClient {
     { timeoutMs }: RequestOptions = {}
   ): Promise<ApiResponse<T>> {
     const url = `${this.baseUrl}${endpoint}`;
+    const requestId = newRequestId();
     const abort = timeoutMs ? new AbortController() : null;
     const timer = abort ? setTimeout(() => abort.abort(), timeoutMs) : null;
 
@@ -114,6 +118,7 @@ class ApiClient {
         ...(abort ? { signal: abort.signal } : {}),
         headers: {
           'Content-Type': 'application/json',
+          [REQUEST_ID_HEADER]: requestId,
           ...getAuthHeaders(),
           ...options.headers,
         },
@@ -130,6 +135,7 @@ class ApiClient {
           statusCode: response.status,
           errors: errorData.errors,
           ...readServerError(errorData),
+          requestId: response.headers.get(REQUEST_ID_HEADER) ?? requestId,
         } as ApiError;
       }
 
@@ -141,12 +147,13 @@ class ApiClient {
       }
 
       if (abort?.signal.aborted) {
-        throw { message: 'Request timed out', statusCode: 0, code: REQUEST_TIMEOUT_CODE } as ApiError;
+        throw { message: 'Request timed out', statusCode: 0, code: REQUEST_TIMEOUT_CODE, requestId } as ApiError;
       }
 
       throw {
         message: 'Network error',
         statusCode: 0,
+        requestId,
       } as ApiError;
     } finally {
       if (timer) clearTimeout(timer);
@@ -196,9 +203,10 @@ class ApiClient {
    */
   async getFile(endpoint: string): Promise<{ blob: Blob; headers: Headers }> {
     const url = `${this.baseUrl}${endpoint}`;
+    const requestId = newRequestId();
 
     try {
-      const response = await fetch(url, { method: 'GET', headers: getAuthHeaders() });
+      const response = await fetch(url, { method: 'GET', headers: { [REQUEST_ID_HEADER]: requestId, ...getAuthHeaders() } });
 
       if (!response.ok) {
         noticeUnauthorized(endpoint, response.status);
@@ -207,6 +215,7 @@ class ApiClient {
           message: errorData.message || 'Request failed',
           statusCode: response.status,
           ...readServerError(errorData),
+          requestId: response.headers.get(REQUEST_ID_HEADER) ?? requestId,
         } as ApiError;
       }
 
@@ -219,6 +228,7 @@ class ApiClient {
       throw {
         message: 'Network error',
         statusCode: 0,
+        requestId,
       } as ApiError;
     }
   }

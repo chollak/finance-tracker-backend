@@ -127,7 +127,7 @@ export function TransactionsPage() {
   let content;
   if (!days) {
     content = history.isError ? (
-      <ReadFailed text="Не удалось загрузить операции." onRetry={() => void history.refetch()} retrying={history.isFetching} />
+      <ReadFailed text="Не удалось загрузить операции." onRetry={() => void history.refetch()} error={history.error} retrying={history.isFetching} />
     ) : (
       <>
         <LoadingRows />
@@ -171,7 +171,7 @@ export function TransactionsPage() {
         />
         {history.hasNextPage &&
           (history.isFetchNextPageError ? (
-            <ReadFailed text="Не удалось загрузить следующие операции." onRetry={() => void history.fetchNextPage()} retrying={history.isFetchingNextPage} />
+            <ReadFailed text="Не удалось загрузить следующие операции." onRetry={() => void history.fetchNextPage()} error={history.error} retrying={history.isFetchingNextPage} />
           ) : history.isFetchingNextPage ? (
             <LoadingRows rows={2} />
           ) : (

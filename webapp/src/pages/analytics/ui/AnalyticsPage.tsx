@@ -69,7 +69,7 @@ export function AnalyticsPage() {
 
   let content;
   if (analytics.isError && !refusedMonth) {
-    content = <ReadFailed text="Не удалось загрузить аналитику." onRetry={() => void analytics.refetch()} retrying={analytics.isFetching} />;
+    content = <ReadFailed text="Не удалось загрузить аналитику." onRetry={() => void analytics.refetch()} error={analytics.error} retrying={analytics.isFetching} />;
   } else if (!data) {
     content = <LoadingMonth />;
   } else {

@@ -337,9 +337,11 @@ describe('History', () => {
     answer = (params) => (params.get('accountIds') === 'card' ? page([T3, T4]) : page([T1, T2, T3, T4, T8]));
     const [pathname, search] = ROUTES.ACCOUNT_RECORD('card', 't1').split('?');
     await renderHistory({ pathname, search: `?${search}`, state: recordLinkState(T1) });
-    await settle();
 
-    expect(button(`Продукты, ${MINUS}186${NBSP}400${NBSP}сум, Супермаркет, Наличные. Открыть`)).toBeTruthy();
+    // The record's own read and the list's come in either order: wait for the row rather than a fixed number of ticks
+    const moved = `Продукты, ${MINUS}186${NBSP}400${NBSP}сум, Супермаркет, Наличные. Открыть`;
+    for (let tick = 0; tick < 50 && !buttons().some((item) => item.getAttribute('aria-label') === moved); tick += 1) await settle(10);
+    expect(button(moved)).toBeTruthy();
   });
 
   it('narrowed by a hidden account, its chip stays at the end, on, so it can be let go', async () => {

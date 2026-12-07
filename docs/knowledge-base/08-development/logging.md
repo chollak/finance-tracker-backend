@@ -32,7 +32,7 @@ logger.error('Failed to save', error);
 
 Every HTTP request and every Telegram update runs in a request context (`requestContext.ts`, `AsyncLocalStorage`); the logger adds its `requestId` to every line written inside it.
 
-- HTTP: `requestIdMiddleware` takes the client's `X-Request-Id` when it looks like an id (`[A-Za-z0-9_-]{8,64}`), otherwise makes a UUID; every answer carries it in `X-Request-Id` (the header only: bodies stay as the clients know them). A client shows it with an error to lead to the request's lines.
+- HTTP: `requestIdMiddleware` takes the client's `X-Request-Id` when it looks like an id (`[A-Za-z0-9_-]{8,64}`), otherwise makes a UUID; every answer carries it in `X-Request-Id` (the header only: bodies stay as the clients know them). The Mini App (#708) sends its own id with every request (`newRequestId()` in `webapp/src/shared/api/requestId.ts`, 16 hex characters) and keeps the answer's in `ApiError.requestId`; a failed read (`ReadFailed`) shows «Номер запроса: …» when the server answered — search the log by it. iOS does not send or show it yet.
 - Bot: `tg-<update_id>`. `bot.catch` runs outside the update's context and names it itself.
 - Schedulers and startup run outside any request: their lines have no `requestId`.
 
