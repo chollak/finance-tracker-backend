@@ -28,6 +28,8 @@ on:
           - env-set
           - web-app-url
           - bootstrap
+          - funnel-on
+          - funnel-off
       key:
         description: "env-set: ключ (ENABLE_TELEGRAM_POLLING, OPENAI_MODEL, WHISPER_MODEL, OPENAI_REASONING_EFFORT, LOG_LEVEL, …)"
         required: false

@@ -192,6 +192,10 @@ step_user() {
       done
     done
     echo "$KAPELKA_USER ALL=(root) NOPASSWD: /usr/local/sbin/kapelka-bootstrap"
+    # Tailscale Funnel on, off and its state (#775): the wrapper takes nothing but these three words
+    for verb in on off status; do
+      echo "$KAPELKA_USER ALL=(root) NOPASSWD: /usr/local/sbin/kapelka-funnel $verb"
+    done
   } >"$sudoers"
   visudo -cf "$sudoers" >/dev/null || fail "the sudoers file does not pass visudo"
   install -m 440 -o root -g root "$sudoers" /etc/sudoers.d/kapelka
@@ -206,6 +210,42 @@ git -C $OPS_DIR reset --quiet --hard origin/main
 exec bash $OPS_DIR/ops/server/bootstrap.sh
 SCRIPT
   chmod 755 /usr/local/sbin/kapelka-bootstrap
+
+  # Tailscale Funnel (#775): the tailnet name, reachable from the internet, for people without Tailscale. The mark
+  # /etc/kapelka/funnel keeps it on through a bootstrap again. Prints on/off only, never the address
+  cat >/usr/local/sbin/kapelka-funnel <<'SCRIPT'
+#!/usr/bin/env bash
+# Tailscale Funnel of the app (#775); written by bootstrap.sh
+set -euo pipefail
+MARK=/etc/kapelka/funnel
+TARGET=http://127.0.0.1:3000
+case "${1:-}" in
+  on)
+    if ! tailscale funnel --bg --https=443 "$TARGET" >/dev/null 2>&1; then
+      echo "funnel refused: the tailnet policy needs nodeAttrs {target: [tag:kapelka-server], attr: [funnel]}" >&2
+      exit 1
+    fi
+    mkdir -p /etc/kapelka
+    touch "$MARK"
+    echo on ;;
+  off)
+    rm -f "$MARK"
+    tailscale funnel --https=443 off >/dev/null 2>&1 || true
+    tailscale serve --bg --https=443 "$TARGET" >/dev/null
+    echo off ;;
+  status)
+    # The serve config as JSON: AllowFunnel maps host:port to true while it is open to the internet
+    if tailscale funnel status --json 2>/dev/null | jq -e '(.AllowFunnel // {}) | to_entries | any(.value)' >/dev/null; then
+      echo on
+    else
+      echo off
+    fi ;;
+  *)
+    echo "usage: kapelka-funnel on|off|status" >&2
+    exit 64 ;;
+esac
+SCRIPT
+  chmod 755 /usr/local/sbin/kapelka-funnel
   chown -R root:root "$OPS_DIR"
 }
 
@@ -243,6 +283,12 @@ step_units() {
 }
 
 step_serve() {
+  # Funnel switched on by ops.yml stays on (#775): the same name, open to the internet as well
+  if [ -f /etc/kapelka/funnel ]; then
+    say "tailscale funnel: HTTPS on the tailnet name, open to the internet → 127.0.0.1:3000"
+    tailscale funnel --bg --https=443 http://127.0.0.1:3000 >/dev/null
+    return
+  fi
   say "tailscale serve: HTTPS on the tailnet name → 127.0.0.1:3000"
   tailscale serve --bg --https=443 http://127.0.0.1:3000 >/dev/null
 }

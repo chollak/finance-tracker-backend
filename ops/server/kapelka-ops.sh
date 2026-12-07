@@ -12,6 +12,7 @@
 #   ops/server/kapelka-ops.sh env-set KEY VALUE   one non-secret setting in .env.local (an allow-list)
 #   ops/server/kapelka-ops.sh web-app-url    WEB_APP_URL and the bot's menu button from this server's tailnet name
 #   ops/server/kapelka-ops.sh metrics        the app's counters of the last 8 days (#703): `day name value`, numbers only
+#   ops/server/kapelka-ops.sh funnel-on|funnel-off   Tailscale Funnel: the Mini App's address open to the internet (#775)
 #   ops/server/kapelka-ops.sh disk | pulse | bootstrap
 #
 # Everything it prints lands in the public Actions log: statuses and counters only. Never the journal, never a value
@@ -290,6 +291,7 @@ action_status() {
   echo "offsite_backup_age_hours=$backup_age"
   echo "updates_pending=$updates"
   echo "reboot_required=$reboot"
+  echo "funnel=$(sudo -n /usr/local/sbin/kapelka-funnel status 2>/dev/null || echo unknown)"
 }
 
 action_check() {
@@ -499,6 +501,8 @@ main() {
     metrics) action_metrics ;;
     pulse) action_pulse ;;
     bootstrap) sudo -n /usr/local/sbin/kapelka-bootstrap ;;
+    funnel-on) say "funnel=$(sudo -n /usr/local/sbin/kapelka-funnel on)" ;;
+    funnel-off) say "funnel=$(sudo -n /usr/local/sbin/kapelka-funnel off)" ;;
     *) fail "unknown action '${action}'. See the header of this script" ;;
   esac
 }
