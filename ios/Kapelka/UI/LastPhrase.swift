@@ -86,6 +86,8 @@ struct LastPhrase: Equatable, Sendable {
         /// The microphone is writing this phrase to the phone now.
         var saving: String?
         var note: Note?
+        /// The last request the server answered with a 5xx (#799): shown under «Сервер ответил ошибкой».
+        var failedRequest: String? = nil
         var now: Date
         var calendar: Calendar
     }
@@ -97,6 +99,8 @@ struct LastPhrase: Equatable, Sendable {
     let lines: [Line]
     /// Under the lines: what the card cannot know.
     let footnote: String?
+    /// «Номер запроса: …» under a server error (#799): small, selectable — to find the server's log line.
+    let requestId: String?
     let note: String?
     /// «Удалить»; `nil` — no button: on its way, nothing left to delete.
     let deletion: Deletion?
@@ -172,6 +176,7 @@ struct LastPhrase: Equatable, Sendable {
                 id: capture.clientId,
                 heard: heard(capture.text),
                 lines: [line],
+                requestId: context.failedRequest,
                 deletion: .stuck(capture.clientId),
                 offersRetry: true
             )
@@ -197,11 +202,14 @@ struct LastPhrase: Equatable, Sendable {
             note.clientId == capture.clientId && (!note.whileSending || state.sendingId == capture.clientId)
                 ? note.text : nil
         }
-        func card(_ kind: Line.Kind, _ text: String, settings: Bool = false, sendNow: Bool = false) -> LastPhrase {
+        func card(
+            _ kind: Line.Kind, _ text: String, settings: Bool = false, sendNow: Bool = false, requestId: String? = nil
+        ) -> LastPhrase {
             LastPhrase(
                 id: capture.clientId,
                 heard: heard(capture.text),
                 lines: [Line(id: "way", kind: kind, text: text, explanation: nil, record: nil)],
+                requestId: requestId,
                 note: note,
                 deletion: removable,
                 opensSettings: settings,
@@ -228,7 +236,12 @@ struct LastPhrase: Equatable, Sendable {
         case .noAnswer?:
             return card(.noAnswer, "Сервер не ответил — уйдёт позже", sendNow: true)
         case .serverError?:
-            return card(.noAnswer, "Сервер ответил ошибкой — попробую ещё раз позже", sendNow: true)
+            return card(
+                .noAnswer,
+                "Сервер ответил ошибкой — попробую ещё раз позже",
+                sendNow: true,
+                requestId: context.failedRequest
+            )
         case .busy? where QueueStatus.asksToWait(state, now: context.now):
             // 429 without a time: no pause to wait out, so the queue does not send it by itself — the words of
             // «Отправить очередь» (#543), and «Отправить сейчас» tries now
@@ -348,6 +361,7 @@ struct LastPhrase: Equatable, Sendable {
         heard: String,
         lines: [Line],
         footnote: String? = nil,
+        requestId: String? = nil,
         note: String? = nil,
         deletion: Deletion? = nil,
         opensSettings: Bool = false,
@@ -358,6 +372,7 @@ struct LastPhrase: Equatable, Sendable {
         self.heard = heard
         self.lines = lines
         self.footnote = footnote
+        self.requestId = requestId
         self.note = note
         self.deletion = deletion
         self.opensSettings = opensSettings

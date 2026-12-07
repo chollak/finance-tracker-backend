@@ -48,7 +48,8 @@ struct AppServices: Sendable {
         let journal = CommandJournal.live()
         let settings = SettingsStore()
         let cards = CardAccountStore()
-        let transport = URLSessionTransport.shared
+        // Every request with its own X-Request-Id; a 5xx keeps it for the card (#799)
+        let transport = RequestIdTransport(inner: URLSessionTransport.shared)
         let center = SystemNoticeCenter()
         let feedback = FeedbackEntry(notices: BackgroundNotices(center: center, memory: NoticeMemory()))
         let later = Later<OfflineCopy>()
