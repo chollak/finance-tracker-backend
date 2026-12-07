@@ -61,6 +61,19 @@ final class AuthSession {
         endedByServer = false
     }
 
+    /// «Удалить мои данные» (#786): the server deletes everything of the person first; only after its yes the phone
+    /// signs out as «Выйти» does — the session, the copy of the records and the session's operations go. A refusal or no
+    /// network throws and changes nothing on the phone. A 401 ends the session as any screen's does.
+    func deleteMyData() async throws(SignInFailure) {
+        do {
+            try await client.deleteMyData()
+        } catch .signedOut {
+            ended()
+            throw .signedOut
+        }
+        await signOut()
+    }
+
     /// Who is signed in; a session the server no longer takes ends here. No network — the name stays as it was.
     func loadUser() async {
         guard isSignedIn else { return }
