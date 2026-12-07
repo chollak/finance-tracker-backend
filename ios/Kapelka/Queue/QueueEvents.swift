@@ -4,8 +4,8 @@ import Foundation
 /// written are one «записал» — one haptic on screen, one notice in the background (FT-253). Each event carries its
 /// records, so a notice can name them.
 enum QueueEvent: Equatable, Sendable {
-    /// The server wrote these: each has a record not deleted on the server, or — an answer without records, from a
-    /// server before FT-255 — a status that says so.
+    /// The server wrote these: each has a record not deleted on the server, or — an answer without records — a transfer
+    /// between own accounts (#763) — a status that says so.
     case wrote([Capture])
     /// The server found no operation in these phrases (`no_transaction`): nothing was written.
     case noOperation([Capture])
@@ -79,7 +79,7 @@ enum QueueEvents {
     private static func written(_ reply: CaptureReply) -> Bool? {
         if !reply.liveRecords.isEmpty { return true }
         guard reply.records.isEmpty else { return nil }
-        // A debt alone is `needs_review` without records; a server before FT-255 sends the status alone
+        // A transfer between own accounts (#763) is `saved` without records: a move, not a record
         return reply.status != .noTransaction
     }
 }

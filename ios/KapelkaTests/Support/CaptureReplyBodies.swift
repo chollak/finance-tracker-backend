@@ -57,7 +57,6 @@ enum CaptureReplyBodies {
                 "countsAsRealExpense": true
               }
             ],
-            "debts": [],
             "ack": { "title": "Записал", "summary": "KORZINKA 24 · 25 000 сум · Продукты?", "details": "2026-10-29", "actions": ["edit", "delete"] },
             "review": { "reasons": [] }
           },
@@ -97,7 +96,6 @@ enum CaptureReplyBodies {
                 "countsAsRealExpense": true
               }
             ],
-            "debts": [],
             "ack": {
               "title": "Записал",
               "summary": "Такси · 18 000 сум · Транспорт",
@@ -124,7 +122,7 @@ enum CaptureReplyBodies {
         "type":"expense","semanticType":"expense","category":"Кафе",\
         "categoryId":"637c7a38-2079-4094-a0dd-c40c5d36c211","description":"кофе","merchant":"кофе",\
         "date":"2026-10-31","confidence":1,"needsReview":false,\
-        "countsAsRealExpense":true}],"debts":[],"ack":{"title":"Записал","summary":"Кофе · 45 000 сум · Кафе",\
+        "countsAsRealExpense":true}],"ack":{"title":"Записал","summary":"Кофе · 45 000 сум · Кафе",\
         "details":"2026-10-31","actions":["edit","delete"]},"review":{"reasons":[]}},\
         "message":"Quick capture processed","timestamp":"2026-10-31T20:57:48.506Z"}
         """
@@ -137,7 +135,7 @@ enum CaptureReplyBodies {
         "accountId":"26da76bc-f575-46c8-74d7-8ffd3e562694","type":"expense","semanticType":"expense",\
         "category":"Кафе","categoryId":"637c7a38-2079-4094-a0dd-c40c5d36c211","description":"кофе",\
         "merchant":"кофе","date":"2026-10-31","confidence":1,"needsReview":false,"countsAsRealExpense":true,\
-        "deletedAt":"2026-10-31T20:58:13.433Z"}],"debts":[],"ack":{"title":"Записал",\
+        "deletedAt":"2026-10-31T20:58:13.433Z"}],"ack":{"title":"Записал",\
         "summary":"Кофе · 45 000 сум · Кафе","details":"2026-10-31","actions":["edit","delete"]},\
         "review":{"reasons":[]},"repeated":true},"message":"Quick capture processed",\
         "timestamp":"2026-10-31T20:58:13.453Z"}
@@ -162,7 +160,7 @@ enum CaptureReplyBodies {
         "currency":"UZS","accountId":"3cacdec0-0136-11a2-62a2-12e4e96411cf","accountName":"Карта",\
         "assumptions":[{"kind":"account","name":"Карта","reason":"default"}],"type":"expense","semanticType":"expense",\
         "category":"Кафе","categoryId":"92c6b80d-4b33-438b-a628-d40e21c5d1fc","description":"кофе","merchant":"кофе",\
-        "date":"2026-11-01","confidence":0.9,"needsReview":false,"countsAsRealExpense":true}],"debts":[],\
+        "date":"2026-11-01","confidence":0.9,"needsReview":false,"countsAsRealExpense":true}],\
         "ack":{"title":"Записал","summary":"Кофе · 25 000 сум · Кафе","details":"Сегодня","actions":["edit","delete"]},\
         "review":{"reasons":[]},"withoutAmount":[{"description":"такси","category":"Транспорт","type":"expense",\
         "semanticType":"expense","date":"2026-11-01","merchant":"такси"}]},"message":"Quick capture processed",\
@@ -177,7 +175,7 @@ enum CaptureReplyBodies {
         "currency":"UZS","accountId":"3cacdec0-0136-11a2-62a2-12e4e96411cf","accountName":"Карта",\
         "assumptions":[{"kind":"account","name":"Карта","reason":"default"}],"type":"expense","semanticType":"expense",\
         "category":"Кафе","categoryId":"92c6b80d-4b33-438b-a628-d40e21c5d1fc","description":"кофе","merchant":"кофе",\
-        "date":"2026-11-01","confidence":0.9,"needsReview":false,"countsAsRealExpense":true}],"debts":[],\
+        "date":"2026-11-01","confidence":0.9,"needsReview":false,"countsAsRealExpense":true}],\
         "ack":{"title":"Записал","summary":"Кофе · 25 000 сум · Кафе\\nМашина — не записал: сумма больше 1 000 000 000",\
         "details":"Сегодня","actions":["edit","delete"]},"review":{"reasons":[]},\
         "notWritten":[{"description":"машина","reason":"amount_too_large"}]},"message":"Quick capture processed",\
@@ -187,7 +185,7 @@ enum CaptureReplyBodies {
     /// По `QUICK_CAPTURE_API.md`: «машина 1.2 млрд» alone — nothing written, `no_transaction` with «Не записал».
     static let carOnlyNotWritten = """
         {"success":true,"data":{"status":"no_transaction","text":"машина 1.2 млрд","source":"ios_shortcut",\
-        "transactions":[],"debts":[],"ack":{"title":"Не записал","summary":"Машина — сумма больше 1 000 000 000",\
+        "transactions":[],"ack":{"title":"Не записал","summary":"Машина — сумма больше 1 000 000 000",\
         "actions":[]},"review":{"reasons":[]},"notWritten":[{"description":"машина","reason":"amount_too_large"}]},\
         "message":"Quick capture processed","timestamp":"2026-12-03T09:00:00.000Z"}
         """
@@ -205,7 +203,7 @@ enum CaptureReplyBodies {
         "accountName":"Карта","assumptions":[{"kind":"account","name":"Карта","reason":"hint"}],"type":"expense",\
         "semanticType":"expense","category":"Транспорт","categoryId":"19cfc603-92f8-451b-8ba1-e5868c36a8ae",\
         "description":"бензин","date":"2026-11-01","confidence":0.6,"needsReview":false,"countsAsRealExpense":true}],\
-        "debts":[],"ack":{"title":"Записал 2","summary":"Хлеб · 5 000 сум\\nБензин · 200 000 сум","actions":["edit",\
+        "ack":{"title":"Записал 2","summary":"Хлеб · 5 000 сум\\nБензин · 200 000 сум","actions":["edit",\
         "delete"]},"review":{"reasons":[]}},"message":"Quick capture processed","timestamp":"2026-10-31T21:31:16.812Z"}
         """
 
@@ -220,7 +218,7 @@ enum CaptureReplyBodies {
         "accountId":"3cacdec0-0136-11a2-62a2-12e4e96411cf","type":"expense","semanticType":"expense",\
         "category":"Транспорт","categoryId":"19cfc603-92f8-451b-8ba1-e5868c36a8ae","description":"бензин",\
         "merchant":null,"date":"2026-11-01","confidence":0.6,"needsReview":false,"countsAsRealExpense":true,\
-        "deletedAt":"2026-10-31T21:31:57.397Z"}],"debts":[],"ack":{"title":"Записал 2",\
+        "deletedAt":"2026-10-31T21:31:57.397Z"}],"ack":{"title":"Записал 2",\
         "summary":"Хлеб · 5 000 сум\\nБензин · 200 000 сум","actions":["edit","delete"]},"review":{"reasons":[]},\
         "repeated":true},"message":"Quick capture processed","timestamp":"2026-10-31T21:32:06.227Z"}
         """
@@ -238,7 +236,7 @@ enum CaptureReplyBodies {
         {"kind":"account","name":"Карта","reason":"default"},\
         {"kind":"currency","currency":"USD","reason":"no_usd_account"}],"type":"expense","semanticType":"expense",\
         "category":"Покупки","categoryId":"cat-shopping","description":"наушники","date":"2026-10-31",\
-        "needsReview":true,"countsAsRealExpense":true}],"debts":[],"ack":{"title":"Записал 2 · 1 к проверке",\
+        "needsReview":true,"countsAsRealExpense":true}],"ack":{"title":"Записал 2 · 1 к проверке",\
         "summary":"Кофе · 25 000 сум\\nНаушники · 55,00 USD","actions":["edit","delete","review"]},\
         "review":{"reasons":["transaction_needs_review"]}},"message":"Quick capture processed",\
         "timestamp":"2026-10-31T21:00:00.000Z"}

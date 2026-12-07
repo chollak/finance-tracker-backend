@@ -82,7 +82,7 @@ enum NoticeText {
         guard let first = captures.first else { return nil }
         let replies = captures.compactMap(\.reply)
         let records = replies.flatMap(\.liveRecords)
-        // A server before FT-255 answers with the ack alone: one record each
+        // A transfer between own accounts (#763) answers with the ack alone: one each
         let acks = replies.filter(\.records.isEmpty)
         let count = records.count + acks.count
         let review = records.count(where: \.needsReview) + acks.count { $0.status == .needsReview }

@@ -120,7 +120,7 @@ enum ServerReply {
         summary: String = "Кофе · 25 000 сум"
     ) -> String {
         """
-        {"success":true,"data":{"status":"\(status)","text":"кофе 25к","transactions":[],"debts":[],\
+        {"success":true,"data":{"status":"\(status)","text":"кофе 25к","transactions":[],\
         "ack":{"title":"\(title)","summary":"\(summary)","details":"Сегодня","actions":["edit","delete"]},\
         "review":{"reasons":[]}},"message":"Quick capture processed","timestamp":"2026-10-29T10:00:00.000Z"}
         """
