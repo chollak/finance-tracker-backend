@@ -416,7 +416,7 @@ describe('the largest capture of the iPhone fits the body limit (#272)', () => {
     process.env.SHORTCUT_CAPTURE_OWNER = OWNER;
     jest.replaceProperty(AppConfig, 'TELEGRAM_ACCESS', telegramAccess([OWNER]));
     const quickCapture = new QuickCaptureModule(service as unknown as QuickCaptureService);
-    server = await listenOnLoopback(createHttpApp(buildServer(unusedModule, undefined, undefined, quickCapture), os.tmpdir()));
+    server = await listenOnLoopback(createHttpApp(buildServer(unusedModule, userModule, undefined, quickCapture), os.tmpdir()));
   });
 
   afterEach(async () => {
@@ -441,7 +441,7 @@ describe('the largest capture of the iPhone fits the body limit (#272)', () => {
     const res = await raw(server.baseUrl, 'POST', '/api/quick-capture', byToken, body);
 
     expect(res.status).toBe(200);
-    expect(service.capture).toHaveBeenCalledWith(expect.objectContaining({ text, userId: OWNER }));
+    expect(service.capture).toHaveBeenCalledWith(expect.objectContaining({ text, userId: OWNER_UUID }));
   });
 
   it('a payment with the longest merchant and account names', async () => {
@@ -453,7 +453,7 @@ describe('the largest capture of the iPhone fits the body limit (#272)', () => {
     const res = await raw(server.baseUrl, 'POST', '/api/quick-capture/payment', byToken, json(payment));
 
     expect(res.status).toBe(200);
-    expect(service.capturePayment).toHaveBeenCalledWith(expect.objectContaining({ merchant: payment.merchant, userId: OWNER }));
+    expect(service.capturePayment).toHaveBeenCalledWith(expect.objectContaining({ merchant: payment.merchant, userId: OWNER_UUID }));
   });
 });
 

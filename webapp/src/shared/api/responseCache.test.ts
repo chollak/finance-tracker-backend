@@ -22,9 +22,19 @@ describe('the service worker (vite.config.ts)', () => {
   });
 
   it('caches by rule only static files, never a path under /api/', () => {
-    const patterns = [...viteConfig.matchAll(/urlPattern:\s*(\/.+\/[a-z]*),/g)].map((match) => match[1]);
+    expect(viteConfig.match(/urlPattern:/g)).toHaveLength(1);
+  });
 
-    expect(patterns).toEqual(['/\\.(js|css|png|jpg|jpeg|svg|woff2?)$/i']);
+  it('keeps only the hashed files of assets/, not sw.js or another file the app fetches (#429)', () => {
+    const source = viteConfig.match(/sameOrigin && \/(.+)\/([a-z]*)\.test\(url\.pathname\)/);
+    expect(source).not.toBeNull();
+    const pattern = new RegExp(source![1], source![2]);
+
+    expect(pattern.test('/webapp/assets/index-a1b2c3.js')).toBe(true);
+    expect(pattern.test('/assets/manrope-latin-wght-normal-x1.woff2')).toBe(true);
+    expect(pattern.test('/webapp/sw.js')).toBe(false);
+    expect(pattern.test('/webapp/workbox-1a2b.js')).toBe(false);
+    expect(pattern.test('/api/assets/a.js')).toBe(false);
   });
 });
 
@@ -55,6 +65,99 @@ describe('the API cache an earlier version of the service worker left on the dev
     vi.stubGlobal('caches', { delete: vi.fn(async () => Promise.reject(new Error('SecurityError'))) });
     await expect(dropLegacyApiCache()).resolves.toBeUndefined();
     await expect(forgetCachedResponses()).resolves.toBeUndefined();
+  });
+});
+
+/**
+ * A stand-in for the browser's IndexedDB with workbox's expiration database in it, or without it (`rows` null). Calls
+ * back the way the browser does: open, then the keys of the index, then the end of the transaction.
+ */
+function expirationDb(rows: { id: string; cacheName: string }[] | null) {
+  const left = rows ? [...rows] : null;
+  const abort = vi.fn();
+  const closed = vi.fn();
+  const later = (fn: () => void) => setTimeout(fn, 0);
+  const idb = {
+    open: vi.fn(() => {
+      const request: Record<string, unknown> & { transaction?: unknown } = {};
+      later(() => {
+        if (!left) {
+          request.transaction = { abort };
+          (request.onupgradeneeded as () => void)();
+          (request.onerror as () => void)();
+          return;
+        }
+        request.result = {
+          close: closed,
+          objectStoreNames: { contains: (name: string) => name === 'cache-entries' },
+          transaction: () => {
+            const tx: Record<string, unknown> = {};
+            const store = {
+              delete: (id: string) => left.splice(left.findIndex((row) => row.id === id), 1),
+              index: (name: string) => ({
+                getAllKeys: (cacheName: string) => {
+                  expect(name).toBe('cacheName');
+                  const keys: Record<string, unknown> = {};
+                  later(() => {
+                    keys.result = left.filter((row) => row.cacheName === cacheName).map((row) => row.id);
+                    (keys.onsuccess as () => void)();
+                    later(() => (tx.oncomplete as () => void)());
+                  });
+                  return keys;
+                },
+              }),
+            };
+            tx.objectStore = () => store;
+            return tx;
+          },
+        };
+        (request.onsuccess as () => void)();
+      });
+      return request;
+    }),
+  };
+  return { idb, left, abort, closed };
+}
+
+describe('the rows the old cache left in workbox-expiration (#429)', () => {
+  it('are deleted with the cache, at the start and with «Выйти»: they hold the old addresses with words searched', async () => {
+    vi.stubGlobal('caches', { delete: vi.fn(async () => true) });
+    const rows = () => [
+      { id: 'https://app/api/transactions?search=x|api-cache', cacheName: 'api-cache' },
+      { id: 'https://app/assets/a.js|static-cache', cacheName: 'static-cache' },
+      { id: 'https://app/api/accounts|api-cache', cacheName: 'api-cache' },
+    ];
+
+    const atStart = expirationDb(rows());
+    vi.stubGlobal('indexedDB', atStart.idb);
+    await dropLegacyApiCache();
+    expect(atStart.idb.open).toHaveBeenCalledWith('workbox-expiration');
+    expect(atStart.left!.map((row) => row.cacheName)).toEqual(['static-cache']);
+    expect(atStart.closed).toHaveBeenCalled();
+
+    const atSignOut = expirationDb(rows());
+    vi.stubGlobal('indexedDB', atSignOut.idb);
+    setOfflineStorage(memoryOfflineStorage());
+    await forgetCachedResponses();
+    expect(atSignOut.left!.map((row) => row.cacheName)).toEqual(['static-cache']);
+  });
+
+  it('when the database is not there, it is not created: an empty one would keep workbox from making its store', async () => {
+    vi.stubGlobal('caches', undefined);
+    const none = expirationDb(null);
+    vi.stubGlobal('indexedDB', none.idb);
+
+    await expect(dropLegacyApiCache()).resolves.toBeUndefined();
+    expect(none.abort).toHaveBeenCalled();
+  });
+
+  it('without IndexedDB, or when it refuses to open, nothing fails', async () => {
+    vi.stubGlobal('caches', undefined);
+    vi.stubGlobal('indexedDB', undefined);
+    await expect(dropLegacyApiCache()).resolves.toBeUndefined();
+
+    vi.stubGlobal('indexedDB', { open: () => { throw new Error('SecurityError'); } });
+    await expect(dropLegacyApiCache()).resolves.toBeUndefined();
   });
 });
 

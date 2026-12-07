@@ -102,7 +102,9 @@ export function buildServer(
   // path, this limit
   const jsonBody = express.json({ limit: JSON_BODY_LIMIT_BYTES });
   const ownBodyPaths = new Set([STATEMENT_REVIEW_PATH, STATEMENT_COMMIT_PATH]);
-  router.use((req, res, next) => (ownBodyPaths.has(req.path) ? next() : jsonBody(req, res, next)));
+  // As the router matches them (#635): not case-sensitive, a slash at the end the same path
+  const routeKey = (requestPath: string) => requestPath.toLowerCase().replace(/\/$/, '');
+  router.use((req, res, next) => (ownBodyPaths.has(routeKey(req.path)) ? next() : jsonBody(req, res, next)));
 
   // When the iOS app's signature expires (#450): kept after the answer, only for a request its token signed in
   if (userModule) {
@@ -137,7 +139,8 @@ export function buildServer(
 
   // Public route: POST /api/quick-capture (the /api prefix is added in src/index.ts). The web voice routes /api/voice/*
   // are gone (#221): the bot takes a voice from Telegram itself, the iOS app hears it on the phone and sends text here
-  if (quickCaptureModule) {
+  // Only with the users (#443): a Telegram id is written under its user, never as it is (#315)
+  if (quickCaptureModule && userModule) {
     router.use(
       '/quick-capture',
       createQuickCaptureRouter(quickCaptureModule.getQuickCaptureService(), userModule)

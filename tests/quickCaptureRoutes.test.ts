@@ -8,6 +8,7 @@ import {
   corsHeaders,
   securityHeaders,
 } from '../src/delivery/web/express/middleware/errorMiddleware';
+import { UserModule } from '../src/modules/user/userModule';
 import { createQuickCaptureRouter } from '../src/modules/quickCapture/presentation/controllers/quickCaptureController';
 import { QuickCaptureService } from '../src/modules/quickCapture/application/quickCaptureService';
 import { QuickCaptureResult } from '../src/modules/quickCapture/domain/quickCaptureTypes';
@@ -62,7 +63,11 @@ function buildTestApp() {
   router.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
   const quickCaptureService = { capture: jest.fn(), capturePayment: jest.fn() } as unknown as QuickCaptureService;
-  router.use('/quick-capture', createQuickCaptureRouter(quickCaptureService));
+  // Each Telegram id is its own user id here: the tests read the id the capture was asked for
+  const userModule = {
+    getGetOrCreateUserUseCase: () => ({ execute: async ({ telegramId }: { telegramId: string }) => ({ id: telegramId }) }),
+  } as unknown as UserModule;
+  router.use('/quick-capture', createQuickCaptureRouter(quickCaptureService, userModule));
 
   router.use('*', notFoundHandler);
   router.use(errorHandler);

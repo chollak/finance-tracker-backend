@@ -36,6 +36,19 @@ read and edit as before; the ping's answers; every route of `buildServer` with t
 routes and the ping differ. Outside production: the ping in `tests/localDevAuth.test.ts`; the signature date on the ping
 and not on a records route: `tests/appSignature.test.ts`.
 
+## 2026-12-07 — the bot looks the user up once per update (#443)
+
+The bot looked the user up in its first middleware and again in the repeated-message guard, «Сумму», the free limit and
+the handler: five `users` queries for a text, four for a voice; with a busy database three of them waited ~3 s each. Now
+`lookUpBotUser` (`telegram/utils/userCategories.ts`) keeps the lookup's promise for the update's context: the first
+middleware starts it, every later caller of the same update — `botUserId`, `messageHandlers.resolveUserId`, the free
+limit, `/today`, payments, «Удалить мои данные» — reads its result. A failed lookup stays failed for the update: what
+needs the user answers «не сохранено» at once. The guard reads `handled_messages` before the user. `createQuickCaptureRouter`
+takes `userModule` as required; `buildServer` mounts `/quick-capture` only with it.
+Tests: `tests/captureUserLookupFailure.test.ts` (one `getOrCreate` and one `users` query for a text, a voice and the
+answer to «Сколько?»; one try when it fails; a repeated answer while the lookup fails; no `getFile` for a voice),
+`tests/botReminders.test.ts` («Позже» that fails answers the press).
+
 ## 2026-11-18 — the resolver is fail-closed: no record under a Telegram id (#315)
 
 `resolveUserIdToUUID` returned the Telegram id itself when `getOrCreate` threw (a busy database). A capture then wrote
@@ -50,8 +63,8 @@ its user — that is not a failure.
 | `POST /api/quick-capture`, `/payment` (`quickCaptureController`) | `500 INTERNAL_ERROR`, nothing parsed or written; the same `clientId` sent again writes once, for the user | A write. The iOS queue and the Mini App send a 5xx again (#299) |
 | Bot text and voice (`messageHandlers.resolveUserId`) | «Не получилось записать — ничего не сохранил…» (`RU.capture.notSaved`, `notSavedVoice`), before the text is read or the voice downloaded | A write. The handlers' own fallback to the Telegram id is removed |
 | Bot answer to «Сумму» / «Сколько?» (`createAmountAnswerMiddleware`) | The same answer; the question stays open, the text is not read as a phrase | A write or a change of a record |
-| Bot repeated-message guard (`createRepeatedMessageGuard`) | Goes on to the handler, as when its other lookups fail | A read. The handler looks the user up itself and answers; the message's client id keeps a repeat from a second record |
-| Bot buttons and commands (`botUserId`: record buttons, `/undo`, quick add, reminders, «Да, не было») | The handler's own error answer (`RU.errors.generic`, «Не получилось — попробуйте ещё раз») or nothing but a log line, as for any error there; nothing changes | They change data — under the Telegram id «Да, не было» and «Позже» wrote notice rows of no user. A command still closes no question and runs (`closeAmountQuestionOnCommand` catches) |
+| Bot repeated-message guard (`createRepeatedMessageGuard`) | Reads `handled_messages` first, without the user (#443): a message already handled stops there. Otherwise goes on to the handler | A read. The handler gets the same failed lookup and answers; the message's client id keeps a repeat from a second record |
+| Bot buttons and commands (`botUserId`: record buttons, `/undo`, quick add, reminders, «Да, не было») | The handler's own error answer (`RU.errors.generic`, «Не получилось — попробуйте ещё раз») or nothing but a log line, as for any error there; nothing changes | They change data — under the Telegram id «Да, не было» and «Позже» found no user's notice and answered falsely (they wrote nothing). A command still closes no question and runs (`closeAmountQuestionOnCommand` catches) |
 | Record counter (`CreateTransactionUseCase`, `DeleteTransactionUseCase`) | The counter is not changed, a log line; the record's write or delete goes on | A record's `userId` is a UUID, so there is no lookup; for an old Telegram id the counter of a user who is not there is no longer touched |
 | `createUserResolutionMiddleware` (the target of the admin grant) | `500 USER_RESOLUTION_ERROR`, as it was written to | The branch was dead while the resolver never threw |
 
@@ -165,7 +178,7 @@ and the list and the Shortcut owner already read them so. Every id the server it
 the path, query and body id with the signed-in id as written — `0131184740` for `131184740` stays `403`; stricter than
 the resolver, it lets no one else in. No migration: rows already in `users` are not touched.
 Tests: `tests/userResolution.test.ts` (leading zeros — the same user, created without them; 2^53, 2^53 + 1 and 30
-digits refused, no user; 2^53 − 1 resolved; fail-open without zeros; a UUID in upper case — lower case),
+digits refused, no user; 2^53 − 1 resolved; a UUID in upper case — lower case),
 `tests/legacyUserIdRoutes.test.ts` (grant with `0597843119` — the same user; a user's UUID in upper case — that user;
 2^53 + 1 and 30 digits — `400`; an unknown UUID — `404`, no subscription),
 `tests/subscription.test.ts` (`GrantPremiumUseCase` refuses an unknown user before touching subscriptions).

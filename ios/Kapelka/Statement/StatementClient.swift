@@ -48,7 +48,7 @@ enum StatementFailure: Error, Equatable, Sendable {
     /// The same failure said of a bank's receipt (#629): what Kapelka reads, and that the receipt stays on the screen.
     var receiptMessage: String {
         switch self {
-        case .later(.offline): "Нет связи с сервером — чек остался здесь, «Повторить», когда она будет"
+        case .later(.offline): "Нет связи с сервером — чек сохранён на телефоне: уйдёт при следующем открытии или по «Повторить»"
         case .unreadable("unknown_format"?): "Не узнал чек: Kapelka читает чеки TBC, Payme, Uzum и Alif"
         case .unreadable("incomplete"?): "Не прочитал чек целиком: нет суммы, времени или карты — поделитесь PDF или снимком почётче"
         case .unreadable: "Не прочитал этот чек"

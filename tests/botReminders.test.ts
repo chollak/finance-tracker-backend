@@ -631,6 +631,21 @@ describe('goal, subscription and audit reminders in the bot (FT-133)', () => {
       expect(closed.answers).toContain('Эта ревизия уже закрыта');
     });
 
+    it('«Позже» that fails — the user is not looked up — answers the press, so its spinner stops; nothing changes (#443)', async () => {
+      await auditedOnOctober14();
+      at('2026-11-01', '10:00');
+      await tick();
+      const call = sent().find(message => message.text.startsWith('<b>Ревизия'))!;
+      jest.spyOn(SqliteUserRepository.prototype, 'getOrCreate').mockRejectedValue(new Error('SQLITE_BUSY: database is locked'));
+
+      at('2026-11-01', '10:05');
+      const failed = await press(call, 'Позже');
+
+      expect(failed.answers).toEqual(['Не получилось — попробуйте ещё раз']);
+      expect(failed.texts).toEqual([]);
+      expect(failed.markups).toEqual([]);
+    });
+
     it('without HTTPS — WEB_APP_URL=http://localhost:3000 — the call and «Позже» go without «Открыть ревизию ↗» (#278)', async () => {
       jest.spyOn(AppConfig, 'getWebAppUrl').mockReturnValue('http://localhost:3000');
       await auditedOnOctober14();

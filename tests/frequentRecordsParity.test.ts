@@ -24,6 +24,8 @@ interface FixtureRecord {
   createdAt: string;
   deletedAt?: string;
   isArchived?: boolean;
+  /** `telegram` when absent, as the phone's test reads it. */
+  source?: string;
 }
 
 interface FixtureSet {
@@ -53,6 +55,7 @@ function transaction(record: FixtureRecord): Transaction {
     accountId: record.accountId,
     createdAt: record.createdAt,
     userId: 'user',
+    source: (record.source ?? 'telegram') as Transaction['source'],
     ...(record.deletedAt ? { deletedAt: record.deletedAt } : {}),
     ...(record.isArchived ? { isArchived: true } : {}),
   };

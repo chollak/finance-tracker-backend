@@ -63,6 +63,9 @@ function headline(report: QualityReport): string[] {
         `без правки ${cleanCount(others)}`
     );
   }
+  if (report.statements > 0) {
+    lines.push(`  Из выписок банка: ${report.statements} ${plural(report.statements, RECORDS)} — не запись, в отчёт не входят`);
+  }
   lines.push(
     `  Дней подряд: ${streaks.longest} по дню траты · ${sent.longest} по дню отправки — самые длинные серии; ` +
       `сейчас: ${streaks.current} · ${sent.current}${today} (цель — ${GOAL_DAYS_IN_A_ROW}), все источники`

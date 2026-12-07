@@ -1,6 +1,7 @@
 import { Telegraf, Telegram } from 'telegraf';
 import { InlineKeyboardButton } from 'telegraf/types';
 import { BotContext } from '../types';
+import { botUserId } from '../utils/userCategories';
 import { RU } from '../i18n/ru';
 import { appLinkRows, formatDaySummary, formatMonthSummary } from '../formatters/summaryMessage';
 import { appLinks } from '../utils/webAppUrl';
@@ -53,8 +54,7 @@ function keyboard(rows: InlineKeyboardButton[][]) {
  * written by nobody since #274 and read by nobody since #275.
  */
 async function botUser(ctx: BotContext): Promise<{ id: string; today: string }> {
-  const user = await ctx.modules.userModule.getGetOrCreateUserUseCase().execute({ telegramId: String(ctx.from?.id) });
-  return { id: user.id, today: todayDateOnly() };
+  return { id: await botUserId(ctx), today: todayDateOnly() };
 }
 
 /** What follows /start: the parameter of a t.me/<bot>?start=… link. */

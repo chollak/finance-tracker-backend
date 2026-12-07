@@ -42,6 +42,9 @@ export function registerReminderHandlers(bot: Telegraf<BotContext>) {
   bot.action(SUBSCRIPTION_ANSWER_PATTERN, handleSubscriptionAnswer);
 }
 
+/** The answer to a press whose handler failed: the spinner stops, the person can press again. */
+const PRESS_FAILED = 'Не получилось — попробуйте ещё раз';
+
 const match = (ctx: BotContext) => (ctx as unknown as { match?: RegExpExecArray }).match ?? [];
 
 function reminders(ctx: BotContext) {
@@ -80,6 +83,8 @@ async function handleAuditLater(ctx: BotContext) {
     await edit(ctx, formatAuditCall(call, { appUrl, later }));
   } catch (error) {
     logger.error('«Позже» under the audit call failed', error as Error, { month });
+    // The press is answered, or its spinner hangs (#443); a press answered above ignores this second answer
+    await ctx.answerCbQuery(PRESS_FAILED).catch(() => undefined);
   }
 }
 
@@ -102,6 +107,6 @@ async function handleSubscriptionAnswer(ctx: BotContext) {
     await edit(ctx, formatSubscriptionAnswer(answered, answer));
   } catch (error) {
     logger.error('The answer to a subscription reminder failed', error as Error, { goalId });
-    await ctx.answerCbQuery('Не получилось — попробуйте ещё раз').catch(() => undefined);
+    await ctx.answerCbQuery(PRESS_FAILED).catch(() => undefined);
   }
 }

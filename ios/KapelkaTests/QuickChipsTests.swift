@@ -19,7 +19,7 @@ struct QuickChipsTests {
                     CopyRecord(
                         id: row.id, amountMinor: row.amountMinor, type: row.type, semanticType: row.semanticType,
                         needsReview: row.needsReview, description: row.description, date: row.date, merchant: nil,
-                        categoryId: row.categoryId, accountId: row.accountId, currency: row.currency, source: "telegram",
+                        categoryId: row.categoryId, accountId: row.accountId, currency: row.currency, source: row.source ?? "telegram",
                         clientId: nil, isArchived: row.isArchived ?? false, createdAt: row.createdAt, updatedAt: nil,
                         deletedAt: row.deletedAt, seq: 1
                     )
@@ -41,6 +41,7 @@ struct QuickChipsTests {
             let createdAt: String?
             let isArchived: Bool?
             let deletedAt: String?
+            let source: String?
         }
 
         let sets: [RecordSet]

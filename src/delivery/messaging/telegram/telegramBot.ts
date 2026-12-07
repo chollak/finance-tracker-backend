@@ -30,6 +30,7 @@ import { registerTransferHandlers } from './handlers/transferHandlers';
 import { allowedUsersOnly } from './middleware/allowedUsersOnly';
 import { chatQueue, UPDATE_LIMIT_MS } from './middleware/chatQueue';
 import { isChatClosed } from './utils/chatClosed';
+import { lookUpBotUser } from './utils/userCategories';
 import { RU } from './i18n/ru';
 import { createLogger, LogCategory, runWithRequestContext } from '../../../shared/infrastructure/logging';
 import { startAdminAlerts } from './adminAlertsSetup';
@@ -220,22 +221,11 @@ export function startTelegramBot(
       return next();
     });
 
-    // Ensure user exists in database (getOrCreate)
+    // Ensure user exists in database (getOrCreate): the one lookup of the update's user (#443) — handlers, guards and
+    // limit checks read its result. A failure is logged by the lookup and does not block the update: what needs the
+    // user answers «не сохранено» itself (#315)
     bot.use(async (ctx, next) => {
-      if (ctx.from) {
-        try {
-          await userModule.getGetOrCreateUserUseCase().execute({
-            telegramId: String(ctx.from.id),
-            userName: ctx.from.username,
-            firstName: ctx.from.first_name,
-            lastName: ctx.from.last_name,
-            languageCode: ctx.from.language_code,
-          });
-        } catch (error) {
-          logger.error('Failed to getOrCreate user', error as Error);
-          // Don't block the request, just log the error
-        }
-      }
+      if (ctx.from) await lookUpBotUser(ctx, userModule).catch(() => undefined);
       return next();
     });
 

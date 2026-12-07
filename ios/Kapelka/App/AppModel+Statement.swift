@@ -12,6 +12,7 @@ extension AppModel {
             // What was written comes to the copy, and so to Home and «Записи», by the usual synchronisation (#480)
             synced: { _ = await copy.sync.sync() },
             receipts: Self.receiptQueue(queue: services.queue, cards: services.cards),
+            waiting: .app,
             balance: balanceAdjuster()
         )
     }

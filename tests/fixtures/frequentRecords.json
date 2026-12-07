@@ -752,6 +752,203 @@
      "count": 3
     }
    ]
+  },
+  {
+   "name": "a statement or a receipt is the bank's line, not what the user writes: never counts (#635)",
+   "today": "2026-12-05",
+   "records": [
+    {
+     "id": "r201",
+     "date": "2026-11-28",
+     "type": "expense",
+     "semanticType": "expense",
+     "needsReview": false,
+     "categoryId": "transport",
+     "amountMinor": 250000,
+     "currency": "UZS",
+     "description": "TOSHKENT METRO",
+     "accountId": "card",
+     "createdAt": "2026-11-28T09:00:00.000Z",
+     "source": "statement"
+    },
+    {
+     "id": "r211",
+     "date": "2026-11-29",
+     "type": "expense",
+     "semanticType": "expense",
+     "needsReview": false,
+     "categoryId": "transport",
+     "amountMinor": 250000,
+     "currency": "UZS",
+     "description": "TOSHKENT METRO",
+     "accountId": "card",
+     "createdAt": "2026-11-29T09:00:00.000Z",
+     "source": "statement"
+    },
+    {
+     "id": "r221",
+     "date": "2026-11-30",
+     "type": "expense",
+     "semanticType": "expense",
+     "needsReview": false,
+     "categoryId": "transport",
+     "amountMinor": 250000,
+     "currency": "UZS",
+     "description": "TOSHKENT METRO",
+     "accountId": "card",
+     "createdAt": "2026-11-30T09:00:00.000Z",
+     "source": "statement"
+    },
+    {
+     "id": "r231",
+     "date": "2026-12-01",
+     "type": "expense",
+     "semanticType": "expense",
+     "needsReview": false,
+     "categoryId": "transport",
+     "amountMinor": 250000,
+     "currency": "UZS",
+     "description": "TOSHKENT METRO",
+     "accountId": "card",
+     "createdAt": "2026-12-01T09:00:00.000Z",
+     "source": "statement"
+    },
+    {
+     "id": "r202",
+     "date": "2026-11-20",
+     "type": "expense",
+     "semanticType": "expense",
+     "needsReview": false,
+     "categoryId": "cafe",
+     "amountMinor": 3000000,
+     "currency": "UZS",
+     "description": "DEMO SHOP",
+     "accountId": "card",
+     "createdAt": "2026-11-20T09:00:00.000Z",
+     "source": "receipt"
+    },
+    {
+     "id": "r212",
+     "date": "2026-11-27",
+     "type": "expense",
+     "semanticType": "expense",
+     "needsReview": false,
+     "categoryId": "cafe",
+     "amountMinor": 3000000,
+     "currency": "UZS",
+     "description": "DEMO SHOP",
+     "accountId": "card",
+     "createdAt": "2026-11-27T09:00:00.000Z",
+     "source": "receipt"
+    },
+    {
+     "id": "r222",
+     "date": "2026-12-02",
+     "type": "expense",
+     "semanticType": "expense",
+     "needsReview": false,
+     "categoryId": "cafe",
+     "amountMinor": 3000000,
+     "currency": "UZS",
+     "description": "DEMO SHOP",
+     "accountId": "card",
+     "createdAt": "2026-12-02T09:00:00.000Z",
+     "source": "receipt"
+    },
+    {
+     "id": "r231",
+     "date": "2026-12-01",
+     "type": "expense",
+     "semanticType": "expense",
+     "needsReview": false,
+     "categoryId": "cafe",
+     "amountMinor": 2500000,
+     "currency": "UZS",
+     "description": "Кофе",
+     "accountId": "card",
+     "createdAt": "2026-12-01T09:00:00.000Z",
+     "source": "telegram"
+    },
+    {
+     "id": "r232",
+     "date": "2026-12-02",
+     "type": "expense",
+     "semanticType": "expense",
+     "needsReview": false,
+     "categoryId": "cafe",
+     "amountMinor": 2500000,
+     "currency": "UZS",
+     "description": "Кофе",
+     "accountId": "card",
+     "createdAt": "2026-12-02T09:00:00.000Z",
+     "source": "ios_shortcut"
+    },
+    {
+     "id": "r233",
+     "date": "2026-12-03",
+     "type": "expense",
+     "semanticType": "expense",
+     "needsReview": false,
+     "categoryId": "cafe",
+     "amountMinor": 2500000,
+     "currency": "UZS",
+     "description": "Кофе",
+     "accountId": "card",
+     "createdAt": "2026-12-03T09:00:00.000Z",
+     "source": "statement"
+    },
+    {
+     "id": "r240",
+     "date": "2026-11-30",
+     "type": "expense",
+     "semanticType": "expense",
+     "needsReview": false,
+     "categoryId": "taxi",
+     "amountMinor": 1800000,
+     "currency": "UZS",
+     "description": "Такси",
+     "accountId": "card",
+     "createdAt": "2026-11-30T09:00:00.000Z",
+     "source": "apple_pay"
+    },
+    {
+     "id": "r241",
+     "date": "2026-12-02",
+     "type": "expense",
+     "semanticType": "expense",
+     "needsReview": false,
+     "categoryId": "taxi",
+     "amountMinor": 1800000,
+     "currency": "UZS",
+     "description": "Такси",
+     "accountId": "card",
+     "createdAt": "2026-12-02T09:00:00.000Z",
+     "source": "miniapp"
+    },
+    {
+     "id": "r242",
+     "date": "2026-12-04",
+     "type": "expense",
+     "semanticType": "expense",
+     "needsReview": false,
+     "categoryId": "taxi",
+     "amountMinor": 1800000,
+     "currency": "UZS",
+     "description": "Такси",
+     "accountId": "card",
+     "createdAt": "2026-12-04T09:00:00.000Z"
+    }
+   ],
+   "expected": [
+    {
+     "categoryId": "taxi",
+     "note": "Такси",
+     "amountMinor": 1800000,
+     "currency": "UZS",
+     "accountId": "card",
+     "count": 3
+    }
+   ]
   }
  ]
 }
