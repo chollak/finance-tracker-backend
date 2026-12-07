@@ -22,6 +22,11 @@ export interface SubscriptionRepository {
   findActiveByUserId(userId: string): Promise<Subscription | null>;
 
   /**
+   * Find the subscription a Telegram Stars payment created (#319): Telegram may send the same payment again
+   */
+  findByTelegramPaymentChargeId(chargeId: string): Promise<Subscription | null>;
+
+  /**
    * Create new subscription
    */
   create(dto: CreateSubscriptionDTO): Promise<Subscription>;

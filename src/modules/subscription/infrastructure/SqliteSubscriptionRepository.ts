@@ -45,6 +45,11 @@ export class SqliteSubscriptionRepository implements SubscriptionRepository {
     return entity ? this.mapToSubscription(entity) : null;
   }
 
+  async findByTelegramPaymentChargeId(chargeId: string): Promise<Subscription | null> {
+    const entity = await this.repository.findOne({ where: { telegramPaymentChargeId: chargeId } });
+    return entity ? this.mapToSubscription(entity) : null;
+  }
+
   async create(dto: CreateSubscriptionDTO): Promise<Subscription> {
     const startDate = new Date();
     let endDate: Date | undefined = undefined;

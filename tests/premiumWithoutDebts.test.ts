@@ -1,6 +1,6 @@
 import { Telegram } from 'telegraf';
 import { TelegramPaymentService } from '../src/modules/subscription/infrastructure/TelegramPaymentService';
-import { registerPaymentHandlers } from '../src/delivery/messaging/telegram/handlers/paymentHandlers';
+import { EVERYTHING_FREE, registerPaymentHandlers } from '../src/delivery/messaging/telegram/handlers/paymentHandlers';
 import { SubscriptionModule } from '../src/modules/subscription/subscriptionModule';
 
 /**
@@ -54,6 +54,7 @@ const freePlan = {
 };
 
 const subscriptionModule = {
+  freeLimitsEnabled: true,
   getGetSubscriptionUseCase: () => ({ execute: async () => freePlan }),
   getCreateSubscriptionUseCase: () => ({ execute: async () => ({ id: 'sub-265' }) }),
 } as unknown as SubscriptionModule;
@@ -66,7 +67,7 @@ describe('Premium promises no debts (#265)', () => {
     await service.sendPremiumInvoice({ chatId: 1, userId: 'user-uuid-265' });
 
     const invoice = sendInvoice.mock.calls[0][1];
-    expect(invoice.description).toContain('Безлимит транзакций');
+    expect(invoice.description).toContain('без лимита');
     expect(invoice.description).not.toMatch(DEBT_WORDING);
     expect(invoice.title).not.toMatch(DEBT_WORDING);
   });
@@ -110,5 +111,70 @@ describe('Premium promises no debts (#265)', () => {
     const [text] = ctx.reply.mock.calls[0];
     expect(text).toContain('Спасибо за покупку Premium');
     expect(text).not.toMatch(DEBT_WORDING);
+  });
+});
+
+/** #319: while limits are off (Д3) everything is free — /premium sells nothing; no emoji, no promises of what is not there. */
+describe('/premium while limits are off (#319)', () => {
+  const EMOJI = /\p{Extended_Pictographic}/u;
+  const limitsOff = { ...subscriptionModule, freeLimitsEnabled: false } as unknown as SubscriptionModule;
+
+  it('/premium answers one line, with no buy button', async () => {
+    const { bot, handlers } = botWithHandlers();
+    registerPaymentHandlers(bot as never, limitsOff, {} as TelegramPaymentService);
+    const ctx = contextFor();
+
+    await handlers['/premium'](ctx);
+
+    expect(ctx.reply).toHaveBeenCalledWith(EVERYTHING_FREE);
+  });
+
+  it('an old «Купить Premium» sends no invoice', async () => {
+    const { bot, handlers } = botWithHandlers();
+    const sendPremiumInvoice = jest.fn();
+    registerPaymentHandlers(bot as never, limitsOff, { sendPremiumInvoice } as unknown as TelegramPaymentService);
+    const ctx = contextFor();
+
+    await handlers.buy_premium(ctx);
+
+    expect(sendPremiumInvoice).not.toHaveBeenCalled();
+    expect(ctx.reply).toHaveBeenCalledWith(EVERYTHING_FREE);
+  });
+
+  it('a Premium owner sees the days left, plain text', async () => {
+    const premium = {
+      ...subscriptionModule,
+      getGetSubscriptionUseCase: () => ({
+        execute: async () => ({ ...freePlan, isPremium: true, subscription: { source: 'gift' }, subscriptionDaysLeft: 12 }),
+      }),
+    } as unknown as SubscriptionModule;
+    const { bot, handlers } = botWithHandlers();
+    registerPaymentHandlers(bot as never, premium, {} as TelegramPaymentService);
+    const ctx = contextFor();
+
+    await handlers['/premium'](ctx);
+
+    const [text, extra] = ctx.reply.mock.calls[0];
+    expect(text).toBe('У вас Premium.\nПодарок.\nОсталось дней: 12.');
+    expect(extra).toBeUndefined();
+  });
+
+  it('no text about Premium has emoji, Markdown or «аналитика»', async () => {
+    const { bot, handlers } = botWithHandlers();
+    const sendInvoice = jest.fn().mockResolvedValue(undefined);
+    const service = new TelegramPaymentService({ sendInvoice } as unknown as Telegram);
+    registerPaymentHandlers(bot as never, subscriptionModule, service);
+    const offer = contextFor();
+    await handlers['/premium'](offer);
+    await service.sendPremiumInvoice({ chatId: 1, userId: 'u' });
+    const invoice = sendInvoice.mock.calls[0][1];
+
+    const texts = [offer.reply.mock.calls[0][0], offer.reply.mock.calls[0][1].reply_markup.inline_keyboard[0][0].text,
+      invoice.title, invoice.description];
+    for (const text of texts) {
+      expect(text).not.toMatch(EMOJI);
+      expect(text).not.toMatch(/аналитик/i);
+    }
+    expect(offer.reply.mock.calls[0][1].parse_mode).toBeUndefined();
   });
 });

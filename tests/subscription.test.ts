@@ -59,6 +59,10 @@ class InMemorySubscriptionRepository implements SubscriptionRepository {
     return this.latestFor(userId, (s) => s.status === 'active');
   }
 
+  async findByTelegramPaymentChargeId(chargeId: string): Promise<Subscription | null> {
+    return [...this.subscriptions.values()].find((s) => s.telegramPaymentChargeId === chargeId) ?? null;
+  }
+
   async create(dto: CreateSubscriptionDTO): Promise<Subscription> {
     const startDate = new Date();
     let endDate: Date | null = null;
@@ -519,6 +523,18 @@ describe('Subscription module', () => {
       expect(previous?.status).toBe('expired');
       expect(second.id).not.toBe(first.id);
       expect(second.status).toBe('active');
+    });
+
+    // #319: Telegram sends successful_payment again when the bot stopped before answering it
+    it('the same Telegram payment sent twice gives one subscription', async () => {
+      const createUseCase = new CreateSubscriptionUseCase(subscriptionRepo);
+      const paid = { userId: 'user-1', tier: 'premium' as const, source: 'payment' as const, telegramPaymentChargeId: 'charge-319' };
+
+      const first = await createUseCase.execute(paid);
+      const again = await createUseCase.execute(paid);
+
+      expect(again.id).toBe(first.id);
+      expect((await subscriptionRepo.findById(first.id))?.status).toBe('active');
     });
 
     it('uses the default price and auto-renew=true for a payment subscription', async () => {

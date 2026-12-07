@@ -491,7 +491,7 @@ describe('the bot on the real Telegraf: one batch of getUpdates (#317)', () => {
   });
 
   it('«Купить Premium» pressed behind a slow update: Telegram refuses the late answer to the press, the invoice still goes', async () => {
-    stand.start({ ...modules, subscriptionModule: {} });
+    stand.start({ ...modules, subscriptionModule: { freeLimitsEnabled: true } });
     const offer = stand.sentBefore('Ваш текущий план: Free', [[{ text: 'Купить Premium', callback_data: 'buy_premium' }]]);
     stand.refuse('answerCallbackQuery', REFUSAL.queryTooOld);
 
