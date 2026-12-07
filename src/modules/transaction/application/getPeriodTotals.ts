@@ -22,6 +22,11 @@ export interface PeriodTotalsSummary {
   /** Transfers, savings, withdrawals, debts, reimbursements: neither income nor expenses. */
   excludedMovementsMinor: number;
   usd: PeriodTotals['usd'];
+  /**
+   * Which side has dollars converted at the rate inside (Mini App audit 2026-12): the tile shows «≈» before that sum
+   * only. Dollars left out for want of a rate are not converted, so they do not count here.
+   */
+  usdConverted: { income: boolean; expense: boolean };
 }
 
 const fail = (message: string, field: string) => ResultHelper.failure(new ValidationError(message, field));
@@ -55,6 +60,10 @@ export class GetPeriodTotalsUseCase {
         needsReview: { count: totals.needsReview.count, totalMinor: totals.needsReview.totalMinor },
         excludedMovementsMinor: totals.excludedMovements.totalMinor,
         usd: totals.usd,
+        usdConverted: {
+          income: totals.incomeCategories.some(category => category.hasUsd),
+          expense: totals.categories.some(category => category.hasUsd),
+        },
       });
     } catch (error) {
       logger.error('Failed to compute period totals', error as Error);

@@ -1,13 +1,13 @@
 import type { PeriodTotals } from '@/entities/transaction';
 import { monthNameLower } from '@/shared/lib/dates';
-import { formatMinor, uzsToUsdMinor } from '@/shared/lib/money';
+import { formatMinor, NBSP, uzsToUsdMinor } from '@/shared/lib/money';
 import { IN_UZS, shownCurrency, type DisplayMoney } from '@/features/display-currency';
 
 export interface SummaryTile {
   kind: 'income' | 'expense';
   /** «Доход за октябрь». */
   label: string;
-  /** «+16 295 000», «−7 684 400», «0»; in dollars «+1 288,14»; null while the totals load. */
+  /** «+16 295 000», «−7 684 400», «0»; in dollars «+1 288,14»; «≈ −4 000 289» with dollars at the rate; null while loading. */
   value: string | null;
   ariaLabel: string;
 }
@@ -30,11 +30,14 @@ export function summaryTiles(
     if (minor === undefined) return { kind, label, value: null, ariaLabel: `${label}. Открыть аналитику` };
     const shown = currency === 'USD' ? uzsToUsdMinor(minor, display.rateMinor!) : minor;
     const signed = kind === 'income' ? shown : -shown;
+    // Dollars converted at the rate inside: an approximate sum, «≈» as in analytics (Mini App audit 2026-12)
+    const approx = minor !== 0 && totals?.usdConverted?.[kind] === true;
+    const value = formatMinor(signed, currency, { sign: 'always', unit: false });
     return {
       kind,
       label,
-      value: formatMinor(signed, currency, { sign: 'always', unit: false }),
-      ariaLabel: `${label}: ${minor === 0 ? 'пока нет' : formatMinor(signed, currency, { sign: 'always' })}. Открыть аналитику`,
+      value: approx ? `≈${NBSP}${value}` : value,
+      ariaLabel: `${label}: ${minor === 0 ? 'пока нет' : `${approx ? 'примерно ' : ''}${formatMinor(signed, currency, { sign: 'always' })}`}. Открыть аналитику`,
     };
   };
   return [tile('income', totals?.incomeMinor), tile('expense', totals?.expenseMinor)];
