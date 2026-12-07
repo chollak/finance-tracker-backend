@@ -34,26 +34,10 @@ export interface BotModules {
 }
 
 /**
- * User session data
- */
-export interface UserSession {
-  userId: string;
-  userName: string;
-  language: 'ru';
-  pendingAction?: PendingAction;
-}
-
-/**
- * Pending action types for multi-step flows
- */
-export type PendingAction = { type: 'awaiting_amount'; category: string };
-
-/**
- * Extended bot context with modules and session
+ * Extended bot context with modules
  */
 export interface BotContext extends Context {
   modules: BotModules;
-  session: UserSession;
 }
 
 /**

@@ -214,7 +214,7 @@ first one had been written.
   in it because a private chat has the person's id with every bot and a new bot numbers its messages from 1 again,
   while the records stay (the move to Kapelka clears only `bot_messages`). Every record the message writes takes it —
   the same unique (user, client id) as the Mini App's offline queue (FT-106): the text and voice captures (`<id>`,
-  `<id>:1`, …), the amount after a quick-add category, the answer to «Сколько?». What writes no record keeps the id
+  `<id>:1`, …), the answer to «Сколько?». What writes no record keeps the id
   in `handled_messages` (FT-172): the answer to «Сумму» or to a large amount, «не 25, а 28» (`changeAmount`), and
   /undo — each with the bot message it changed. First in the text and voice chains, `createRepeatedMessageGuard`
   looks the id up in both places: when the message's records exist or the message is in `handled_messages`, nothing

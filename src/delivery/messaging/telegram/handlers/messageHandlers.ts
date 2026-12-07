@@ -4,14 +4,11 @@ import { Update } from 'telegraf/types';
 import { BotContext, MessageContext } from '../types';
 import { RU, formatAmount } from '../i18n/ru';
 import { downloadVoiceFile, cleanupFile } from '../utils';
-import { quickAddCategory } from '../utils/userCategories';
 import { assumedThousands, botMessageLog, chatIdOf, guessedIds, sendKeptConfirmation, sendRecordMessage } from '../utils/recordMessageView';
 import { messageClientId, telegramClientId, withMessageClientId } from '../utils/messageClientId';
 import { messageDay, sentDay } from '../utils/messageTime';
 import { RecentMediaGroups } from '../utils/recentMediaGroups';
 import { answerAmountQuestion } from './recordHandlers';
-import { parseAmountReply, refusalText } from '../utils/amountReply';
-import { fromMinor } from '../../../../shared/domain/money/money';
 import { ExternalServiceError, StorageError } from '../../../../shared/domain/errors/AppError';
 import { AiDailyLimitError } from '../../../../shared/domain/ai/aiDailyLimit';
 import { DetectedDebt } from '../../../../modules/voiceProcessing/domain/processedTransaction';
@@ -33,7 +30,6 @@ import { MAX_CAPTURE_TEXT_LENGTH } from '../../../../modules/voiceProcessing/dom
 import { Transaction } from '../../../../modules/transaction/domain/transactionEntity';
 import { BotMessage } from '../../../../modules/botMessage/domain/botMessage';
 import { HandledMessage } from '../../../../modules/botMessage/domain/handledMessage';
-import { todayDateOnly } from '../../../../shared/domain/dates/dateOnly';
 
 const logger = createLogger(LogCategory.TELEGRAM_MSG);
 
@@ -118,8 +114,8 @@ async function replyWithError(ctx: BotContext, error: unknown, phraseMessageId?:
 export function createAmountAnswerMiddleware(userModule?: UserModule) {
   return async function answerAmount(ctx: BotContext, next: () => Promise<void>): Promise<void> {
     const text = ctx.message && 'text' in ctx.message ? ctx.message.text : '';
-    // Commands, an empty text and the amount of a quick-add category are not answers to «Сумму»
-    if (!text.trim() || COMMAND.test(text) || ctx.session?.pendingAction?.type === 'awaiting_amount') return next();
+    // Commands and an empty text are not answers to «Сумму»
+    if (!text.trim() || COMMAND.test(text)) return next();
 
     let answered: boolean;
     try {
@@ -218,12 +214,11 @@ async function replyTooLong(ctx: BotContext, textLength: number): Promise<void> 
 /**
  * A text longer than the capture path parses is refused ahead of «Сумму» and of the free limit (#562): the paywall
  * would promise what the text cannot get — bought, it is still refused. The amount question stays open, as for a voice
- * heard that long (#559). A command, an empty text and the amount of a quick-add category go on: they have their own
- * answers.
+ * heard that long (#559). A command and an empty text go on: they have their own answers.
  */
 export async function refuseTooLongText(ctx: BotContext, next: () => Promise<void>): Promise<void> {
   const text = ctx.message && 'text' in ctx.message ? ctx.message.text : '';
-  if (text.length <= MAX_CAPTURE_TEXT_LENGTH || COMMAND.test(text) || ctx.session?.pendingAction?.type === 'awaiting_amount') {
+  if (text.length <= MAX_CAPTURE_TEXT_LENGTH || COMMAND.test(text)) {
     return next();
   }
   await replyTooLong(ctx, text.length);
@@ -347,7 +342,6 @@ export function createTextMessageHandler(userModule?: UserModule, _subscriptionM
     // («/ 25к кофе») is a phrase like any other (#309); it was dropped in silence
     if (COMMAND.test(text)) return;
 
-    const userName = `${ctx.from?.first_name || ''} ${ctx.from?.last_name || ''}`.trim() || 'User';
     // Before anything is read or written (#315): a lookup that fails is answered as a write that failed (#299)
     let userId: string;
     try {
@@ -359,13 +353,6 @@ export function createTextMessageHandler(userModule?: UserModule, _subscriptionM
     }
 
     try {
-      // Handle Quick Add - awaiting amount after category selection
-      if (ctx.session?.pendingAction?.type === 'awaiting_amount') {
-        await sendProcessingFeedback(ctx);
-        await handleQuickAddAmount(ctx, text, userId, userName);
-        return;
-      }
-
       if (!text || text.trim().length === 0) {
         await ctx.reply(RU.errors.emptyMessage);
         return;
@@ -711,88 +698,6 @@ export function createVoiceMessageHandler(userModule?: UserModule, subscriptionM
       }
     }
   };
-}
-
-/**
- * The amount after a quick-add category button of a message sent before FT-124. Read as the answer to «Сколько?»
- * reads it (FT-207): «150,000» and «150к» are 150 000, a bare «500» is 500 000 сум and the confirmation says so,
- * сумы are whole, «$» and «нал» count. It was `parseFloat` with the first comma for a point: «150,000» was 150.
- */
-async function handleQuickAddAmount(
-  ctx: BotContext,
-  text: string,
-  userId: string,
-  userName: string
-) {
-  const category = ctx.session.pendingAction?.type === 'awaiting_amount'
-    ? ctx.session.pendingAction.category
-    : null;
-
-  if (!category) {
-    ctx.session.pendingAction = undefined;
-    return;
-  }
-
-  const reply = parseAmountReply(text, { currency: 'UZS' });
-  if (!reply) {
-    await ctx.reply(RU.errors.amountExpected, {
-      parse_mode: 'HTML',
-    });
-    return;
-  }
-  if (reply.kind !== 'amount') {
-    await ctx.reply(refusalText(reply));
-    return;
-  }
-
-  // Clear pending action
-  ctx.session.pendingAction = undefined;
-
-  const { transactionModule } = ctx.modules;
-
-  try {
-    // The button's category: a category id, or an old static id from a message sent before FT-099
-    const picked = await quickAddCategory(ctx, userId, category);
-    const categoryDisplay = picked.name;
-
-    // Create transaction directly without AI parsing
-    const transactionData = {
-      userId,
-      userName,
-      amount: fromMinor(reply.amountMinor),
-      amountMinor: reply.amountMinor,
-      currency: reply.currency,
-      source: 'telegram' as const,
-      category: picked.category,
-      categoryId: picked.categoryId,
-      type: 'expense' as const,
-      description: categoryDisplay,
-      // The day the amount was sent (FT-182)
-      date: messageDay(ctx) ?? todayDateOnly(),
-      // Sent again after a restart, when the session that asked for it is gone, the amount writes nothing (FT-167)
-      ...withMessageClientId(ctx),
-    };
-
-    // As the answer to «Сколько?» is written: «нал» chooses the account, «60$» without a dollar account awaits review
-    const createResult = await transactionModule.getCreateTransactionUseCase().execute(transactionData, {
-      ...(reply.account ? { accountHint: { kind: reply.account } } : {}),
-      allowCurrencyMismatch: true,
-    });
-
-    if (!createResult.success) {
-      throw createResult.error;
-    }
-
-    // The same confirmation as a record written by text (FT-122), with «"500" понял как 500 000 сум»
-    const recordId = createResult.data;
-    const assumed = reply.written ? { [recordId]: { written: reply.written, amountMinor: reply.amountMinor } } : undefined;
-    await sendRecordMessage(ctx, { userId, recordIds: [recordId], assumed });
-
-  } catch (error) {
-    logger.error('Quick add error', error as Error);
-    // The error's message is for the log (#302)
-    await ctx.reply(RU.errors.generic);
-  }
 }
 
 /**

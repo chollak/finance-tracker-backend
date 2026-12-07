@@ -195,19 +195,6 @@ describe('a message Telegram sends again after a restart (FT-167)', () => {
     await stand.press(messageId, label);
   }
 
-  /**
-   * «Кафе» pressed under a quick-add message sent before FT-124: the bot asks for the amount and waits for it
-   * (`awaiting_amount`, kept in the session) — the next number is that record's amount.
-   */
-  async function quickAddCafe(): Promise<void> {
-    const owner = await resolveUserIdToUUID(String(TELEGRAM_ID), running.userModule);
-    const cafe = (await (running.modules.categoryModule as CategoryModule).getCatalog().listForUser(owner)).find(category => category.name === 'Кафе')!;
-    const message = stand.sentBefore('Выберите категорию', [[{ text: 'Кафе', callback_data: `quickadd:${cafe.id}` }]]);
-    await stand.press(message, 'Кафе');
-    // The bot waits for the amount now, not for a phrase
-    expect(sent().slice(-1)[0]).toContain('Введите сумму');
-  }
-
   /** The id of the bot message sent last. */
   const lastBotMessage = () => stand.sent().slice(-1)[0].messageId;
 
@@ -290,19 +277,6 @@ describe('a message Telegram sends again after a restart (FT-167)', () => {
     expect(sent()).toHaveLength(before);
     expect(parser.transcribe).toHaveBeenCalledTimes(1);
     expect(downloadVoiceFile).toHaveBeenCalledTimes(1);
-  });
-
-  it('the amount after a quick-add category is written once, though the session that asked for it is gone', async () => {
-    await quickAddCafe();
-    await deliver({ message_id: 14, text: '500' });
-    expect(await records()).toEqual([expect.objectContaining({ amountMinor: 50_000_000 })]);
-    const before = sent().length;
-
-    await restart();
-    await deliver({ message_id: 14, text: '500' });
-
-    expect(await records()).toHaveLength(1);
-    expect(sent()).toHaveLength(before);
   });
 
   it('the answer to «Сколько?» is written once', async () => {

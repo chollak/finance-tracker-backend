@@ -1,5 +1,4 @@
 import 'reflect-metadata';
-import { MemorySessionStore } from 'telegraf';
 import type { Update } from 'telegraf/types';
 import { chatQueue, SLOW_UPDATE_MS, UPDATE_LIMIT_MS } from '../src/delivery/messaging/telegram/middleware/chatQueue';
 import { BotContext } from '../src/delivery/messaging/telegram/types';
@@ -476,18 +475,6 @@ describe('the bot on the real Telegraf: one batch of getUpdates (#317)', () => {
       expect.stringContaining('Не нашёл, что записать'),
       expect.stringContaining('/undo — отменить последнюю запись'),
     ]);
-  });
-
-  it('an update reads the session only at its turn: the queue is above Telegraf’s session(), which awaits too', async () => {
-    // session() shares one read of a stored session between the updates of a chat it holds side by side, and reads
-    // again for an update that comes in once the one before it is done: one read per update means none got to
-    // session() ahead of its turn
-    await stand.write('/help');
-    const sessionReads = jest.spyOn(MemorySessionStore.prototype, 'get');
-
-    await stand.deliver([stand.textUpdate('такси 18к'), stand.textUpdate('/help')]);
-
-    expect(sessionReads).toHaveBeenCalledTimes(2);
   });
 
   it('«Купить Premium» pressed behind a slow update: Telegram refuses the late answer to the press, the invoice still goes', async () => {
