@@ -100,6 +100,12 @@ describe('what the server did not write', () => {
     ]);
   });
 
+  it('sends money moved between own accounts to the transfer screen', () => {
+    expect(notWrittenLines([{ description: 'перевод', reason: 'own_transfer', fromAccount: 'Карта', toAccount: 'Наличные' }])).toEqual([
+      'Не записал: перевод — это перевод между счетами — «Счета» → «Перевести»',
+    ]);
+  });
+
   it('says a reason this build does not know as a refusal, and leaves out what has no name', () => {
     expect(notWrittenLines([{ description: 'машина', reason: 'something_new' }, { description: ' ', reason: 'refused' }])).toEqual([
       'Не записал: машина — запись не прошла проверку',

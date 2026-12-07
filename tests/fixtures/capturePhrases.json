@@ -149,12 +149,10 @@
     {
       "id": "cash-withdrawal",
       "phrase": "снял 300000 с карты",
-      "covers": "снятие наличных",
+      "covers": "снятие наличных при счёте «Наличные» — перевод между своими счетами, не запись",
       "ai": null,
       "expected": {
-        "records": [
-          {"type":"expense","semanticType":"cash_withdrawal","amountMinor":30000000,"currency":"UZS","date":"2026-11-18","category":"Другое","account":"Карта","needsReview":false}
-        ],
+        "records": [],
         "withoutAmount": []
       }
     },

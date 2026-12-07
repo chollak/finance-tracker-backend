@@ -116,6 +116,9 @@ export interface CapturedNotWritten {
   reason: NotWrittenReason;
   /** With `no_account`: the currency no visible account has. */
   currency?: 'UZS' | 'USD';
+  /** With `own_transfer`: the two accounts by name — money moved between them is a transfer, not a record. */
+  fromAccount?: string;
+  toAccount?: string;
 }
 
 /** «такси» in «кофе 25к, такси» (FT-123): named without an amount, so not written. */

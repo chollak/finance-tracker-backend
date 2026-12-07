@@ -91,6 +91,7 @@ function notWrittenReason(item: CapturedNotWritten): string {
     case 'amount_too_large': return 'сумма больше 1 000 000 000';
     case 'amount_invalid': return 'сумма должна быть числом больше нуля';
     case 'no_account': return item.currency === 'USD' ? 'нет счёта в долларах' : 'нет счёта в сумах';
+    case 'own_transfer': return 'это перевод между счетами — «Счета» → «Перевести»';
     default: return 'запись не прошла проверку';
   }
 }

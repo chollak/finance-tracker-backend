@@ -18,7 +18,8 @@ import { ResolvedAccount } from '../../transaction/domain/accountResolver';
 import { ResolvedCategory } from '../../transaction/domain/categoryResolver';
 import { recordWordsOf } from '../domain/categoryGuess';
 import { captureAssumptions } from './captureAssumptions';
-import { captureMoneyOf } from './captureMoney';
+import { captureMoneyOf, isOwnMovement } from './captureMoney';
+import { movementEnds } from '../domain/movementEnds';
 import { debtLogFields, transactionLogFields } from './captureLogFields';
 import { itemClientId } from '../../transaction/domain/clientId';
 import { fromMinor } from '../../../shared/domain/money/money';
@@ -349,6 +350,40 @@ export class ParsedRecordWriter {
   }
 
   /**
+   * Where moved money left and went, by the accounts the phrase names (`movementEnds`): `transfer` when both are the
+   * user's visible accounts in the record's currency and differ; else `from`, the id of the account it left, when the
+   * phrase names one. «снял» goes to a cash account without naming it. An account counts only when named or of the
+   * named kind — never the default one standing in for words that name none.
+   */
+  private async ownMovement(
+    text: string,
+    userId: string,
+    currency: 'UZS' | 'USD',
+    semanticType: TransactionSemanticType
+  ): Promise<{ transfer?: { fromAccount: string; toAccount: string }; from?: string }> {
+    const ends = movementEnds(text);
+    const named = async (words: string | undefined, kind?: 'cash' | 'card') => {
+      if (!words && !kind) return null;
+      const account = await this.createTransactionUseCase.resolveAccount({
+        userId,
+        text: words,
+        kind: words ? detectPaymentHints(words).kind ?? kind : kind,
+        currency,
+      });
+      // By kind only when the words are just that word: «на карту» is the user's card, «на карту мамы» is not
+      const byKind = account?.matchedBy === 'kind' && (!words || !/\s/.test(words.trim()));
+      return account && account.currency === currency && (account.matchedBy === 'name' || byKind) ? account : null;
+    };
+    const from = await named(ends.from);
+    const to = await named(ends.to, semanticType === 'cash_withdrawal' ? 'cash' : undefined);
+    const left = from ?? (to ? await this.createTransactionUseCase.resolveAccount({ userId, currency }) : null);
+    if (to && left && left.id !== to.id && left.currency === to.currency) {
+      return { transfer: { fromAccount: left.name, toAccount: to.name } };
+    }
+    return from ? { from: from.id } : {};
+  }
+
+  /**
    * One parsed record checked and resolved, not written: its outcome when refused for what it says, else what to write
    * and how to answer once it has an id. A failure of a lookup is a `CaptureNotSavedError`, logged with the record's
    * shape.
@@ -388,6 +423,17 @@ export class ParsedRecordWriter {
           confidence: p.confidence,
         },
       };
+
+      // Own money moved (QA 2026-12-07): between two of the user's accounts it is a transfer, not a record — refused
+      // with both names; from one account to money not tracked here, the record goes on the account it left
+      if (isOwnMovement(semanticType) && write.itemCount === 1 && type === 'expense') {
+        const movement = await this.ownMovement(text, userId, currency, semanticType);
+        if (movement.transfer) {
+          logger.info(`A ${write.input} input named a transfer between own accounts`, { semanticType, userId });
+          return { refused: { description: nameOf(p), reason: 'own_transfer', ...movement.transfer } };
+        }
+        if (movement.from) transaction.accountId = movement.from;
+      }
 
       // The category is chosen automatically, so never a hidden one (FT-099), and the account is read
       // from the wording (FT-103). Moving money is not paid «налом»: no kind hint for it.

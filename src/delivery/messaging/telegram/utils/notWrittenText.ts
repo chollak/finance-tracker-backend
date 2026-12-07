@@ -6,6 +6,7 @@ import { NotWrittenItem } from '../../../../modules/voiceProcessing/domain/proce
 function refusalLine(item: NotWrittenItem): string {
   // The text the bot already has for an amount with no account in its currency
   if (item.reason === 'no_account') return RU.record.noAccountIn(item.currency ?? 'UZS');
+  if (item.reason === 'own_transfer') return RU.record.ownTransfer(item.fromAccount ?? '…', item.toAccount ?? '…');
   return RU.record.notWrittenBecause[item.reason](quoted(itemName(item)));
 }
 

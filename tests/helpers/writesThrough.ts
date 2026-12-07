@@ -34,5 +34,7 @@ export function writesThrough(mock: object): CreateTransactionUseCase {
   };
   const createPrepared = async (transactions: Transaction[]): Promise<Result<CreatedRecord[]>> =>
     ResultHelper.success(transactions.map(transaction => ({ id: ids.get(transaction)! })));
-  return Object.assign(mock, { prepare, createPrepared }) as unknown as CreateTransactionUseCase;
+  // No accounts behind a mock: own money moved is never a transfer between two of them (QA 2026-12-07)
+  const resolveAccount = (mock as { resolveAccount?: unknown }).resolveAccount ?? (async () => null);
+  return Object.assign(mock, { prepare, createPrepared, resolveAccount }) as unknown as CreateTransactionUseCase;
 }

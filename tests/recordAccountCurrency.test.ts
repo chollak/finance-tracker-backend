@@ -91,13 +91,62 @@ describe('account and currency of every record (FT-103)', () => {
       expect(result.transactions[0]).toMatchObject({ type: 'income', amount: 870, category: 'Кэшбэк', accountName: 'Карта' });
     });
 
-    it('moving own money («перевел 500000 на Humo») stays on the default account', async () => {
+    it('moving own money to money not tracked here («перевел 500000 на вклад») stays on the default account', async () => {
       await records.book.listForUser('user-1');
       await account('Humo', 'card');
 
-      const result = await capture.execute('перевел 500000 на Humo', 'user-1', { source: 'miniapp' });
+      const result = await capture.execute('перевел 500000 на вклад', 'user-1', { source: 'miniapp' });
 
-      expect(result.transactions[0]).toMatchObject({ semanticType: 'own_transfer', accountName: 'Карта' });
+      expect(result.transactions[0]).toMatchObject({ semanticType: 'saving_deposit', accountName: 'Карта' });
+    });
+
+    describe('moving own money between two of the user\'s accounts is a transfer, not a record (QA 2026-12-07)', () => {
+      const transfer = (amount: number, semanticType = 'own_transfer') => ({
+        transactions: [{ intent: 'transaction' as const, amount, category: 'Переводы', type: 'expense' as const, semanticType: semanticType as never, date: '2026-10-16' }],
+        debts: [],
+      });
+
+      it('«перевёл 200к с карты на наличные»: nothing written, both accounts named, balances untouched', async () => {
+        await records.book.listForUser('user-1');
+        await account('Наличные', 'cash');
+        openAI.analyzeInput.mockResolvedValue(transfer(200000));
+        const before = (await records.book.summary('user-1')).totalMinor;
+
+        const result = await capture.execute('перевёл 200к с карты на наличные', 'user-1', { source: 'telegram' });
+
+        expect(result.transactions).toEqual([]);
+        expect(result.notWritten).toEqual([expect.objectContaining({ reason: 'own_transfer', fromAccount: 'Карта', toAccount: 'Наличные' })]);
+        expect((await records.book.summary('user-1')).totalMinor).toBe(before);
+      });
+
+      it('«перевел 500000 на Humo» with Humo tracked: from the default account to Humo', async () => {
+        await records.book.listForUser('user-1');
+        await account('Humo', 'card');
+
+        const result = await capture.execute('перевел 500000 на Humo', 'user-1', { source: 'miniapp' });
+
+        expect(result.notWritten).toEqual([expect.objectContaining({ reason: 'own_transfer', fromAccount: 'Карта', toAccount: 'Humo' })]);
+      });
+
+      it('«снял 500к в банкомате» goes to cash: a transfer when there is a cash account', async () => {
+        await records.book.listForUser('user-1');
+        await account('Наличные', 'cash');
+        openAI.analyzeInput.mockResolvedValue(transfer(500000, 'cash_withdrawal'));
+
+        const result = await capture.execute('снял 500к в банкомате', 'user-1', { source: 'telegram' });
+
+        expect(result.notWritten).toEqual([expect.objectContaining({ reason: 'own_transfer', fromAccount: 'Карта', toAccount: 'Наличные' })]);
+      });
+
+      it('«перевёл 300к с Humo на карту мамы»: mother\'s card is not the user\'s — a record on Humo, the account it left', async () => {
+        await records.book.listForUser('user-1');
+        await account('Humo', 'card');
+        openAI.analyzeInput.mockResolvedValue(transfer(300000));
+
+        const result = await capture.execute('перевёл 300к с Humo на карту мамы', 'user-1', { source: 'telegram' });
+
+        expect(result.transactions[0]).toMatchObject({ semanticType: 'own_transfer', accountName: 'Humo' });
+      });
     });
 
     it('«наушники 55$» is 55.00 USD on the dollar account', async () => {

@@ -66,6 +66,9 @@ export function withoutAmountNotice(names: readonly string[]): CaptureNotice | n
   return shown.length > 0 ? { title: namesTitle('Без суммы, не записал: ', shown), detail: `Напишите ${WITH_AMOUNT}` } : null;
 }
 
+/** Money moved between two of the user's accounts: a transfer, made on the accounts screen, not a record. */
+const OWN_TRANSFER = 'это перевод между счетами — «Счета» → «Перевести»';
+
 /**
  * Why the server did not write a record (#299), in the words of its ack (`buildCaptureAck.ts`). A reason this build
  * does not know is said as a refusal.
@@ -78,6 +81,8 @@ function notWrittenReason(item: CapturedNotWritten): string {
       return 'сумма должна быть числом больше нуля';
     case 'no_account':
       return item.currency === 'USD' ? `нет счёта в${NBSP}долларах` : `нет счёта в${NBSP}сумах`;
+    case 'own_transfer':
+      return OWN_TRANSFER;
     default:
       return 'запись не прошла проверку';
   }
