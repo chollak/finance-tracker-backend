@@ -53,13 +53,13 @@ struct AnalyticsView: View {
                 },
                 ask: AskService.live(model.services.accounts)
             ),
-            next: AnalyticsNext(forecast: forecast, goals: goals),
+            next: next,
             records: model.records
         )
         .sheet(item: model.records.cardBinding(.analytics)) { RecordCardSheet(card: $0) }
         .recordsNoticeBar(model.records)
         .task { await analyticsModel().watch() }
-        // The forecast follows the copy here too: Home's own watch stops while its tab is away
+        // The recap and the forecast follow the copy here too: Home's own watch stops while its tab is away
         .task { await home.watch() }
         .task { await goals.load() }
         .task(id: model.queueState) {
@@ -74,8 +74,10 @@ struct AnalyticsView: View {
         }
     }
 
-    private var forecast: MonthForecast? {
-        if case let .ready(summary) = home.state { summary.forecast } else { nil }
+    /// The recap and the forecast of Home's summary, with the goals.
+    private var next: AnalyticsNext {
+        guard case let .ready(summary) = home.state else { return AnalyticsNext(goals: goals) }
+        return AnalyticsNext(recap: summary.recap, forecast: summary.forecast, goals: goals)
     }
 
     private func analyticsModel() -> AnalyticsModel {

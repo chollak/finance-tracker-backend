@@ -13,6 +13,8 @@ struct RecordsView: View {
     let openSettings: () -> Void
     /// Set while signed out with a copy on the phone (`RecordsTab.signedOutCopy`): the note's button opens the sign-in.
     var signIn: (() -> Void)?
+    /// «Сверка по выписке» (#628), in this header since #815; `nil` — no client, the screenshots.
+    var openStatement: (() -> Void)?
 
     /// The line over the list: where «вкладка сверху» scrolls to.
     private static let top = "records-top"
@@ -47,6 +49,16 @@ struct RecordsView: View {
             .sheet(item: list.cardBinding(.records)) { RecordCardSheet(card: $0) }
             .navigationTitle("Записи")
             .toolbar {
+                if let openStatement {
+                    ToolbarItem(placement: .topBarLeading) {
+                        // The icon (Shukur 2026-12-07: «думаю иконку»); the word «Сверка» is for VoiceOver and long press
+                        Button(action: openStatement) {
+                            Label("Сверка", systemImage: "doc.text.magnifyingglass")
+                                .labelStyle(.iconOnly)
+                        }
+                        .accessibilityLabel("Сверка по выписке")
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     SettingsButton(action: openSettings)
                 }

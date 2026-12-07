@@ -56,7 +56,7 @@ struct RegularReminder: Equatable, Sendable {
     let day: String
     var title = "Регулярный платёж"
 
-    /// «Итоги месяца» (roadmap №5): on the 1st of the next month at 10:00 — the month just ending, summed up on Home.
+    /// «Итоги месяца» (roadmap №5): on the 1st of the next month at 10:00 — the month just ending, summed up in «Обзор».
     static func recap(now: Date) -> RegularReminder? {
         let calendar = HomeSummary.tashkent
         let parts = calendar.dateComponents([.year, .month], from: now)
@@ -64,7 +64,7 @@ struct RegularReminder: Equatable, Sendable {
         let next = month == 12 ? (year + 1, 1) : (year, month + 1)
         return RegularReminder(
             id: prefix + "recap",
-            body: "\(HomeWords.monthNominative[month - 1].capitalized) закончился — итоги месяца на главной Kapelka",
+            body: "\(HomeWords.monthNominative[month - 1].capitalized) закончился — итоги месяца в «Обзоре» Kapelka",
             day: String(format: "%04d-%02d-01", next.0, next.1),
             title: "Итоги месяца"
         )

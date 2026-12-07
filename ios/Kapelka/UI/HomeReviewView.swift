@@ -1,45 +1,5 @@
 import SwiftUI
 
-/// «Проверить · 3» on Home (#657): a card like the queue's line; a tap pushes the list.
-struct HomeReviewLine: View {
-    let review: HomeReview
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 12) {
-                Image(systemName: "checklist")
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(PastelColor.pastelInk.color)
-                    .frame(width: 40, height: 40)
-                    .background(PastelColor.pastel("butter").color, in: Circle())
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(review.title)
-                        .font(.body.weight(.bold))
-                        .foregroundStyle(PastelColor.ink.color)
-                    Text(review.caption)
-                        .font(.footnote.weight(.medium))
-                        .foregroundStyle(PastelColor.muted.color)
-                }
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.bold))
-                    .foregroundStyle(PastelColor.muted.color)
-                    .accessibilityHidden(true)
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-            .frame(minHeight: 64)
-            .background(PastelColor.card.color, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
-        .accessibilityHint("Открыть список")
-    }
-}
-
 /// The list of «Проверить» (#657): the records by day as in «Записи»; «✓» at the row's end or a leading swipe «Ок» —
 /// full too — takes the row off with «Проверено · Отменить» on the bar, a tap opens the record card (#653) over Home, the trailing swipe deletes with «Вернуть». Everything goes into
 /// the copy and the queue, without a connection too. Emptied — «Всё проверено»; the card of Home is gone by then.

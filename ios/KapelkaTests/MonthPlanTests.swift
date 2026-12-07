@@ -2,40 +2,61 @@ import Foundation
 import Testing
 @testable import Kapelka
 
-/// «Сколько можно тратить сегодня» (roadmap №7).
-@Suite("План месяца: сколько можно тратить сегодня")
+/// The month's plan on Home's balance (roadmap №7, #815).
+@Suite("План месяца: сколько ещё можно в день")
 struct MonthPlanTests {
     private static let nbsp = "\u{00A0}"
 
-    @Test("остаток плана без регулярных — поровну на оставшиеся дни, минус потраченное сегодня")
-    func today() {
-        // Plan 3 000 000; spent 1 200 000 of it, 50 000 today; 450 000 of regular payments ahead; 10 days left
-        let plan = MonthPlan.make(
-            planMinor: 300_000_000, spentMinor: 120_000_000, spentTodayMinor: 5_000_000, upcomingMinor: 45_000_000,
-            daysLeft: 10
-        )
-        // (3 000 000 − 1 150 000 − 450 000) / 10 = 140 000; minus 50 000 today = 90 000
-        #expect(plan.state == .today)
-        #expect(plan.lead == "Можно тратить сегодня")
-        #expect(plan.amount == "90\(Self.nbsp)000\(Self.nbsp)сум")
-        #expect(plan.bar == 40)
-        #expect(plan.detail == "Потрачено 40% плана · до конца месяца 10 дней, впереди регулярные 450\(Self.nbsp)000\(Self.nbsp)сум")
+    @Test("можно ещё в день: (план − потрачено) / оставшиеся дни включая сегодня, не меньше нуля (#815)")
+    func perDay() {
+        #expect(MonthPlan.perDayMinor(planMinor: 300_000_000, spentMinor: 120_000_000, daysLeft: 10) == 18_000_000)
+        // The last day: all that is left
+        #expect(MonthPlan.perDayMinor(planMinor: 300_000_000, spentMinor: 290_000_000, daysLeft: 1) == 10_000_000)
+        // Over the plan — zero, not a negative
+        #expect(MonthPlan.perDayMinor(planMinor: 300_000_000, spentMinor: 325_000_000, daysLeft: 5) == 0)
+        // No days given — one day, not a division by zero
+        #expect(MonthPlan.perDayMinor(planMinor: 300_000_000, spentMinor: 0, daysLeft: 0) == 300_000_000)
+        #expect(MonthPlan.perDayMinor(planMinor: 300_000_000, spentMinor: 0, daysLeft: 7) == 42_857_142)
     }
 
-    @Test("сегодня потрачено больше своей доли — «сверх плана на»; месяц превышен — «план превышен на»")
-    func over() {
-        let today = MonthPlan.make(planMinor: 300_000_000, spentMinor: 100_000_000, spentTodayMinor: 40_000_000, upcomingMinor: 0, daysLeft: 20)
-        // (3 000 000 − 600 000) / 20 = 120 000 − 400 000 = −280 000
-        #expect(today.state == .todayOver)
-        #expect(today.amount == "280\(Self.nbsp)000\(Self.nbsp)сум")
-        #expect(today.detail == "Потрачено 33% плана · до конца месяца 20 дней")
+    @Test("ожидаемые до конца месяца регулярные откладываются до деления на дни")
+    func perDayWithRegular() {
+        // (3 000 000 − 1 200 000 − 450 000) / 10 = 135 000
+        #expect(MonthPlan.perDayMinor(
+            planMinor: 300_000_000, spentMinor: 120_000_000, upcomingMinor: 45_000_000, daysLeft: 10
+        ) == 13_500_000)
+        // The regular payments take more than is left — zero
+        #expect(MonthPlan.perDayMinor(
+            planMinor: 300_000_000, spentMinor: 280_000_000, upcomingMinor: 45_000_000, daysLeft: 3
+        ) == 0)
+        let plan = MonthPlan.make(
+            planMinor: 300_000_000, spentMinor: 120_000_000, upcomingMinor: 45_000_000, daysLeft: 10, lastDay: "31 декабря"
+        )
+        #expect(plan.amount == "135\(Self.nbsp)000\(Self.nbsp)сум")
+        // Nothing more under the line: the caption is long already
+        #expect(plan.tail == "в день до 31 декабря")
+        #expect(plan.spent == "Потрачено 1\(Self.nbsp)200\(Self.nbsp)000 из 3\(Self.nbsp)000\(Self.nbsp)000\(Self.nbsp)сум")
+    }
 
-        let month = MonthPlan.make(planMinor: 300_000_000, spentMinor: 325_000_000, spentTodayMinor: 0, upcomingMinor: 0, daysLeft: 1)
+    @Test("баланс с планом: «Потрачено X из Y сум» с полосой и «Можно ещё N в день до 31 декабря»")
+    func within() {
+        let plan = MonthPlan.make(planMinor: 300_000_000, spentMinor: 120_000_000, daysLeft: 10, lastDay: "31 декабря")
+        #expect(plan.state == .within)
+        #expect(plan.spent == "Потрачено 1\(Self.nbsp)200\(Self.nbsp)000 из 3\(Self.nbsp)000\(Self.nbsp)000\(Self.nbsp)сум")
+        #expect(plan.lead == "Можно ещё")
+        #expect(plan.amount == "180\(Self.nbsp)000\(Self.nbsp)сум")
+        #expect(plan.tail == "в день до 31 декабря")
+        #expect(plan.bar == 40)
+    }
+
+    @Test("месяц сверх плана — «План превышен на», полоса полная")
+    func over() {
+        let month = MonthPlan.make(planMinor: 300_000_000, spentMinor: 325_000_000, daysLeft: 1, lastDay: "31 декабря")
         #expect(month.state == .monthOver)
-        #expect(month.lead == "План месяца превышен на")
+        #expect(month.lead == "План превышен на")
         #expect(month.amount == "250\(Self.nbsp)000\(Self.nbsp)сум")
+        #expect(month.tail == nil)
         #expect(month.bar == 100)
-        #expect(month.detail.hasSuffix("1 день"))
     }
 
     @Test("план из настроек: целое больше нуля; подсказка — средний месяц из трёх, вверх до 100 000")
@@ -53,7 +74,7 @@ struct MonthPlanTests {
         #expect(MonthPlan.suggestion([MonthTotals()]) == nil)
     }
 
-    @Test("главная: с планом карточка говорит «Можно тратить сегодня»; без плана — подсказка плана")
+    @Test("главная: с планом карточка говорит «Можно ещё N в день»; без плана — подсказка плана")
     func home() {
         var input = HomeInput()
         input.accounts = [CopyFixtures.account(seq: 1)]
@@ -73,6 +94,7 @@ struct MonthPlanTests {
         #expect(with.planMinor == 300_000_000)
         // (3 000 000 − 1 000 000) / 17 = 117 647,05… → 117 647 сум
         #expect(with.card.plan?.amount == "117\(Self.nbsp)647\(Self.nbsp)сум")
+        #expect(with.card.plan?.tail == "в день до 31\(Self.nbsp)декабря")
     }
 }
 
@@ -121,6 +143,6 @@ struct MonthRecapTests {
         let reminder = try #require(RegularReminder.recap(now: Date(timeIntervalSince1970: 1_797_318_000)))
         #expect(reminder.day == "2027-01-01")
         #expect(reminder.title == "Итоги месяца")
-        #expect(reminder.body == "Декабрь закончился — итоги месяца на главной Kapelka")
+        #expect(reminder.body == "Декабрь закончился — итоги месяца в «Обзоре» Kapelka")
     }
 }

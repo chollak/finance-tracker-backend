@@ -168,9 +168,9 @@ extension HomeSummary {
         var shown = card(balances, defaultAccountId: defaultAccountId(input.settings), totals: totals, month: month.month)
         shown.plan = planMinor.map { plan in
             MonthPlan.make(
-                planMinor: plan, spentMinor: totals.expenseMinor,
-                spentTodayMinor: book.month(MonthRange(from: today, to: today)).expenseMinor,
-                upcomingMinor: upcomingMinor, daysLeft: daysInMonth - dayOfMonth + 1
+                planMinor: plan, spentMinor: totals.expenseMinor, upcomingMinor: upcomingMinor,
+                daysLeft: daysInMonth - dayOfMonth + 1,
+                lastDay: "\(daysInMonth)\u{00A0}\(HomeWords.monthGenitive[month.month - 1])"
             )
         }
         return HomeSummary(

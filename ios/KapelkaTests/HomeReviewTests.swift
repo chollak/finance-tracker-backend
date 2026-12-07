@@ -377,3 +377,27 @@ struct HomeReviewTests {
         #expect(again.changes.isEmpty)
     }
 }
+
+@MainActor
+@Suite("«Нужно внимание» на главной (#815)")
+struct HomeAttentionTests {
+    private static let review = HomeReview(days: [], count: 3, caption: "Новые оплаты Apple Pay")
+    private static let soon = RegularSoon(id: "net", name: "Интернет", when: "Завтра", amount: "≈ 150 000 сум",
+                                          letter: "И", color: "sky")
+
+    @Test("строка «Проверить N записей» склоняется")
+    func line() {
+        #expect(HomeReview(days: [], count: 1, caption: "").line == "Проверить 1 запись")
+        #expect(Self.review.line == "Проверить 3 записи")
+        #expect(HomeReview(days: [], count: 11, caption: "").line == "Проверить 11 записей")
+    }
+
+    @Test("карточка — когда есть что проверить, очередь или «Скоро»; ничего нет — карточки нет")
+    func shows() {
+        #expect(!HomeAttentionCard.shows(review: .empty, queued: nil, soon: []))
+        #expect(HomeAttentionCard.shows(review: Self.review, queued: nil, soon: []))
+        #expect(HomeAttentionCard.shows(review: .empty, queued: "2 в очереди", soon: []))
+        #expect(HomeAttentionCard.shows(review: .empty, queued: nil, soon: [Self.soon]))
+        #expect(HomeAttentionCard.soonLimit == 2)
+    }
+}
