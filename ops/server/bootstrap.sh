@@ -46,6 +46,20 @@ fail() {
 
 export DEBIAN_FRONTEND=noninteractive
 
+# A fresh VPS runs unattended-upgrades right after boot and holds the apt locks for minutes; apt-get then fails
+# («Could not get lock»). Wait for it (up to 20 minutes), and let apt itself wait for the dpkg lock as well
+wait_apt() {
+  local waited=0
+  while pgrep -x apt-get >/dev/null || pgrep -x apt >/dev/null || pgrep -x dpkg >/dev/null \
+    || pgrep -f /usr/bin/unattended-upgrade >/dev/null; do
+    [ "$waited" -eq 0 ] && say "waiting for Ubuntu's own updates to finish (apt is busy)"
+    [ "$waited" -ge 1200 ] && fail "apt is still busy after 20 minutes; run this script again later"
+    sleep 10
+    waited=$((waited + 10))
+  done
+}
+APT_WAIT=(-o DPkg::Lock::Timeout=600)
+
 # The key is asked once, before the re-exec below, and passed on in the environment. Not needed once in the tailnet
 if [ -z "${TS_AUTHKEY:-}" ] && [ -t 0 ] && ! { command -v tailscale >/dev/null && tailscale status >/dev/null 2>&1; }; then
   read -rsp "Tailscale auth key (tskey-auth-…, not shown): " TS_AUTHKEY
@@ -57,8 +71,9 @@ export TS_AUTHKEY="${TS_AUTHKEY:-}"
 SELF_DIR="$(cd "$(dirname "$0")" && pwd)"
 if [ "$SELF_DIR" != "$OPS_DIR/ops/server" ]; then
   say "packages for the clone"
-  apt-get update -qq
-  apt-get install -y -qq git ca-certificates curl >/dev/null
+  wait_apt
+  apt-get "${APT_WAIT[@]}" update -qq
+  apt-get "${APT_WAIT[@]}" install -y -qq git ca-certificates curl >/dev/null
   if [ -d "$OPS_DIR/.git" ]; then
     git -C "$OPS_DIR" fetch --quiet origin main
     git -C "$OPS_DIR" reset --quiet --hard origin/main
@@ -78,8 +93,9 @@ step_system() {
   timedatectl set-timezone Asia/Tashkent
 
   say "packages"
-  apt-get update -qq
-  apt-get install -y -qq git curl ca-certificates build-essential python3 sqlite3 restic jq ufw \
+  wait_apt
+  apt-get "${APT_WAIT[@]}" update -qq
+  apt-get "${APT_WAIT[@]}" install -y -qq git curl ca-certificates build-essential python3 sqlite3 restic jq ufw \
     unattended-upgrades apt-listchanges >/dev/null
 
   if [ ! -f "$SWAP_FILE" ]; then
@@ -115,13 +131,22 @@ CONF
 step_tailscale() {
   if ! command -v tailscale >/dev/null; then
     say "installing Tailscale"
-    curl -fsSL https://tailscale.com/install.sh | sh >/dev/null
+    wait_apt
+    # Called inside `if`, so set -e does not stop on a failure here: check every step by hand
+    curl -fsSL https://tailscale.com/install.sh | sh >/dev/null || true
+    command -v tailscale >/dev/null || {
+      say "ERROR: Tailscale did not install (see the apt messages above); the auth key is not used yet"
+      return 1
+    }
   fi
   if tailscale status >/dev/null 2>&1; then
     tailscale set --ssh --hostname="$HOST_NAME"
   elif [ -n "${TS_AUTHKEY:-}" ]; then
     say "joining the tailnet as $HOST_NAME ($TS_TAG)"
-    tailscale up --authkey="$TS_AUTHKEY" --ssh --hostname="$HOST_NAME" --advertise-tags="$TS_TAG"
+    tailscale up --authkey="$TS_AUTHKEY" --ssh --hostname="$HOST_NAME" --advertise-tags="$TS_TAG" || {
+      say "ERROR: tailscale up failed (expired or used key, or a tag the policy does not allow)"
+      return 1
+    }
   else
     say "WARNING: not in the tailnet and no TS_AUTHKEY; ufw stays as it is. Run again with TS_AUTHKEY=…"
     return 1
@@ -227,9 +252,17 @@ main() {
   step_user
   step_app
   step_units
+  local in_tailnet=yes
   if step_tailscale; then
     step_firewall
     step_serve
+  else
+    in_tailnet=no
+  fi
+  if [ "$in_tailnet" = no ]; then
+    say "NOT FINISHED: the server is not in the tailnet. Run the same command again (it asks for a key);" \
+      "everything already done is skipped"
+    exit 1
   fi
   say "done. .env.local: $([ -f "$APP_DIR/.env.local" ] && echo present || echo 'missing — copy it from the PC (server.md)');" \
     "kapelka.service: $(systemctl is-enabled kapelka.service 2>/dev/null || echo disabled)"
