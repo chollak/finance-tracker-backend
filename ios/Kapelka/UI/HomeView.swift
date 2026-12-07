@@ -120,10 +120,10 @@ struct HomeScreen: View {
             .toolbar {
                 if let openStatement {
                     ToolbarItem(placement: .topBarLeading) {
-                        // A word, not the icon alone (UI/UX audit 2026-12): nobody found it behind the icon
+                        // The icon (Shukur 2026-12-07: «думаю иконку»); the word «Сверка» is for VoiceOver and long press
                         Button(action: openStatement) {
                             Label("Сверка", systemImage: "doc.text.magnifyingglass")
-                                .labelStyle(.titleOnly)
+                                .labelStyle(.iconOnly)
                         }
                         .accessibilityLabel("Сверка по выписке")
                     }
