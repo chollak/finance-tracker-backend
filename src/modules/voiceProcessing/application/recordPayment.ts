@@ -59,7 +59,7 @@ export class RecordPaymentUseCase {
   ) {}
 
   async execute(input: RecordPaymentInput): Promise<Result<DetectedTransaction>> {
-    const learned = await learnedWordsFor(this.learnedWords);
+    const learned = await learnedWordsFor(this.learnedWords, input.userId);
     const choice = await this.categoryOf(input.merchant, input.userId, learned);
     const note = input.merchant ?? NOTE_WITHOUT_MERCHANT;
     const amount = fromMinor(input.amountMinor);
@@ -130,7 +130,7 @@ export class RecordPaymentUseCase {
     const ruled = await this.ruledCategoryOf(merchant, userId);
     if (ruled) return { name: ruled.name, chosenBy: 'merchant' };
     const categories = await recordCategoriesFor(this.categorySource, userId);
-    const corrected = await this.correctedCategoryOf(merchant, categories);
+    const corrected = await this.correctedCategoryOf(merchant, userId, categories);
     if (corrected) return { name: corrected.name, chosenBy: 'merchant' };
     const named = categoryNamedBy(merchant, categories, learned);
     if (named) return { name: named.name, chosenBy: 'words' };
@@ -154,10 +154,14 @@ export class RecordPaymentUseCase {
     }
   }
 
-  /** The visible starter category a correction tied this merchant to, matched whole (`merchantKey`, FT-184). */
-  private async correctedCategoryOf(merchant: string, categories: readonly CategoryOfRecord[]): Promise<CategoryOfRecord | null> {
+  /** The visible starter category the user's correction tied this merchant to, matched whole (`merchantKey`, FT-184). */
+  private async correctedCategoryOf(
+    merchant: string,
+    userId: string,
+    categories: readonly CategoryOfRecord[]
+  ): Promise<CategoryOfRecord | null> {
     try {
-      const presetKey = (await this.learnedWords?.learnedMerchants?.())?.get(merchantKey(merchant));
+      const presetKey = (await this.learnedWords?.learnedMerchants?.(userId))?.get(merchantKey(merchant));
       if (!presetKey) return null;
       return categories.find(category => category.type === 'expense' && category.presetKey === presetKey) ?? null;
     } catch (error) {

@@ -144,7 +144,8 @@ export class OpenAITranscriptionService implements TranscriptionService {
       // The user's own categories (FT-099), then learned patterns shown in the user's names
       const enhancedUserPrompt = await transactionLearning.getEnhancedPrompts(
         prompts.USER_ANALYZE_TRANSACTIONS(buildCategoryPrompt(context.categories)),
-        context.presetNames
+        context.presetNames,
+        context.userId
       );
 
       const messages: ChatCompletionMessageParam[] = [
@@ -188,7 +189,8 @@ export class OpenAITranscriptionService implements TranscriptionService {
       const prompts = OPENAI_PROMPTS.RU;
       const userPrompt = await transactionLearning.getEnhancedPrompts(
         prompts.USER_MERCHANT_CATEGORY(buildExpenseCategoryPrompt(context.categories)),
-        context.presetNames
+        context.presetNames,
+        context.userId
       );
       const response = await this.chat({
         model: AppConfig.OPENAI_MODEL,

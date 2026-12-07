@@ -11,13 +11,16 @@ import { isCurrencyWord } from './textAmounts';
  * not, and neither is one the record's kind sets on a fast path (a transfer goes to «Другое»).
  */
 
-/** Learned words of the starter categories, by starter key: what users' corrections taught the parser. */
+/**
+ * Learned words of the starter categories, by starter key: what the user's own corrections taught the parser — each
+ * user's, never another's (#758).
+ */
 export interface LearnedCategoryWords {
-  learnedCategoryWords(): Promise<ReadonlyMap<string, readonly string[]>>;
+  learnedCategoryWords(userId: string): Promise<ReadonlyMap<string, readonly string[]>>;
   /** Words one correction taught (FT-184): they give their category, but as a guess. Optional for older sources. */
-  tentativeCategoryWords?(): Promise<ReadonlyMap<string, readonly string[]>>;
+  tentativeCategoryWords?(userId: string): Promise<ReadonlyMap<string, readonly string[]>>;
   /** Merchants payment corrections taught, by `merchantKey` → starter key (FT-184). Optional for older sources. */
-  learnedMerchants?(): Promise<ReadonlyMap<string, string>>;
+  learnedMerchants?(userId: string): Promise<ReadonlyMap<string, string>>;
 }
 
 /** «Магазин → категория» (roadmap №4): the user's own rule for a merchant, before anything learned or guessed. */

@@ -22,6 +22,8 @@ export interface AnalysisContext {
    * and a record without a date gets it. Today when absent.
    */
   today?: string;
+  /** Whose learned patterns the prompt shows (#758): each user's own; the seed only when absent. */
+  userId?: string;
 }
 
 /** Where the text and voice use cases get the user's categories; implemented by the category module. */

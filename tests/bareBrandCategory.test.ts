@@ -84,7 +84,7 @@ describe('a bare brand in learned patterns (FT-150)', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ft150-prompt-'));
     try {
       fs.mkdirSync(path.join(dir, 'data'));
-      fs.writeFileSync(path.join(dir, 'data', 'patterns.json'), JSON.stringify(OLD_SEED_FILE));
+      fs.writeFileSync(path.join(dir, 'data', 'patterns.seed.json'), JSON.stringify(OLD_SEED_FILE));
 
       const prompt = await new TransactionLearningService(dir).getEnhancedPrompts('BASE');
 
@@ -179,7 +179,7 @@ describe('a bare brand on the text fast path (FT-150)', () => {
   );
 
   it('a learning file written from the old seed does not keep a bare brand on the fast path', async () => {
-    fs.writeFileSync(path.join(tempDir, 'data', 'patterns.json'), JSON.stringify(OLD_SEED_FILE));
+    fs.writeFileSync(path.join(tempDir, 'data', 'patterns.seed.json'), JSON.stringify(OLD_SEED_FILE));
     openAI.analyzeInput.mockResolvedValue(answer('Транспорт', 20000, 'Яндекс'));
 
     await capture.execute('yandex 20000', 'user-1', { source: 'miniapp' });
@@ -192,7 +192,7 @@ describe('a bare brand on the text fast path (FT-150)', () => {
   });
 
   it('«убер» learned from a correction does not pull «убер итс» into «Транспорт»', async () => {
-    fs.writeFileSync(path.join(tempDir, 'data', 'patterns.json'), JSON.stringify({
+    fs.writeFileSync(path.join(tempDir, 'data', 'patterns.seed.json'), JSON.stringify({
       categories: [{ keywords: ['убер', 'поездка'], category: 'transport', confidence: 0.6, usageCount: 2 }],
       merchants: [],
     }));

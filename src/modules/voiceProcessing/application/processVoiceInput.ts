@@ -165,7 +165,7 @@ export class ProcessVoiceInputUseCase {
         source: input.source,
         userId: input.userId.trim(),
         fastPath: false,
-        learned: parsed.transactions.length > 0 ? await learnedWordsFor(this.learnedWords) : new Map<string, readonly string[]>(),
+        learned: parsed.transactions.length > 0 ? await learnedWordsFor(this.learnedWords, input.userId.trim()) : new Map<string, readonly string[]>(),
         today,
       });
     } finally {
