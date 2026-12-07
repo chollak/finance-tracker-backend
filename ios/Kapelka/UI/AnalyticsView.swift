@@ -40,7 +40,10 @@ struct AnalyticsView: View {
                 category: { key in await analyticsModel().category(key) },
                 openSettings: openSettings,
                 openCapture: openCapture,
-                regular: { [copy = model.services.copy] in await RegularPaymentsSource.read(copy) }
+                regular: { [copy = model.services.copy] in
+                    await RegularPaymentsSource.read(copy, choices: StoredRegularChoices.shared.read())
+                },
+                ask: AskService.live(model.services.accounts)
             ),
             records: model.records
         )
@@ -80,6 +83,8 @@ struct AnalyticsActions {
     var openCapture: () -> Void = {}
     /// «Регулярные платежи» (#719); none in the screenshots.
     var regular: (() async -> [RegularPayment])?
+    /// «Спросить Kapelka» (roadmap №9); none in the screenshots.
+    var ask: AskService?
 }
 
 /// Analytics as it is drawn, from its state alone: the screenshots of the boards take it without the app's services.
@@ -102,6 +107,8 @@ struct AnalyticsScreen: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
             }
+            // The last lines clear «Записать…» and the tabs over the bottom (UX audit 2026-12-06)
+            .contentMargins(.bottom, 72, for: .scrollContent)
             .background(PastelColor.background.color.ignoresSafeArea())
             .refreshable { await actions.refresh() }
             .navigationTitle("Аналитика")
@@ -110,13 +117,24 @@ struct AnalyticsScreen: View {
                 if let regular = actions.regular {
                     ToolbarItem(placement: .topBarLeading) {
                         NavigationLink {
-                            RegularPaymentsView(load: regular, records: records)
+                            RegularPaymentsView(load: regular, records: records, choices: StoredRegularChoices.shared)
                         } label: {
                             // A word, not the icon alone (UI/UX audit 2026-12): «⇄» read as «swap»
                             Label("Регулярные", systemImage: "repeat")
                                 .labelStyle(.titleOnly)
                         }
                         .accessibilityLabel("Регулярные платежи")
+                    }
+                }
+                if let ask = actions.ask {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        NavigationLink {
+                            AskView(service: ask)
+                        } label: {
+                            Label("Спросить", systemImage: "questionmark.bubble")
+                                .labelStyle(.titleOnly)
+                        }
+                        .accessibilityLabel("Спросить Kapelka")
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {

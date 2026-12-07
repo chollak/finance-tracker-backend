@@ -44,7 +44,7 @@ struct CategoriesView: View {
                     NavigationLink {
                         CategoryEditView(model: model, id: row.id)
                     } label: {
-                        CategoryRowLabel(row: row)
+                        CategoryRowLabel(row: row, letters: CategoryMonogram.letters(row.category.name, among: model.rows.map(\.category.name)))
                     }
                     .swipeActions(edge: .trailing) {
                         if !row.category.isOther {
@@ -70,6 +70,7 @@ struct CategoriesView: View {
 
 private struct CategoryRowLabel: View {
     let row: CategoryTree.Row
+    let letters: String
 
     var body: some View {
         let category = row.category
@@ -78,8 +79,11 @@ private struct CategoryRowLabel: View {
                 .fill(PastelColor.pastel(category.color).color)
                 .frame(width: row.isChild ? 22 : 28, height: row.isChild ? 22 : 28)
                 .overlay {
-                    Text(category.name.prefix(1))
+                    Text(letters)
                         .font(.caption.weight(.heavy))
+                        .minimumScaleFactor(0.6)
+                        .lineLimit(1)
+                        .padding(2)
                         .foregroundStyle(PastelColor.pastelInk.color)
                 }
                 .padding(.leading, row.isChild ? 24 : 0)

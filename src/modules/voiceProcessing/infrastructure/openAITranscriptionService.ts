@@ -202,6 +202,29 @@ export class OpenAITranscriptionService implements TranscriptionService {
   }
 
   /**
+   * «Спросить Kapelka» (roadmap №9): the answer to a question from the facts the server counted. Short, plain text.
+   * A failure — or an empty answer — throws.
+   */
+  async answerQuestion(question: string, facts: string): Promise<string> {
+    try {
+      const response = await this.chat({
+        model: AppConfig.OPENAI_MODEL,
+        messages: [
+          { role: 'system', content: OPENAI_PROMPTS.RU.SYSTEM_ASK },
+          { role: 'user', content: `Факты:\n${facts}` },
+          { role: 'user', content: question },
+        ],
+      });
+      const content = response.choices[0]?.message?.content?.trim();
+      if (!content) throw new Error(ERROR_MESSAGES.OPENAI_ERROR);
+      return content;
+    } catch (error) {
+      if (error instanceof ExternalServiceError) throw error;
+      throw ErrorFactory.externalService('OpenAI Chat', error instanceof Error ? error : undefined);
+    }
+  }
+
+  /**
    * @deprecated Use analyzeInput instead
    * Kept for backward compatibility
    */

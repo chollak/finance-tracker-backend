@@ -82,6 +82,23 @@ struct HomeReviewScreen: View {
                                 confirmingAll = false
                             }
                         }
+                        // «Категория для всех» (roadmap №3): pushed, as the card's choice — no sheet over the screen
+                        if let records, let first = group.ids.first {
+                            NavigationLink {
+                                HomeReviewCategoryForAll(
+                                    group: group, categories: records.categoryChoices(for: first)
+                                ) { categoryId, remember in
+                                    await records.chooseCategoryForAll(
+                                        categoryId, ids: group.ids, merchant: remember ? group.name : nil
+                                    )
+                                }
+                            } label: {
+                                Text("Другая категория для всех \(group.ids.count)")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(PastelColor.ink.color)
+                            }
+                            .disabled(confirmingAll)
+                        }
                     }
                 } header: {
                     Text("Одним касанием")
@@ -166,6 +183,59 @@ private struct HomeReviewMerchantRow: View {
         }
         .frame(minHeight: 56)
         .accessibilityElement(children: .contain)
+    }
+}
+
+/// «Другая категория для всех» (roadmap №3): the categories of the type; a tap moves every record of the merchant there,
+/// «?» goes too, and — on by default — the rule «магазин → категория» keeps the next payments there (roadmap №4).
+private struct HomeReviewCategoryForAll: View {
+    let group: HomeReview.MerchantGroup
+    let categories: [CopyCategory]
+    let choose: (String, Bool) async -> Void
+
+    @State private var remember = true
+    @State private var busy = false
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        List {
+            Section {
+                Toggle("Запомнить для «\(group.name)»", isOn: $remember)
+                    .frame(minHeight: 44)
+            } footer: {
+                Text("Новые оплаты этого магазина сразу попадут в выбранную категорию.")
+            }
+            Section {
+                ForEach(CategoryTree.rows(categories)) { row in
+                    Button {
+                        busy = true
+                        Task {
+                            await choose(row.id, remember)
+                            busy = false
+                            dismiss()
+                        }
+                    } label: {
+                        HStack(spacing: 12) {
+                            Circle()
+                                .fill(PastelColor.pastel(row.category.color).color)
+                                .frame(width: row.isChild ? 22 : 28, height: row.isChild ? 22 : 28)
+                                .padding(.leading, row.isChild ? 24 : 0)
+                                .accessibilityHidden(true)
+                            Text(row.category.name)
+                                .foregroundStyle(PastelColor.ink.color)
+                            Spacer()
+                        }
+                        .frame(minHeight: 44)
+                    }
+                    .disabled(busy)
+                    .accessibilityLabel(row.parentName.map { "\($0), \(row.category.name)" } ?? row.category.name)
+                }
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(PastelColor.background.color.ignoresSafeArea())
+        .navigationTitle("\(group.name): категория")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 

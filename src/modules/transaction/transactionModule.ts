@@ -13,6 +13,7 @@ import { CategoryResolver } from './domain/categoryResolver';
 import { AccountResolver } from './domain/accountResolver';
 import { CategoryLessons } from './domain/categoryLessons';
 import { PeriodTotalsService, UsdRateSource } from './application/periodTotalsService';
+import { AskKapelkaUseCase, QuestionAnswerer } from './application/askKapelka';
 import { Transaction } from './domain/transactionEntity';
 import { RepositoryFactory } from '../../shared/infrastructure/database/repositoryFactory';
 import { SubscriptionModule } from '../subscription/subscriptionModule';
@@ -25,6 +26,7 @@ export class TransactionModule {
   private categoryResolver?: CategoryResolver;
   private accountResolver?: AccountResolver;
   private categoryLessons?: CategoryLessons;
+  private questionAnswerer?: QuestionAnswerer;
   private periodTotals = new PeriodTotalsService();
   /** One queue for every edit of a record, whichever use case makes it (#491). */
   private recordEdits = new KeyedQueue();
@@ -119,6 +121,16 @@ export class TransactionModule {
   /** One category of a month: by day and its operations (FT-120). Needs the category resolver. */
   getCategoryAnalyticsUseCase(): GetCategoryAnalyticsUseCase | undefined {
     return this.categoryResolver ? new GetCategoryAnalyticsUseCase(this.repository, this.periodTotals, this.categoryResolver) : undefined;
+  }
+
+  /** «Спросить Kapelka» (roadmap №9): the AI answers from the facts; wired by createModules(). */
+  setQuestionAnswerer(answerer: QuestionAnswerer): void {
+    this.questionAnswerer = answerer;
+  }
+
+  /** A question about the user's own money (roadmap №9). Needs the answerer. */
+  getAskKapelkaUseCase(): AskKapelkaUseCase | undefined {
+    return this.questionAnswerer ? new AskKapelkaUseCase(this.repository, this.periodTotals, this.questionAnswerer) : undefined;
   }
 
   /** The frequent expenses for the quick chips over the composer (FT-114). */

@@ -6,13 +6,16 @@ import { SubscriptionModule } from '../../../modules/subscription/subscriptionMo
 import { QuickCaptureModule } from '../../../modules/quickCapture/quickCaptureModule';
 import { createTransactionRouter } from '../../../modules/transaction/presentation/controllers/transactionController';
 import { createAnalyticsRoutes } from '../../../modules/transaction/presentation/controllers/analyticsController';
+import { createAskRoutes } from '../../../modules/transaction/presentation/controllers/askController';
 import { createQuickCaptureRouter } from '../../../modules/quickCapture/presentation/controllers/quickCaptureController';
 import { createSettingsRoutes } from '../../../modules/user/presentation/controllers/settingsController';
 import { CategoryModule } from '../../../modules/category/categoryModule';
 import { createCategoryRoutes } from '../../../modules/category/presentation/categoryController';
+import { createMerchantRuleRoutes } from '../../../modules/category/presentation/merchantRuleController';
 import { AccountModule } from '../../../modules/account/accountModule';
 import { createAccountRoutes } from '../../../modules/account/presentation/accountController';
 import { createMoveRoutes } from '../../../modules/account/presentation/moveController';
+import { createSavingsGoalRoutes } from '../../../modules/account/presentation/savingsGoalController';
 import { FxModule } from '../../../modules/fx/fxModule';
 import { createFxRoutes } from '../../../modules/fx/presentation/fxController';
 import { ExportModule } from '../../../modules/export/exportModule';
@@ -143,10 +146,14 @@ export function buildServer(
     router.use('/settings', createSettingsRoutes(userModule));
     if (moneyModules.categoryModule) {
       router.use('/categories', createCategoryRoutes(moneyModules.categoryModule, userModule));
+      // «Магазин → категория» (roadmap №4)
+      router.use('/merchant-rules', createMerchantRuleRoutes(moneyModules.categoryModule.getMerchantRules(), userModule));
     }
     if (moneyModules.accountModule) {
       router.use('/accounts', createAccountRoutes(moneyModules.accountModule, userModule));
       router.use('/moves', createMoveRoutes(moneyModules.accountModule, userModule));
+      // «Цели» (roadmap №10)
+      router.use('/savings-goals', createSavingsGoalRoutes(moneyModules.accountModule.getSavingsGoals(), userModule));
     }
     if (moneyModules.fxModule) {
       router.use('/rates', createFxRoutes(moneyModules.fxModule.getService(), userModule));
@@ -172,6 +179,11 @@ export function buildServer(
     const categoryAnalytics = transactionModule.getCategoryAnalyticsUseCase();
     if (categoryAnalytics) {
       router.use('/analytics', createAnalyticsRoutes(transactionModule.getMonthAnalyticsUseCase(), categoryAnalytics, userModule));
+    }
+    // «Спросить Kapelka» (roadmap №9): a question about the user's money, answered by the AI from counted facts
+    const askKapelka = transactionModule.getAskKapelkaUseCase();
+    if (askKapelka) {
+      router.use('/ask', createAskRoutes(askKapelka, userModule));
     }
   }
 

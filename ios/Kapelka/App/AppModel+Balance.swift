@@ -31,6 +31,11 @@ extension AppModel {
     nonisolated static func countedBalance(
         of accountId: String, copy: OfflineCopy, memory: any BalanceCheckMemory
     ) async -> Int? {
+        await countedBalances(copy: copy, memory: memory)?.accounts.first { $0.id == accountId }?.balanceMinor
+    }
+
+    /// Every account's balance as Home counts it now, hidden ones too; `nil` before the copy.
+    nonisolated static func countedBalances(copy: OfflineCopy, memory: any BalanceCheckMemory) async -> AccountsSummary? {
         do {
             let store = copy.store
             let meta = try await store.meta()
@@ -43,8 +48,7 @@ extension AppModel {
             input.checks = SyncChecks(try await store.checks())
             input.serverCursor = memory.serverCursor(of: meta.owner)
             let ready = input
-            let summary = await OffMain.run(nil) { HomeSummary.balances(ready) }
-            return summary.accounts.first { $0.id == accountId }?.balanceMinor
+            return await OffMain.run(nil) { HomeSummary.balances(ready) }
         } catch {
             return nil
         }

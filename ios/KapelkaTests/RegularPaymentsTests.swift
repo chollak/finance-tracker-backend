@@ -33,7 +33,30 @@ struct RegularPaymentsTests {
         #expect(netflix.months == 3)
         #expect(netflix.nextDay == "2026-12-15")
         #expect(netflix.lastRecordId == "n3")
+        #expect(netflix.charges.map(\.recordId) == ["n3", "n2", "n1"])
+        #expect(netflix.charges.first?.day == "2026-11-15")
         #expect(RegularPayments.monthlyMinor(found) == 9_900_000)
+    }
+
+    @Test("«Это не регулярный» убирает платёж; «Напоминать» выключено — в списке, но без напоминания")
+    func choices() {
+        let records = [
+            pay("n1", "Netflix", "2026-09-15"), pay("n2", "Netflix", "2026-10-15"), pay("n3", "Netflix", "2026-11-15"),
+            pay("t1", "MyTaxi", "2026-09-03", 2_000_000), pay("t2", "MyTaxi", "2026-10-03", 2_100_000),
+            pay("t3", "MyTaxi", "2026-11-03", 2_000_000),
+        ]
+        let found = RegularPayments.find(records, categories: [], today: "2026-12-06")
+        #expect(found.count == 2)
+        let memory = KeptRegularChoices()
+        let taxi = found.first { $0.name == "MyTaxi" }!.id
+        let netflix = found.first { $0.name == "Netflix" }!.id
+        memory.dismiss(taxi)
+        memory.setReminds(netflix, false)
+        let choices = memory.read()
+        #expect(found.filter(choices.shows).map(\.name) == ["Netflix"])
+        #expect(found.filter(choices.reminds).isEmpty)
+        memory.setReminds(netflix, true)
+        #expect(found.filter(memory.read().reminds).map(\.name) == ["Netflix"])
     }
 
     @Test("следующий — через месяц; 31-е короткого месяца — последний день")

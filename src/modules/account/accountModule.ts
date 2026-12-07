@@ -9,6 +9,8 @@ import { CreateMoveUseCase, SetMoveDeletedUseCase } from './application/accountM
 import { GetAccountOperationsUseCase } from './application/accountOperations';
 import { CompleteFirstLaunchUseCase } from './application/firstLaunchUseCase';
 import { FirstLaunchProgress } from './domain/firstLaunch';
+import { SavingsGoalBook } from './application/savingsGoals';
+import { SqliteSavingsGoalRepository } from './infrastructure/SqliteSavingsGoalRepository';
 import { RepositoryFactory } from '../../shared/infrastructure/database/repositoryFactory';
 
 /**
@@ -21,6 +23,7 @@ export class AccountModule {
   private book: AccountBook;
   private createMove: CreateMoveUseCase;
   private operations: GetAccountOperationsUseCase;
+  private savingsGoals?: SavingsGoalBook;
 
   constructor(
     private repository: AccountRepository,
@@ -43,6 +46,17 @@ export class AccountModule {
 
   setRecordSource(records: AccountRecordSource): void {
     this.operations.setRecordSource(records);
+  }
+
+  /** «Цели» (roadmap №10); on the app's database unless the tests gave one. */
+  getSavingsGoals(): SavingsGoalBook {
+    this.savingsGoals ??= new SavingsGoalBook(new SqliteSavingsGoalRepository(), this.repository);
+    return this.savingsGoals;
+  }
+
+  /** The tests: goals on their own database. */
+  setSavingsGoals(goals: SavingsGoalBook): void {
+    this.savingsGoals = goals;
   }
 
   getBook(): AccountBook {

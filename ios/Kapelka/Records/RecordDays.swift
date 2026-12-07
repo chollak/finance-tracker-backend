@@ -104,23 +104,39 @@ enum RecordDays {
         }
     }
 
-    /// The day's net in сум, as the Mini App's history sums a day (`netInUzs`, `formatNetMinor`; board «История»):
-    /// all the records, «проверить» ones too; income adds, expenses subtract; dollars at the rate, each rounded to
-    /// whole сум as the server's totals are, and then «≈» before it. Dollars without a rate — no total, as there.
+    /// The day's spending and income in сум apart (UX audit 2026-12-06: the net «+12 778 000 сум» of a salary day read
+    /// as the day's income): «−210 400 сум», «−5 000 сум · +12 000 000 сум»; each part with «≈» when dollars were
+    /// converted at the rate, each dollar rounded to whole сум as the server's totals are. All the records, «проверить»
+    /// ones too. Dollars without a rate — no total. Green only for a day of income alone.
     static func total(of records: [Record], usdRateMinor: Int?) -> DayTotal? {
-        var netMinor = 0
-        var converted = false
+        var spent = 0
+        var earned = 0
+        var spentConverted = false
+        var earnedConverted = false
         for record in records {
             var minor = record.amountMinor
-            if record.currency == "USD" {
+            let isDollar = record.currency == "USD"
+            if isDollar {
                 guard let rate = usdRateMinor else { return nil }
                 minor = MoneyBook.uzsMinor(usdMinor: minor, rateMinor: rate)
-                converted = true
             }
-            netMinor += record.type == .income ? minor : -minor
+            if record.type == .income {
+                earned += minor
+                earnedConverted = earnedConverted || isDollar
+            } else {
+                spent += minor
+                spentConverted = spentConverted || isDollar
+            }
         }
-        let sum = MoneyText.format(minor: netMinor, currency: "UZS", sign: .always)
-        return DayTotal(text: converted ? "≈" + MoneyText.nonBreakingSpace + sum : sum, isIncome: netMinor > 0)
+        func part(_ minor: Int, converted: Bool) -> String {
+            let sum = MoneyText.format(minor: minor, currency: "UZS", sign: .always)
+            return converted ? "≈" + MoneyText.nonBreakingSpace + sum : sum
+        }
+        var parts: [String] = []
+        if spent != 0 { parts.append(part(-spent, converted: spentConverted)) }
+        if earned != 0 { parts.append(part(earned, converted: earnedConverted)) }
+        guard !parts.isEmpty else { return DayTotal(text: MoneyText.format(minor: 0, currency: "UZS"), isIncome: false) }
+        return DayTotal(text: parts.joined(separator: " · "), isIncome: spent == 0)
     }
 
     /// The net of the records each currency apart and as it is — сумы first, then dollars, not at a rate (decision

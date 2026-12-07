@@ -138,6 +138,7 @@ private struct RecordCategoryStep: View {
                     }
                 }
             }
+            let names = card.categories.map(\.name)
             ForEach(CategoryTree.rows(card.categories)) { row in
                 let category = row.category
                 let chosen = category.id == card.draft.categoryId
@@ -149,8 +150,11 @@ private struct RecordCategoryStep: View {
                             .fill(PastelColor.pastel(category.color).color)
                             .frame(width: row.isChild ? 22 : 28, height: row.isChild ? 22 : 28)
                             .overlay {
-                                Text(category.name.prefix(1))
+                                Text(CategoryMonogram.letters(category.name, among: names))
                                     .font(.caption.weight(.heavy))
+                                    .minimumScaleFactor(0.6)
+                                    .lineLimit(1)
+                                    .padding(2)
                                     .foregroundStyle(PastelColor.pastelInk.color)
                             }
                             .padding(.leading, row.isChild ? 24 : 0)

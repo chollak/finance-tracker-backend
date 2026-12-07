@@ -64,6 +64,9 @@ final class RecordCard: Identifiable {
     private let original: Draft
     /// «Повторить сегодня» is offered (#663): read once when the card opens, not in each drawing.
     let canRepeat: Bool
+    /// «Всегда в эту категорию» (roadmap №4): `nil` — not pressed; the rule's category once the server took it.
+    private(set) var ruleCategoryId: String?
+    private(set) var isMakingRule = false
 
     init(record: Record, place: Place, firstStep: Step? = nil, list: RecordsList) {
         id = record.id
@@ -82,6 +85,37 @@ final class RecordCard: Identifiable {
     }
 
     // MARK: What the card shows
+
+    /// The card's title: the merchant, else «Операция» — «Расход / Доход» is the switch under it.
+    var title: String {
+        let merchant = record.merchant?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return merchant.isEmpty ? "Операция" : merchant
+    }
+
+    /// The merchant of an expense, for «Всегда «Кафе» для «KORZINKA»» (roadmap №4); `nil` — no rule offered.
+    var ruleMerchant: String? {
+        guard list.merchantRules != nil, draft.type == .expense, draft.categoryId != nil,
+              let merchant = record.merchant?.trimmingCharacters(in: .whitespacesAndNewlines),
+              merchant.contains(where: \.isLetter) else { return nil }
+        return merchant
+    }
+
+    /// The rule says the category chosen now.
+    var ruleMade: Bool { ruleCategoryId != nil && ruleCategoryId == draft.categoryId }
+
+    /// «Всегда в эту категорию»: the next payments and statement rows of this merchant go to the chosen category.
+    func makeRule() async {
+        guard let merchant = ruleMerchant, let categoryId = draft.categoryId, let rules = list.merchantRules else { return }
+        isMakingRule = true
+        problem = nil
+        switch await rules.put(merchant, categoryId) {
+        case let .success(rule):
+            ruleCategoryId = rule.categoryId
+        case let .failure(failure):
+            problem = "Правило не сохранилось: \(failure.reason)"
+        }
+        isMakingRule = false
+    }
 
     /// Something differs from the record: «Отмена» asks nothing, a swipe down asks «Отменить правки?» (#664).
     var isChanged: Bool { draft != original }

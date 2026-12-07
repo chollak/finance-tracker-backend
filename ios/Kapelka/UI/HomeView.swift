@@ -19,11 +19,16 @@ struct HomeView: View {
     @State private var home: HomeModel? = nil
     /// «Сверить остаток» from the balance card (#670), made with the tab; `nil` without the client.
     @State private var balanceChecks: BalanceChecks? = nil
+    /// «Цели» (roadmap №10): the server's goals with the copy's balances.
+    @State private var goals: GoalsModel? = nil
 
     var body: some View {
         HomeScreen(
             state: home?.state ?? .loading,
-            refresh: { await homeModel().refresh() },
+            refresh: {
+                await homeModel().refresh()
+                await goals?.load()
+            },
             openSettings: openSettings,
             openRecords: openRecords,
             openCapture: openCapture,
@@ -33,17 +38,24 @@ struct HomeView: View {
             confirmReview: { id in await homeModel().confirmReview(id, by: model.records.confirmReview) },
             balanceChecks: balanceChecks,
             unlinkedCards: model.cards.filter { $0.isUnlinked }.map(\.card),
-            setPlan: { minor in await model.setMonthPlan(minor)?.message }
+            setPlan: { minor in await model.setMonthPlan(minor)?.message },
+            goals: model.auth.isSignedIn ? goals : nil
         )
         .sheet(item: model.records.cardBinding(.home)) { RecordCardSheet(card: $0) }
         .onAppear {
             if balanceChecks == nil {
                 balanceChecks = model.balanceAdjuster().map(BalanceChecks.init)
             }
+            if goals == nil {
+                goals = GoalsModel(service: .live(model.services.accounts)) { await model.copyAccountRows() }
+            }
             model.records.reviewUndone = { await homeModel().reload() }
         }
         .recordsNoticeBar(model.records)
         .task { await homeModel().watch() }
+        .task(id: model.auth.isSignedIn) {
+            if model.auth.isSignedIn { await goals?.load() }
+        }
         .task(id: model.queueState) { await homeModel().queueChanged(model.queueState) }
     }
 
@@ -51,7 +63,7 @@ struct HomeView: View {
         if let home { return home }
         let made = HomeModel(
             copy: model.services.copy, memory: model.services.balanceCheck, review: model.services.reviewSeen,
-            reminders: SystemRegularReminders()
+            reminders: SystemRegularReminders(), regularChoices: StoredRegularChoices.shared
         )
         home = made
         return made
@@ -79,8 +91,11 @@ struct HomeScreen: View {
     var unlinkedCards: [String] = []
     /// «План месяца» (roadmap №7): saved on the server, the answer is the problem to show; none in the screenshots.
     var setPlan: ((Int?) async -> String?)?
+    /// «Цели» (roadmap №10); none in the screenshots and before the sign-in.
+    var goals: GoalsModel?
 
     @State private var showsReview = false
+    @State private var showsGoals = false
     @State private var showsPlan = false
     @State private var checking: BalanceCorrection?
 
@@ -147,6 +162,9 @@ struct HomeScreen: View {
                 if let forecast = summary.forecast {
                     HomeForecastCard(forecast: forecast)
                 }
+                if let goals, goals.loaded, goals.problem == nil || !goals.goals.isEmpty {
+                    HomeGoalsCard(lines: goals.lines) { showsGoals = true }
+                }
                 HomeRecent(days: summary.days, openRecords: openRecords, records: records)
             }
             .sheet(isPresented: $showsPlan) {
@@ -154,6 +172,11 @@ struct HomeScreen: View {
                     MonthPlanSheet(
                         currentMinor: summary.planMinor, suggestionMinor: summary.planSuggestionMinor, save: setPlan
                     )
+                }
+            }
+            .navigationDestination(isPresented: $showsGoals) {
+                if let goals {
+                    GoalsScreen(model: goals)
                 }
             }
             // Here, not on the card: the list stays open with «Всё проверено» after the last «Ок»

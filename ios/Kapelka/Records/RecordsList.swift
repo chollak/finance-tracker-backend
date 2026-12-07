@@ -78,6 +78,8 @@ final class RecordsList {
     /// The user confirmed an account for a record (#717): «Ок» of a record with «!», or another account chosen. The
     /// app links an Apple Pay payment's card to it (`AppModel`).
     @ObservationIgnored var accountConfirmed: @MainActor (Record, String) -> Void = { _, _ in }
+    /// «Магазин → категория» on the server (roadmap №4): the card's «Всегда в эту категорию»; `nil` — not offered.
+    @ObservationIgnored var merchantRules: MerchantRules?
     /// The marks of the edits of a payment running now (#679): a failed one takes back only a mark none of them kept.
     @ObservationIgnored private var seenHolds = SeenMarkHolds()
 
@@ -644,6 +646,30 @@ final class RecordsList {
                 bar.say(error.message)
             }
         }
+    }
+
+    /// «Категория для всех» of «Проверить» (roadmap №3): every record of a merchant into one category — «?» goes too,
+    /// one already there is only confirmed — and, with `merchant`, the rule «магазин → категория» for the next ones
+    /// (roadmap №4). The bar says how many and whether the rule went.
+    func chooseCategoryForAll(_ categoryId: String, ids: [String], merchant: String?) async {
+        for id in ids {
+            guard let record = record(id: id) else { continue }
+            if record.categoryId == categoryId {
+                await confirmReview(id)
+            } else {
+                await chooseCategory(categoryId, of: id)
+                markPaymentSeen(id)
+            }
+        }
+        let name = history.categories.first { $0.id == categoryId }?.name ?? "категорию"
+        var message = "«\(name)» — \(WrittenText.records(ids.count))"
+        if let merchant, let merchantRules {
+            switch await merchantRules.put(merchant, categoryId) {
+            case .success: message += ". Новые оплаты «\(merchant)» пойдут туда же"
+            case let .failure(failure): message += ". Правило не сохранилось: \(failure.reason)"
+            }
+        }
+        bar.say(message)
     }
 
     /// One change of the card, shown at once and sent by the queue; `seen` — the record as the card saw it (#664).

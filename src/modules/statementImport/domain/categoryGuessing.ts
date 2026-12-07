@@ -5,6 +5,7 @@ import { StatementOperationKind } from './statementOperation';
 
 /**
  * The category of a new operation of a statement (#625), in this order:
+ * 0. `lesson` too — the user's own rule «магазин → категория» for this merchant (roadmap №4), sure;
  * 1. `lesson` — the starter category a payment correction tied to exactly this merchant (FT-184), sure: the user said so;
  * 2. `history` — the category of the user's own records at this merchant (by `merchantKey`), and of the records this
  *    statement found already written for rows of this merchant — the bank names a shop its own way, Apple Pay its own.
@@ -45,6 +46,8 @@ export interface GuessInput {
 export interface GuessContext {
   categories: readonly Category[];
   learnedMerchants: ReadonlyMap<string, string>;
+  /** `merchantKey` → category id of the user's rules (roadmap №4); optional for callers without them. */
+  merchantRules?: ReadonlyMap<string, string>;
   history: MerchantHistory;
 }
 
@@ -52,6 +55,10 @@ export function guessCategory(input: GuessInput, context: GuessContext): Categor
   const visible = context.categories.filter(category => !category.isHidden && category.type === input.type);
   const key = input.merchant ? merchantKey(input.merchant) : '';
   if (key) {
+    const ruled = input.type === 'expense' ? context.merchantRules?.get(key) : undefined;
+    const rule = ruled ? visible.find(category => category.id === ruled) : undefined;
+    if (rule) return guessOf(rule, 'lesson', true);
+
     const learned = input.type === 'expense' ? context.learnedMerchants.get(key) : undefined;
     const lesson = learned ? visible.find(category => category.presetKey === learned) : undefined;
     if (lesson) return guessOf(lesson, 'lesson', true);

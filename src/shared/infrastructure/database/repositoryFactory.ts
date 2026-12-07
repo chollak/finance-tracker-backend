@@ -6,6 +6,8 @@ import { SubscriptionRepository } from '../../../modules/subscription/domain/sub
 import { UsageLimitRepository } from '../../../modules/subscription/domain/usageLimitRepository';
 import { CategoryRepository } from '../../../modules/category/domain/categoryRepository';
 import { SqliteCategoryRepository } from '../../../modules/category/infrastructure/SqliteCategoryRepository';
+import { MerchantRuleRepository } from '../../../modules/category/domain/merchantRule';
+import { SqliteMerchantRuleRepository } from '../../../modules/category/infrastructure/SqliteMerchantRuleRepository';
 import { AccountRepository } from '../../../modules/account/domain/accountRepository';
 import { SqliteAccountRepository } from '../../../modules/account/infrastructure/SqliteAccountRepository';
 import { AccountMoveRepository } from '../../../modules/account/domain/accountMoveRepository';
@@ -68,6 +70,10 @@ export class RepositoryFactory {
 
   static createCategoryRepository(): CategoryRepository {
     return new SqliteCategoryRepository();
+  }
+
+  static createMerchantRuleRepository(): MerchantRuleRepository {
+    return new SqliteMerchantRuleRepository();
   }
 
   static createAccountRepository(): AccountRepository {

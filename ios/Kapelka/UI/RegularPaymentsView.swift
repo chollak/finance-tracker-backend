@@ -1,10 +1,12 @@
 import SwiftUI
 
 /// «Регулярные платежи» (#719): what comes back every month — subscriptions, rent, internet — found in the copy, the
-/// next one first, with the usual sum of a month on top. Pushed from «Аналитика»; a row opens its last record.
+/// next one first, with the usual sum of a month on top. Pushed from «Аналитика»; a row opens the payment: its charges,
+/// «Напоминать накануне», «Это не регулярный» (UX audit 2026-12-06).
 struct RegularPaymentsView: View {
     let load: () async -> [RegularPayment]
     var records: RecordsList?
+    var choices: (any RegularChoicesMemory)?
 
     @State private var payments: [RegularPayment]?
 
@@ -13,12 +15,13 @@ struct RegularPaymentsView: View {
             if let payments, !payments.isEmpty {
                 Section {
                     ForEach(payments) { payment in
-                        Button {
-                            records?.openCard(for: payment.lastRecordId, place: .analytics)
+                        NavigationLink {
+                            RegularPaymentDetailView(payment: payment, records: records, choices: choices) {
+                                self.payments?.removeAll { $0.id == payment.id }
+                            }
                         } label: {
                             RegularPaymentRow(payment: payment)
                         }
-                        .buttonStyle(.plain)
                     }
                 } header: {
                     // The section's header, not a row of its own: as a clear row its first letter was cut off
@@ -46,6 +49,8 @@ struct RegularPaymentsView: View {
             }
         }
         .scrollContentBackground(.hidden)
+        // The footer clears «Записать…» over the bottom (UX audit 2026-12-06)
+        .contentMargins(.bottom, 72, for: .scrollContent)
         .background(PastelColor.background.color.ignoresSafeArea())
         .overlay {
             if payments == nil {
@@ -70,7 +75,85 @@ struct RegularPaymentsView: View {
     }
 }
 
-private struct RegularPaymentRow: View {
+/// One regular payment: the usual sum, the next day, every charge found (a tap opens its record), the reminder the day
+/// before, and «Это не регулярный» — a taxi taken every month is no subscription.
+struct RegularPaymentDetailView: View {
+    let payment: RegularPayment
+    var records: RecordsList?
+    var choices: (any RegularChoicesMemory)?
+    let dismissed: () -> Void
+
+    @State private var reminds = true
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        List {
+            Section {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(MoneyText.format(minor: payment.amountMinor, currency: payment.currency))
+                        .font(.title.weight(.heavy).monospacedDigit())
+                        .foregroundStyle(PastelColor.ink.color)
+                    Text("обычно раз в месяц · следующий ~\(RegularPaymentRow.day(payment.nextDay))")
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(PastelColor.muted.color)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .textCase(nil)
+                .listRowBackground(Color.clear)
+                .accessibilityElement(children: .combine)
+            }
+            if choices != nil {
+                Section {
+                    Toggle("Напоминать накануне", isOn: $reminds)
+                        .frame(minHeight: 44)
+                        .onChange(of: reminds) { _, on in choices?.setReminds(payment.id, on) }
+                } footer: {
+                    Text("Уведомление в 10:00 за день до платежа.")
+                }
+            }
+            Section("Списания") {
+                ForEach(payment.charges) { charge in
+                    Button {
+                        records?.openCard(for: charge.recordId, place: .analytics)
+                    } label: {
+                        HStack {
+                            Text(RegularPaymentRow.day(charge.day))
+                                .foregroundStyle(PastelColor.ink.color)
+                            Spacer()
+                            Text(MoneyText.format(minor: charge.amountMinor, currency: payment.currency))
+                                .font(.body.weight(.semibold).monospacedDigit())
+                                .foregroundStyle(PastelColor.ink.color)
+                        }
+                        .frame(minHeight: 44)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(records == nil)
+                    .accessibilityHint(records == nil ? "" : "Открыть запись")
+                }
+            }
+            if let choices {
+                Section {
+                    Button("Это не регулярный платёж") {
+                        choices.dismiss(payment.id)
+                        dismissed()
+                        dismiss()
+                    }
+                    .foregroundStyle(.red)
+                    .frame(minHeight: 44)
+                } footer: {
+                    Text("Пропадёт из списка, из «Скоро» на главной и из напоминаний. Записи останутся.")
+                }
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(PastelColor.background.color.ignoresSafeArea())
+        .navigationTitle(payment.name)
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear { reminds = choices?.read().muted.contains(payment.id) != true }
+    }
+}
+
+struct RegularPaymentRow: View {
     let payment: RegularPayment
 
     var body: some View {

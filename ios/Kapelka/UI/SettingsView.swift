@@ -51,6 +51,33 @@ struct SettingsView: View {
                                     subtitle: "Свои, подкатегории, скрытые"
                                 )
                             }
+                            // «Счета» (roadmap №6): add, rename, hide — with balances as Home counts them
+                            NavigationLink {
+                                AccountsView(model: AccountsModel(
+                                    read: { await model.copyAccountRows() },
+                                    add: { await model.addAccount($0) },
+                                    change: { await model.changeAccount($0, $1) }
+                                ))
+                            } label: {
+                                PastelSettingsRow(
+                                    icon: "creditcard",
+                                    title: "Счета",
+                                    subtitle: "Новый, переименовать, скрыть"
+                                )
+                            }
+                            // «Магазин → категория» (roadmap №4): made in the record card, deleted here
+                            NavigationLink {
+                                MerchantRulesView(model: MerchantRulesModel(
+                                    rules: MerchantRules.live(model.services.accounts),
+                                    categories: { await model.copyCategories() }
+                                ))
+                            } label: {
+                                PastelSettingsRow(
+                                    icon: "wand.and.stars",
+                                    title: "Правила магазинов",
+                                    subtitle: "Магазин всегда в своей категории"
+                                )
+                            }
                         }
                     }
                 },
@@ -131,11 +158,21 @@ struct SettingsScreen<Account: View>: View {
         .navigationTitle("Настройки")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button("Отмена", action: actions.cancel)
-            }
-            ToolbarItem(placement: .confirmationAction) {
-                Button("Сохранить", action: actions.save)
+            // Nothing typed or chosen: «Готово» alone — «Отмена / Сохранить» asked what would be cancelled, and at the
+            // largest type they cut the title to «Настро…» (UX audit 2026-12-06)
+            if draft.isChanged || cards.isChanged {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Отмена", action: actions.cancel)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Сохранить", action: actions.save)
+                        .fontWeight(.bold)
+                }
+            } else {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Готово", action: actions.cancel)
+                        .fontWeight(.bold)
+                }
             }
         }
     }

@@ -100,6 +100,52 @@ struct RecordsClient: Sendable {
         try await call(.changeCategory(id, change), answer: AddedCategory.self).copy
     }
 
+    /// «Новый счёт» of «Настройки → Счета» (roadmap №6): on the server at once, then the copy follows.
+    func addAccount(_ account: NewAccount) async throws(RecordsFailure) -> RecordAccount {
+        try await call(.addAccount(account), answer: RecordAccount.self)
+    }
+
+    /// «Счета»: rename, hide or show.
+    func changeAccount(_ id: String, _ change: AccountChange) async throws(RecordsFailure) -> RecordAccount {
+        try await call(.changeAccount(id, change), answer: RecordAccount.self)
+    }
+
+    /// «Магазин → категория» (roadmap №4): the user's rules.
+    func merchantRules() async throws(RecordsFailure) -> [MerchantRule] {
+        try await call(.merchantRules, answer: [MerchantRule].self)
+    }
+
+    /// The merchant's rule, new or instead of the old one.
+    func putMerchantRule(merchant: String, categoryId: String) async throws(RecordsFailure) -> MerchantRule {
+        try await call(.putMerchantRule(merchant: merchant, categoryId: categoryId), answer: MerchantRule.self)
+    }
+
+    func deleteMerchantRule(_ merchantKey: String) async throws(RecordsFailure) {
+        _ = try await call(.deleteMerchantRule(merchantKey), answer: DeletedRule.self)
+    }
+
+    /// «Цели» (roadmap №10).
+    func savingsGoals() async throws(RecordsFailure) -> [SavingsGoal] {
+        try await call(.savingsGoals, answer: [SavingsGoal].self)
+    }
+
+    func addSavingsGoal(_ fields: SavingsGoalFields) async throws(RecordsFailure) -> SavingsGoal {
+        try await call(.addSavingsGoal(fields), answer: SavingsGoal.self)
+    }
+
+    func changeSavingsGoal(_ id: String, _ fields: SavingsGoalFields) async throws(RecordsFailure) -> SavingsGoal {
+        try await call(.changeSavingsGoal(id, fields), answer: SavingsGoal.self)
+    }
+
+    func deleteSavingsGoal(_ id: String) async throws(RecordsFailure) {
+        _ = try await call(.deleteSavingsGoal(id), answer: DeletedRule.self)
+    }
+
+    /// «Спросить Kapelka» (roadmap №9): the AI's answer from the server's totals.
+    func ask(_ question: String) async throws(RecordsFailure) -> AskAnswer {
+        try await call(.ask(question), answer: AskAnswer.self)
+    }
+
     /// «План месяца» (roadmap №7): `PATCH /api/settings` with `monthPlanMinor`; `nil` takes the plan away.
     func setMonthPlan(_ minor: Int?) async throws(RecordsFailure) {
         _ = try await call(.monthPlan(minor), answer: SettingsAnswer.self)
@@ -184,6 +230,16 @@ private enum Route {
     case addCategory(NewCategory)
     case changeCategory(String, CategoryChange)
     case monthPlan(Int?)
+    case addAccount(NewAccount)
+    case changeAccount(String, AccountChange)
+    case merchantRules
+    case putMerchantRule(merchant: String, categoryId: String)
+    case deleteMerchantRule(String)
+    case savingsGoals
+    case addSavingsGoal(SavingsGoalFields)
+    case changeSavingsGoal(String, SavingsGoalFields)
+    case deleteSavingsGoal(String)
+    case ask(String)
 
     /// For the log: never ids, amounts or names.
     var name: String {
@@ -192,7 +248,23 @@ private enum Route {
         case .addCategory: "add category"
         case .changeCategory: "change category"
         case .monthPlan: "month plan"
+        case .addAccount: "add account"
+        case .changeAccount: "change account"
+        case .merchantRules: "merchant rules"
+        case .putMerchantRule: "put merchant rule"
+        case .deleteMerchantRule: "delete merchant rule"
+        case .savingsGoals: "savings goals"
+        case .addSavingsGoal: "add savings goal"
+        case .changeSavingsGoal: "change savings goal"
+        case .deleteSavingsGoal: "delete savings goal"
+        case .ask: "ask"
         }
+    }
+
+    /// The AI takes longer than a list to answer.
+    var timeout: TimeInterval {
+        if case .ask = self { return 40 }
+        return RecordsClient.timeout
     }
 
     /// A 404 here is not about a record.
@@ -220,13 +292,60 @@ private enum Route {
             request.httpMethod = "PATCH"
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = minor.map { Data(#"{"monthPlanMinor":\#($0)}"#.utf8) } ?? Data(#"{"monthPlanMinor":null}"#.utf8)
+        case let .addAccount(account):
+            request = URLRequest(url: api.appending(path: "accounts"))
+            request.httpMethod = "POST"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try? JSONEncoder().encode(account)
+        case let .changeAccount(id, change):
+            request = URLRequest(url: api.appending(path: "accounts").appending(path: id))
+            request.httpMethod = "PATCH"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = change.body
+        case .merchantRules:
+            request = URLRequest(url: api.appending(path: "merchant-rules"))
+            request.httpMethod = "GET"
+        case let .putMerchantRule(merchant, categoryId):
+            request = URLRequest(url: api.appending(path: "merchant-rules"))
+            request.httpMethod = "PUT"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try? JSONSerialization.data(
+                withJSONObject: ["merchant": merchant, "categoryId": categoryId], options: [.sortedKeys]
+            )
+        case let .deleteMerchantRule(key):
+            request = URLRequest(url: api.appending(path: "merchant-rules").appending(path: key))
+            request.httpMethod = "DELETE"
+        case .savingsGoals:
+            request = URLRequest(url: api.appending(path: "savings-goals"))
+            request.httpMethod = "GET"
+        case let .addSavingsGoal(fields):
+            request = URLRequest(url: api.appending(path: "savings-goals"))
+            request.httpMethod = "POST"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = fields.body
+        case let .changeSavingsGoal(id, fields):
+            request = URLRequest(url: api.appending(path: "savings-goals").appending(path: id))
+            request.httpMethod = "PATCH"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = fields.body
+        case let .deleteSavingsGoal(id):
+            request = URLRequest(url: api.appending(path: "savings-goals").appending(path: id))
+            request.httpMethod = "DELETE"
+        case let .ask(question):
+            request = URLRequest(url: api.appending(path: "ask"))
+            request.httpMethod = "POST"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try? JSONSerialization.data(withJSONObject: ["question": question])
         }
-        request.timeoutInterval = RecordsClient.timeout
+        request.timeoutInterval = timeout
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.send(.session, value: session)
         return request
     }
 }
+
+/// A `DELETE` answers with what went: only that it came back.
+private struct DeletedRule: Decodable {}
 
 /// The settings the PATCH answers with: only that they came back.
 private struct SettingsAnswer: Decodable {}

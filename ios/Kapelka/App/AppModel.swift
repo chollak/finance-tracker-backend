@@ -64,6 +64,8 @@ final class AppModel {
                 records?.say("Карта «\(card)» теперь пишет на «\(account.name)»")
             }
         }
+        // «Всегда в эту категорию» of the record card (roadmap №4)
+        records.merchantRules = MerchantRules.live(services.accounts)
         let quickChips = QuickChipsModel(copy: services.copy)
         self.quickChips = quickChips
         // Another session — or none: «Записи» of the one before leave the screen (#467)
@@ -295,6 +297,39 @@ final class AppModel {
             return nil
         } catch {
             return error
+        }
+    }
+
+    /// «Новый счёт» of «Настройки → Счета» (roadmap №6): added on the server, then the copy follows.
+    func addAccount(_ account: NewAccount) async -> Result<RecordAccount, RecordsFailure> {
+        do {
+            let added = try await services.accounts.addAccount(account)
+            Task { [sync = services.copy.sync] in await sync.sync() }
+            return .success(added)
+        } catch {
+            return .failure(error)
+        }
+    }
+
+    /// «Счета»: renamed, hidden or shown on the server, then the copy follows.
+    func changeAccount(_ id: String, _ change: AccountChange) async -> Result<RecordAccount, RecordsFailure> {
+        do {
+            let changed = try await services.accounts.changeAccount(id, change)
+            Task { [sync = services.copy.sync] in await sync.sync() }
+            return .success(changed)
+        } catch {
+            return .failure(error)
+        }
+    }
+
+    /// «Счета»: the copy's accounts with their balances as Home counts them, hidden ones too; empty before the copy.
+    func copyAccountRows() async -> [AccountRow] {
+        guard let summary = await Self.countedBalances(copy: services.copy, memory: services.balanceCheck) else { return [] }
+        return summary.accounts.map {
+            AccountRow(
+                id: $0.account.id, name: $0.account.name, kind: $0.account.kind, currency: $0.account.currency,
+                isHidden: $0.account.isHidden, sortOrder: $0.account.sortOrder, balanceMinor: $0.balanceMinor
+            )
         }
     }
 
