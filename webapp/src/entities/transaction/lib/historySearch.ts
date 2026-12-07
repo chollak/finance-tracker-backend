@@ -33,7 +33,13 @@ export function parseHistorySearch(text: string): HistorySearch | null {
 
 /** A search, a category, an account or a type narrows History: what it found is then summed up under the chips. */
 export function isHistoryNarrowed(query: HistoryQuery): boolean {
-  return parseHistorySearch(query.text) !== null || query.categoryId !== null || query.accountId !== null || query.type !== null;
+  return (
+    parseHistorySearch(query.text) !== null ||
+    query.categoryId !== null ||
+    query.accountId !== null ||
+    query.type !== null ||
+    query.needsReview === true
+  );
 }
 
 function amountMinorOf(record: Transaction): number {

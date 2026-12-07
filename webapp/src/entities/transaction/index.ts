@@ -29,6 +29,7 @@ export { balanceReaderKeys } from './api/balanceReaders';
 export {
   useRecord,
   useRecentRecords,
+  useReviewCount,
   useRecordHistory,
   usePeriodTotals,
   useFrequentRecords,

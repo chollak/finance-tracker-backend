@@ -14,10 +14,15 @@ export const transactionKeys = {
   frequent: (userId: string) => [...transactionKeys.list(userId), 'frequent'] as const,
   // History with its search and filters (FT-116), under list(userId) too. Without a query — every History of the
   // user, for invalidation
-  history: (userId: string, query?: { text: string; categoryId: string | null; accountId: string | null; type: string | null }) =>
+  history: (
+    userId: string,
+    query?: { text: string; categoryId: string | null; accountId: string | null; type: string | null; needsReview?: boolean }
+  ) =>
     query
-      ? ([...transactionKeys.list(userId), 'history', query.text, query.categoryId, query.accountId, query.type] as const)
+      ? ([...transactionKeys.list(userId), 'history', query.text, query.categoryId, query.accountId, query.type, query.needsReview === true] as const)
       : ([...transactionKeys.list(userId), 'history'] as const),
+  // «Проверить · N» on Home (#765): how many records wait for a look; under list(userId), so a change refreshes it
+  reviewCount: (userId: string) => [...transactionKeys.list(userId), 'review-count'] as const,
   // Without a range — every period of the user, for invalidation
   totals: (userId: string, range?: { from: string; to: string }) =>
     range

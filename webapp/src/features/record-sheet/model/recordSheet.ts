@@ -189,6 +189,12 @@ export function changeNote(state: SheetState, note: string): SheetChange {
   return { state: withRecord(state, { note: trimmed }), patch: { description: trimmed } };
 }
 
+/** «Да, верно» (#765, as the iOS card): the question taken off, nothing else changed. */
+export function confirmReview(state: SheetState): SheetChange {
+  if (!state.record.needsReview) return { state, patch: null };
+  return { state: withRecord(state, { needsReview: false }), patch: { needsReview: false } };
+}
+
 export function chooseDate(state: SheetState, date: LocalDate): SheetChange {
   if (date === state.record.date) return { state, patch: null };
   return { state: withRecord(state, { date }), patch: { date } };
@@ -246,8 +252,17 @@ export interface RecordSheetModel {
   };
   /** `ready: false` — the converted amount is over the server's limit: the button says so and is off (#577). */
   recalculation: { note: string; label: string; ready: boolean } | null;
+  /** «Проверить» (#765): the parse was unsure — why, and «Да, верно». Null when the record has no question. */
+  review: { title: string; text: string; confirm: string } | null;
   fields: SheetField[];
 }
+
+/** The words of the iOS card (`RecordCardSheet.swift`, `HomeReview.Reason.unsure`). */
+export const REVIEW_QUESTION = {
+  title: 'Проверить',
+  text: 'Не уверен в разборе: проверьте категорию и сумму',
+  confirm: 'Да, верно',
+} as const;
 
 /** «Сумма больше 1 000 000 000»: the words manual entry and the server's refusal use (#422). */
 const TOO_LARGE_LABEL = AMOUNT_TOO_LARGE.charAt(0).toLocaleUpperCase('ru-RU') + AMOUNT_TOO_LARGE.slice(1);
@@ -303,6 +318,7 @@ export function recordSheetModel(state: SheetState, context: SheetContext): Reco
     dialogLabel: `Операция: ${category?.name ?? 'без категории'}, ${text} ${unit}`,
     amount: { text, unit, tone: record.type, large: text.length <= 11, aria: `Сумма: ${text} ${unit}. Изменить` },
     recalculation: recalculationOffer(state.recalculation, record.currency),
+    review: record.needsReview ? REVIEW_QUESTION : null,
     fields: [
       field('category', 'Категория', category?.name ?? null, 'Выберите', category?.color),
       ...(hasAccounts ? [field('account', 'Счёт', account?.name ?? null, 'Выберите')] : []),

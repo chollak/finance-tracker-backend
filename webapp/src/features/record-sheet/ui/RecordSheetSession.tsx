@@ -12,6 +12,7 @@ import {
   accountChoices,
   amountEntryModel,
   applyRecalculation,
+  confirmReview,
   categoryChoices,
   changeAmount,
   changeNote,
@@ -203,6 +204,7 @@ export function RecordSheetSession({
         onAmount={openAmount}
         onField={openField}
         onRecalculate={() => void edits.apply(applyRecalculation)}
+        onConfirmReview={() => void edits.apply(confirmReview)}
         onDone={edits.close}
         onDelete={() => void edits.remove()}
       />

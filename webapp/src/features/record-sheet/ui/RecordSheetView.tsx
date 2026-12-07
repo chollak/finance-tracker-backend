@@ -99,6 +99,8 @@ export interface RecordBodyProps {
   onAmount: () => void;
   onField: (kind: SheetFieldKind) => void;
   onRecalculate: () => void;
+  /** «Да, верно» under «Проверить» (#765). */
+  onConfirmReview?: () => void;
   onDone: () => void;
   onDelete: () => void;
 }
@@ -107,9 +109,25 @@ export interface RecordBodyProps {
  * The sheet of a record (TxnSheet.md): the amount as a big button with a pencil, «Пересчитать» after a move
  * to another currency, the fields in one card with 56px rows, the save line, «Готово» and «Удалить операцию».
  */
-export function RecordBody({ model, status, deleting, onAmount, onField, onRecalculate, onDone, onDelete }: RecordBodyProps) {
+export function RecordBody({ model, status, deleting, onAmount, onField, onRecalculate, onConfirmReview, onDone, onDelete }: RecordBodyProps) {
   return (
     <>
+      {model.review && (
+        <div className="flex shrink-0 flex-col items-start gap-2 rounded-card bg-sheet-card py-3 pl-4 pr-3 text-ink">
+          <span className="flex flex-col gap-0.5">
+            <span className="text-[15px] font-extrabold leading-snug">{model.review.title}</span>
+            <span className="text-[13px] font-semibold leading-[1.35] text-ink-muted">{model.review.text}</span>
+          </span>
+          <button
+            type="button"
+            onClick={onConfirmReview}
+            className={cn('h-touch whitespace-nowrap rounded-pill bg-sheet-track px-4 text-[14px] font-extrabold text-ink', FOCUS)}
+          >
+            {model.review.confirm}
+          </button>
+        </div>
+      )}
+
       <button
         type="button"
         onClick={onAmount}

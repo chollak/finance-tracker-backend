@@ -54,6 +54,24 @@ export function useRecentRecords(limit: number) {
 }
 
 /**
+ * How many records wait for a look (#765, «Проверить · N» on Home): the parse was unsure of them. One record read, the
+ * count from the summary the server gives a narrowed history.
+ */
+export function useReviewCount() {
+  const userId = useUserStore((state) => state.userId);
+  const userType = useUserStore((state) => state.userType);
+
+  return useQuery({
+    queryKey: transactionKeys.reviewCount(userId ?? ''),
+    queryFn: async (): Promise<number> => {
+      const response = await apiClient.get<HistoryPage>(API_ENDPOINTS.TRANSACTIONS.HISTORY({ needsReview: true, limit: 1 }));
+      return response.data?.summary?.count ?? response.data?.items?.length ?? 0;
+    },
+    enabled: !!userId && userType === 'telegram',
+  });
+}
+
+/**
  * Income and expenses of a period (FT-111: the month tiles and the line under the balance), from the
  * backend's one totals service.
  */
@@ -110,6 +128,7 @@ export function useRecordHistory(query: HistoryQuery) {
           categoryIds: normalized.categoryId ? [normalized.categoryId] : undefined,
           accountIds: normalized.accountId ? [normalized.accountId] : undefined,
           type: normalized.type ?? undefined,
+          needsReview: normalized.needsReview || undefined,
           cursor: pageParam ?? undefined,
         })
       );

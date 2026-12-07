@@ -49,6 +49,8 @@ export interface HistoryQuery {
   accountId: string | null;
   /** Only expenses or only income; null — both. */
   type: 'income' | 'expense' | null;
+  /** «Проверить» (#765): only the records the parse was unsure of. Absent — all. */
+  needsReview?: boolean;
 }
 
 /**

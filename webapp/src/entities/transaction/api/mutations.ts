@@ -112,6 +112,8 @@ export type TransactionPatch =
   | { date: string }
   | { amountMinor: number }
   | { description: string }
+  // «Да, верно» (#765, #681): only the question taken off
+  | { needsReview: false }
   | { type: 'income' | 'expense'; categoryId: string; semanticType: 'income' | 'expense'; needsReview?: false };
 
 /**
