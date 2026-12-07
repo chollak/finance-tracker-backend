@@ -99,9 +99,12 @@ struct HomeScreen: View {
             .toolbar {
                 if let openStatement {
                     ToolbarItem(placement: .topBarLeading) {
+                        // A word, not the icon alone (UI/UX audit 2026-12): nobody found it behind the icon
                         Button(action: openStatement) {
-                            Label("Сверка по выписке", systemImage: "doc.text.magnifyingglass")
+                            Label("Сверка", systemImage: "doc.text.magnifyingglass")
+                                .labelStyle(.titleOnly)
                         }
+                        .accessibilityLabel("Сверка по выписке")
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {

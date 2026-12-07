@@ -1,9 +1,10 @@
 import SwiftUI
 
 /// The balance card of Home (`docs/pastel/components/BalanceCard.md`, the Mini App's `BalanceCard`): `primary` — dark in
-/// the light theme, light in the dark one; the default account large, «Всего на N счетах» opening the accounts inside
-/// the card, and the share of the month's income spent with its bar. A tap on the account shown large or on one of the
-/// card opened checks its balance against the bank's (#670, «Сверить остаток»).
+/// the light theme, light in the dark one; with two accounts and more «Всего на N счетах» large and the default account
+/// under it opening the accounts inside the card (UI/UX audit 2026-12: one account large read as all the money), and
+/// the share of the month's income spent with its bar. A tap on the account shown large or on one of the card opened
+/// checks its balance against the bank's (#670, «Сверить остаток»).
 struct HomeBalanceCard: View {
     let card: HomeSummary.Card
     /// «Сверить остаток» of an account; `nil` — the screenshots of the boards, an app without the client.
@@ -33,8 +34,8 @@ struct HomeBalanceCard: View {
                 checkStatus(of: main)
             }
 
-            if let total = card.total {
-                totalButton(total)
+            if let line = card.accountsLine {
+                accountsButton(line)
             }
             if let note = card.missingRateNote {
                 Text(note)
@@ -81,7 +82,7 @@ struct HomeBalanceCard: View {
         }
     }
 
-    private func totalButton(_ total: HomeSummary.Line) -> some View {
+    private func accountsButton(_ total: HomeSummary.Line) -> some View {
         Button {
             withAnimation(.easeOut(duration: 0.15)) { expanded.toggle() }
         } label: {
@@ -108,8 +109,7 @@ struct HomeBalanceCard: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        // Without its unit beside the сум account shown large
-        .accessibilityLabel("\(total.label): \(total.value.hasSuffix("USD") || total.value.hasSuffix("сум") ? total.value : "\(total.value) сум")")
+        .accessibilityLabel("\(total.label): \(total.value)")
         .accessibilityValue(expanded ? "открыто" : "закрыто")
         .accessibilityHint("Показать остатки по счетам")
     }

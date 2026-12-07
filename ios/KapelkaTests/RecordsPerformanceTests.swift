@@ -189,7 +189,7 @@ struct RecordsPerformanceTests {
 
         try await list.update("rec-1", [.amountMinor: .int(3_000_000)])
         await list.queueChanged()
-        #expect(list.days.first?.rows.first?.line.amount == "\u{2212}30\u{00A0}000")
+        #expect(list.days.first?.rows.first?.line.amount == "\u{2212}30\u{00A0}000\u{00A0}сум")
         #expect(list.builds == 3)
     }
 

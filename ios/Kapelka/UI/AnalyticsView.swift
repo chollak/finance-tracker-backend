@@ -108,8 +108,11 @@ struct AnalyticsScreen: View {
                         NavigationLink {
                             RegularPaymentsView(load: regular, records: records)
                         } label: {
-                            Label("Регулярные платежи", systemImage: "repeat")
+                            // A word, not the icon alone (UI/UX audit 2026-12): «⇄» read as «swap»
+                            Label("Регулярные", systemImage: "repeat")
+                                .labelStyle(.titleOnly)
                         }
+                        .accessibilityLabel("Регулярные платежи")
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {

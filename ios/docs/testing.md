@@ -82,3 +82,7 @@ diagnose`, и это выглядит как зависание. Сам скри
 `FakeTransport`, тест открывает затвор сам; таймеры экрана — `ManualTimer` (`onMain` и `returned` — для проверки после
 шага, который таймер запускает). «Ничего не случилось» проверяется после события, которое иначе случилось бы раньше, а
 не после `Task.sleep`.
+
+**Снимки в CI.** После тестов CI «iOS» гоняет все наборы `*ScreenshotTests` (без сборки) и кладёт картинки в
+артефакт `screenshots` прогона (14 дней) — экраны PR видны без мака:
+`gh api repos/chollak/finance-tracker-backend/actions/runs/<run>/artifacts`, затем `…/artifacts/<id>/zip`.

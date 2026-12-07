@@ -44,17 +44,20 @@ struct HomeSummary: Equatable, Sendable {
     }
 
     struct Card: Equatable, Sendable {
-        /// The account shown large: the default one (`defaultAccountId` while visible and in сум), else the first
-        /// visible in сум, else the first visible; «Всего на счетах» without one.
+        /// «Всего на 3 счетах» with two visible accounts and more (the total large, UI/UX audit 2026-12); one account —
+        /// its name; none — «Всего на счетах».
         let title: String
         /// «9 743 000» — without the unit.
         let amount: String
         let unit: String
-        /// «Всего на 3 счетах» with its amount; only with two visible accounts and more.
-        let total: Line?
+        /// The line that opens the accounts, with its amount and unit: the default account under the total
+        /// («Карта · 975 000 сум»; `defaultAccountId` while visible and in сум, else the first visible in сум); with
+        /// only dollar accounts and no rate — «Всего на 2 счетах» under the account. Only with two visible accounts
+        /// and more.
+        let accountsLine: Line?
         /// Each visible account in its own currency, for the card opened.
         let accounts: [AccountLine]
-        /// The account shown large; `nil` — the total instead, no visible account.
+        /// The account shown large, its balance checked by a tap; `nil` — the total is large.
         var main: AccountLine? = nil
         /// The dollars are not in the total: no rate yet.
         let missingRateNote: String?
@@ -74,7 +77,7 @@ struct HomeSummary: Equatable, Sendable {
     struct Tile: Equatable, Sendable {
         /// «Доход за октябрь».
         let label: String
-        /// «+16 295 000», «−7 684 400», «0».
+        /// «+16 295 000 сум», «−7 684 400 сум», «0 сум».
         let value: String
     }
 
@@ -95,7 +98,7 @@ struct HomeSummary: Equatable, Sendable {
         let letter: String
         /// A Pastel colour of the category: `mint`, `peach`…
         let color: String
-        /// «−25 000», «+1 200,50 USD» — сумы without the unit, as the board.
+        /// «−25 000 сум», «+1 200,50 USD».
         let amount: String
         let isIncome: Bool
         let needsReview: Bool
@@ -138,8 +141,8 @@ extension HomeSummary {
         let monthName = HomeWords.monthNominative[month.month - 1]
         return HomeSummary(
             card: card(balances, defaultAccountId: defaultAccountId(input.settings), totals: totals, month: month.month),
-            income: Tile(label: "Доход за \(monthName)", value: number(totals.incomeMinor, sign: true)),
-            expense: Tile(label: "Расход за \(monthName)", value: number(-totals.expenseMinor, sign: true)),
+            income: Tile(label: "Доход за \(monthName)", value: number(totals.incomeMinor, sign: true, unit: true)),
+            expense: Tile(label: "Расход за \(monthName)", value: number(-totals.expenseMinor, sign: true, unit: true)),
             monthNote: totals.missingRate ? "Доллары не вошли в итоги месяца: курса пока нет" : nil,
             queued: input.queued > 0 ? "\(input.queued) в очереди" : nil,
             days: days(input.records, categories: input.categories, now: now),
@@ -189,18 +192,37 @@ extension HomeSummary {
         let visible = summary.accounts.filter { !$0.account.isHidden }
         let inSum = visible.filter { $0.account.currency == "UZS" }
         let main = inSum.first { $0.id == defaultAccountId } ?? inSum.first ?? visible.first
-        let label = "Всего на \(visible.count) \(HomeWords.accountsIn(visible.count))"
-        let totalShown = visible.count > 1
+        // Two accounts and more: the total large (UI/UX audit 2026-12, P1) — one account large read as «all I have».
+        // Only dollar accounts without a rate leave nothing to add up: then the account, as before
+        let totalLarge = visible.count > 1 && !(inSum.isEmpty && summary.missingRate)
+        let shared = (
+            accounts: visible.map(line),
+            missingRateNote: visible.count > 1 && summary.missingRate ? "Доллары не вошли в итог: курса пока нет" : nil,
+            share: share(totals, month: month)
+        )
+        if totalLarge {
+            return Card(
+                title: "Всего на \(visible.count) \(HomeWords.accountsIn(visible.count))",
+                amount: number(summary.totalMinor),
+                unit: MoneyText.unit("UZS"),
+                accountsLine: main.map { Line(label: $0.account.name, value: MoneyText.format(minor: $0.balanceMinor, currency: $0.account.currency)) },
+                accounts: shared.accounts,
+                main: nil,
+                missingRateNote: shared.missingRateNote,
+                share: shared.share
+            )
+        }
         let large = main.map { ($0.balanceMinor, $0.account.currency) } ?? (summary.totalMinor, "UZS")
+        let label = "Всего на \(visible.count) \(HomeWords.accountsIn(visible.count))"
         return Card(
             title: main?.account.name ?? "Всего на счетах",
             amount: number(large.0, currency: large.1),
             unit: MoneyText.unit(large.1),
-            total: totalShown ? Line(label: label, value: number(summary.totalMinor, unit: large.1 != "UZS")) : nil,
-            accounts: visible.map(line),
+            accountsLine: visible.count > 1 ? Line(label: label, value: MoneyText.format(minor: summary.totalMinor, currency: "UZS")) : nil,
+            accounts: shared.accounts,
             main: main.map(line),
-            missingRateNote: totalShown && summary.missingRate ? "Доллары не вошли в итог: курса пока нет" : nil,
-            share: share(totals, month: month)
+            missingRateNote: shared.missingRateNote,
+            share: shared.share
         )
     }
 
@@ -276,7 +298,7 @@ extension HomeSummary {
         return Row(
             id: record.id, title: name, caption: note, letter: String(name.prefix(1)).uppercased(),
             color: category?.color ?? "mist",
-            amount: number(signed, currency: record.currency, sign: true, unit: record.currency != "UZS"),
+            amount: number(signed, currency: record.currency, sign: true, unit: true),
             isIncome: record.type == .income, needsReview: record.needsReview
         )
     }
