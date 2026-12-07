@@ -638,8 +638,11 @@ export function createVoiceMessageHandler(userModule?: UserModule, subscriptionM
       // Created transactions are counted by CreateTransactionUseCase.
       incrementUsage(subscriptionModule, userId, 'voice_inputs').catch(() => {});
     } catch (error) {
-      // A voice heard too long is an expected refusal, logged once as a warning by the use case (#559)
-      if (!(error instanceof HeardTextTooLongError)) {
+      // A voice heard too long is an expected refusal, logged once as a warning by the use case (#559). A voice with no
+      // words in it is one too: a warning, not an error, since errors reach the admins in Telegram (#702)
+      if (error instanceof NoSpeechDetectedError) {
+        logger.warn('Voice message without speech', { userId });
+      } else if (!(error instanceof HeardTextTooLongError)) {
         logger.error('Voice message error', error instanceof Error ? error : new Error(String(error)), {
           userId,
           fileId: voice.file_id,

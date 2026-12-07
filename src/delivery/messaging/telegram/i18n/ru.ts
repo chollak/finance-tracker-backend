@@ -117,6 +117,8 @@ export const RU = {
     emptyMessage: 'Напишите трату и сумму, например: такси 18к.',
     // The amount after a quick-add category button of an old message, when the text is not one (HTML)
     amountExpected: 'Напишите сумму, например: <b>25к</b> или <b>25 000</b>.',
+    // A press of a button no handler knows — of a message from an older version of the bot
+    staleButton: 'Эта кнопка больше не работает.',
   },
 
 } as const;
