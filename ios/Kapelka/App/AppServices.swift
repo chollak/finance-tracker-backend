@@ -36,6 +36,8 @@ struct AppServices: Sendable {
     var balance: BalanceClient?
     /// Which account each card of a statement goes to, by its last four digits (#628).
     var statementCards = StatementCardMemory()
+    /// Crashes and hangs MetricKit hands over, to the server's error tracker (#747); `nil` in the tests' services.
+    var crashReports: ClientErrorClient?
 
     /// One per process: the screen, the background refresh and the App Shortcuts share the queue, so two of them
     /// never send at once. «Записать оплату» runs here too, the app not opened.
@@ -143,7 +145,8 @@ struct AppServices: Sendable {
             copy: copy,
             balanceCheck: balanceCheck,
             statements: StatementClient(configuration: access, transport: transport, signedOut: sessionEnded),
-            balance: BalanceClient(configuration: access, transport: transport, signedOut: sessionEnded)
+            balance: BalanceClient(configuration: access, transport: transport, signedOut: sessionEnded),
+            crashReports: ClientErrorClient(configuration: access, transport: transport)
         )
     }
 
