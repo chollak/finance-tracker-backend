@@ -18,6 +18,7 @@ import { BotContext, BotModules, UserSession } from './types';
 import { registerCommandHandlers, setCommandMenu } from './handlers/commandHandlers';
 import { registerSummaryHandlers, summarySender } from './handlers/summaryHandlers';
 import { registerReminderHandlers, reminderSender } from './handlers/reminderHandlers';
+import { registerDeleteDataHandlers } from './handlers/deleteDataHandlers';
 import { applePaySilenceSender } from './handlers/applePaySilenceHandlers';
 import { appSignatureSender } from './handlers/appSignatureHandlers';
 import { registerMessageHandlers } from './handlers/messageHandlers';
@@ -300,6 +301,9 @@ export function startTelegramBot(
 
     // Command handlers: /start, /help, /today, /month (FT-124)
     registerCommandHandlers(bot);
+
+    // «Удалить мои данные» (#773)
+    registerDeleteDataHandlers(bot);
 
     // Payment handlers: /premium, pre_checkout_query, successful_payment
     // Must be registered BEFORE message handlers to avoid being caught by text handler

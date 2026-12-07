@@ -1,6 +1,8 @@
 import { TransactionRepository } from '../../../modules/transaction/domain/transactionRepository';
 import { UserRepository } from '../../../modules/user/domain/userRepository';
 import { UserSettingsRepository } from '../../../modules/user/domain/userSettingsRepository';
+import { UserDataEraser } from '../../../modules/user/domain/userDataEraser';
+import { SqliteUserDataEraser } from '../../../modules/user/infrastructure/persistence/SqliteUserDataEraser';
 import { DebtRepository } from '../../../modules/debt/domain/debtRepository';
 import { SubscriptionRepository } from '../../../modules/subscription/domain/subscriptionRepository';
 import { UsageLimitRepository } from '../../../modules/subscription/domain/usageLimitRepository';
@@ -54,6 +56,11 @@ export class RepositoryFactory {
 
   static createAppSignatureRepository(): AppSignatureRepository {
     return new SqliteAppSignatureRepository();
+  }
+
+  /** «Удалить мои данные» (#773): every row of one person, in one transaction. */
+  static createUserDataEraser(): UserDataEraser {
+    return new SqliteUserDataEraser();
   }
 
   static createCaptureLeftoversRepository(): CaptureLeftoversStore {

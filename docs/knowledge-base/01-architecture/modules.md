@@ -322,6 +322,14 @@ new ProcessVoiceInputUseCase(
 ### Настройки (FT-098)
 `GetUserSettingsUseCase`, `UpdateUserSettingsUseCase` и таблица `user_settings`; маршрут `GET/PATCH /api/settings`. Контракт — [`docs/pastel/api.md`](../../pastel/api.md).
 
+### «Удалить мои данные» (#773)
+`DeleteMyDataUseCase` удаляет всё, что хранится о человеке, одной транзакцией (`SqliteUserDataEraser`,
+список таблиц — `USER_DATA_TABLES`): строки находятся и по UUID, и по Telegram id (старые строки). Своё обучение
+категориям (`data/learning/<user>/`) забывает `TransactionLearningService.forget`; владелец старых общих файлов
+после этого начинает с seed, как новичок. Вызывают `/delete_my_data` в боте (вопрос с «Удалить всё» / «Оставить»)
+и `DELETE /api/me/data` из «Ещё» Mini App. Новая таблица с колонкой пользователя без записи в `USER_DATA_TABLES`
+роняет `tests/deleteMyData.test.ts`.
+
 ### Срок подписи iOS-сборки (#450)
 `rememberAppSignature` хранит в `app_signatures` дату окончания подписи, которую iOS-приложение шлёт с токеном
 (`X-App-Signature-Expires`, `createAppSignatureMiddleware` в `buildServer`); `listAppSignatures` отдаёт её с

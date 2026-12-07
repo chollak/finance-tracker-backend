@@ -9,6 +9,7 @@ import { createAnalyticsRoutes } from '../../../modules/transaction/presentation
 import { createAskRoutes } from '../../../modules/transaction/presentation/controllers/askController';
 import { createQuickCaptureRouter } from '../../../modules/quickCapture/presentation/controllers/quickCaptureController';
 import { createSettingsRoutes } from '../../../modules/user/presentation/controllers/settingsController';
+import { createMyDataRoutes } from '../../../modules/user/presentation/controllers/myDataController';
 import { CategoryModule } from '../../../modules/category/categoryModule';
 import { createCategoryRoutes } from '../../../modules/category/presentation/categoryController';
 import { createMerchantRuleRoutes } from '../../../modules/category/presentation/merchantRuleController';
@@ -147,6 +148,9 @@ export function buildServer(
   if (userModule) {
     // Milestone 10 routes take the user from authentication, never from the path
     router.use('/settings', createSettingsRoutes(userModule));
+    // «Удалить мои данные» (#773)
+    const deleteMyData = userModule.getDeleteMyDataUseCase();
+    if (deleteMyData) router.use('/me', createMyDataRoutes(userModule, deleteMyData));
     if (moneyModules.categoryModule) {
       router.use('/categories', createCategoryRoutes(moneyModules.categoryModule, userModule));
       // «Магазин → категория» (roadmap №4)

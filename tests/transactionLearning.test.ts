@@ -434,6 +434,30 @@ describe('each user learns for themselves (#758)', () => {
     expect((await service.learnedMerchants('owner')).get('korzinka')).toBeUndefined();
   });
 
+  // #773: «Удалить мои данные» — what the person taught is gone; the shared files of before do not come back to them
+  it('a user who deleted their data starts from the seed, as a newcomer', async () => {
+    fs.writeFileSync(legacyFile('patterns.json'), JSON.stringify({
+      categories: [],
+      merchants: [{ aliases: ['korzinka'], normalizedName: 'korzinka', category: 'groceries', usageCount: 1, fromPayments: true }],
+      words: [],
+    }));
+    fs.writeFileSync(legacyFile('learning-data.json'), JSON.stringify([
+      { originalText: '', originalParsing: parsing, userCorrection: { category: 'groceries' }, userId: 'owner', timestamp: '2026-11-01T00:00:00Z', confidence: 1, recordId: 'r0', merchant: 'korzinka' },
+    ]));
+    const service = new TransactionLearningService(tempDir);
+    await service.learnCategory(merchant('owner', 'r1', 'cafe', 'evos'));
+    await service.learnCategory(merchant('alice', 'r2', 'cafe', 'secretshop'));
+
+    await service.forget('owner');
+    await service.forget('alice');
+
+    expect((await service.learnedMerchants('owner')).size).toBe(0);
+    expect((await service.learnedMerchants('alice')).size).toBe(0);
+    expect(fs.readdirSync(path.join(tempDir, 'data', 'learning'))).toEqual(['owner']);
+    // A new user with the same id later is fresh too
+    expect((await new TransactionLearningService(tempDir).learnedMerchants('owner')).size).toBe(0);
+  });
+
   it('a user id that is not a plain folder name is hashed, never a path', async () => {
     const service = new TransactionLearningService(tempDir);
     await service.learnCategory(words('../../escape', 'r1', 'groceries', 'zzqx'));
