@@ -249,6 +249,13 @@ describe('configure', () => {
     expect(result.out).not.toContain('dsn-secret');
     expect(result.out).not.toContain('new-token');
 
+    // Who may use the app (#778): a list of ids, written as given; an empty secret leaves the old one
+    const allowed = await run(['configure'], {}, 'ALLOWED_TELEGRAM_IDS=597843119,222333444\n');
+    expect(fs.readFileSync(env, 'utf8')).toContain('ALLOWED_TELEGRAM_IDS=597843119,222333444\n');
+    expect(allowed.out).not.toContain('222333444');
+    await run(['configure'], {}, 'ALLOWED_TELEGRAM_IDS=\n');
+    expect(fs.readFileSync(env, 'utf8')).toContain('ALLOWED_TELEGRAM_IDS=597843119,222333444\n');
+
     // The same values again change nothing
     const again = await run(['configure'], {}, 'ERROR_TRACKING_DSN=https://dsn-secret@errors.example/1\n');
     expect(again.out).toContain('app settings unchanged');

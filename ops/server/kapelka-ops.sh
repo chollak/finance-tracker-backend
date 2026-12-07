@@ -52,8 +52,9 @@ ENV_SET_KEYS="ENABLE_TELEGRAM_POLLING OPENAI_MODEL WHISPER_MODEL OPENAI_REASONIN
 VALUE_RE='^[A-Za-z0-9._-]{1,64}$'
 # Keys that configure accepts into ops.env
 OPS_ENV_KEYS="HC_PING_URL HC_BACKUP_PING_URL RESTIC_REPOSITORY RESTIC_PASSWORD AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY"
-# The app's own secrets that configure writes into .env.local (#704, #705): the error tracker and Better Stack Logs
-APP_SECRET_KEYS="ERROR_TRACKING_DSN LOGS_SOURCE_TOKEN LOGS_INGEST_HOST"
+# The app's own secrets that configure writes into .env.local (#704, #705): the error tracker and Better Stack Logs;
+# who may use the bot and the Mini App (#778) — Telegram ids are personal, so a secret, never env-set in the public log
+APP_SECRET_KEYS="ERROR_TRACKING_DSN LOGS_SOURCE_TOKEN LOGS_INGEST_HOST ALLOWED_TELEGRAM_IDS"
 
 say() { printf 'kapelka-ops: %s\n' "$*"; }
 fail() {
