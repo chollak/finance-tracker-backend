@@ -2,6 +2,7 @@ import { BalanceCard } from '@/widgets/balance-card';
 import { SummaryTiles } from '@/widgets/summary-tiles';
 import { AuditCard } from '@/widgets/audit-card';
 import { ReviewRow } from '@/widgets/review-row';
+import { SoonPayments } from '@/widgets/soon-payments';
 import { RecentTransactions } from '@/widgets/recent-transactions';
 import { HomeHeader } from '@/widgets/home-header';
 import { HomeSkeleton } from '@/widgets/home-skeleton';
@@ -30,6 +31,7 @@ import { useHomeLoading } from '../model/homeLoading';
  * of the month before waits, «Цели после ревизии» after it.
  *
  * «Спросить Kapelka» (#788) under them: a question about one's own money, the AI's answer in a bottom sheet.
+ * «Скоро» (#789) after «Проверить»: the regular payments of the next seven days, as on Home of the iOS app.
  *
  * A recent record opens its sheet (FT-115), and so does a link to a record (`ROUTES.RECORD`: the bot's
  * «Изменить»), which the sheet shows once Home is there.
@@ -63,6 +65,8 @@ export function HomePage() {
         <SummaryTiles />
         {/* «Проверить · N» (#765): records the parse was unsure of, as on Home of the iOS app */}
         <ReviewRow />
+        {/* «Скоро» (#789): regular payments of the next seven days, only a view; none near — no card */}
+        <SoonPayments />
         <AuditCard />
         {/* «Спросить Kapelka» (#788): a question about one's money, the AI's answer in a sheet */}
         <AskRow />

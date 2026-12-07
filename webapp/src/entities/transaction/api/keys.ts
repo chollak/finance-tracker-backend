@@ -23,6 +23,8 @@ export const transactionKeys = {
       : ([...transactionKeys.list(userId), 'history'] as const),
   // «Проверить · N» on Home (#765): how many records wait for a look; under list(userId), so a change refreshes it
   reviewCount: (userId: string) => [...transactionKeys.list(userId), 'review-count'] as const,
+  // «Скоро» on Home (#789): the regular payments of the next days, found in the records; under list(userId) too
+  soon: (userId: string) => [...transactionKeys.list(userId), 'soon'] as const,
   // Without a range — every period of the user, for invalidation
   totals: (userId: string, range?: { from: string; to: string }) =>
     range
