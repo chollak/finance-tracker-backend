@@ -342,6 +342,14 @@ describe('reviewStatement (#625)', () => {
       // One move, though two rows found it: counted once, its amount where the transfers keep theirs (#636)
       expect(review.summary.already).toEqual({ count: 1, rows: 2, debitMinor: 50000000, creditMinor: 0, sources: [] });
     });
+
+    it('counts a move by its debit row though the credit row comes first (#635)', () => {
+      const out = op({ kind: 'own_transfer', occurredAt: '2026-11-26T10:02:00+05:00', amountMinor: 50000000 });
+      const into = op({ kind: 'own_transfer', cardLast4: '0937', direction: 'credit', occurredAt: '2026-11-26T10:02:00+05:00', amountMinor: 50000000 });
+      const review = reviewStatement({ operations: [into, out], cards: CARDS }, data({ moves: [move('m1')] }));
+      expect(review.already.map(item => item.match.id)).toEqual(['m1', 'm1']);
+      expect(review.summary.already).toEqual({ count: 1, rows: 2, debitMinor: 50000000, creditMinor: 0, sources: [] });
+    });
   });
 
   describe('new', () => {
@@ -674,6 +682,22 @@ describe('reviewStatement (#625)', () => {
           expect(review.new.map(item => item.operation)).toEqual([bank[0], bank[2]]);
           expect(review.skip).toEqual([]);
           // «Записаны раньше» counts the purchase once, not the bank row and its copy apart (#636)
+          expect(review.summary.already).toEqual({ count: 1, rows: 2, debitMinor: 2000000, creditMinor: 0, sources: [] });
+        });
+
+        it('a record deleted since, found by the bank row and by its Payme copy, counts once with no source (#635)', () => {
+          const bank = bankRows();
+          const copy = payme('2026-11-11', 2000000);
+          // Both rows are in the ledger; the record they point to is gone from the user's records
+          const links = new Map([
+            [bank[1].externalId, { kind: 'record' as const, targetId: 'r-deleted' }],
+            [copy.externalId, { kind: 'record' as const, targetId: 'r-deleted' }],
+          ]);
+          const review = reviewStatement({ operations: [...bank, copy], cards: CARDS }, data({ links }));
+          expect(review.already.map(item => item.match)).toEqual([
+            { kind: 'record', id: 'r-deleted', source: null, by: 'external_id' },
+            { kind: 'record', id: 'r-deleted', source: null, by: 'external_id' },
+          ]);
           expect(review.summary.already).toEqual({ count: 1, rows: 2, debitMinor: 2000000, creditMinor: 0, sources: [] });
         });
 

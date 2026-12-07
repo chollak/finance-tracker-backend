@@ -16,6 +16,9 @@ import { daysBetween, Streaks, streaksOf } from './period';
  *   counted apart as «подтверждено». A confirmation keeps `updatedAt` since #681; an older one is among the touched.
  * - **A record still waiting** — «Нужно проверить» or «?» still on it — is without a correction in neither bound.
  * - **Deleted records count**, as corrected: a record deleted after it was written is a capture that went wrong.
+ * - **A record of a bank statement is not a capture** (#635): its `createdAt` is the bank's moment of the operation and
+ *   its `updatedAt` the moment it was written, so it would look edited, and the import would fill both calendars. It is
+ *   out of every number but its own count.
  * - **The goal «7 из 10» counts automatic capture only** — the bot, iOS, Apple Pay, the Mini App phrase or voice
  *   (Shukur's decision 2026-11-01). Manual input is shown apart.
  */
@@ -36,7 +39,6 @@ export const SOURCES: readonly SourceSpec[] = [
   { key: 'miniapp', label: 'Mini App · фраза или голос', always: true },
   { key: 'manual', label: 'вручную', always: true },
   { key: 'receipt', label: 'чек', always: false },
-  { key: 'statement', label: 'выписка банка', always: false },
   { key: 'none', label: 'без источника', always: false },
 ];
 
@@ -96,7 +98,7 @@ export interface QualityReport {
   /** The goal among records two days old or more — they had time to be corrected. */
   goalAged: Tally;
   manual: Tally;
-  /** Neither automatic nor manual: no source, a receipt, an unknown one. */
+  /** Neither automatic nor manual: no source, a receipt, an unknown one; not a statement's. */
   others: Tally;
   sources: SourceTally[];
   corrections: {
@@ -115,6 +117,8 @@ export interface QualityReport {
   flags: { flagged: number; untouched: number; confirmed: number; standing: number; deleted: number };
   guess: { botRecords: number; still: number; stillUntouched: number };
   applePay: { payments: number; unmatched: number; currencyMismatch: number; confirmed: number; editedUnflagged: number };
+  /** Records written from a bank statement in the period, kept: in no other number (#635). */
+  statements: number;
 }
 
 const changedByParse = (row: CaptureRow) => row.categoryChanged || row.amountChanged || row.typeChanged;
@@ -127,6 +131,7 @@ const isClean = (row: CaptureRow) => isUntouched(row) && !isWaiting(row);
 const isConfirmed = (row: CaptureRow) => isClean(row) && row.flaggedAtWrite;
 const isTouchedWithoutSnapshot = (row: CaptureRow) =>
   !row.deleted && row.touched && !changedByParse(row) && !isWaiting(row);
+const isStatement = (row: CaptureRow) => row.source === 'statement';
 const isAutomatic = (row: CaptureRow) => row.source !== null && AUTOMATIC_SOURCES.has(row.source);
 const count = (rows: readonly CaptureRow[], test: (row: CaptureRow) => boolean) => rows.filter(test).length;
 
@@ -257,8 +262,9 @@ export function summarize(
 ): QualityReport {
   const { from, to } = period;
   const inPeriod = (day: string) => day >= from && day <= to;
-  const rows = read.rows.filter(row => inPeriod(row.day));
-  const sentRows = read.rows.filter(row => inPeriod(row.sentDay));
+  const captured = read.rows.filter(row => !isStatement(row));
+  const rows = captured.filter(row => inPeriod(row.day));
+  const sentRows = captured.filter(row => inPeriod(row.sentDay));
   const automatic = rows.filter(isAutomatic);
   const totals = tally(rows);
   return {
@@ -281,5 +287,6 @@ export function summarize(
     flags: flagsOf(rows),
     guess: guessOf(rows),
     applePay: applePayOf(rows),
+    statements: count(read.rows, row => isStatement(row) && inPeriod(row.day) && !row.deleted),
   };
 }

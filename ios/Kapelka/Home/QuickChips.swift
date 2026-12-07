@@ -88,9 +88,13 @@ enum FrequentRecords {
             }
     }
 
-    /// Real everyday spending: not income, not own money moving, not a record still awaiting review.
+    /// Written from a bank's file (#635): its note is the bank's line, not what the user writes — never a chip.
+    private static let fromTheBank: Set<String> = ["statement", "receipt"]
+
+    /// Real everyday spending: not income, not own money moving, not a record still awaiting review, not the bank's.
     private static func isRealExpense(_ record: CopyRecord) -> Bool {
         guard record.type == .expense, !record.needsReview else { return false }
+        if let source = record.source, fromTheBank.contains(source) { return false }
         return record.semanticType == "expense" || !semanticTypes.contains(record.semanticType)
     }
 

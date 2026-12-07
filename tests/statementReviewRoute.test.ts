@@ -69,6 +69,8 @@ describe('POST /api/statements/review (#625)', () => {
     ]);
     expect(res.body.data.skip).toEqual([expect.objectContaining({ reason: 'pending' })]);
     expect(res.body.data.summary).toMatchObject({ operations: 2, from: '2026-11-21', to: '2026-11-21' });
+    // The rows that found something, beside what they found (#636, #635): the client shows both
+    expect(res.body.data.summary.already).toMatchObject({ count: 1, rows: 1, sources: ['apple_pay'] });
     expect(accounts).toHaveBeenCalledWith(OWNER);
   });
 

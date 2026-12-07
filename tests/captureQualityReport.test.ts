@@ -93,6 +93,11 @@ const ROWS: Row[] = [
   { id: 'r22', source: 'apple_pay', created: '2026-11-06 03:00:00', date: '2026-11-05', parse: parse() },
   // «вчера» said on 31 October: the operation is before the period, the sending is in it
   { id: 'r23', source: 'telegram', created: noon('2026-10-31'), date: '2026-10-30', parse: parse() },
+  // Written from a bank statement on 6 November (#635): createdAt is the bank's moment, updatedAt the writing. Not a
+  // capture: 2 November stays a day without records, and every number below is as without them
+  { id: 's01', source: 'statement', created: noon('2026-11-02'), updated: noon('2026-11-06', 30) },
+  { id: 's02', source: 'statement', created: noon('2026-11-02', 10), updated: noon('2026-11-06', 30) },
+  { id: 's03', source: 'statement', created: noon('2026-11-02', 20), updated: noon('2026-11-06', 30), deleted: true },
   { id: 'u2-r1', user: 'user-2', account: 'acc-u2', category: 'cat-u2', source: 'miniapp', created: noon('2026-11-05'), parse: parse({ categoryId: 'cat-u2' }) },
 ];
 
@@ -219,6 +224,11 @@ describe('capture quality report (FT-217)', () => {
       expect(out).toMatch(/2026-11-07 сб\s+—\s+сегодня, день не закончен/);
       expect(out).toMatch(/Дней без записей: 2 — 2026-11-02, 2026-11-06/);
       expect(out).toMatch(/Пользователей с записями: 2/);
+    });
+
+    it('counts the records of a bank statement apart, in no other number (#635)', () => {
+      expect(out).toMatch(/Из выписок банка: 2 записи — не запись, в отчёт не входят\n/);
+      expect(out).not.toMatch(/выписка банка/);
     });
 
     it('says how fresh the copy is', () => {

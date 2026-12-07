@@ -361,6 +361,10 @@ describe('the app as createModules() assembles it (#294)', () => {
 
       expect(first.written).toEqual({ records: 600, moves: 0 });
       expect(again.written).toEqual({ records: 0, moves: 0 });
+      // The router takes a path with a slash at its end or in other letters for the same one: so does the body (#635)
+      for (const sameRoute of ['/statements/commit/', '/Statements/Commit']) {
+        expect((await ok('POST', sameRoute, { records })).written).toEqual({ records: 0, moves: 0 });
+      }
       expect(first.accounts).toEqual([{ id: card.id, name: 'Карта', currency: 'UZS', balanceMinor: card.balanceMinor - 60000 }]);
       // Any other path keeps the API's limit
       expect((await call('POST', '/transactions', { amount: 1, type: 'expense', description: 'M'.repeat(150 * 1024) })).status).toBe(413);
