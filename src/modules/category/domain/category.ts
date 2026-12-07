@@ -6,7 +6,6 @@
  */
 
 export type CategoryType = 'expense' | 'income';
-export const CATEGORY_TYPES: readonly CategoryType[] = ['expense', 'income'];
 
 /** The eight pastel tokens of «Пастель» a category can take; see docs/pastel/design-system.md. */
 export const CATEGORY_COLORS = ['peach', 'rose', 'sky', 'sand', 'lilac', 'mint', 'butter', 'mist'] as const;

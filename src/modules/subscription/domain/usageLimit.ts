@@ -31,18 +31,6 @@ export const FREE_TIER_LIMITS = {
 } as const;
 
 /**
- * Result of checking a limit
- */
-export interface CheckLimitResult {
-  allowed: boolean;
-  limitType: LimitType;
-  current: number;
-  limit: number;
-  remaining: number;
-  isPremium: boolean;
-}
-
-/**
  * DTO for creating usage limit record
  */
 export interface CreateUsageLimitDTO {

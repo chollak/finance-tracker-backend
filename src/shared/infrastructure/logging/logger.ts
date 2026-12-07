@@ -198,11 +198,6 @@ export function createLogger(category: LogCategoryType | string): ILogger {
   };
 }
 
-/**
- * Default logger instance (for quick usage without category)
- */
-export const logger = createLogger(LogCategory.SYSTEM);
-
 /** Sends the journal lines still batched for Better Stack (#705): on shutdown and before exiting on a crash. */
 export function flushLogs(): Promise<void> {
   return shipping ? shipping.flush() : Promise.resolve();

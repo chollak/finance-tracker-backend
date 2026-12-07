@@ -1,8 +1,8 @@
 import fs from 'fs/promises';
 import path from 'path';
-import { createLogger, LogCategory } from '../logging';
+import { getLogger, LogCategory } from '../logging';
 
-const logger = createLogger(LogCategory.LEARNING);
+const logger = getLogger(LogCategory.LEARNING);
 
 /**
  * Reads a learning file: undefined when there is none or it is not JSON. A broken file is an error in the log; when

@@ -1,0 +1,36 @@
+{
+  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "workspaces": {
+    ".": {
+      "entry": [
+        "src/shared/infrastructure/database/migrate.ts",
+        "src/modules/sync/infrastructure/newEpochCommand.ts",
+        "scripts/**/*.{ts,js}",
+        "tests/**/*.test.ts",
+        "tests/setup/*.ts",
+        "tests/helpers/fakeFfmpeg.ts"
+      ],
+      "project": [
+        "src/**/*.ts",
+        "scripts/**/*.{ts,js}",
+        "tests/**/*.ts"
+      ]
+    },
+    "webapp": {
+      "entry": [
+        "src/**/*.test.{ts,tsx}"
+      ],
+      "project": [
+        "src/**/*.{ts,tsx}"
+      ],
+      "ignore": [
+        "src/shared/config/pastelTokens.ts"
+      ],
+      "ignoreDependencies": [
+        "@fontsource-variable/manrope",
+        "tailwindcss"
+      ]
+    }
+  },
+  "ignoreExportsUsedInFile": true
+}

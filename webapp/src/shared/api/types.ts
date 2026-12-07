@@ -13,12 +13,3 @@ export interface ApiError {
   serverMessage?: string;
   code?: string;
 }
-
-// Pagination types (for future use)
-export interface PaginatedResponse<T> {
-  data: T[];
-  total: number;
-  page: number;
-  pageSize: number;
-  hasMore: boolean;
-}

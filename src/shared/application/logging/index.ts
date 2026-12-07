@@ -112,8 +112,3 @@ export function errorFields(error: unknown): { error: string; errorContext?: Rec
     : { error: message };
 }
 
-/**
- * Alias for getLogger - matches the infrastructure API for easier migration
- * @deprecated Use getLogger instead for clearer intent
- */
-export const createLogger = getLogger;

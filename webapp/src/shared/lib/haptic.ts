@@ -38,13 +38,6 @@ export function hapticSelection() {
 }
 
 /**
- * Check if haptic feedback is available
- */
-export function isHapticAvailable(): boolean {
-  return !!getHapticFeedback();
-}
-
-/**
  * Pre-configured haptic patterns for common actions
  */
 export const haptic = {

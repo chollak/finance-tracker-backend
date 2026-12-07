@@ -3,4 +3,4 @@ export { apiClient, onMiniAppRefused, onSessionLost, serverAnswers, REQUEST_TIME
 export { requestFailure, type RequestFailure } from './requestFailure';
 export { installClientErrorReporting, reportClientError, type ClientErrorKind } from './clientErrors';
 export { dropLegacyApiCache, forgetCachedResponses } from './responseCache';
-export type { ApiResponse, ApiError, PaginatedResponse } from './types';
+export type { ApiResponse, ApiError } from './types';

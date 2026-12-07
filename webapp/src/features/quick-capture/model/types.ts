@@ -13,15 +13,6 @@ export type CaptureSource = typeof CAPTURE_SOURCES[number];
 /** No `draft`: the endpoint has no parse-without-save path, so every result is already persisted. */
 export type QuickCaptureStatus = 'saved' | 'needs_review' | 'no_transaction';
 
-export interface QuickCaptureRequest {
-  text: string;
-  userId: string;
-  userName?: string;
-  source?: CaptureSource;
-  /** The client's id for this capture (FT-106): a repeat answers with the records of the first one. */
-  clientId?: string;
-}
-
 /**
  * What the parse took for granted (FT-103): «45» read as 45 000, a category no word of the record names (FT-138:
  * the AI's own choice, or «Другое» for a word nothing recognised — not one its name, the category dictionary or a

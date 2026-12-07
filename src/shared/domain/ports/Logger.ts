@@ -51,10 +51,3 @@ export interface ILogger {
   warn(message: string, context?: Record<string, unknown>): void;
   error(message: string, error?: Error | null, context?: Record<string, unknown>): void;
 }
-
-/**
- * Logger factory interface - creates category-specific loggers
- */
-export interface ILoggerFactory {
-  createLogger(category: LogCategoryType | string): ILogger;
-}
