@@ -134,14 +134,14 @@ struct RecordsScreenTests {
         #expect(!labels.contains { $0.contains(RecordsFailure.signedOut.title) })
     }
 
-    @Test("строка над днями — кроме «Нужно войти», когда над историей заметка входа")
+    @Test("строка над днями — только о сбое (#817: без «Обновлено только что»), кроме «Нужно войти» под заметкой входа")
     func captionUnderTheNote() {
         let moment = Self.now
         #expect(!RecordsTab.showsCaption(.stale(.signedOut, updatedAt: moment), signInNote: true))
         #expect(RecordsTab.showsCaption(.stale(.signedOut, updatedAt: moment), signInNote: false))
         #expect(RecordsTab.showsCaption(.stale(.later(.noAnswer), updatedAt: moment), signInNote: true))
-        #expect(RecordsTab.showsCaption(.refreshing, signInNote: true))
-        #expect(RecordsTab.showsCaption(.updated(moment), signInNote: false))
+        #expect(!RecordsTab.showsCaption(.refreshing, signInNote: false))
+        #expect(!RecordsTab.showsCaption(.updated(moment), signInNote: false))
         #expect(!RecordsTab.showsCaption(nil, signInNote: false))
     }
 
@@ -160,14 +160,25 @@ struct RecordsScreenTests {
         let folder = try #require(screenshotsFolder)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let (harness, list) = try await harness()
-        for (name, signIn) in [("History", false), ("HistorySignedOut", true)] {
+        for (name, signIn) in [("History", false), ("HistoryFiltered", false), ("HistorySignedOut", true)] {
+            // #817: the month and an account chosen in the pills
+            if name == "HistoryFiltered" {
+                list.query.month = "2026-10"
+                list.query.accountId = list.accountChips.first?.id
+                await list.searchSettled()
+            } else {
+                list.resetQuery()
+                await list.searchSettled()
+            }
             // Without a session, as on the phone: the copy, the note and the line over the days as they are then
             if signIn {
                 try await signOut(harness, list)
             }
             for style in [UIUserInterfaceStyle.light, .dark] {
                 let theme = style == .dark ? "Dark" : ""
-                let view = RecordsView(list: list, openSettings: {}, signIn: signIn ? {} : nil)
+                let view = RecordsView(
+                    list: list, openSettings: {}, signIn: signIn ? {} : nil, openStatement: signIn ? nil : {}
+                )
                 try await shot(view, style: style, type: .large, height: 844, to: folder.appending(path: "\(name)\(theme).png"))
                 try await shot(view, style: style, type: .accessibility2, height: 1_900,
                                to: folder.appending(path: "\(name)\(theme)Large.png"))

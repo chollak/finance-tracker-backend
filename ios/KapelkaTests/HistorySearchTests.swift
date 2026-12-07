@@ -103,6 +103,50 @@ struct HistorySearchTests {
         #expect(list.categoryGroups.last?.categories.map(\.name) == ["Зарплата"])
     }
 
+    @Test("месяц (#817): только его записи, вместе с поиском, категорией и счётом; меню — месяцы с записями, новые сверху")
+    func filteredByMonth() async throws {
+        let harness = try OfflineHarness()
+        await harness.server.putAccount(Self.cash, name: "Наличные")
+        await harness.server.putCategory("cat-transport", name: "Транспорт")
+        try await harness.seeded(Self.records + [
+            CopyFixtures.record("taxi-sep", seq: 0, amountMinor: 2_000_000, categoryId: "cat-transport", description: "Такси", date: "2026-09-30", accountId: Self.cash),
+        ])
+        let list = harness.makeList()
+        await list.reload()
+        #expect(list.monthChips.map(\.name) == ["Октябрь 2026", "Сентябрь 2026"])
+
+        list.query.month = "2026-09"
+        await list.searchSettled()
+        #expect(list.chosenMonth == "Сентябрь 2026")
+        #expect(list.days.flatMap(\.rows).map(\.id) == ["taxi-sep"])
+
+        list.query.month = "2026-10"
+        list.query.text = "такси"
+        list.query.accountId = Self.cash
+        list.query.categoryId = "cat-transport"
+        await list.searchSettled()
+        #expect(list.chosenAccount == "Наличные")
+        #expect(list.days.flatMap(\.rows).map(\.id) == ["taxi-cash", "airport"])
+
+        list.query.categoryId = CopyFixtures.food
+        await list.searchSettled()
+        #expect(list.screen == .nothingFound(
+            "Ничего нет по запросу «такси», за октябрь 2026, в категории «Продукты», на счёте «Наличные». Попробуйте другое слово или снимите фильтр."
+        ))
+
+        list.resetQuery()
+        await list.searchSettled()
+        #expect(list.days.flatMap(\.rows).count == 6)
+    }
+
+    @Test("название месяца фильтра")
+    func monthTitle() {
+        #expect(RecordsFilters.monthTitle("2026-12") == "Декабрь 2026")
+        #expect(RecordsFilters.monthTitle("2026-13") == nil)
+        #expect(RecordsFilters.monthTitle("декабрь") == nil)
+        #expect(!RecordsQuery(month: "2026-12").isEmpty)
+    }
+
     @Test("ничего не нашлось — что искали и выход")
     func nothingFound() async throws {
         let (harness, list) = try await seededList()
