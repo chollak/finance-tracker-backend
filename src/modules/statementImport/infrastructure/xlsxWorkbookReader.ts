@@ -86,13 +86,14 @@ function readWorkbook(archive: ZipArchive, maxCells: number): Workbook {
 
   const relationships = relationshipsOf(archive, workbookPart);
   const sharedStringsPart = [...relationships.values()].find(rel => SHARED_STRINGS.test(rel.type))?.target ?? 'xl/sharedStrings.xml';
-  const sharedStrings = readSharedStrings(archive.text(sharedStringsPart) ?? '');
+  // One budget for the shared strings and every sheet's cells (#632)
+  const limits: SheetLimits = { cellsRead: { count: 0 }, maxCells };
+  const sharedStrings = readSharedStrings(archive.text(sharedStringsPart) ?? '', limits);
 
   const properties = elementsOf(workbookXml, 'workbookPr')[0] ?? {};
   const date1904 = properties.date1904 === '1' || properties.date1904 === 'true';
 
   // A sheet's rows are read only when asked, and a part several sheets point at is read once
-  const limits: SheetLimits = { cellsRead: { count: 0 }, maxCells };
   const rowsOfPart = new Map<string, () => SheetRow[]>();
   const rowsOf = (target: string) => {
     const known = rowsOfPart.get(target);

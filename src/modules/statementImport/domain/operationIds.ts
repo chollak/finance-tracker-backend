@@ -24,7 +24,7 @@ function rowKey(op: OperationWithoutId): string {
 
 /**
  * Stable ids for the operations of one file (#624). The bank's own id when the file has one (TBC's «ID транзакции»):
- * `tbc:<id>`, and `tbc:<id>:2` should the file hold it twice. Otherwise (Payme) `<source>:<hash>:<n>` — the hash of the row's own
+ * `tbc:<id>`, and `tbc:<id>:2` should the file hold it twice. Otherwise (Payme, a TBC row without it) `<source>:<hash>:<n>` — the hash of the row's own
  * cells, so a change to the parser keeps the ids — `n` counting equal rows in file order. The same file loaded again, or a longer one with the same rows, gives the same ids.
  */
 export function withExternalIds(operations: OperationWithoutId[]): StatementOperation[] {
