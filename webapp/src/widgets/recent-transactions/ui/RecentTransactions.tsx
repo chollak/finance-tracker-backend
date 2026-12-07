@@ -15,6 +15,8 @@ import {
 } from '@/entities/transaction';
 import { openRecordCategory, openRecordSheet, useRecordFlash } from '@/features/record-sheet';
 import { showUndoToast } from '@/shared/lib/undo';
+import { COMPOSER_FIELD_ID, useCaptureStore } from '@/features/quick-capture';
+import { FirstRecordExamples } from './FirstRecordExamples';
 
 /** The board shows the five newest records. */
 export const RECENT_LIMIT = 5;
@@ -111,6 +113,8 @@ export interface RecentRecordsViewProps {
   onRetry: () => void;
   /** A retry is under way: the button waits instead of firing twice. */
   retrying?: boolean;
+  /** An example of the empty Home picked (#816): its phrase into the composer. Without it the hint is a paragraph. */
+  onExample?: (phrase: string) => void;
 }
 
 /** The section as the board draws it, from records already read; `RecentTransactions` reads them. */
@@ -123,15 +127,14 @@ export function RecentRecordsView({
   flashId,
   onRetry,
   retrying = false,
+  onExample,
 }: RecentRecordsViewProps) {
   if (!records.data) {
     return <Shell>{records.isError ? <LoadFailed onRetry={onRetry} retrying={retrying} /> : <LoadingRows />}</Shell>;
   }
   if (records.data.length === 0) {
     return (
-      <Shell>
-        <Note>{FIRST_RECORD_HINT}</Note>
-      </Shell>
+      <Shell>{onExample ? <FirstRecordExamples onPick={onExample} /> : <Note>{FIRST_RECORD_HINT}</Note>}</Shell>
     );
   }
 
@@ -161,6 +164,7 @@ export function RecentTransactions() {
   const pending = usePendingRecords();
   const categories = useCategories();
   const flashId = useRecordFlash();
+  const setDraft = useCaptureStore((state) => state.setDraft);
   // The records written without a connection are among them at once, first on their day (FT-129)
   const listed = withPendingRecords(records.data, pending, RECENT_LIMIT);
   const waiting = new Set(pending.map((record) => record.id));
@@ -185,6 +189,10 @@ export function RecentTransactions() {
       flashId={flashId}
       onRetry={() => void records.refetch()}
       retrying={records.isError && records.isFetching}
+      onExample={(phrase) => {
+        setDraft(phrase);
+        document.getElementById(COMPOSER_FIELD_ID)?.focus();
+      }}
     />
   );
 }

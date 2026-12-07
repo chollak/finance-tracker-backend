@@ -4,6 +4,7 @@ import { ROUTES } from '@/shared/lib/constants/routes';
 import { monthBounds, monthTitle, parseLocalDate, toLocalDate } from '@/shared/lib/dates';
 import { SkeletonBlock } from '@/shared/ui/pastel';
 import { usePeriodTotals, type PeriodTotals } from '@/entities/transaction';
+import { useAccounts, visibleAccounts } from '@/entities/account';
 import { IN_UZS, useDisplayCurrency, type DisplayMoney } from '@/features/display-currency';
 import { missingRateNote, summaryTiles, tileValueClass, type SummaryTile } from '../lib/summaryTiles';
 
@@ -49,13 +50,18 @@ export interface SummaryTilesViewProps {
   year: number;
   /** 1–12. */
   month: number;
+  /**
+   * The balance card above already says the dollars are left out (#816): the tiles do not say it a second time. The
+   * card's line names «итоги», so it covers the month's sums too.
+   */
+  rateNoteAbove?: boolean;
   className?: string;
 }
 
 /** The tiles as the board draws them, from totals already read; `SummaryTiles` reads them. */
-export function SummaryTilesView({ totals, display = IN_UZS, year, month, className }: SummaryTilesViewProps) {
+export function SummaryTilesView({ totals, display = IN_UZS, year, month, rateNoteAbove = false, className }: SummaryTilesViewProps) {
   const [income, expense] = summaryTiles(totals.data, month, display);
-  const note = missingRateNote(totals.data);
+  const note = rateNoteAbove ? null : missingRateNote(totals.data);
   return (
     <section aria-label={monthTitle(year, month)} className={cn('grid grid-cols-2 gap-3', className)}>
       <Tile tile={income} isError={totals.isError} />
@@ -75,7 +81,18 @@ export function SummaryTiles({ className }: { className?: string }) {
   const { year, month } = parseLocalDate(today);
   const totals = usePeriodTotals(monthBounds(today));
   const { shown, rateMinor } = useDisplayCurrency();
+  const accounts = useAccounts();
+  // The card's rule (`balanceCardModel`): the note under a total of two accounts and more, in сум
+  const rateNoteAbove =
+    shown === 'UZS' && !!accounts.data?.missingRate && visibleAccounts(accounts.data.accounts).length > 1;
   return (
-    <SummaryTilesView totals={totals} display={{ currency: shown, rateMinor }} year={year} month={month} className={className} />
+    <SummaryTilesView
+      totals={totals}
+      display={{ currency: shown, rateMinor }}
+      year={year}
+      month={month}
+      rateNoteAbove={rateNoteAbove}
+      className={className}
+    />
   );
 }
