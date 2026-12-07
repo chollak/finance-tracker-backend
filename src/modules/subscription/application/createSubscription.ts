@@ -27,6 +27,12 @@ export class CreateSubscriptionUseCase {
   constructor(private subscriptionRepository: SubscriptionRepository) {}
 
   async execute(input: CreateSubscriptionInput): Promise<Subscription> {
+    // Telegram sends a payment again when the bot stopped mid-way (#319): the same charge gives the same subscription
+    if (input.telegramPaymentChargeId) {
+      const paid = await this.subscriptionRepository.findByTelegramPaymentChargeId(input.telegramPaymentChargeId);
+      if (paid) return paid;
+    }
+
     // Check if user already has an active subscription
     const existingActive = await this.subscriptionRepository.findActiveByUserId(input.userId);
 

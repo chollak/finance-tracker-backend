@@ -50,23 +50,12 @@ export async function checkTelegramLimit(
       .execute({ userId, limitType });
 
     if (!result.allowed) {
-      // Send paywall message
-      await ctx.reply(
-        `⚠️ ${result.message}\n\n` +
-          `Используйте /premium для оплаты (${SUBSCRIPTION_PRICE_STARS} Stars).`,
-        {
-          reply_markup: {
-            inline_keyboard: [
-              [
-                {
-                  text: `⭐ Купить Premium (${SUBSCRIPTION_PRICE_STARS} Stars)`,
-                  callback_data: 'buy_premium',
-                },
-              ],
-            ],
-          },
-        }
-      );
+      // Paywall: plain text, no emoji (#319, «Пастель»)
+      await ctx.reply(`${result.message}\n\nPremium — ${SUBSCRIPTION_PRICE_STARS} Stars в месяц, подробнее — /premium.`, {
+        reply_markup: {
+          inline_keyboard: [[{ text: `Купить Premium · ${SUBSCRIPTION_PRICE_STARS} Stars`, callback_data: 'buy_premium' }]],
+        },
+      });
       return false; // Don't proceed with action
     }
 

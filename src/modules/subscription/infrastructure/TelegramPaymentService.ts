@@ -34,17 +34,14 @@ export class TelegramPaymentService {
     };
 
     await this.telegram.sendInvoice(chatId, {
-      title: '⭐ Kapelka Premium',
-      description: `Безлимитный доступ на ${MONTHLY_DURATION_DAYS} дней:\n` +
-        '✅ Безлимит транзакций\n' +
-        '✅ Безлимит голосовых\n' +
-        '✅ Полная аналитика',
+      title: 'Kapelka Premium',
+      description: `Записи и голосовые без лимита на ${MONTHLY_DURATION_DAYS} дней.`,
       payload: JSON.stringify(payload),
       provider_token: '', // CRITICAL: Empty string for Telegram Stars
       currency: 'XTR', // Telegram Stars currency
       prices: [
         {
-          label: 'Premium подписка (30 дней)',
+          label: `Premium на ${MONTHLY_DURATION_DAYS} дней`,
           amount: SUBSCRIPTION_PRICE_STARS,
         },
       ],

@@ -8,6 +8,7 @@ import { message } from 'telegraf/filters';
 import { SubscriptionModule } from '../../../../modules/subscription/subscriptionModule';
 import { TelegramPaymentService } from '../../../../modules/subscription/infrastructure/TelegramPaymentService';
 import { SUBSCRIPTION_PRICE_STARS } from '../../../../modules/subscription/domain/subscription';
+import type { SubscriptionStatus } from '../../../../modules/subscription/application/getSubscription';
 import { BotContext } from '../types';
 import { commandTrigger } from '../utils/command';
 import { createLogger, LogCategory } from '../../../../shared/infrastructure/logging';
@@ -29,12 +30,32 @@ async function getUserId(ctx: BotContext): Promise<string> {
   return user.id;
 }
 
+/** /premium and an old buy button while limits are off (Д3): nothing to buy (#319). */
+export const EVERYTHING_FREE = 'Сейчас всё бесплатно — лимитов нет.';
+
+/** Errors reach the admin alert (#702), so the person is told it will be sorted out, not sent to a support that is not there. */
+const ACTIVATION_FAILED = 'Платёж получен, но Premium не включился. Мы видим ошибку и включим его вручную.';
+
+const BUY_BUTTON = { text: `Купить Premium · ${SUBSCRIPTION_PRICE_STARS} Stars`, callback_data: 'buy_premium' };
+
+/** The Premium a person has: its kind and the days left; no emoji, no Markdown («Пастель»). */
+function premiumStatusText(status: SubscriptionStatus): string {
+  const lines = ['У вас Premium.'];
+  const source = status.subscription?.source;
+  if (source === 'lifetime') lines.push('Навсегда.');
+  if (source === 'gift') lines.push('Подарок.');
+  if (source === 'trial') lines.push('Пробный период.');
+  const daysLeft = source === 'trial' ? status.trialDaysLeft : status.subscriptionDaysLeft;
+  if (source !== 'lifetime' && daysLeft !== null) lines.push(`Осталось дней: ${daysLeft}.`);
+  return lines.join('\n');
+}
+
 export function registerPaymentHandlers(
   bot: Telegraf<BotContext>,
   subscriptionModule: SubscriptionModule,
   paymentService: TelegramPaymentService
 ): void {
-  // Command to show subscription info and buy button
+  // Command to show subscription info and buy button. While limits are off (Д3) everything is free, so nothing is sold (#319)
   bot.command(commandTrigger('premium'), async (ctx) => {
     try {
       const userId = await getUserId(ctx);
@@ -43,58 +64,24 @@ export function registerPaymentHandlers(
         .execute(userId);
 
       if (status.isPremium) {
-        let message = '⭐ *У вас Premium подписка!*\n\n';
-
-        if (status.subscription?.source === 'lifetime') {
-          message += '🎁 Тип: Пожизненный доступ\n';
-        } else if (status.subscription?.source === 'gift') {
-          message += '🎁 Тип: Подарок\n';
-          if (status.subscriptionDaysLeft !== null) {
-            message += `⏳ Осталось: ${status.subscriptionDaysLeft} дней\n`;
-          }
-        } else if (status.subscription?.source === 'trial') {
-          message += '🆓 Тип: Пробный период\n';
-          if (status.trialDaysLeft !== null) {
-            message += `⏳ Осталось: ${status.trialDaysLeft} дней\n`;
-          }
-        } else {
-          if (status.subscriptionDaysLeft !== null) {
-            message += `⏳ Осталось: ${status.subscriptionDaysLeft} дней\n`;
-          }
-        }
-
-        message += '\n✅ Все функции разблокированы!';
-
-        await ctx.reply(message, { parse_mode: 'Markdown' });
-      } else {
-        const limits = status.limits;
-
-        let message = '📊 *Ваш текущий план: Free*\n\n';
-        message += '*Использование в этом месяце:*\n';
-        // A null limit means limits are switched off (FT-091): show usage without a ceiling.
-        const usage = (used: number, limit: number | null) => (limit === null ? `${used} · без лимита` : `${used}/${limit}`);
-        message += `📝 Транзакции: ${usage(limits.transactions.used, limits.transactions.limit)}\n`;
-        message += `🎤 Голосовые: ${usage(limits.voiceInputs.used, limits.voiceInputs.limit)}\n`;
-        message += `\n⭐ *Premium (${SUBSCRIPTION_PRICE_STARS} Stars/мес):*\n`;
-        message += '✅ Безлимитные транзакции\n';
-        message += '✅ Безлимитные голосовые\n';
-        message += '✅ Полная аналитика\n';
-        message += '\nНажмите кнопку ниже для оплаты:';
-
-        await ctx.reply(message, {
-          parse_mode: 'Markdown',
-          reply_markup: {
-            inline_keyboard: [
-              [
-                {
-                  text: `⭐ Купить Premium (${SUBSCRIPTION_PRICE_STARS} Stars)`,
-                  callback_data: 'buy_premium',
-                },
-              ],
-            ],
-          },
-        });
+        await ctx.reply(premiumStatusText(status));
+        return;
       }
+
+      if (!subscriptionModule.freeLimitsEnabled) {
+        await ctx.reply(EVERYTHING_FREE);
+        return;
+      }
+
+      const { transactions, voiceInputs } = status.limits;
+      const usage = (used: number, limit: number | null) => (limit === null ? `${used}` : `${used} из ${limit}`);
+      await ctx.reply(
+        'Ваш текущий план: Free\n' +
+          `За этот месяц записей ${usage(transactions.used, transactions.limit)}, ` +
+          `голосовых ${usage(voiceInputs.used, voiceInputs.limit)}.\n\n` +
+          `Premium — ${SUBSCRIPTION_PRICE_STARS} Stars в месяц: записи и голосовые без лимита.`,
+        { reply_markup: { inline_keyboard: [[BUY_BUTTON]] } }
+      );
     } catch (error) {
       logger.error('/premium command error', error as Error);
       await ctx.reply('Произошла ошибка. Попробуйте позже.');
@@ -106,6 +93,12 @@ export function registerPaymentHandlers(
     // Telegram refuses the answer to a press it no longer waits on — the press came behind a slow update («query is
     // too old»). The spinner is gone by then; the refusal must not stop the invoice (#386), as with the record buttons
     await ctx.answerCbQuery().catch(() => undefined);
+
+    // An old «Купить Premium» under a message sent while limits were on: no invoice for what is free now (#319)
+    if (!subscriptionModule.freeLimitsEnabled) {
+      await ctx.reply(EVERYTHING_FREE);
+      return;
+    }
 
     const chatId = ctx.chat!.id;
 
@@ -119,7 +112,7 @@ export function registerPaymentHandlers(
       });
     } catch (error) {
       logger.error('Error sending invoice', error as Error);
-      await ctx.reply('Не удалось создать счет. Попробуйте позже.');
+      await ctx.reply('Не удалось создать счёт. Попробуйте позже.');
     }
   });
 
@@ -157,7 +150,7 @@ export function registerPaymentHandlers(
 
       if (!payload) {
         logger.error('Failed to parse successful_payment payload');
-        await ctx.reply('Платеж получен, но произошла ошибка активации. Обратитесь в поддержку.');
+        await ctx.reply(ACTIVATION_FAILED);
         return;
       }
 
@@ -182,21 +175,10 @@ export function registerPaymentHandlers(
 
       logger.info('Subscription created', { userId, subscriptionId: subscription.id });
 
-      await ctx.reply(
-        '🎉 *Спасибо за покупку Premium!*\n\n' +
-          'Теперь вам доступны:\n' +
-          '✅ Безлимитные транзакции\n' +
-          '✅ Безлимитные голосовые\n' +
-          '✅ Полная аналитика\n\n' +
-          'Приятного использования! 🚀',
-        { parse_mode: 'Markdown' }
-      );
+      await ctx.reply('Спасибо за покупку Premium. Записи и голосовые — без лимита.');
     } catch (error) {
       logger.error('Error processing successful payment', error as Error);
-      await ctx.reply(
-        'Платеж получен, но произошла ошибка активации подписки. ' +
-          'Пожалуйста, обратитесь в поддержку с ID платежа.'
-      );
+      await ctx.reply(ACTIVATION_FAILED);
     }
   });
 

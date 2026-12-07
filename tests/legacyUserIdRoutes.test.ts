@@ -38,6 +38,7 @@ class NoSubscriptions implements SubscriptionRepository {
   async findById(): Promise<null> { return null; }
   async findByUserId(): Promise<null> { return null; }
   async findActiveByUserId(userId: string): Promise<null> { this.activeAskedFor.push(userId); return null; }
+  async findByTelegramPaymentChargeId(): Promise<null> { return null; }
   async create(dto: CreateSubscriptionDTO): Promise<Subscription> {
     this.created.push(dto);
     const now = new Date();
