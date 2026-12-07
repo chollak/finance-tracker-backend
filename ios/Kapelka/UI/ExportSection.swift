@@ -42,7 +42,7 @@ struct ExportSection: View {
         guard let export else { return }
         downloading = true
         Task {
-            do {
+            do throws(ExportFailure) {
                 let file = try await export.download()
                 SystemShare.present(file)
             } catch {
