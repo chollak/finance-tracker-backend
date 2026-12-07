@@ -1,7 +1,7 @@
 import { StatementDirection, StatementOperationKind } from './statementOperation';
 import {
   cardLast4Of, cellAt, cellText, cleanText, findColumn, normalizeText, occurredAtFromUtc, parseAmount, parseLocalDateTime,
-  ParsedAmount, roundMajor, statusOf, toMinorUnits,
+  ParsedAmount, rawKeyOf, roundMajor, statusOf, toMinorUnits,
 } from './statementCells';
 import { kindOfWords } from './operationKind';
 import { collectOutcomes, findHeaderRow, isBlankRow, RowOutcome, SheetParse } from './sheetRows';
@@ -104,6 +104,16 @@ function stateOf(cells: CellValue[], columns: Columns): Pick<OperationWithoutId,
   return { pending: status === 'pending', status, statusLabel };
 }
 
+/**
+ * The cells a row without «ID транзакции» is known by (#632): what TBC wrote, not what the parser reads into it (as
+ * Payme's); not the state or «Фактическая сумма», which a pending row gets once posted — unless it is the only sum.
+ */
+function rawKey(cells: CellValue[], columns: Columns, cardLast4: string | null): string {
+  const { date, side, transactionType, amount, actual, company, recipient, sender, card } = columns;
+  const sum = amount >= 0 ? amount : actual;
+  return JSON.stringify([cardLast4, rawKeyOf(cells, [date, side, transactionType, sum, company, recipient, sender, card])]);
+}
+
 function parseRow(row: SheetRow, columns: Columns, date1904: boolean, cardLast4: string | null): RowOutcome {
   const { cells } = row;
   if (!isOperationRow(cells, columns)) return 'skip';
@@ -123,7 +133,7 @@ function parseRow(row: SheetRow, columns: Columns, date1904: boolean, cardLast4:
   const bankId = cellText(cellAt(cells, columns.bankId));
   const operation: OperationWithoutId = {
     source: 'tbc',
-    ...(bankId && { bankId }),
+    ...(bankId ? { bankId } : { rawKey: rawKey(cells, columns, cardLast4) }),
     cardLast4: cardLast4Of(cellAt(cells, columns.card)) ?? cardLast4,
     occurredAt: occurredAtFromUtc(time),
     amountMinor: toMinorUnits(sums),

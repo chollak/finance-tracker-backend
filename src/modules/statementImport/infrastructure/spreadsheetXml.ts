@@ -136,9 +136,17 @@ function textOf(fragment: string): string {
   return decodeXmlText(elementsNamed(withoutElements(fragment, 'rPh'), 't').map(t => t.inner ?? '').join(''));
 }
 
-/** `xl/sharedStrings.xml`: the strings cells of type `s` point to by index; an empty `<si/>` keeps its place. */
-export function readSharedStrings(xml: string): string[] {
-  return elementsNamed(xml, 'si').map(si => (si.inner === null ? '' : textOf(si.inner)));
+/**
+ * `xl/sharedStrings.xml`: the strings cells of type `s` point to by index; an empty `<si/>` keeps its place. Each string
+ * counts as a cell of the file's budget as it is read (#632): fifty kilobytes of `<si/>` are refused, not held.
+ */
+export function readSharedStrings(xml: string, limits?: SheetLimits): string[] {
+  const strings: string[] = [];
+  for (const si of eachElement(xml, 'si')) {
+    if (limits) countCells(limits, 1);
+    strings.push(si.inner === null ? '' : textOf(si.inner));
+  }
+  return strings;
 }
 
 /** `B12` → 1: the column of a cell reference, from 0; null for no reference. Past XFD — ColumnOutOfRangeError. */
@@ -173,12 +181,15 @@ function cellValue(type: string | undefined, inner: string, sharedStrings: strin
   }
 }
 
-function cellsOf(rowInner: string, sharedStrings: string[]): CellValue[] {
+/** A row's cells, each counted as it is read (#632): a row of a million `<c/>` stops at the budget, not after. */
+function cellsOf(rowInner: string, sharedStrings: string[], limits: SheetLimits): CellValue[] {
   const cells: CellValue[] = [];
-  for (const cell of elementsNamed(rowInner, 'c')) {
+  for (const cell of eachElement(rowInner, 'c')) {
     const attributes = attributesOf(cell.attributes);
     const index = attributes.r === undefined ? cells.length : columnIndex(attributes.r) ?? cells.length;
     if (index > MAX_COLUMN_INDEX) throw new ColumnOutOfRangeError();
+    // The empty cells before it are held too: they count
+    countCells(limits, Math.max(index + 1 - cells.length, 1));
     while (cells.length < index) cells.push(null);
     cells[index] = cell.inner === null ? null : cellValue(attributes.t, cell.inner, sharedStrings);
   }
@@ -200,15 +211,20 @@ export class TooManyCellsError extends Error {
   }
 }
 
+function countCells(limits: SheetLimits, count: number): void {
+  limits.cellsRead.count += count;
+  if (limits.cellsRead.count > limits.maxCells) throw new TooManyCellsError();
+}
+
 /** A worksheet's rows that have cells, numbered as Excel shows them. */
 export function readSheetRows(xml: string, sharedStrings: string[], limits: SheetLimits): SheetRow[] {
   const rows: SheetRow[] = [];
   for (const row of eachElement(xml, 'row')) {
     const declared = Number(attributesOf(row.attributes).r);
     const number = Number.isInteger(declared) && declared > 0 ? declared : (rows[rows.length - 1]?.number ?? 0) + 1;
-    const cells = row.inner === null ? [] : cellsOf(row.inner, sharedStrings);
-    limits.cellsRead.count += Math.max(cells.length, 1);
-    if (limits.cellsRead.count > limits.maxCells) throw new TooManyCellsError();
+    const cells = row.inner === null ? [] : cellsOf(row.inner, sharedStrings, limits);
+    // A row without cells is still a row read
+    if (cells.length === 0) countCells(limits, 1);
     if (cells.some(cell => cell !== null)) rows.push({ number, cells });
   }
   return rows;
