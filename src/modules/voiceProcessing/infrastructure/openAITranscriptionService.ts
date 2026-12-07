@@ -21,6 +21,14 @@ import { AiAnswerMoney, aiAnswerMoney, aiAnswerType } from '../domain/aiAnswer';
 
 const logger = createLogger(LogCategory.OPENAI);
 
+/**
+ * The reasoning effort of a chat request (#694): the configured one, except for the gpt-4 and gpt-3.5 lines, which
+ * answer 400 to the parameter — so a rollback to gpt-4.1-mini by `OPENAI_MODEL` alone keeps working.
+ */
+function reasoningOf(model: string): Pick<OpenAI.Chat.ChatCompletionCreateParamsNonStreaming, 'reasoning_effort'> {
+  return /^gpt-(3|4)/.test(model) ? {} : { reasoning_effort: AppConfig.OPENAI_REASONING_EFFORT };
+}
+
 /** The amount and currency of an item (#506); one to check is logged by its kind only, never its value (#269). */
 function moneyOf(item: { amount?: unknown; currency?: unknown }): AiAnswerMoney {
   const money = aiAnswerMoney(item.amount, item.currency);
@@ -90,7 +98,8 @@ export class OpenAITranscriptionService implements TranscriptionService {
 
   /** A chat completion, counted (#703): calls, failures, time and tokens — never the messages or the answer. */
   private async chat(body: OpenAI.Chat.ChatCompletionCreateParamsNonStreaming): Promise<OpenAI.Chat.ChatCompletion> {
-    const response = await timed('openai.chat', () => this.openai.chat.completions.create(body));
+    const request = { ...reasoningOf(body.model), ...body };
+    const response = await timed('openai.chat', () => this.openai.chat.completions.create(request));
     getMetrics().count('openai.chat.tokens', response.usage?.total_tokens ?? 0);
     return response;
   }

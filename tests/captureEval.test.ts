@@ -3,7 +3,7 @@ import { main } from '../scripts/capture-eval';
 import { differences } from '../scripts/capture-eval/compare';
 import { CaptureStand } from '../scripts/capture-eval/captureStand';
 import { CaptureOutcome, CaptureRecord, loadPhraseSet } from '../scripts/capture-eval/phraseSet';
-import { probeFetch } from '../scripts/capture-eval/probeFetch';
+import { describeRequestStats, emptyRequestStats, probeFetch } from '../scripts/capture-eval/probeFetch';
 import { ParserOfRun } from '../scripts/capture-eval/runEval';
 import { TranscriptionService } from '../src/modules/voiceProcessing/domain/transcriptionService';
 
@@ -167,6 +167,28 @@ describe('the request of a trial (#307)', () => {
     expect(sent.response_format.json_schema.schema.properties.items.items.required).toEqual(
       expect.arrayContaining(['amount', 'currency', 'category', 'type', 'semanticType', 'needsReview', 'date'])
     );
+  });
+
+  it('counts the time and tokens of answered requests only (#694)', async () => {
+    const stats = emptyRequestStats();
+    const answered = () => new Response(
+      JSON.stringify({
+        choices: [{ message: { content: '{}' } }],
+        usage: { prompt_tokens: 1000, completion_tokens: 80, completion_tokens_details: { reasoning_tokens: 20 } },
+      }),
+      { status: 200, headers: { 'content-type': 'application/json' } }
+    );
+    const ok = probeFetch({}, (async () => answered()) as never, stats);
+    const refused = probeFetch({}, (async () => new Response('{}', { status: 429 })) as never, stats);
+
+    await ok.fetch('https://api.openai.com/v1/chat/completions', { method: 'POST', body: appRequest });
+    await ok.fetch('https://api.openai.com/v1/chat/completions', { method: 'POST', body: appRequest });
+    await refused.fetch('https://api.openai.com/v1/chat/completions', { method: 'POST', body: appRequest });
+
+    expect(stats).toMatchObject({ promptTokens: 2000, completionTokens: 160, reasoningTokens: 40 });
+    expect(stats.durationsMs).toHaveLength(2);
+    expect(describeRequestStats(stats)).toMatch(/на запрос: вход 1000, выход 80 \(рассуждение 20\) токенов; запросов 2$/);
+    expect(describeRequestStats(emptyRequestStats())).toBeUndefined();
   });
 
   it('keeps why the model did not answer', async () => {

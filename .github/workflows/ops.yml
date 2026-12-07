@@ -29,7 +29,7 @@ on:
           - web-app-url
           - bootstrap
       key:
-        description: "env-set: ключ (ENABLE_TELEGRAM_POLLING, OPENAI_MODEL, WHISPER_MODEL, LOG_LEVEL, …)"
+        description: "env-set: ключ (ENABLE_TELEGRAM_POLLING, OPENAI_MODEL, WHISPER_MODEL, OPENAI_REASONING_EFFORT, LOG_LEVEL, …)"
         required: false
         default: ""
       value:

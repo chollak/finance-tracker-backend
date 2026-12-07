@@ -429,7 +429,9 @@ SELECT * FROM transaction LIMIT 10;
 | `ADMIN_TELEGRAM_IDS` | - | Админы `requireAdmin` (выдача подписки `POST /api/subscription/grant`): целые Telegram id через запятую, по правилу `ALLOWED_TELEGRAM_IDS` — ведущие нули тот же id. Пусто — админов нет; запись не из цифр — ошибка запуска всегда (#255) |
 | `TG_BOT_USERNAME` | - | @username бота без `@` для ссылки входа в браузере `t.me/<bot>?start=login_…` (FT-128). Пусто — спрашивается у Telegram (`getMe`) |
 | `WEB_APP_URL` | `http://localhost:3000` | Public URL (перезаписывается `npm run dev:miniapp`; у живого экземпляра — адрес tailnet, [live-instance.md](live-instance.md)) |
-| `OPENAI_MODEL` | `gpt-4.1-mini` | Модель разбора текста (`gpt-4-turbo` OpenAI снял) |
+| `OPENAI_MODEL` | `gpt-6-luna` | Модель разбора текста (`gpt-4.1-mini` OpenAI выключает 14.01.2027, #694) |
+| `OPENAI_REASONING_EFFORT` | `none` | Сколько модель разбора рассуждает (`none` … `max`) |
+| `WHISPER_MODEL` | `gpt-transcribe` | Распознавание голоса (`whisper-1` выключают 26.02.2027) |
 | `OPENAI_ORG_ID` | - | Приложение её не читает (с FT-174), но SDK `openai` сам подхватывает её из окружения, если она задана, — с неверным значением запросы, и расшифровка голоса тоже, падают `401`. На живом экземпляре не задавать |
 | `OPENAI_TIMEOUT_MS` | `20000` | Сколько ждать ответа OpenAI на разбор текста и расшифровку голоса (FT-145). Без него SDK ждёт 10 минут |
 | `OPENAI_MAX_RETRIES` | `1` | Сколько раз повторить разбор текста после таймаута или сбоя, 0–5 (FT-145). Голос не повторяется |

@@ -139,6 +139,8 @@ ${categoryPrompt}
 
 ${categoryPrompt}`,
 
+    // Not sums in digits (#694): gpt-transcribe kept writing «шестьдесят тысяч» with them, and whisper-1 then heard
+    // «один миллион двести тысяч» as 12000000. A sum in words goes to the parsing model, which reads it right
     TRANSCRIPTION_PROMPT: 'финансовые транзакции, покупки, расходы, доходы, долги, одолжил, занял'
   },
 } as const;

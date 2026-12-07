@@ -10,7 +10,7 @@ Finance Tracker Backend — это backend система для управле�
 
 - **Backend**: Node.js, TypeScript, Express
 - **Database**: SQLite (TypeORM), схема — миграциями; путь Supabase убран в FT-090
-- **AI**: OpenAI (Whisper `whisper-1` для транскрипции, `gpt-4.1-mini` для парсинга; модели — `WHISPER_MODEL` и `OPENAI_MODEL`)
+- **AI**: OpenAI (`gpt-transcribe` для транскрипции, `gpt-6-luna` для парсинга; модели — `WHISPER_MODEL` и `OPENAI_MODEL`)
 - **Bot**: Telegraf (Telegram Bot Framework)
 - **Frontend**: React + Vite
 - **Development**: ts-node-dev, Jest
