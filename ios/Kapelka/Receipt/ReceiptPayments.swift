@@ -26,6 +26,8 @@ enum ReceiptPayments {
 
     private static let zeroReasons: Set<String> = [
         WalletAmount.Problem.zero.reason(wallet: ""), WalletAmount.Problem.missing.reason(wallet: ""),
+        // The words of a payment kept on the phone before #734
+        "Wallet передал сумму 0 — запишите в Mini App", "Wallet не передал сумму — запишите в Mini App",
     ]
 
     /// - Parameters:

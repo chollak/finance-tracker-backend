@@ -117,20 +117,66 @@ final class PaymentRecorderTests {
         try await recorder.record(PaymentInput(amount: "10,00 €", merchant: "Shop", card: "Visa"))
 
         #expect(await notices.texts == [
-            "Не записал: Shop · 10,00 €\nВалюта EUR — Kapelka пишет только сумы и доллары, запишите в Mini App",
+            "Не записал: Shop · 10,00 €\nВалюта EUR — Kapelka пишет только сумы и доллары, запишите оплату вручную",
         ])
         #expect(await notices.places == [.capture])
         #expect(await harness.transport.requests.isEmpty)
     }
 
-    @Test("Wallet не дал ни магазина, ни суммы — уведомление всё равно говорит, что это за оплата")
+    @Test("«Проезд без суммы» выключен, Wallet не дал ни магазина, ни суммы — уведомление говорит, что это за оплата")
     func nothingFromWallet() async throws {
         let harness = try QueueHarness()
         let (recorder, _) = try makeRecorder(harness)
+        try #require(UserDefaults(suiteName: suite)).set(0, forKey: CardAccountStore.transitFareKey)
 
         try await recorder.record(PaymentInput())
 
-        #expect(await notices.texts == ["Не записал: Оплата Apple Pay\nWallet не передал сумму — запишите в Mini App"])
+        #expect(await notices.texts == ["Не записал: Оплата Apple Pay\nWallet не передал сумму — запишите оплату вручную"])
+        #expect(await harness.transport.requests.isEmpty)
+    }
+
+    /// 2026-12-07: метро и автобус по Apple Pay (TBC, «Avtomatlashtirilgan T», 2 500 сум) — автоматизация «Транзакция»
+    /// бежит до того, как банк знает сумму: Wallet даёт 0 и пустой магазин. Такая поездка не теряется (#734).
+    @Test("проезд: Wallet дал 0 без магазина — запись «Проезд» с суммой из настроек, сервер ставит «Проверить»")
+    func transitTap() async throws {
+        let harness = try QueueHarness(transport: FakeTransport([
+            .http(200, body: ServerReply.saved(status: "needs_review", title: "Нужно проверить", summary: "Проезд · 2 500 сум · Транспорт")),
+        ]))
+        let (recorder, _) = try makeRecorder(harness)
+
+        try await recorder.record(PaymentInput(amountNumber: 0, card: "TBC Uzbekistan"))
+
+        let requests = await harness.transport.requests
+        #expect(requests.map { $0.url?.path() } == ["/api/quick-capture/payment"])
+        let body = try #require(requests.first?.httpBody.flatMap { try JSONSerialization.jsonObject(with: $0) as? [String: Any] })
+        #expect(body["amount"] as? String == "2500.00")
+        #expect(body["currency"] as? String == "UZS")
+        #expect(body["merchant"] as? String == "Проезд")
+        #expect(body["needsReview"] as? Bool == true)
+        #expect(try harness.store.load().captures.map(\.state) == [.sent])
+    }
+
+    @Test("проезд: сумма из настроек; оплата с магазином или в долларах без суммы остаётся на телефоне")
+    func transitFareOnlyForTransit() throws {
+        let fare = 3_000_00
+        let tap = Payment.from(PaymentInput(amountNumber: 0, transitFareMinor: fare))
+        #expect(tap.problem == nil)
+        #expect(tap.payment.amount == "3000.00")
+        #expect(tap.payment.amountGuessed == true)
+        #expect(tap.payment.line == "Проезд · 3\u{00A0}000,00\u{00A0}UZS")
+        // With Wallet's code too, and with the old text field «0,00 UZS»
+        #expect(Payment.from(PaymentInput(amountNumber: 0, amountCurrency: "UZS", transitFareMinor: fare)).payment.amount == "3000.00")
+        #expect(Payment.from(PaymentInput(amount: "0,00\u{00A0}UZS", transitFareMinor: fare)).payment.amount == "3000.00")
+
+        let shop = Payment.from(PaymentInput(amountNumber: 0, amountCurrency: "UZS", merchant: "KORZINKA 24", transitFareMinor: fare))
+        #expect(shop.problem == "Wallet передал сумму 0 — запишите оплату вручную")
+        let dollars = Payment.from(PaymentInput(amountNumber: 0, currency: .usd, transitFareMinor: fare))
+        #expect(dollars.problem != nil)
+        let euro = Payment.from(PaymentInput(amountNumber: 0, amountCurrency: "EUR", transitFareMinor: fare))
+        #expect(euro.problem != nil)
+        let usual = Payment.from(PaymentInput(amountNumber: 28_000, amountCurrency: "UZS", merchant: "Shop", transitFareMinor: fare))
+        #expect(usual.payment.amount == "28000.00")
+        #expect(usual.payment.amountGuessed == nil)
     }
 
     @Test("сервер отказал (400) — команда молчит: «Не записал: …» даёт проход (FT-253)")

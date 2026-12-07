@@ -184,6 +184,19 @@ describe('reviewStatement (#625)', () => {
         expect(review.new).toHaveLength(1);
       });
 
+      it('a transit tap written as «Проезд» with the fare of the phone (#734) is the bank\'s ride, not a new one', () => {
+        // Wallet gave no amount at the turnstile: the phone wrote 2 500 сум «Проезд» for review; TBC posts the ride
+        // after midnight under the operator's name
+        const posting = op({ occurredAt: '2026-11-22T00:16:00+05:00', amountMinor: 250000, merchant: 'OOO AVTOMATLASHTIRILGAN T' });
+        const tap = record('r-tap', {
+          amountMinor: 250000, amount: 2500, merchant: 'Проезд', category: 'Транспорт', needsReview: true,
+          date: '2026-11-21', createdAt: at('2026-11-21T08:38:00+05:00'),
+        });
+        const review = reviewStatement({ operations: [posting], cards: CARDS }, data({ records: [tap] }));
+        expect(review.already.map(item => item.match.id)).toEqual(['r-tap']);
+        expect(review.new).toEqual([]);
+      });
+
       it('a record of the same day goes to its own row first: the posting of an earlier purchase does not take it', () => {
         // Payme shows the ride of 08:32 on the 22nd at once, and the posting of a ride of the 21st after midnight
         const ride = op({ occurredAt: '2026-11-22T08:32:00+05:00', amountMinor: 250000, merchant: 'METRO' });

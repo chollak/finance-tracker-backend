@@ -64,6 +64,11 @@ final class CardAccountStore: @unchecked Sendable {
     static let accountLimit = 100
 
     private static let key = "cardAccounts"
+    /// «Проезд без суммы» (#734): the fare in whole сум a transit tap without an amount is written with; 0 — not
+    /// written, it stays on the phone. The settings write it through `@AppStorage` under the same key.
+    static let transitFareKey = "transitFareSum"
+    /// Tashkent's metro and bus by card, 2026-12 (TBC: «2,500.00 UZS», «Avtomatlashtirilgan T»).
+    static let defaultTransitFareSum = 2_500
     /// When the settings last read the accounts from the server (#433).
     private static let serverReadKey = "cardAccounts.serverReadAt"
 
@@ -73,6 +78,12 @@ final class CardAccountStore: @unchecked Sendable {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+    }
+
+    /// The fare of «Проезд без суммы» in hundredths of a сум; `nil` — turned off.
+    var transitFareMinor: Int? {
+        let sum = defaults.object(forKey: Self.transitFareKey) as? Int ?? Self.defaultTransitFareSum
+        return sum > 0 ? sum * 100 : nil
     }
 
     /// In the order the cards first paid.
