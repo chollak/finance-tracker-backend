@@ -62,6 +62,8 @@ export function createModules() {
   const debtModule = DebtModule.create(transactionModule);
 
   const openAIService = new OpenAITranscriptionService(AppConfig.OPENAI_API_KEY);
+  // «Спросить Kapelka» (roadmap №9): the AI answers a question from the facts the server counts
+  transactionModule.setQuestionAnswerer(openAIService);
   // Learned patterns: a category they give is not the AI's guess (FT-138)
   const voiceModule = new VoiceProcessingModule(
     openAIService, transactionModule, debtModule, categoryModule.getCatalog(), transactionLearning, categoryModule.getMerchantRules()
