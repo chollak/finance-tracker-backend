@@ -141,6 +141,9 @@ struct HomeScreen: View {
                 if !summary.soon.isEmpty {
                     HomeSoonCard(soon: summary.soon)
                 }
+                if let recap = summary.recap {
+                    HomeRecapCard(recap: recap, open: openAnalytics.map { open in { open(.expense) } })
+                }
                 if let forecast = summary.forecast {
                     HomeForecastCard(forecast: forecast)
                 }
@@ -345,5 +348,42 @@ struct HomeForecastCard: View {
         .padding(16)
         .background(PastelColor.card.color, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// «Итоги ноября» (roadmap №5): the month before in three lines — spent, against the one before, the top categories.
+struct HomeRecapCard: View {
+    let recap: MonthRecap
+    var open: (() -> Void)?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(recap.title)
+                .font(.headline.weight(.bold))
+                .foregroundStyle(PastelColor.pastelInk.color)
+                .accessibilityAddTraits(.isHeader)
+            Text(recap.spent)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(PastelColor.pastelInk.color)
+            ForEach(recap.top, id: \.self) { line in
+                Text(line)
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(PastelColor.pastelInk.color)
+                    .monospacedDigit()
+            }
+            if let open {
+                Button("Открыть аналитику", action: open)
+                    .font(.footnote.weight(.bold))
+                    .foregroundStyle(PastelColor.pastelInk.color)
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 44)
+                    .background(PastelColor.card.color.opacity(0.6), in: Capsule())
+                    .buttonStyle(.plain)
+                    .padding(.top, 4)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .background(PastelColor.pastel("sky").color, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
     }
 }

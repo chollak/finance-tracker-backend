@@ -175,7 +175,7 @@ final class HomeModel {
     /// The reminders planned again only when the plan changed.
     private func remind(_ payments: [RegularPayment], now: Date) async {
         guard let reminders else { return }
-        let plan = RegularReminder.plan(payments, now: now)
+        let plan = RegularReminder.plan(payments, now: now) + [RegularReminder.recap(now: now)].compactMap { $0 }
         guard plan != reminded else { return }
         reminded = plan
         await reminders.replace(with: plan)

@@ -127,6 +127,8 @@ struct HomeSummary: Equatable, Sendable {
     var planSuggestionMinor: Int? = nil
     /// The balance at the month's end (roadmap №8); `nil` in the first days of the month.
     var forecast: MonthForecast? = nil
+    /// «Итоги ноября» (roadmap №5): the first `MonthRecap.days` days of a month.
+    var recap: MonthRecap? = nil
 
     static let recentLimit = 5
     static let firstRecordHint =
@@ -187,8 +189,17 @@ extension HomeSummary {
                 totalMinor: balances.totalMinor, spentMinor: totals.expenseMinor, upcomingMinor: upcomingMinor,
                 dayOfMonth: dayOfMonth, daysInMonth: daysInMonth, monthName: HomeWords.monthPrepositional[month.month - 1],
                 lastDay: "\(daysInMonth) \(HomeWords.monthGenitive[month.month - 1])"
-            )
+            ),
+            recap: dayOfMonth <= MonthRecap.days ? recap(book, month: month, categories: input.categories) : nil
         )
+    }
+
+    /// The month before `month` summed up, against the one before it.
+    private static func recap(_ book: MoneyBook, month: MonthRange, categories: [CopyCategory]) -> MonthRecap? {
+        guard let first = DayNumber.of(month.from), let previous = MonthRange(containing: DayNumber.text(first - 1)),
+              let start = DayNumber.of(previous.from), let before = MonthRange(containing: DayNumber.text(start - 1))
+        else { return nil }
+        return MonthRecap.make(book, month: previous, before: before, categories: categories)
     }
 
     /// The totals of the three months before `month`, the nearest first.

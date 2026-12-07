@@ -93,3 +93,34 @@ struct MonthForecastTests {
         ) == nil)
     }
 }
+
+@Suite("Итоги месяца (роадмап №5)")
+struct MonthRecapTests {
+    @Test("первая неделя месяца — итоги прошлого: потрачено, сравнение, три категории; уведомление 1-го в 10:00")
+    func recap() throws {
+        var input = HomeInput()
+        input.accounts = [CopyFixtures.account(seq: 1)]
+        input.categories = [
+            CopyFixtures.category(CopyFixtures.food, seq: 1, name: "Продукты"),
+            CopyFixtures.category(CopyFixtures.cafe, seq: 2, name: "Кафе"),
+        ]
+        input.records = [
+            CopyFixtures.record("oct", seq: 0, amountMinor: 100_000_000, date: "2026-10-05"),
+            CopyFixtures.record("nov1", seq: 0, amountMinor: 60_000_000, date: "2026-11-05"),
+            CopyFixtures.record("nov2", seq: 0, amountMinor: 30_000_000, categoryId: CopyFixtures.cafe, date: "2026-11-20"),
+        ]
+        // 2026-12-02 12:00 in Tashkent
+        let early = HomeSummary.make(input, now: Date(timeIntervalSince1970: 1_796_194_800))
+        let recap = try #require(early.recap)
+        #expect(recap.title == "Итоги ноября")
+        #expect(recap.spent == "Потрачено 900\u{00A0}000\u{00A0}сум · на 10% меньше, чем в октябре")
+        #expect(recap.top == ["Продукты — 600\u{00A0}000\u{00A0}сум", "Кафе — 300\u{00A0}000\u{00A0}сум"])
+        // 2026-12-15: the recap is gone
+        #expect(HomeSummary.make(input, now: Date(timeIntervalSince1970: 1_797_318_000)).recap == nil)
+
+        let reminder = try #require(RegularReminder.recap(now: Date(timeIntervalSince1970: 1_797_318_000)))
+        #expect(reminder.day == "2027-01-01")
+        #expect(reminder.title == "Итоги месяца")
+        #expect(reminder.body == "Декабрь закончился — итоги месяца на главной Kapelka")
+    }
+}
