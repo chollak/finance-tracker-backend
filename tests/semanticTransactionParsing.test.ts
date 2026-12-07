@@ -188,13 +188,13 @@ describe('ProcessVoiceInputUseCase - semanticType flow-through', () => {
     expect(takeHeardText).toHaveBeenCalledWith('150 тысяч');
     expect(openAIService.analyzeInput).not.toHaveBeenCalled();
     expect(createTransactionUseCase.execute).not.toHaveBeenCalled();
-    expect(result).toEqual({ text: '150 тысяч', transactions: [], debts: [] });
+    expect(result).toEqual({ text: '150 тысяч', transactions: [] });
   });
 
   it('parses what was heard as usual when the caller does not take it', async () => {
     const openAIService = {
       transcribe: jest.fn().mockResolvedValue('такси 18000'),
-      analyzeInput: jest.fn().mockResolvedValue({ transactions: [], debts: [] }),
+      analyzeInput: jest.fn().mockResolvedValue({ transactions: [] }),
     } as unknown as TranscriptionService;
     const createTransactionUseCase = writesThrough({ execute: jest.fn() });
 
@@ -273,7 +273,7 @@ describe('ProcessVoiceInputUseCase - semanticType flow-through', () => {
       await fs.writeFile(filePath, 'fake audio content');
       const openAIService = {
         transcribe: jest.fn().mockResolvedValue(heard),
-        analyzeInput: jest.fn().mockResolvedValue({ transactions, debts: [] }),
+        analyzeInput: jest.fn().mockResolvedValue({ transactions }),
       } as unknown as TranscriptionService;
       const execute = jest.fn().mockResolvedValue({ success: true, data: 'voice-1' });
       const useCase = new ProcessVoiceInputUseCase(openAIService, writesThrough({ execute }));

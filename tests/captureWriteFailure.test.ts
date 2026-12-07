@@ -50,7 +50,7 @@ describe('a record that could not be written (#299)', () => {
     db = await migrated.open();
     records = recordsOn(db.dataSource);
     openAI = { analyzeInput: jest.fn(), transcribe: jest.fn() };
-    pipeline = new ProcessTextInputUseCase(openAI as unknown as TranscriptionService, records.create, undefined, records.catalog);
+    pipeline = new ProcessTextInputUseCase(openAI as unknown as TranscriptionService, records.create, records.catalog);
     service = new QuickCaptureService(pipeline, records.repository);
   });
 
@@ -297,7 +297,7 @@ describe('a record that could not be written (#299)', () => {
     openAI.transcribe.mockResolvedValue('такси восемнадцать тысяч и кофе двадцать пять');
     reads(taxi, coffee);
     failWrite();
-    const voice = new ProcessVoiceInputUseCase(openAI as unknown as TranscriptionService, records.create, undefined, records.catalog);
+    const voice = new ProcessVoiceInputUseCase(openAI as unknown as TranscriptionService, records.create, records.catalog);
 
     await expect(voice.execute({ filePath: '/nowhere/voice.ogg', userId: 'user-1', source: 'telegram', clientId: CLIENT_ID }))
       .rejects.toBeInstanceOf(CaptureNotSavedError);
@@ -502,7 +502,7 @@ describe('a database another connection holds (#299)', () => {
     dataSource = await file.open();
     records = recordsOn(dataSource);
     const openAI = { analyzeInput: jest.fn().mockResolvedValue({ transactions: [taxi, coffee, bread], debts: [] }), transcribe: jest.fn() };
-    const pipeline = new ProcessTextInputUseCase(openAI as unknown as TranscriptionService, records.create, undefined, records.catalog);
+    const pipeline = new ProcessTextInputUseCase(openAI as unknown as TranscriptionService, records.create, records.catalog);
     service = new QuickCaptureService(pipeline, records.repository);
     other = new sqlite3.Database(file.file);
   });

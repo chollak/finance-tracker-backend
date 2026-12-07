@@ -242,7 +242,7 @@ describe('the category guess of a capture (FT-138)', () => {
     records = recordsOn(db.dataSource);
     openAI = { analyzeInput: jest.fn(), transcribe: jest.fn() };
     learned = { learnedCategoryWords: jest.fn().mockResolvedValue(new Map()) };
-    capture = new ProcessTextInputUseCase(openAI as unknown as TranscriptionService, records.create, undefined, records.catalog, learned);
+    capture = new ProcessTextInputUseCase(openAI as unknown as TranscriptionService, records.create, records.catalog, learned);
   });
 
   afterEach(async () => {
@@ -382,7 +382,7 @@ describe('the category guess of a capture (FT-138)', () => {
     });
 
     it('an AI answer without records keeps the simple reading: the record is not lost', async () => {
-      openAI.analyzeInput.mockResolvedValue({ transactions: [], debts: [] });
+      openAI.analyzeInput.mockResolvedValue({ transactions: []});
 
       const result = await capture.execute('стрижка 50000', 'user-1', { source: 'miniapp' });
 
@@ -405,7 +405,6 @@ describe('the category guess of a capture (FT-138)', () => {
           { intent: 'transaction', amount: 18000, category: 'Транспорт', type: 'expense', description: 'такси до работы', date: '2026-10-14' },
           { intent: 'transaction', amount: 300, currency: 'USD', category: 'Фриланс', type: 'income', description: 'за лендинг', date: '2026-10-13' },
         ],
-        debts: [],
       });
 
       const result = await capture.execute('кофе 25к, такси до работы 18 тысяч наличными, вчера пришло 300 долларов за лендинг', 'user-1', { source: 'miniapp' });
@@ -423,7 +422,6 @@ describe('the category guess of a capture (FT-138)', () => {
           { intent: 'transaction', amount: 20000, category: 'Транспорт', type: 'expense', description: 'такси', date: '2026-10-14' },
           { intent: 'transaction', amount: 15000, category: 'Транспорт', type: 'expense', description: 'самокат', date: '2026-10-14' },
         ],
-        debts: [],
       });
 
       const result = await capture.execute('такси 20к и самокат 15к', 'user-1', { source: 'miniapp' });
@@ -438,7 +436,6 @@ describe('the category guess of a capture (FT-138)', () => {
           { intent: 'transaction', amount: 50000, category: 'Продукты', type: 'expense', description: 'продукты', date: '2026-10-14' },
           { intent: 'transaction', amount: 20000, category: 'Транспорт', type: 'expense', description: 'такси', date: '2026-10-14' },
         ],
-        debts: [],
       });
 
       const result = await capture.execute('купил продуктов на 50к и такси 20к', 'user-1', { source: 'miniapp' });
@@ -452,7 +449,6 @@ describe('the category guess of a capture (FT-138)', () => {
           { intent: 'transaction', amount: 180000, category: 'Покупки', type: 'expense', description: 'Покупки на Uzum', merchant: 'Uzum', date: '2026-10-14' },
           { intent: 'transaction', amount: 20000, category: 'Транспорт', type: 'expense', description: 'такси', date: '2026-10-14' },
         ],
-        debts: [],
       });
 
       const result = await capture.execute('uzum 180к и такси 20к', 'user-1', { source: 'miniapp' });
@@ -463,7 +459,6 @@ describe('the category guess of a capture (FT-138)', () => {
     it('a learned pattern gives the category — no guess', async () => {
       openAI.analyzeInput.mockResolvedValue({
         transactions: [{ intent: 'transaction', amount: 180000, category: 'Покупки', type: 'expense', merchant: 'Uzum', date: '2026-10-14' }],
-        debts: [],
       });
 
       const before = await capture.execute('заказал на Uzum. 180 000', 'user-1', { source: 'miniapp' });
@@ -477,7 +472,6 @@ describe('the category guess of a capture (FT-138)', () => {
     it('learned words that cannot be read do not stop the capture; the AI’s choice stays a guess', async () => {
       openAI.analyzeInput.mockResolvedValue({
         transactions: [{ intent: 'transaction', amount: 180000, category: 'Покупки', type: 'expense', merchant: 'Uzum', date: '2026-10-14' }],
-        debts: [],
       });
       learned.learnedCategoryWords.mockRejectedValue(new Error('disk'));
 
@@ -493,14 +487,13 @@ describe('the category guess of a capture (FT-138)', () => {
 
     const answer = (category: string) => openAI.analyzeInput.mockResolvedValue({
       transactions: [{ intent: 'transaction', amount: 35000, category, type: 'expense', date: '2026-10-14' }],
-      debts: [],
     });
 
     beforeEach(() => {
       tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'shipped-patterns-'));
       fs.mkdirSync(path.join(tempDir, 'data'), { recursive: true });
       fs.copyFileSync(SEED, path.join(tempDir, 'data', 'patterns.seed.json'));
-      capture = new ProcessTextInputUseCase(openAI as unknown as TranscriptionService, records.create, undefined, records.catalog, new TransactionLearningService(tempDir));
+      capture = new ProcessTextInputUseCase(openAI as unknown as TranscriptionService, records.create, records.catalog, new TransactionLearningService(tempDir));
     });
 
     afterEach(() => {
@@ -554,14 +547,13 @@ describe('the category guess of a capture (FT-138)', () => {
     });
 
     it('follows the same rule as text', async () => {
-      const voice = new ProcessVoiceInputUseCase(openAI as unknown as TranscriptionService, records.create, undefined, records.catalog, learned);
+      const voice = new ProcessVoiceInputUseCase(openAI as unknown as TranscriptionService, records.create, records.catalog, learned);
       openAI.transcribe.mockResolvedValue('кофе и круассан на сорок пять тысяч, ещё заказал на узум за сто восемьдесят');
       openAI.analyzeInput.mockResolvedValue({
         transactions: [
           { intent: 'transaction', amount: 45000, category: 'Кафе', type: 'expense', description: 'кофе и круассан', date: '2026-10-14' },
           { intent: 'transaction', amount: 180000, category: 'Покупки', type: 'expense', description: 'заказал на узум', date: '2026-10-14' },
         ],
-        debts: [],
       });
 
       const result = await voice.execute({ filePath, userId: 'user-1', source: 'telegram' });
@@ -580,7 +572,6 @@ describe('the category guess of a capture (FT-138)', () => {
           { intent: 'transaction', amount: 180000, category: 'Покупки', type: 'expense', description: 'Uzum', date: '2026-10-14' },
           { intent: 'transaction', amount: 20000, category: 'Транспорт', type: 'expense', description: 'такси до работы', date: '2026-10-14' },
         ],
-        debts: [],
       });
 
       const result = await capture.execute('uzum 180к и такси до работы 20к', 'user-1', { source: 'miniapp' });

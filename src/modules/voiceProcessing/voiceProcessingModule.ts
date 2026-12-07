@@ -3,7 +3,6 @@ import { ProcessVoiceInputUseCase } from './application/processVoiceInput';
 import { ProcessTextInputUseCase } from './application/processTextInput';
 import { RecordPaymentUseCase } from './application/recordPayment';
 import { TransactionModule } from '../transaction/transactionModule';
-import { DebtModule } from '../debt/debtModule';
 import { UserCategorySource } from './domain/categoryPrompt';
 import { LearnedCategoryWords, MerchantRuleSource } from './domain/categoryGuess';
 import { OwnTransfers } from './domain/ownTransfers';
@@ -15,7 +14,6 @@ export class VoiceProcessingModule {
   constructor(
     private openAIService: TranscriptionService,
     private transactionModule: TransactionModule,
-    private debtModule?: DebtModule,
     /** The user's categories for the parser prompt (FT-099). */
     private categorySource?: UserCategorySource,
     /** Learned words: a category a learned pattern gives is not the AI's guess (FT-138). */
@@ -32,7 +30,6 @@ export class VoiceProcessingModule {
     return new ProcessVoiceInputUseCase(
       this.openAIService,
       this.transactionModule.getCreateTransactionUseCase(),
-      this.debtModule?.createDebtUseCase,
       this.categorySource,
       this.learnedWords,
       this.ownTransfers
@@ -54,7 +51,6 @@ export class VoiceProcessingModule {
     return new ProcessTextInputUseCase(
       this.openAIService,
       this.transactionModule.getCreateTransactionUseCase(),
-      this.debtModule?.createDebtUseCase,
       this.categorySource,
       this.learnedWords,
       this.ownTransfers

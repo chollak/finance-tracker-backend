@@ -597,7 +597,6 @@ const logger = createLogger(LogCategory.TRANSACTION);
 | `AUTH` | Authentication, authorization |
 | `RATE_LIMIT` | Rate limiting events |
 | `TRANSACTION` | Transaction operations |
-| `DEBT` | `CreateDebtUseCase` — остаток долгов в пути записи до #266 |
 | `OPENAI` | OpenAI API calls |
 | `TELEGRAM` | Telegram bot (все handlers) |
 | `HTTP` | HTTP requests/responses |

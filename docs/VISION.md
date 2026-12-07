@@ -70,7 +70,7 @@
 | Analytics (категории, тренды) | ✅ Ready |
 | Telegram Mini App | ✅ Ready |
 | Supabase Production | На паузе (FT-090) |
-| Долги (DebtModule, кто кому должен) | Удалены вне пути записи (#265), остаток — #266 |
+| Долги (DebtModule, кто кому должен) | Удалены (#265, остаток — #266) |
 | Premium подписка + лимиты (SubscriptionModule) | ✅ Ready |
 | Оплата Telegram Stars | ✅ Ready |
 | 14-дневный Free Trial | Запускать нечем с #320: маршрут `start-trial` никто не вызывал и убран вместе с `StartTrialUseCase`; строки `trial` читаются как раньше |
@@ -80,7 +80,7 @@
 ## Текущий статус (обновлено 2026-07-19)
 
 Все 7 модулей backend уже реализованы и покрыты кодом: `TransactionModule`, `BudgetModule` (удалён в #264),
-`DebtModule` (удалён вне пути записи в #265), `VoiceProcessingModule`, `OpenAIUsageModule` (удалён в FT-174: его маршруты не работали), `UserModule`,
+`DebtModule` (удалён в #265 и #266), `VoiceProcessingModule`, `OpenAIUsageModule` (удалён в FT-174: его маршруты не работали), `UserModule`,
 `SubscriptionModule`. Dashboard модулем не являлся — это были `DashboardService`/`DashboardController`,
 которые собирались в Express-слое из Transaction analytics и Budget service (удалены в #205: их никто не вызывал). Подробности и зависимости — в
 [docs/knowledge-base/01-architecture/modules.md](knowledge-base/01-architecture/modules.md).
@@ -91,7 +91,7 @@ Free Trial) как TODO-блокеры запуска. Это устарело: 
 
 | # | Что считалось блокером | Фактический статус | Где реализовано |
 |---|------------------------|--------------------|------------------|
-| 1 | DebtModule | ✅ Done, удалён вне пути записи в #265 | `src/modules/debt/` (остаток до #266) |
+| 1 | DebtModule | ✅ Done, удалён в #265 и #266 | — |
 | 2 | SubscriptionModule (Free/Premium + лимиты) | ✅ Done | `src/modules/subscription/` |
 | 3 | Payment Integration (Telegram Stars) | ✅ Done | `src/modules/subscription/infrastructure/TelegramPaymentService.ts`, `src/delivery/messaging/telegram/handlers/paymentHandlers.ts` |
 | 4 | Free Trial (14 дней) | Был готов; с #320 запускать нечем — `StartTrialUseCase` вызывал только маршрут `POST /api/subscription/start-trial` без потребителей, оба убраны | чтение trial — `GetSubscriptionUseCase`, срок — `TRIAL_DURATION_DAYS` |

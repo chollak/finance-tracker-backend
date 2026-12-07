@@ -28,11 +28,10 @@ function aiReading(...items: Array<Partial<ParsedTransaction>>): AnalysisResult 
       amount: 0,
       ...item,
     })),
-    debts: [],
   };
 }
 
-function makeText(ai: AnalysisResult = { transactions: [], debts: [] }) {
+function makeText(ai: AnalysisResult = { transactions: []}) {
   const analyzeInput = jest.fn().mockResolvedValue(ai);
   const openAIService = { analyzeInput, transcribe: jest.fn() } as unknown as TranscriptionService;
   let created = 0;

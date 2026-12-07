@@ -77,7 +77,7 @@ describe('Telegram handlers do not count transactions a second time', () => {
       source: 'telegram',
       transactions,
       debts: [],
-      ack: buildCaptureAck(transactions, { debtsDetected: 0 }),
+      ack: buildCaptureAck(transactions),
       review: { reasons: [] },
     };
     return {

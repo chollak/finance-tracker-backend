@@ -42,7 +42,7 @@ describe('the AI answer is read as { items } only (#308)', () => {
     ['a single item', coffee],
     ['items that are not a list', { items: coffee }],
   ])('reads %s as no record, without an error', (_name, answer) => {
-    expect(parse(JSON.stringify(answer))).toEqual({ transactions: [], debts: [] });
+    expect(parse(JSON.stringify(answer))).toEqual({ transactions: [] });
   });
 
   it('warns with the shape of an answer without items — its type and top-level keys, never its content', () => {

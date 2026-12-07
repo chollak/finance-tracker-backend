@@ -5,7 +5,7 @@ import { validateCaptureText, MAX_CAPTURE_TEXT_LENGTH } from './validateCaptureT
 import type { QuickCaptureResult } from './types';
 
 // The Mini App must report exactly what POST /api/quick-capture did — everything in
-// `transactions`/`debts` is already persisted, `no_transaction` wrote nothing, and the
+// `transactions` is already persisted, `no_transaction` wrote nothing, and the
 // Russian wording comes from the server `ack` so Telegram and the Mini App confirm a
 // capture with the same words (docs/QUICK_CAPTURE_API.md).
 function result(overrides: Partial<QuickCaptureResult> = {}): QuickCaptureResult {
@@ -14,7 +14,6 @@ function result(overrides: Partial<QuickCaptureResult> = {}): QuickCaptureResult
     text: 'такси 18к',
     source: 'miniapp',
     transactions: [],
-    debts: [],
     ack: { title: 'Записал', summary: 'Такси · 18 000 сум · Транспорт', actions: ['edit', 'delete'] },
     review: { reasons: [] },
     ...overrides,
@@ -44,7 +43,6 @@ describe('toCaptureFeedback', () => {
     expect(feedback.description).toBe('Такси · 18 000 сум · Транспорт');
     expect(feedback.details).toBeUndefined();
     expect(feedback.savedTransactionCount).toBe(1);
-    expect(feedback.savedDebtCount).toBe(0);
     expect(feedback.didPersist).toBe(true);
     expect(feedback.needsAttention).toBe(false);
     expect(feedback.reviewReasons).toEqual([]);
@@ -76,32 +74,6 @@ describe('toCaptureFeedback', () => {
     expect(feedback.reviewReasons).toEqual(['transaction_needs_review']);
   });
 
-  it('treats a debt-only capture as persisted even with no transactions', () => {
-    const feedback = toCaptureFeedback(
-      result({
-        status: 'needs_review',
-        text: 'занял 200к у Алишера',
-        transactions: [],
-        debts: [{ id: 'debt-1', debtType: 'i_owe', personName: 'Алишер', amount: 200000 }],
-        ack: {
-          title: 'Записал долг',
-          summary: 'Долгов записано: 1',
-          details: 'Проверьте в разделе долгов',
-          actions: ['review'],
-        },
-        review: { reasons: ['debt_detected'] },
-      })
-    );
-
-    expect(feedback.savedTransactionCount).toBe(0);
-    expect(feedback.savedDebtCount).toBe(1);
-    expect(feedback.didPersist).toBe(true);
-    expect(feedback.needsAttention).toBe(true);
-    // Nothing landed in the transaction list, so this line is the only thing telling the
-    // user where the debt actually went — it must survive into the UI.
-    expect(feedback.details).toBe('Проверьте в разделе долгов');
-  });
-
   it('never claims a save when nothing was recognized', () => {
     const feedback = toCaptureFeedback(
       result({
@@ -118,7 +90,6 @@ describe('toCaptureFeedback', () => {
     expect(feedback.tone).toBe('info');
     expect(feedback.didPersist).toBe(false);
     expect(feedback.savedTransactionCount).toBe(0);
-    expect(feedback.savedDebtCount).toBe(0);
     expect(feedback.needsAttention).toBe(false);
   });
 

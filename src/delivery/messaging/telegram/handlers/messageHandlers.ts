@@ -2,7 +2,7 @@ import { Telegraf } from 'telegraf';
 import { message } from 'telegraf/filters';
 import { Update } from 'telegraf/types';
 import { BotContext, MessageContext } from '../types';
-import { RU, formatAmount } from '../i18n/ru';
+import { RU } from '../i18n/ru';
 import { downloadVoiceFile, cleanupFile } from '../utils';
 import { assumedThousands, botMessageLog, chatIdOf, guessedIds, sendKeptConfirmation, sendRecordMessage } from '../utils/recordMessageView';
 import { messageClientId, telegramClientId, withMessageClientId } from '../utils/messageClientId';
@@ -11,7 +11,6 @@ import { RecentMediaGroups } from '../utils/recentMediaGroups';
 import { answerAmountQuestion } from './recordHandlers';
 import { ExternalServiceError, StorageError } from '../../../../shared/domain/errors/AppError';
 import { AiDailyLimitError } from '../../../../shared/domain/ai/aiDailyLimit';
-import { DetectedDebt } from '../../../../modules/voiceProcessing/domain/processedTransaction';
 import { notWrittenText } from '../utils/notWrittenText';
 import { sendTransferMessages } from './transferHandlers';
 import { isChatClosed } from '../utils/chatClosed';
@@ -415,7 +414,7 @@ async function alreadyShown(ctx: BotContext, recordIds: string[]): Promise<boole
 }
 
 /**
- * Writes the phrase and answers it: the confirmation, what was refused, the debts. A write the database did not take is
+ * Writes the phrase and answers it: the confirmation and what was refused. A write the database did not take is
  * answered with «Отправить ещё раз» (#609). Shared by a text message and that button.
  */
 async function capturePhrase(ctx: BotContext, phrase: PhraseCapture): Promise<void> {
@@ -441,11 +440,11 @@ async function capturePhrase(ctx: BotContext, phrase: PhraseCapture): Promise<vo
     await sendTransferMessages(ctx, result.transfers);
     const withoutAmount = result.withoutAmount ?? [];
     const notWritten = result.notWritten ?? [];
-    if (result.transfers?.length && result.transactions.length === 0 && result.debts.length === 0 && withoutAmount.length === 0) {
+    if (result.transfers?.length && result.transactions.length === 0 && withoutAmount.length === 0) {
       if (notWritten.length > 0) await ctx.reply(notWrittenText(notWritten));
       return;
     }
-    if (result.transactions.length === 0 && result.debts.length === 0 && withoutAmount.length === 0) {
+    if (result.transactions.length === 0 && withoutAmount.length === 0) {
       // Nothing to write: say how to write it, with an example (FT-123) — or what was refused and why (#299)
       if (notWritten.length > 0) await ctx.reply(notWrittenText(notWritten));
       else await ctx.reply(RU.capture.notUnderstood, { parse_mode: 'HTML' });
@@ -462,10 +461,6 @@ async function capturePhrase(ctx: BotContext, phrase: PhraseCapture): Promise<vo
     });
     // What the phrase named but the bot refused to write, after what it did write (#299)
     if (notWritten.length > 0) await ctx.reply(notWrittenText(notWritten));
-
-    for (const debt of result.debts) {
-      await sendDebtResponse(ctx, debt, false);
-    }
 
     // Transactions are counted against the free limit by CreateTransactionUseCase, once per
     // created transaction; counting here as well doubled the usage.
@@ -618,7 +613,7 @@ export function createVoiceMessageHandler(userModule?: UserModule, subscriptionM
       await sendTransferMessages(ctx, result.transfers);
       const withoutAmount = result.withoutAmount ?? [];
       const notWritten = result.notWritten ?? [];
-      const nothingElse = result.transactions.length === 0 && (!result.debts || result.debts.length === 0) && withoutAmount.length === 0;
+      const nothingElse = result.transactions.length === 0 && withoutAmount.length === 0;
       if (nothingElse && result.transfers?.length) {
         if (notWritten.length > 0) await ctx.reply(notWrittenText(notWritten));
         incrementUsage(subscriptionModule, userId, 'voice_inputs').catch(() => {});
@@ -644,13 +639,6 @@ export function createVoiceMessageHandler(userModule?: UserModule, subscriptionM
         heard: result.text,
       });
       if (notWritten.length > 0) await ctx.reply(notWrittenText(notWritten));
-
-      // Process each debt
-      if (result.debts && result.debts.length > 0) {
-        for (const debt of result.debts) {
-          await sendDebtResponse(ctx, debt, true);
-        }
-      }
 
       // Increment voice_inputs usage after successful processing (fire and forget).
       // Created transactions are counted by CreateTransactionUseCase.
@@ -698,35 +686,4 @@ export function createVoiceMessageHandler(userModule?: UserModule, subscriptionM
       }
     }
   };
-}
-
-/**
- * Send debt response message
- */
-async function sendDebtResponse(
-  ctx: BotContext,
-  debt: DetectedDebt,
-  isVoice: boolean
-) {
-  const isOwedToMe = debt.debtType === 'owed_to_me';
-  const icon = isVoice ? '🎤 ' : '';
-
-  let message = `${icon}${RU.debt.created}\n\n`;
-  message += `<b>${isOwedToMe ? RU.debt.owedToMe : RU.debt.iOwe}</b>\n`;
-  message += `👤 ${isOwedToMe ? RU.debt.personFrom : RU.debt.person}: <b>${debt.personName}</b>\n`;
-  message += `💰 ${RU.debt.amount}: <b>${formatAmount(debt.amount)}</b>\n`;
-
-  if (debt.dueDate) {
-    const dueDateFormatted = new Date(debt.dueDate).toLocaleDateString('ru-RU', {
-      day: 'numeric',
-      month: 'long',
-    });
-    message += `📅 ${RU.debt.dueDate}: <b>${dueDateFormatted}</b>\n`;
-  }
-
-  if (debt.linkedTransactionId) {
-    message += `\n<i>${RU.debt.withTransaction}</i>`;
-  }
-
-  await ctx.reply(message, { parse_mode: 'HTML' });
 }

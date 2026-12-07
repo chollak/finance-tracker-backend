@@ -4,7 +4,6 @@ import { VoiceInput } from '../domain/voiceInput';
 import { ProcessedTransaction } from '../domain/processedTransaction';
 import { TranscriptionService } from '../domain/transcriptionService';
 import { CreateTransactionUseCase } from '../../transaction/application/createTransaction';
-import { CreateDebtUseCase } from '../../debt/application/createDebt';
 import { ErrorFactory } from '../../../shared/domain/errors/AppError';
 import { Validators } from '../../../shared/application/validation/validators';
 import { getLogger, LogCategory } from '../../../shared/application/logging';
@@ -74,15 +73,13 @@ export class ProcessVoiceInputUseCase {
   constructor(
     private openAIService: TranscriptionService,
     createTransactionUseCase: CreateTransactionUseCase,
-    // Debt parsing is off (decision Д2): the parser no longer reports debts
-    createDebtUseCase?: CreateDebtUseCase,
     private categorySource?: UserCategorySource,
     /** Learned words, so a category a learned pattern gives is not called a guess (FT-138). */
     private learnedWords?: LearnedCategoryWords,
     /** Makes a transfer between own accounts a phrase names (#763). */
     ownTransfers?: OwnTransfers
   ) {
-    this.writer = new ParsedRecordWriter(createTransactionUseCase, createDebtUseCase, ownTransfers);
+    this.writer = new ParsedRecordWriter(createTransactionUseCase, ownTransfers);
   }
 
   async execute(input: VoiceInput, options: ProcessVoiceOptions = {}): Promise<ProcessedTransaction> {
@@ -135,7 +132,7 @@ export class ProcessVoiceInputUseCase {
       }
 
       if (options.takeHeardText && await options.takeHeardText(recognizedText)) {
-        return { text: recognizedText, transactions: [], debts: [] };
+        return { text: recognizedText, transactions: [] };
       }
 
       // Analyze the text with the user's categories (FT-099), counting «вчера» from the day it was said (FT-182)
@@ -150,12 +147,12 @@ export class ProcessVoiceInputUseCase {
       const withoutAmount = parsed.withoutAmount ?? [];
 
       // Log if nothing found: how much was heard, not the words (#269)
-      if (parsed.transactions.length === 0 && parsed.debts.length === 0) {
-        logger.warn('No transactions or debts found in voice input', {
+      if (parsed.transactions.length === 0) {
+        logger.warn('No transactions found in voice input', {
           textLength: recognizedText.length,
           withoutAmount: withoutAmount.length,
         });
-        return { text: recognizedText, transactions: [], debts: [], ...(withoutAmount.length ? { withoutAmount } : {}) };
+        return { text: recognizedText, transactions: [], ...(withoutAmount.length ? { withoutAmount } : {}) };
       }
 
       // What was read is checked against what was heard and written by the code the text path writes with (#301).

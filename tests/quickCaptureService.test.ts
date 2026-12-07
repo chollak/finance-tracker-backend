@@ -9,7 +9,7 @@ function processTextInputReturning(processed: ProcessedTransaction) {
 }
 
 function processed(overrides: Partial<ProcessedTransaction> = {}): ProcessedTransaction {
-  return { text: '', transactions: [], debts: [], ...overrides };
+  return { text: '', transactions: [], ...overrides };
 }
 
 describe('QuickCaptureService', () => {
@@ -241,18 +241,15 @@ describe('QuickCaptureService', () => {
     });
   });
 
-  describe('debts', () => {
-    it('does not claim nothing was captured when only a debt was created', async () => {
-      const useCase = processTextInputReturning(processed({
-        text: 'одолжил Бобу 200000',
-        debts: [{ id: 'debt-1', debtType: 'owed_to_me', personName: 'Боб', amount: 200000 }],
-      }));
+  describe('debts (#266)', () => {
+    it('always answers an empty debts list, kept for old Mini App bundles', async () => {
+      const useCase = processTextInputReturning(processed({ text: 'одолжил Бобу 200000' }));
 
       const result = await new QuickCaptureService(useCase).capture({ text: 'одолжил Бобу 200000', userId: 'user-1' });
 
-      expect(result.status).toBe('needs_review');
-      expect(result.review.reasons).toContain('debt_detected');
-      expect(result.transactions).toEqual([]);
+      expect(result.status).toBe('no_transaction');
+      expect(result.debts).toEqual([]);
+      expect(result.review.reasons).toEqual([]);
     });
   });
 

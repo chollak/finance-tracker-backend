@@ -88,7 +88,6 @@ const BOARD: QuickCaptureResult = {
       categoryId: 'c-fr', accountId: 'usd', description: 'за лендинг', date: YESTERDAY, countsAsRealExpense: false,
     }),
   ],
-  debts: [],
   ack: { title: 'Записал', summary: '', actions: [] },
   review: { reasons: [] },
 };

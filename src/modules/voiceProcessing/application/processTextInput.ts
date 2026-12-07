@@ -1,7 +1,6 @@
 import { ProcessedTransaction, DetectedTransaction, ItemWithoutAmount, NotWrittenItem } from '../domain/processedTransaction';
 import { TranscriptionService } from '../domain/transcriptionService';
 import { CreateTransactionUseCase } from '../../transaction/application/createTransaction';
-import { CreateDebtUseCase } from '../../debt/application/createDebt';
 import { errorFields, getLogger, LogCategory } from '../../../shared/application/logging';
 import { UserCategorySource } from '../domain/categoryPrompt';
 import { detectPaymentHints, stripPaymentWords } from '../domain/paymentHints';
@@ -130,7 +129,7 @@ function parseObviousSemanticTransaction(text: string, date: string): AnalysisRe
     description: remainder,
   };
 
-  return { transactions: [transaction], debts: [] };
+  return { transactions: [transaction] };
 }
 
 function parseSimpleTextTransaction(text: string, date: string): AnalysisResult | null {
@@ -176,7 +175,7 @@ function parseSimpleTextTransaction(text: string, date: string): AnalysisResult 
     description: label,
   };
 
-  return { transactions: [transaction], debts: [] };
+  return { transactions: [transaction] };
 }
 
 /** The answer to «Сколько?» (FT-123): what the person wrote and the amount read from it. */
@@ -214,16 +213,13 @@ export class ProcessTextInputUseCase {
   constructor(
     private openAIService: TranscriptionService,
     createTransactionUseCase: CreateTransactionUseCase,
-    // Debt parsing is off (decision Д2): the parser no longer reports debts, so this stays unused
-    // until the debt module is removed.
-    createDebtUseCase?: CreateDebtUseCase,
     private categorySource?: UserCategorySource,
     /** Learned words, so a category a learned pattern gives is not called a guess (FT-138). */
     private learnedWords?: LearnedCategoryWords,
     /** Makes a transfer between own accounts a phrase names (#763). */
     ownTransfers?: OwnTransfers
   ) {
-    this.writer = new ParsedRecordWriter(createTransactionUseCase, createDebtUseCase, ownTransfers);
+    this.writer = new ParsedRecordWriter(createTransactionUseCase, ownTransfers);
   }
 
   async execute(text: string, userId: string, options: TextInputOptions): Promise<ProcessedTransaction> {

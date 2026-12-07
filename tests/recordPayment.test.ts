@@ -45,7 +45,7 @@ describe('a payment from Apple Pay (FT-176)', () => {
 
   function serviceWith(learned: { learnedCategoryWords(): Promise<ReadonlyMap<string, readonly string[]>> }) {
     const parser = openAI as unknown as TranscriptionService;
-    const pipeline = new ProcessTextInputUseCase(parser, records.create, undefined, records.catalog);
+    const pipeline = new ProcessTextInputUseCase(parser, records.create, records.catalog);
     const payments = new RecordPaymentUseCase(parser, records.create, records.catalog, learned);
     return new QuickCaptureService(pipeline, records.repository, () => NOW, payments);
   }

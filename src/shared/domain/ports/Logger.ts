@@ -24,7 +24,6 @@ export const LogCategory = {
 
   // Business Logic
   TRANSACTION: 'TRANSACTION',
-  DEBT: 'DEBT',
   SUBSCRIPTION: 'SUBSCRIPTION',
   USER: 'USER',
   LEARNING: 'LEARNING',

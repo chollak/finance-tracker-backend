@@ -139,7 +139,7 @@ npm test
 ```
 TransactionModule (independent)
     ↑
-    └─── VoiceProcessingModule (использует CreateTransactionUseCase; до #266 — и остаток DebtModule)
+    └─── VoiceProcessingModule (использует CreateTransactionUseCase)
 
 UserModule — независимый модуль
 SubscriptionModule — использует UserModule на уровне контроллера (telegram_id → UUID)

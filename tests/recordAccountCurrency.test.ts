@@ -19,7 +19,7 @@ describe('account and currency of every record (FT-103)', () => {
     db = await migrated.open();
     records = recordsOn(db.dataSource);
     openAI = { analyzeInput: jest.fn() };
-    capture = new ProcessTextInputUseCase(openAI as unknown as TranscriptionService, records.create, undefined, records.catalog);
+    capture = new ProcessTextInputUseCase(openAI as unknown as TranscriptionService, records.create, records.catalog);
   });
 
   afterEach(async () => {
@@ -214,7 +214,6 @@ describe('account and currency of every record (FT-103)', () => {
     it('reports «45» read as 45 000 and a guessed category from the parser', async () => {
       openAI.analyzeInput.mockResolvedValue({
         transactions: [{ intent: 'transaction', amount: 45, category: 'Кафе', type: 'expense', date: '2026-10-16' }],
-        debts: [],
       });
 
       // No word of the text names «Кафе», so it is the parser's own guess (FT-138)
@@ -237,7 +236,6 @@ describe('account and currency of every record (FT-103)', () => {
           { intent: 'transaction', amount: 25000, category: 'Кафе', type: 'expense', date: '2026-10-16', paymentKind: 'cash' },
           { intent: 'transaction', amount: 9.99, category: 'Связь', type: 'expense', date: '2026-10-16', currency: 'USD' },
         ],
-        debts: [],
       });
 
       const result = await capture.execute('кофе 25к налом и подписка 9.99 долларов', 'user-1', { source: 'miniapp' });

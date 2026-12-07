@@ -5,9 +5,6 @@ import { errorHandler } from '../src/delivery/web/express/middleware/errorMiddle
 import { CreateTransactionUseCase } from '../src/modules/transaction/application/createTransaction';
 import { UpdateTransactionUseCase } from '../src/modules/transaction/application/updateTransaction';
 import { GetTransactionByIdUseCase } from '../src/modules/transaction/application/getTransactionById';
-import { CreateDebtUseCase } from '../src/modules/debt/application/createDebt';
-import { DebtRepository } from '../src/modules/debt/domain/debtRepository';
-import { DebtType } from '../src/modules/debt/domain/debtEntity';
 import { Transaction } from '../src/modules/transaction/domain/transactionEntity';
 import { TransactionRepository } from '../src/modules/transaction/domain/transactionRepository';
 import { fromMinor, toMinor } from '../src/shared/domain/money/money';
@@ -168,17 +165,4 @@ describe('FT-097: every writer may send amountMinor or the old amount', () => {
     expect(stored).toEqual([1800000, 18640050]);
   });
 
-  it('a debt with money transferred writes its linked record in minor units', async () => {
-    const debts = {
-      create: jest.fn(async data => ({ id: 'debt-1', userId: data.userId, personName: data.personName, originalAmount: data.amount })),
-    } as unknown as DebtRepository;
-    const createDebt = new CreateDebtUseCase(debts, new CreateTransactionUseCase(repository as unknown as TransactionRepository));
-
-    const result = await createDebt.execute({
-      userId: 'user-1', type: DebtType.OWED_TO_ME, personName: 'Азиз', amount: 300000, moneyTransferred: true,
-    });
-
-    expect(result.success).toBe(true);
-    expect([...repository.rows.values()].map(t => t.amountMinor)).toEqual([30000000]);
-  });
 });

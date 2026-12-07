@@ -1,6 +1,6 @@
 # Module System
 
-`createModules()` (`src/appModules.ts`) возвращает **15 модулей приложения**, каждый с чётко определённой ответственностью. `CategoryModule` добавлен в FT-099, `AccountModule` — в FT-101, `FxModule` — в FT-102, `BotMessageModule` — в FT-122, `NotificationModule` — в FT-124, `ExportModule` — в FT-126, `AuthModule` — в FT-128, `AuditModule` — в FT-131, `SyncModule` — в #480, `StatementImportModule` — в #624, `QuickCaptureModule` — обёртка над текстовым разбором для `POST /api/quick-capture`. `OpenAIUsageModule` удалён в FT-174: его админские маршруты с января отвечали `401`, и их никто не вызывал. `BudgetModule` удалён в #264, `DebtModule` — в #265 (решение 2026-11-04) — ниже, «Бюджеты — удалены» и «Долги — удалены вне пути записи».
+`createModules()` (`src/appModules.ts`) возвращает **15 модулей приложения**, каждый с чётко определённой ответственностью. `CategoryModule` добавлен в FT-099, `AccountModule` — в FT-101, `FxModule` — в FT-102, `BotMessageModule` — в FT-122, `NotificationModule` — в FT-124, `ExportModule` — в FT-126, `AuthModule` — в FT-128, `AuditModule` — в FT-131, `SyncModule` — в #480, `StatementImportModule` — в #624, `QuickCaptureModule` — обёртка над текстовым разбором для `POST /api/quick-capture`. `OpenAIUsageModule` удалён в FT-174: его админские маршруты с января отвечали `401`, и их никто не вызывал. `BudgetModule` удалён в #264, `DebtModule` — в #265 (решение 2026-11-04) — ниже, «Бюджеты — удалены» и «Долги — удалены».
 
 Backend-дашборда больше нет (#205): `GET /api/dashboard/*` вместе с `DashboardService`, `DashboardController`, `AlertService` и платными insights удалён — его никто не вызывал. Главная читает свои маршруты (FT-111), аналитика — `/api/analytics` (FT-120).
 
@@ -29,7 +29,7 @@ Backend-дашборда больше нет (#205): `GET /api/dashboard/*` вм
 
 **No backend dashboard (#205).** `GET /api/dashboard/*` with `DashboardService`, `AlertService` and the premium-only insights is removed: Home reads `/api/transactions/totals` and `/api/accounts` (FT-111), Analytics reads `/api/analytics` (FT-120), the bot never read it.
 
-**No debts (#265, decision 2026-11-04).** `/api/debts*`, the debt use cases, the free-tier debt limit (`activeDebts`) and the Mini App's debt screens are removed; they had left the interface with Д2. Records once written by a debt or its payment (`isDebtRelated`, `relatedDebtId`, `semanticType: debt`) are ordinary records: read, changed and deleted like any other; totals keep a `semanticType: debt` record out of income and expenses, as before (the repository does not read the link columns, so `isDebtRelated` alone changes nothing). The `debts` and `debt_payments` tables, their entities and `usage_limits.active_debts_count` stay with their rows (no migration). Until #266 the capture path keeps what it imports: `src/modules/debt/` holds only `DebtModule` with `CreateDebtUseCase`, its repository write, `debtEntity.ts` and `errors.ts`; `createModules()` creates it only to hand it to `VoiceProcessingModule` and does not return it; the bot's `sendDebtResponse` with `RU.debt` and the webapp's `debtKeys` stay too.
+**No debts (#265, decision 2026-11-04).** `/api/debts*`, the debt use cases, the free-tier debt limit (`activeDebts`) and the Mini App's debt screens are removed; they had left the interface with Д2. Records once written by a debt or its payment (`isDebtRelated`, `relatedDebtId`, `semanticType: debt`) are ordinary records: read, changed and deleted like any other; totals keep a `semanticType: debt` record out of income and expenses, as before (the repository does not read the link columns, so `isDebtRelated` alone changes nothing). The `debts` and `debt_payments` tables, their entities and `usage_limits.active_debts_count` stay with their rows (no migration). Since #266 nothing of the debt module is left: `src/modules/debt/`, the capture path's debt write, the bot's debt answer and the webapp's `debtKeys` are gone; only the entities for the tables stay.
 
 **No budgets (#264, decision 2026-11-04).** `BudgetModule`, `/api/budgets/*` and the Mini App's budget screens are removed; they had left the interface with Д2. The `budgets` table and its rows stay: `src/shared/infrastructure/database/entities/Budget.ts` is kept only so the schema check matches the table, and dropping it is a change to real data that waits for a separate «да».
 
@@ -38,7 +38,7 @@ Backend-дашборда больше нет (#205): `GET /api/dashboard/*` вм
 ```
 TransactionModule (core)
     ↑
-    └─── VoiceProcessingModule (CreateTransactionUseCase; until #266 also the rest of DebtModule)
+    └─── VoiceProcessingModule (CreateTransactionUseCase)
 ```
 
 ### Layer Structure
@@ -68,7 +68,6 @@ HTTP API → Controller → Use Case → Repository → Database
 ```mermaid
 graph TD
     TM[TransactionModule<br/>CRUD + Analytics]
-    DeM[DebtModule — остаток до #266<br/>только CreateDebtUseCase]
     VM[VoiceProcessingModule<br/>Voice/Text Processing]
     SM[SubscriptionModule<br/>Premium + Payments]
     UM[UserModule<br/>Users + Settings]
@@ -125,7 +124,7 @@ graph TD
 | Модуль | Роль | Зависимости | Ключевые файлы |
 |--------|------|-------------|----------------|
 | **TransactionModule** | Core: транзакции и аналитика | Независимый при создании; позже получает Subscription + User через `setSubscriptionDependencies()` | `transactionModule.ts` |
-| **VoiceProcessingModule** | AI обработка голоса/текста | TransactionModule, остаток `DebtModule` до #266 (не используется с Д2), категории пользователя для промпта, выученные слова для правила догадки о категории (FT-138) | `voiceProcessingModule.ts` |
+| **VoiceProcessingModule** | AI обработка голоса/текста | TransactionModule, категории пользователя для промпта, выученные слова для правила догадки о категории (FT-138) | `voiceProcessingModule.ts` |
 | **QuickCaptureModule** | `POST /api/quick-capture` поверх текстового разбора; `POST /api/quick-capture/payment` — оплата Apple Pay готовой суммой (FT-176, `RecordPaymentUseCase`); `POST /api/quick-capture/record` — готовая запись iOS-приложения: чип частой траты, как есть (#655); что фраза не записала (`notWritten`, `withoutAmount`) хранится по `clientId` в `capture_leftovers` для ответа на повтор (#440, порт `CaptureLeftoversStore`) | VoiceProcessingModule | `quickCaptureModule.ts` |
 | **AccountModule** | Счета (FT-101): остатки на чтении, итог в сумах, счёт новой записи | Независимый; TransactionModule получает его как `AccountResolver`; счёт по умолчанию — из настроек UserModule | `accountModule.ts` |
 | **FxModule** | Курс доллара (FT-102): ЦБ по датам, свой курс, действующий курс | Свой курс хранится в настройках UserModule; AccountModule получает его как `EffectiveRateProvider` | `fxModule.ts` |
@@ -724,7 +723,7 @@ iOS, ни бот: удаление мягкое с FT-105, экран анали
 
 ---
 
-## Долги — удалены вне пути записи (#265)
+## Долги — удалены (#265, #266)
 
 Долги ушли из интерфейса с решением Д2, разбор фразы их больше не создаёт: пункт ИИ с `intent: "debt"` пишется расходом
 в «Другое». По решению 2026-11-04 удалены маршруты `/api/debts*` (отвечают `404`, `tests/deadDebtRoutes.test.ts`),
@@ -738,10 +737,11 @@ iOS, ни бот: удаление мягкое с FT-105, экран анали
 записей из базы не срабатывает: запись со связью, но с `semanticType: expense` (до FT-072), считается расходом. Таблицы `debts` и `debt_payments`,
 их entity и строки остаются, миграции нет.
 
-**Что осталось до #266 (после FT-217).** Путь записи заморожен до отчёта и импортирует модуль долгов, поэтому в
-`src/modules/debt/` остались `debtModule.ts` (только `createDebtUseCase`), `application/createDebt.ts` (без лимитов),
-`domain/debtEntity.ts`, `domain/errors.ts` и одна запись `create` в `debtRepository.ts` / `SqliteDebtRepository.ts`.
-`createModules()` создаёт `DebtModule` только чтобы передать его в `VoiceProcessingModule`, и не возвращает его.
+**#266 (2026-12-07).** Убран остаток: `src/modules/debt/` целиком, запись долга в пути разбора
+(`writeParsedRecords`, `ParsedDebt`, `DetectedDebt`), ответ бота о долге (`sendDebtResponse`, `RU.debt`), причина
+`debt_detected` и `debtKeys` в webapp. Пункт ИИ с `intent: "debt"` пишется расходом в «Другое» со своей датой и
+валютой (`debtAsExpense`). Поле `debts` в ответе `POST /api/quick-capture` осталось всегда пустым — для старых
+закэшированных сборок Mini App. Таблицы и entity долгов остаются (удалить — только по «да» Шукура).
 
 ---
 
@@ -767,9 +767,8 @@ export function createModules() {
   // 3. Обратная связь: транзакциям нужен subscription для декремента при удалении
   transactionModule.setSubscriptionDependencies(subscriptionModule, userModule);
 
-  // 4. Модули, которым нужны категории; остаток долгов — только для пути записи до #266
-  const debtModule = DebtModule.create(transactionModule);
-  const voiceModule = new VoiceProcessingModule(openAIService, transactionModule, debtModule, categoryModule.getCatalog(), transactionLearning);
+  // 4. Модули, которым нужны категории
+  const voiceModule = new VoiceProcessingModule(openAIService, transactionModule, categoryModule.getCatalog(), transactionLearning);
   const quickCaptureModule = QuickCaptureModule.create(voiceModule);
 
   // 5. Сообщения бота о записях (FT-122)

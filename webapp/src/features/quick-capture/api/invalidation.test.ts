@@ -4,7 +4,6 @@ import { quickCaptureInvalidationKeys } from './invalidation';
 import type { QuickCaptureResult } from '../model/types';
 import { transactionKeys } from '@/entities/transaction';
 import { analyticsKeys } from '@/entities/analytics';
-import { debtKeys } from '@/entities/debt/api/keys';
 import { accountKeys } from '@/entities/account';
 
 // Quick capture persists on the server, so the Mini App has to refetch the same caches the
@@ -27,7 +26,6 @@ function result(overrides: Partial<QuickCaptureResult> = {}): QuickCaptureResult
         countsAsRealExpense: true,
       },
     ],
-    debts: [],
     ack: { title: 'Записал', summary: 'Такси · 18 000 сум', actions: ['edit', 'delete'] },
     review: { reasons: [] },
     ...overrides,
@@ -56,39 +54,12 @@ describe('quickCaptureInvalidationKeys', () => {
     expect(keys).toContainEqual(transactionKeys.recent('user-1'));
   });
 
-  it('leaves debt caches alone when no debt was captured', () => {
-    const keys = quickCaptureInvalidationKeys(result(), 'user-1');
-
-    expect(keys).not.toContainEqual(debtKeys.lists());
-    expect(keys).not.toContainEqual(debtKeys.summary('user-1'));
-  });
-
-  it('refreshes debt caches when the capture created a debt', () => {
-    const keys = quickCaptureInvalidationKeys(
-      result({
-        status: 'needs_review',
-        transactions: [],
-        debts: [{ id: 'debt-1', debtType: 'i_owe', personName: 'Алишер', amount: 200000 }],
-        ack: { title: 'Записал долг', summary: 'Алишер · 200 000 сум', actions: ['review'] },
-        review: { reasons: ['debt_detected'] },
-      }),
-      'user-1'
-    );
-
-    expect(keys).toContainEqual(debtKeys.lists());
-    expect(keys).toContainEqual(debtKeys.summary('user-1'));
-    // A debt-only capture still changed nothing in the transaction list, but the pipeline can
-    // link a transaction to a debt, so the list is refreshed too.
-    expect(keys).toContainEqual(transactionKeys.list('user-1'));
-  });
-
   it('invalidates nothing when nothing was recognized', () => {
     const keys = quickCaptureInvalidationKeys(
       result({
         status: 'no_transaction',
         text: 'привет',
         transactions: [],
-        debts: [],
         ack: { title: 'Не нашёл операцию', summary: 'Не удалось распознать сумму или операцию', actions: [] },
       }),
       'user-1'

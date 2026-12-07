@@ -131,7 +131,7 @@ describe('idempotent create for the offline queue (FT-106)', () => {
 
     beforeEach(() => {
       openAI = { analyzeInput: jest.fn() };
-      pipeline = new ProcessTextInputUseCase(openAI as unknown as TranscriptionService, records.create, undefined, records.catalog);
+      pipeline = new ProcessTextInputUseCase(openAI as unknown as TranscriptionService, records.create, records.catalog);
       service = new QuickCaptureService(pipeline, records.repository);
     });
 

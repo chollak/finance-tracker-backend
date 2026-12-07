@@ -126,7 +126,7 @@ describe('a bare brand on the text fast path (FT-150)', () => {
     openAI = { analyzeInput: jest.fn(), transcribe: jest.fn() };
     const records = recordsOn(db.dataSource);
     capture = new ProcessTextInputUseCase(
-      openAI as unknown as TranscriptionService, records.create, undefined, records.catalog, new TransactionLearningService(tempDir)
+      openAI as unknown as TranscriptionService, records.create, records.catalog, new TransactionLearningService(tempDir)
     );
   });
 

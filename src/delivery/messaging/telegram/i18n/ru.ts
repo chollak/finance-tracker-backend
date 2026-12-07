@@ -37,18 +37,6 @@ export const RU = {
     failed: 'Не получилось удалить данные — ничего не изменилось. Попробуйте ещё раз: /delete_my_data',
   },
 
-  // The debt confirmation of the capture path (messageHandlers, frozen until #266); the rest went with #265
-  debt: {
-    created: '🤝 Долг записан',
-    iOwe: 'Я должен',
-    owedToMe: 'Мне должны',
-    person: 'Кому',
-    personFrom: 'Кто',
-    amount: 'Сумма',
-    dueDate: 'Вернуть до',
-    withTransaction: '+ транзакция создана',
-  },
-
   // Record messages (FT-122): what the bot says around its confirmations
   record: {
     notFound: 'Не нашёл эту запись.',
@@ -139,19 +127,3 @@ export const RU = {
   },
 
 } as const;
-
-/**
- * Format currency amount
- */
-export function formatAmount(amount: number, showSign = false): string {
-  const fmt = new Intl.NumberFormat('ru-RU');
-  const formatted = fmt.format(Math.abs(amount));
-
-  if (showSign && amount > 0) {
-    return `+${formatted}`;
-  }
-  if (amount < 0) {
-    return `-${formatted}`;
-  }
-  return formatted;
-}

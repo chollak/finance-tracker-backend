@@ -8,13 +8,10 @@ export interface CaptureFeedback {
   title: string;
   description?: string;
   /**
-   * Server ack `details` — the secondary line (date, "Не входит в расходы",
-   * "Проверьте в разделе долгов"). For a debt-only capture it is the only text that says
-   * where the record went, so it is carried through instead of dropped.
+   * Server ack `details` — the secondary line (date, "Не входит в расходы").
    */
   details?: string;
   savedTransactionCount: number;
-  savedDebtCount: number;
   /** True only when the pipeline actually wrote something. `no_transaction` never claims a save. */
   didPersist: boolean;
   needsAttention: boolean;
@@ -29,14 +26,13 @@ export interface CaptureFeedback {
 /**
  * Turns a QuickCaptureResult into the honest UI feedback for it.
  *
- * Everything in `transactions`/`debts` is already in the database by the time the response
+ * Everything in `transactions` is already in the database by the time the response
  * arrives, so `needs_review` means "correct a saved row", not "confirm a draft".
  */
 export function toCaptureFeedback(result: QuickCaptureResult): CaptureFeedback {
   const savedTransactionCount = result.transactions.length;
-  const savedDebtCount = result.debts.length;
   // A transfer between own accounts (#763) moved money: the balances are stale too
-  const didPersist = savedTransactionCount > 0 || savedDebtCount > 0 || (result.transfers?.length ?? 0) > 0;
+  const didPersist = savedTransactionCount > 0 || (result.transfers?.length ?? 0) > 0;
 
   const tone: CaptureFeedbackTone =
     result.status === 'saved' ? 'success' : result.status === 'needs_review' ? 'warning' : 'info';
@@ -47,7 +43,6 @@ export function toCaptureFeedback(result: QuickCaptureResult): CaptureFeedback {
     description: result.ack.summary || undefined,
     details: result.ack.details || undefined,
     savedTransactionCount,
-    savedDebtCount,
     didPersist,
     needsAttention: result.status === 'needs_review',
     reviewReasons: result.review.reasons,

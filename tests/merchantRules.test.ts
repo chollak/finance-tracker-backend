@@ -90,7 +90,7 @@ describe('merchant rules (roadmap №4)', () => {
     it('goes to the category of the rule, before the merchant words and the AI; a hidden category gives none', async () => {
       const openAI = { analyzeInput: jest.fn(), categoryOfMerchant: jest.fn().mockResolvedValue('Покупки') };
       const parser = openAI as unknown as TranscriptionService;
-      const pipeline = new ProcessTextInputUseCase(parser, records.create, undefined, records.catalog);
+      const pipeline = new ProcessTextInputUseCase(parser, records.create, records.catalog);
       const payments = new RecordPaymentUseCase(parser, records.create, records.catalog, undefined, rules);
       const service = new QuickCaptureService(pipeline, records.repository, () => new Date('2026-12-07T09:00:00Z'), payments);
       const pay = () => service.capturePayment({

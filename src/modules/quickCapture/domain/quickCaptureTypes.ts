@@ -1,6 +1,6 @@
 import { TransactionSemanticType } from '../../transaction/domain/transactionSemanticType';
 import { Transaction } from '../../transaction/domain/transactionEntity';
-import { CaptureAssumption, CapturedTransfer, DetectedDebt, ItemWithoutAmount, NotWrittenItem } from '../../voiceProcessing/domain/processedTransaction';
+import { CaptureAssumption, CapturedTransfer, ItemWithoutAmount, NotWrittenItem } from '../../voiceProcessing/domain/processedTransaction';
 import { RecordCurrency, RecordSource } from '../../transaction/domain/recordSource';
 
 /**
@@ -155,12 +155,6 @@ export interface CapturedTransaction {
   deletedAt?: string;
 }
 
-/**
- * Debts are persisted by the same text pipeline, so they travel with the capture result.
- * Aliased rather than restated so the two shapes cannot drift apart.
- */
-export type CapturedDebt = DetectedDebt;
-
 /** Named without an amount, so not written (FT-123): «такси» in «кофе 25к, такси». */
 export type CapturedWithoutAmount = ItemWithoutAmount;
 
@@ -198,7 +192,7 @@ export interface CaptureAck {
   actions: CaptureAckAction[];
 }
 
-export type CaptureReviewReason = 'transaction_needs_review' | 'debt_detected';
+export type CaptureReviewReason = 'transaction_needs_review';
 
 export interface CaptureReview {
   reasons: CaptureReviewReason[];
@@ -214,7 +208,11 @@ export interface QuickCaptureResult {
    */
   source?: RecordSource;
   transactions: CapturedTransaction[];
-  debts: CapturedDebt[];
+  /**
+   * Always empty: a phrase writes no debts (decision Д2, #266). Kept only so a Mini App bundle from before #266, still
+   * open on a phone, does not fail on `debts.length`; to be dropped once such bundles are gone.
+   */
+  debts: [];
   ack: CaptureAck;
   review: CaptureReview;
   /** True when this answers a repeated `clientId` (FT-106): nothing new was written. */

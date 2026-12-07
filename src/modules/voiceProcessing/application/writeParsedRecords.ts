@@ -1,18 +1,14 @@
 import {
   ProcessedTransaction,
   DetectedTransaction,
-  DetectedDebt,
   NotWrittenItem,
   NotWrittenReason,
   CapturedTransfer,
 } from '../domain/processedTransaction';
 import { OwnTransfers } from '../domain/ownTransfers';
-import { AnalysisResult, ParsedDebt, ParsedTransaction } from '../domain/transcriptionService';
+import { AnalysisResult, ParsedTransaction } from '../domain/transcriptionService';
 import { CreateTransactionUseCase, PreparedRecord } from '../../transaction/application/createTransaction';
-import { CreateDebtUseCase } from '../../debt/application/createDebt';
 import { Transaction } from '../../transaction/domain/transactionEntity';
-import { DebtType } from '../../debt/domain/debtEntity';
-import { DebtLimitExceededError } from '../../debt/domain/errors';
 import { getLogger, LogCategory } from '../../../shared/application/logging';
 import { detectPaymentHints, PaymentHints } from '../domain/paymentHints';
 import { RecordSource } from '../../transaction/domain/recordSource';
@@ -22,13 +18,13 @@ import { recordWordsOf } from '../domain/categoryGuess';
 import { captureAssumptions } from './captureAssumptions';
 import { captureMoneyOf, isOwnMovement } from './captureMoney';
 import { movementEnds } from '../domain/movementEnds';
-import { debtLogFields, transactionLogFields } from './captureLogFields';
+import { transactionLogFields } from './captureLogFields';
 import { itemClientId } from '../../transaction/domain/clientId';
 import { fromMinor } from '../../../shared/domain/money/money';
 import { readTextAmounts, TextAmount } from '../domain/textAmounts';
 import { namesExchange } from '../domain/exchangeWords';
 import { normalizeSemanticType, TransactionSemanticType } from '../../transaction/domain/transactionSemanticType';
-import { conservativeKeywordPattern, REPAYMENT_KEYWORDS_PATTERN } from '../../../shared/domain/semantics/semanticKeywords';
+import { REPAYMENT_KEYWORDS_PATTERN } from '../../../shared/domain/semantics/semanticKeywords';
 import { AppError, ValidationError } from '../../../shared/domain/errors/AppError';
 import { MAX_RECORD_AMOUNT_MINOR, noteWithinLimit } from '../../../shared/application/validation/validators';
 import { MINOR_PER_MAJOR } from '../../../shared/domain/money/money';
@@ -139,23 +135,6 @@ function flagRepaymentWording(transaction: ParsedTransaction, text: string): Par
   return { ...transaction, needsReview: true };
 }
 
-const LENDING_VERB_PATTERN = conservativeKeywordPattern([
-  'одолжил', 'одолжила', 'дал в долг', 'дала в долг', 'даю в долг', 'lent',
-]);
-// "у <кого>" names where the money came from and "мне" names who received it; either one means the
-// user was the borrower, whatever verb the phrase uses.
-const BORROWING_MARKER_PATTERN = conservativeKeywordPattern(['у', 'мне']);
-
-/**
- * "одолжил Азизу 300000" was being stored as `i_owe`, i.e. with the debt pointing the wrong way.
- * Only that misread is corrected: a lending verb with no borrowing marker can only mean the user
- * gave the money away. Phrases that do name a source or a receiver ("занял 200000 у Алишера",
- * "мне одолжил Азиз") no longer pin the direction on wording alone and are left to the parser.
- */
-function isUnambiguousLendingPhrase(text: string): boolean {
-  return LENDING_VERB_PATTERN.test(text) && !BORROWING_MARKER_PATTERN.test(text);
-}
-
 /**
  * How a record's category was set (FT-138): by the AI, or on a fast path from the label — unless the path
  * set it by the record's kind: a transfer, savings or cash withdrawal goes to «Другое», no word chose it.
@@ -260,15 +239,12 @@ export interface RecordWrite extends WriteContext {
 export class ParsedRecordWriter {
   constructor(
     private createTransactionUseCase: CreateTransactionUseCase,
-    // Debt parsing is off (decision Д2): the parser no longer reports debts, so this stays unused
-    // until the debt module is removed.
-    private createDebtUseCase?: CreateDebtUseCase,
     /** Makes a transfer a phrase names (#763); without it such a phrase is refused with both account names. */
     private ownTransfers?: OwnTransfers
   ) {}
 
   /**
-   * Everything a parsed phrase holds, written: its records checked against the phrase first, its debts, and the items
+   * Everything a parsed phrase holds, written: its records checked against the phrase first, and the items
    * named without an amount handed back for the «Сколько?» question.
    */
   async writeParsed(answer: AnalysisResult, phrase: PhraseWrite): Promise<ProcessedTransaction> {
@@ -282,19 +258,13 @@ export class ParsedRecordWriter {
     // Only a single-transaction parse is checked against the text's currency markers. In
     // multi-item text ("продукты 12000 сум и такси 30000") each number belongs to its own
     // transaction, so an unmarked amount there is expected rather than a misread.
-    const reconciled = parsed.transactions.length === 1 && parsed.debts.length === 0
+    const reconciled = parsed.transactions.length === 1
       ? [reconcileAmountWithCurrencyMarkedText(parsed.transactions[0], text, hints)]
       : parsed.transactions;
     // Repayment wording, on the other hand, casts doubt on the whole capture: which item of a
     // multi-item text the returned money belongs to is exactly what is unclear, so each one is
     // flagged rather than guessed at.
     const transactions = reconciled.map(transaction => flagRepaymentWording(transaction, text));
-
-    // Debt direction is read back from the text only where the wording leaves no room for doubt,
-    // and only for a single-debt parse, so a multi-debt text keeps each debt's own direction.
-    const debts = parsed.debts.length === 1 && isUnambiguousLendingPhrase(text)
-      ? [{ ...parsed.debts[0], debtType: 'owed_to_me' as const }]
-      : parsed.debts;
 
     // Named without an amount: nothing is written, the bot asks «Сколько?» (FT-123). They are items of the
     // phrase all the same: «нал» in «кофе 25к, такси нал» is the taxi's, so the coffee keeps only its own words
@@ -323,12 +293,9 @@ export class ParsedRecordWriter {
       else transactionResults.push(outcome.written);
     }
 
-    const debtResults = await this.writeDebts(debts, phrase);
-
     return {
       text,
       transactions: transactionResults,
-      debts: debtResults,
       ...(withoutAmount.length ? { withoutAmount } : {}),
       ...(notWritten.length ? { notWritten } : {}),
       ...(transfers.length ? { transfers } : {}),
@@ -600,58 +567,5 @@ export class ParsedRecordWriter {
       });
       throw new CaptureNotSavedError();
     }
-  }
-
-  /** The phrase's debts, if the debt module is there. Until #266: the parser reports none (decision Д2). */
-  private async writeDebts(debts: ParsedDebt[], phrase: WriteContext): Promise<DetectedDebt[]> {
-    const debtResults: DetectedDebt[] = [];
-    if (!this.createDebtUseCase) return debtResults;
-
-    for (const d of debts) {
-      try {
-        const debtType = d.debtType === 'i_owe' ? DebtType.I_OWE : DebtType.OWED_TO_ME;
-
-        const result = await this.createDebtUseCase.execute({
-          userId: phrase.userId,
-          type: debtType,
-          personName: d.personName,
-          amount: d.amount,
-          description: d.description || noteWithinLimit(phrase.text),
-          dueDate: d.dueDate || undefined,
-          moneyTransferred: d.moneyTransferred,
-        });
-
-        if (result.success) {
-          debtResults.push({
-            id: result.data.id!,
-            debtType: d.debtType,
-            personName: d.personName,
-            amount: d.amount,
-            dueDate: d.dueDate,
-            description: d.description,
-            confidence: d.confidence,
-            // Only report a real linked transaction id when the debt result provides one.
-            linkedTransactionId: result.data.relatedTransactionId,
-          });
-        } else {
-          // Re-throw DebtLimitExceededError to show user-friendly message
-          if (result.error instanceof DebtLimitExceededError) {
-            throw result.error;
-          }
-          logger.error('Failed to create debt', null, { error: result.error.message });
-        }
-      } catch (error) {
-        // Re-throw DebtLimitExceededError to show user-friendly message
-        if (error instanceof DebtLimitExceededError) {
-          throw error;
-        }
-        logger.error(`Failed to create debt from ${phrase.input} input`, error as Error, {
-          debt: debtLogFields(d),
-          userId: phrase.userId,
-        });
-      }
-    }
-
-    return debtResults;
   }
 }

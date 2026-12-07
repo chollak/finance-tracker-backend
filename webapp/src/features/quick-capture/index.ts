@@ -38,7 +38,6 @@ export type {
   QuickCaptureStatus,
   QuickCaptureResult,
   CapturedTransaction,
-  CapturedDebt,
   CaptureAck,
   CaptureAckAction,
   CaptureReview as CaptureReviewReasons,

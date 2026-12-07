@@ -56,7 +56,7 @@ describe('a category correction teaches (FT-184)', () => {
     learning = new TransactionLearningService(dir);
     openAI = { analyzeInput: jest.fn(), categoryOfMerchant: jest.fn().mockResolvedValue('Покупки'), transcribe: jest.fn() };
     const parser = openAI as unknown as TranscriptionService;
-    phrases = new ProcessTextInputUseCase(parser, records.create, undefined, records.catalog, learning);
+    phrases = new ProcessTextInputUseCase(parser, records.create, records.catalog, learning);
     payments = new RecordPaymentUseCase(parser, records.create, records.catalog, learning);
 
     const app = express();

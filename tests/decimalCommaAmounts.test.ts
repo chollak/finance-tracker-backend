@@ -22,11 +22,10 @@ const NBSP = '\u00a0';
 function aiReading(amount: number, extra: Partial<ParsedTransaction> = {}): AnalysisResult {
   return {
     transactions: [{ intent: 'transaction', amount, category: 'Другое', type: 'expense', date: '2026-10-30', ...extra }],
-    debts: [],
   };
 }
 
-function makeText(ai: AnalysisResult | Error = { transactions: [], debts: [] }) {
+function makeText(ai: AnalysisResult | Error = { transactions: []}) {
   const analyzeInput = ai instanceof Error ? jest.fn().mockRejectedValue(ai) : jest.fn().mockResolvedValue(ai);
   const openAIService = { analyzeInput, transcribe: jest.fn() } as unknown as TranscriptionService;
   const createTransactionUseCase = writesThrough({

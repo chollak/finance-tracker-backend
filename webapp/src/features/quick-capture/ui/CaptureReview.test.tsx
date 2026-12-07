@@ -68,7 +68,6 @@ function openReview(): void {
           record({ id: 'a', description: 'кофе' }),
           record({ id: 'b', amount: 18000, amountMinor: 1_800_000, category: 'Транспорт', categoryId: 'c-tr', description: 'такси' }),
         ],
-        debts: [],
         ack: { title: '', summary: '', actions: [] },
         review: { reasons: [] },
       },

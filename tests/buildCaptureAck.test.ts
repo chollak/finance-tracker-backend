@@ -187,16 +187,6 @@ describe('buildCaptureAck', () => {
     });
   });
 
-  describe('debts', () => {
-    it('acknowledges a debt-only capture instead of claiming nothing was found', () => {
-      const ack = buildCaptureAck([], { today: TODAY, debtsDetected: 1 });
-
-      expect(ack.title).toBe('Записал долг');
-      expect(ack.summary).toBe('Долгов записано: 1');
-      expect(ack.actions).toEqual(['review']);
-    });
-  });
-
   describe('amount formatting', () => {
     it('groups thousands and keeps fractional amounts', () => {
       expect(buildCaptureAck([captured({ amount: 1500 })], { today: TODAY }).summary)
