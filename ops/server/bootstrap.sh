@@ -221,7 +221,8 @@ MARK=/etc/kapelka/funnel
 TARGET=http://127.0.0.1:3000
 case "${1:-}" in
   on)
-    if ! tailscale funnel --bg --https=443 "$TARGET" >/dev/null 2>&1; then
+    # Without the policy's funnel attribute the CLI waits for a consent in the browser: not here (#778)
+    if ! timeout 60 tailscale funnel --bg --https=443 "$TARGET" >/dev/null 2>&1; then
       echo "funnel refused: the tailnet policy needs nodeAttrs {target: [tag:kapelka-server], attr: [funnel]}" >&2
       exit 1
     fi
