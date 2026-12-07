@@ -164,7 +164,7 @@ struct HealthCheckTests {
         let (report, _) = await Self.check(.http(503, body: Self.botFailed), .http(401, body: ServerReply.invalidToken))
 
         #expect(report == .kapelka(botWorks: false, token: .refused))
-        #expect(report.text == "Сервер не принял токен. Бот Telegram не работает")
+        #expect(report.text == "Сервер не принял токен — скопируйте его заново, без пробелов и русских букв. Бот Telegram не работает")
     }
 
     // MARK: - Not Kapelka, no answer

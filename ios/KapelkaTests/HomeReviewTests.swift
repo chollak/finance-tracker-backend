@@ -145,14 +145,16 @@ struct HomeReviewTests {
 
     // MARK: «Ок» without a connection
 
-    private func seeded() async throws -> (OfflineHarness, RecordsList, HomeModel, KeptReviewMemory) {
+    private func seeded(
+        wait: @escaping @Sendable (Duration) async -> Void = { _ in }
+    ) async throws -> (OfflineHarness, RecordsList, HomeModel, KeptReviewMemory) {
         let harness = try OfflineHarness()
         try await harness.seeded([
             CopyFixtures.record("rec-unsure", seq: 0, needsReview: true),
             Self.payment("rec-pay"),
             CopyFixtures.record("rec-plain", seq: 0, date: "2026-11-30"),
         ])
-        let list = harness.makeList()
+        let list = harness.makeList(wait: wait)
         await list.reload()
         let memory = KeptReviewMemory(since: 0)
         list.reviewMemory = memory
@@ -195,7 +197,9 @@ struct HomeReviewTests {
 
     @Test("«Ок» — «Проверено · Отменить»; два «Ок» подряд — «Проверено 2»; «Отменить» возвращает обе строки (аудит UI/UX)")
     func undoConfirm() async throws {
-        let (harness, list, home, _) = try await seeded()
+        // The bar stays until the test says so: «Отменить» is pressed within its 5 s
+        let timer = ManualTimer()
+        let (harness, list, home, _) = try await seeded(wait: timer.onMain)
         defer { withExtendedLifetime(harness) {} }
         list.reviewUndone = { await home.reload() }
 
