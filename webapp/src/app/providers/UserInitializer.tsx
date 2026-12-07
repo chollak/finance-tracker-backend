@@ -4,6 +4,7 @@ import { readSession, useUserStore } from '@/entities/user';
 import { dropLegacyApiCache, forgetCachedResponses, onMiniAppRefused, onSessionLost } from '@/shared/api';
 import { env } from '@/shared/config/env';
 import { useUndoToastStore } from '@/shared/lib/undo';
+import { keepOpenOnSwipeDown } from '@/shared/lib/telegram';
 
 /**
  * Who the app opens for (FT-128; guest mode went away by decision Д4):
@@ -32,6 +33,7 @@ export function UserInitializer() {
       if (telegramWebApp) {
         telegramWebApp.ready();
         telegramWebApp.expand();
+        keepOpenOnSwipeDown();
       }
 
       // 1. Telegram WebApp

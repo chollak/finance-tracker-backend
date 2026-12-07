@@ -3,6 +3,7 @@ import * as Dialog from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
 import { cn } from '@/shared/lib/utils';
 import { useUndoToastStore } from '@/shared/lib/undo';
+import { openSheetForBack } from '@/shared/lib/navigation';
 
 interface SheetProps {
   open: boolean;
@@ -47,6 +48,16 @@ export function Sheet({ open, onOpenChange, title, header, subtitle, children, f
     sheetOpened();
     return () => sheetClosed();
   }, [open, sheetOpened, sheetClosed]);
+
+  // Telegram's BackButton closes the sheet while it is open (Android's back too), not the screen under it
+  const closeRef = useRef(onOpenChange);
+  useEffect(() => {
+    closeRef.current = onOpenChange;
+  }, [onOpenChange]);
+  useEffect(() => {
+    if (!open) return;
+    return openSheetForBack(() => closeRef.current(false));
+  }, [open]);
 
   // Dragging starts on the grabber/title area but never on its buttons, and the pointer is captured
   // only once it really moves — otherwise a mouse click on «Закрыть» would land on the header.

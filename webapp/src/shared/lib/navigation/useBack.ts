@@ -9,6 +9,7 @@ import {
   type BackStep,
   type TelegramBackButtonApi,
 } from './backNavigation';
+import { useTopSheetClose } from './sheetBack';
 
 /** Telegram's BackButton for this page, or null outside Telegram (and when rendered without a window). */
 export function currentTelegramBackButton(): TelegramBackButtonApi | null {
@@ -89,14 +90,19 @@ export function useShowHomeAfterSave(): () => void {
 }
 
 /**
- * Keeps Telegram's BackButton in step with the screen: shown on nested screens, hidden on Home.
+ * Keeps Telegram's BackButton in step with the screen: shown on nested screens, hidden on Home, and while a sheet is
+ * open it closes the sheet.
  * Mounted once, in the app shell; outside Telegram it does nothing and screens draw their own «Назад».
  */
 export function useTelegramBackButton(): void {
   const { pathname } = useLocation();
   const goBack = useGoBack();
+  const closeSheet = useTopSheetClose();
 
-  useEffect(() => keepTelegramBackButtonInStep(window.Telegram?.WebApp, pathname, goBack), [pathname, goBack]);
+  useEffect(
+    () => keepTelegramBackButtonInStep(window.Telegram?.WebApp, pathname, goBack, closeSheet),
+    [pathname, goBack, closeSheet]
+  );
 
   // When the shell goes away (the first launch takes the screen), the button goes with it
   useEffect(() => () => currentTelegramBackButton()?.hide(), []);
