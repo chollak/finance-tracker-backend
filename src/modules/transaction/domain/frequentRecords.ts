@@ -33,9 +33,16 @@ function noteKey(note: string | undefined): string {
   return (note ?? '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('ru-RU').replace(/ё/g, 'е');
 }
 
-/** Real everyday spending: not income, not own money moving, not a record still awaiting review. */
+/**
+ * Written from a bank's file (#635): a statement or a receipt. Its note is the bank's line («TOSHKENT METRO»), not what
+ * the user writes, and a statement brings a month at once — such records never make a chip.
+ */
+const FROM_THE_BANK: ReadonlySet<string> = new Set(['statement', 'receipt']);
+
+/** Real everyday spending: not income, not own money moving, not a record still awaiting review, not the bank's. */
 function isRealExpense(record: Transaction): boolean {
   return record.type === 'expense'
+    && !(record.source !== undefined && FROM_THE_BANK.has(record.source))
     && normalizeSemanticType(record.semanticType, record.type) === 'expense'
     && record.needsReview !== true;
 }

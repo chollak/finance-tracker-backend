@@ -102,7 +102,9 @@ export function buildServer(
   // path, this limit
   const jsonBody = express.json({ limit: JSON_BODY_LIMIT_BYTES });
   const ownBodyPaths = new Set([STATEMENT_REVIEW_PATH, STATEMENT_COMMIT_PATH]);
-  router.use((req, res, next) => (ownBodyPaths.has(req.path) ? next() : jsonBody(req, res, next)));
+  // As the router matches them (#635): not case-sensitive, a slash at the end the same path
+  const routeKey = (requestPath: string) => requestPath.toLowerCase().replace(/\/$/, '');
+  router.use((req, res, next) => (ownBodyPaths.has(routeKey(req.path)) ? next() : jsonBody(req, res, next)));
 
   // When the iOS app's signature expires (#450): kept after the answer, only for a request its token signed in
   if (userModule) {
