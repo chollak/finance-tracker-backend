@@ -83,6 +83,14 @@ describe('in dollars (FT-137, «Сум / USD»)', () => {
     expect(income.ariaLabel).toBe('Доход за октябрь: пока нет. Открыть аналитику');
   });
 
+  it('put «≈» on neither tile: the whole month is at the rate, as on the board (QA 2026-12-07)', () => {
+    const withDollars = { ...totals(1_629_500_000, 768_440_000), usdConverted: { income: false, expense: true } };
+    const [income, expense] = summaryTiles(withDollars, 10, USD);
+
+    expect(income.value).toBe(`+1${NBSP}288,14`);
+    expect(expense.value).toBe(`${MINUS}607,46`);
+  });
+
   it('stay in сум without a rate', () => {
     const [income] = summaryTiles(totals(1_629_500_000, 0), 10, { currency: 'USD', rateMinor: null });
 
