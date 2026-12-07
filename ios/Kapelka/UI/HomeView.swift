@@ -5,6 +5,10 @@ import SwiftUI
 /// The field «Записать…» is over the tab bar, on every tab (#655, `CaptureAccessory`).
 struct HomeView: View {
     let model: AppModel
+    /// The summary of Home, shared with «Обзор» (#814): one per app, made by the root.
+    let home: HomeModel
+    /// «Цели» (roadmap №10): the server's goals with the copy's balances, shared with «Обзор».
+    let goals: GoalsModel
     let openSettings: () -> Void
     /// «Все» and a record: the tab «Записи».
     let openRecords: () -> Void
@@ -15,19 +19,15 @@ struct HomeView: View {
     /// «Сверка по выписке» (#628).
     var openStatement: (() -> Void)?
 
-    /// Made once, when the tab first shows (#658): a new view value — the root drawn again — makes no new model.
-    @State private var home: HomeModel? = nil
     /// «Сверить остаток» from the balance card (#670), made with the tab; `nil` without the client.
     @State private var balanceChecks: BalanceChecks? = nil
-    /// «Цели» (roadmap №10): the server's goals with the copy's balances.
-    @State private var goals: GoalsModel? = nil
 
     var body: some View {
         HomeScreen(
-            state: home?.state ?? .loading,
+            state: home.state,
             refresh: {
-                await homeModel().refresh()
-                await goals?.load()
+                await home.refresh()
+                await goals.load()
             },
             openSettings: openSettings,
             openRecords: openRecords,
@@ -35,7 +35,7 @@ struct HomeView: View {
             openStatement: openStatement,
             records: model.records,
             openAnalytics: openAnalytics,
-            confirmReview: { id in await homeModel().confirmReview(id, by: model.records.confirmReview) },
+            confirmReview: { id in await home.confirmReview(id, by: model.records.confirmReview) },
             balanceChecks: balanceChecks,
             unlinkedCards: model.cards.filter { $0.isUnlinked }.map(\.card),
             setPlan: { minor in await model.setMonthPlan(minor)?.message },
@@ -46,27 +46,14 @@ struct HomeView: View {
             if balanceChecks == nil {
                 balanceChecks = model.balanceAdjuster().map(BalanceChecks.init)
             }
-            if goals == nil {
-                goals = GoalsModel(service: .live(model.services.accounts)) { await model.copyAccountRows() }
-            }
-            model.records.reviewUndone = { await homeModel().reload() }
+            model.records.reviewUndone = { [home] in await home.reload() }
         }
         .recordsNoticeBar(model.records)
-        .task { await homeModel().watch() }
+        .task { await home.watch() }
         .task(id: model.auth.isSignedIn) {
-            if model.auth.isSignedIn { await goals?.load() }
+            if model.auth.isSignedIn { await goals.load() }
         }
-        .task(id: model.queueState) { await homeModel().queueChanged(model.queueState) }
-    }
-
-    private func homeModel() -> HomeModel {
-        if let home { return home }
-        let made = HomeModel(
-            copy: model.services.copy, memory: model.services.balanceCheck, review: model.services.reviewSeen,
-            reminders: SystemRegularReminders(), regularChoices: StoredRegularChoices.shared
-        )
-        home = made
-        return made
+        .task(id: model.queueState) { await home.queueChanged(model.queueState) }
     }
 }
 
@@ -236,7 +223,7 @@ struct HomeTiles: View {
         if let open {
             Button { open(kind) } label: { tileFace(tile, background: background, ink: ink) }
                 .buttonStyle(.plain)
-                .accessibilityHint("Открыть аналитику")
+                .accessibilityHint("Открыть обзор")
         } else {
             tileFace(tile, background: background, ink: ink)
         }
@@ -395,7 +382,7 @@ struct HomeRecapCard: View {
                     .monospacedDigit()
             }
             if let open {
-                Button("Открыть аналитику", action: open)
+                Button("Открыть обзор", action: open)
                     .font(.footnote.weight(.bold))
                     .foregroundStyle(PastelColor.pastelInk.color)
                     .padding(.horizontal, 16)

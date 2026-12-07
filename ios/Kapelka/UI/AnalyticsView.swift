@@ -1,17 +1,22 @@
 import SwiftUI
 
-/// What Home's tiles ask of the tab «Аналитика» (#656): this kind, the current month. A new id each tap.
+/// What Home's tiles ask of the tab «Обзор» (#656): this kind, the current month. A new id each tap.
 struct AnalyticsRequest: Equatable, Sendable {
     let id = UUID()
     let kind: Record.Kind
 }
 
-/// The tab «Аналитика» (#656) after the boards «Аналитика» of the Mini App and the way of Apple Card: week, month or
-/// year, swiped or stepped back to the first record; expenses or income; the total with what it is compared with and
-/// one insight; the bars by day; the categories as a ring and as rows — a row opens its operations. All from the copy
-/// on the phone, so it shows without a connection too.
+/// The tab «Обзор» (#656, #814; «Аналитика» before) after the boards «Аналитика» of the Mini App and the way of Apple
+/// Card: one row on top — the period, stepped or chosen, and expenses or income; the total with what it is compared
+/// with and one insight; the categories, the first three and the rest on a tap — a row opens its operations; the bars by
+/// day; and «Дальше»: the forecast, the goals, the regular payments and «Спросить Kapelka». All but the goals and the
+/// answers from the copy on the phone, so it shows without a connection too.
 struct AnalyticsView: View {
     let model: AppModel
+    /// Home's summary (#814): the forecast of «Дальше». The same model as Home's, made by the root.
+    let home: HomeModel
+    /// «Цели» of «Дальше», the same model as Home's.
+    let goals: GoalsModel
     /// The tiles of Home: the kind they asked for, the current month.
     let request: AnalyticsRequest?
     let openSettings: () -> Void
@@ -36,7 +41,10 @@ struct AnalyticsView: View {
                 span: { span in Task { await analyticsModel().show(span: span) } },
                 kind: { kind in Task { await analyticsModel().show(kind: kind) } },
                 step: { delta in Task { await analyticsModel().step(delta) } },
-                refresh: { await analyticsModel().refresh() },
+                refresh: {
+                    await analyticsModel().refresh()
+                    await goals.load()
+                },
                 category: { key in await analyticsModel().category(key) },
                 openSettings: openSettings,
                 openCapture: openCapture,
@@ -45,18 +53,29 @@ struct AnalyticsView: View {
                 },
                 ask: AskService.live(model.services.accounts)
             ),
+            next: AnalyticsNext(forecast: forecast, goals: goals),
             records: model.records
         )
         .sheet(item: model.records.cardBinding(.analytics)) { RecordCardSheet(card: $0) }
         .recordsNoticeBar(model.records)
         .task { await analyticsModel().watch() }
-        .task(id: model.queueState) { await analyticsModel().reload() }
+        // The forecast follows the copy here too: Home's own watch stops while its tab is away
+        .task { await home.watch() }
+        .task { await goals.load() }
+        .task(id: model.queueState) {
+            await analyticsModel().reload()
+            await home.queueChanged(model.queueState)
+        }
         .task(id: request?.id) {
             guard let request, request.id != opened else { return }
             opened = request.id
             path = []
             await analyticsModel().open(request.kind)
         }
+    }
+
+    private var forecast: MonthForecast? {
+        if case let .ready(summary) = home.state { summary.forecast } else { nil }
     }
 
     private func analyticsModel() -> AnalyticsModel {
@@ -81,19 +100,21 @@ struct AnalyticsActions {
     var category: (String) async -> AnalyticsCategoryPage? = { _ in nil }
     var openSettings: () -> Void = {}
     var openCapture: () -> Void = {}
-    /// «Регулярные платежи» (#719); none in the screenshots.
+    /// «Регулярные платежи» (#719) of «Дальше».
     var regular: (() async -> [RegularPayment])?
-    /// «Спросить Kapelka» (roadmap №9); none in the screenshots.
+    /// «Спросить Kapelka» (roadmap №9) of «Дальше».
     var ask: AskService?
 }
 
-/// Analytics as it is drawn, from its state alone: the screenshots of the boards take it without the app's services.
+/// The tab as it is drawn, from its state alone: the screenshots of the boards take it without the app's services.
 struct AnalyticsScreen: View {
     let state: AnalyticsModel.State
     let span: AnalyticsSpan
     let kind: Record.Kind
     @Binding var path: [AnalyticsRoute]
     var actions = AnalyticsActions()
+    /// «Дальше» under the chart (#814).
+    var next = AnalyticsNext()
     /// A tap on an operation opens its card; none in the screenshots.
     var records: RecordsList?
 
@@ -101,8 +122,10 @@ struct AnalyticsScreen: View {
         NavigationStack(path: $path) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    pickers
+                    AnalyticsControls(stepper: stepper, span: span, kind: kind, actions: actions)
                     content
+                    AnalyticsNextSection(next: next, actions: actions, records: records)
+                        .padding(.top, 12)
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
@@ -111,32 +134,9 @@ struct AnalyticsScreen: View {
             .contentMargins(.bottom, 72, for: .scrollContent)
             .background(PastelColor.background.color.ignoresSafeArea())
             .refreshable { await actions.refresh() }
-            .navigationTitle("Аналитика")
+            .navigationTitle("Обзор")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                if let regular = actions.regular {
-                    ToolbarItem(placement: .topBarLeading) {
-                        NavigationLink {
-                            RegularPaymentsView(load: regular, records: records, choices: StoredRegularChoices.shared)
-                        } label: {
-                            // A word, not the icon alone (UI/UX audit 2026-12): «⇄» read as «swap»
-                            Label("Регулярные", systemImage: "repeat")
-                                .labelStyle(.titleOnly)
-                        }
-                        .accessibilityLabel("Регулярные платежи")
-                    }
-                }
-                if let ask = actions.ask {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        NavigationLink {
-                            AskView(service: ask)
-                        } label: {
-                            Label("Спросить", systemImage: "questionmark.bubble")
-                                .labelStyle(.titleOnly)
-                        }
-                        .accessibilityLabel("Спросить Kapelka")
-                    }
-                }
                 ToolbarItem(placement: .topBarTrailing) {
                     SettingsButton(action: actions.openSettings)
                 }
@@ -147,21 +147,10 @@ struct AnalyticsScreen: View {
         }
     }
 
-    private var pickers: some View {
-        VStack(spacing: 10) {
-            Picker("Период", selection: Binding(get: { span }, set: { actions.span($0) })) {
-                ForEach(AnalyticsSpan.allCases, id: \.self) { span in
-                    Text(span.title).tag(span)
-                }
-            }
-            Picker("Что показать", selection: Binding(get: { kind }, set: { actions.kind($0) })) {
-                Text("Расходы").tag(Record.Kind.expense)
-                Text("Доходы").tag(Record.Kind.income)
-            }
-        }
-        .pickerStyle(.segmented)
-        .sensoryFeedback(.selection, trigger: span)
-        .sensoryFeedback(.selection, trigger: kind)
+    /// The period of the page; before it is counted — the span alone, with nothing to step to.
+    private var stepper: AnalyticsPage.Stepper {
+        if case let .ready(page) = state { return page.stepper }
+        return AnalyticsPage.Stepper(title: span.title, canGoBack: false, canGoForward: false)
     }
 
     @ViewBuilder private var content: some View {
@@ -171,10 +160,6 @@ struct AnalyticsScreen: View {
         case .noCopy:
             HomeNote(text: "Загружаю ваши записи. Нужна связь с сервером — потяните вниз, чтобы попробовать ещё раз.")
         case let .ready(page):
-            // One period of recording only: nothing to step to (`monthStepper` of the Mini App)
-            if page.stepper.canGoBack || page.stepper.canGoForward {
-                AnalyticsStepper(stepper: page.stepper, step: actions.step)
-            }
             switch page.content {
             case let .empty(title, text, action):
                 ContentUnavailableView {
@@ -194,12 +179,14 @@ struct AnalyticsScreen: View {
                     .simultaneousGesture(swipe)
                     .accessibilityAction(named: "Предыдущий период") { actions.step(-1) }
                     .accessibilityAction(named: "Следующий период") { actions.step(1) }
+                AnalyticsCategories(legend: legend, rows: rows, footnote: footnote)
+                    // A new period folds the rows back to the first three
+                    .id(page.period)
                 AnalyticsCard {
                     AnalyticsBarChart(data: chart)
                         // A new period is a new chart: the finger's bar of the old one goes
                         .id(page.period)
                 }
-                AnalyticsCategories(legend: legend, rows: rows, footnote: footnote)
             }
         }
     }
@@ -216,41 +203,129 @@ struct AnalyticsScreen: View {
     }
 }
 
-/// «‹ Октябрь 2026 ›»: two 44 pt circles at the edges and the period between them; at an edge the button is off.
-struct AnalyticsStepper: View {
+/// The one row on top (#814): the period pill «‹ Декабрь 2026 ›» — its name opens Неделя / Месяц / Год — and
+/// Расходы / Доходы beside it. With large type the kinds go under it. By the type size, not by what fits: stepping
+/// from «Май» to «Сентябрь» must not move the row — a long name scales down a little in its pill instead.
+struct AnalyticsControls: View {
     let stepper: AnalyticsPage.Stepper
-    let step: (Int) -> Void
+    let span: AnalyticsSpan
+    let kind: Record.Kind
+    let actions: AnalyticsActions
+
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        HStack(spacing: 8) {
-            button("chevron.left", "Предыдущий период", enabled: stepper.canGoBack) { step(-1) }
-            Spacer(minLength: 0)
-            Text(stepper.title)
-                .font(.headline.weight(.heavy))
-                .foregroundStyle(PastelColor.ink.color)
-                .multilineTextAlignment(.center)
-                .contentTransition(.opacity)
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityAdjustableAction { direction in
-                    switch direction {
-                    case .increment where stepper.canGoForward: step(1)
-                    case .decrement where stepper.canGoBack: step(-1)
-                    default: break
+        Group {
+            if typeSize > .xLarge {
+                VStack(spacing: 10) {
+                    AnalyticsPeriodPill(stepper: stepper, span: span, actions: actions)
+                    kinds
+                }
+            } else {
+                HStack(spacing: 6) {
+                    AnalyticsPeriodPill(stepper: stepper, span: span, actions: actions)
+                    kinds.fixedSize()
+                }
+            }
+        }
+        .sensoryFeedback(.selection, trigger: span)
+        .sensoryFeedback(.selection, trigger: kind)
+    }
+
+    private var kinds: some View {
+        AnalyticsKindSwitch(kind: kind, choose: actions.kind)
+    }
+}
+
+/// Расходы / Доходы as two pills in a 44 pt capsule (#814): narrower than the system's segmented control, so it fits
+/// beside the period pill on a 390 pt screen.
+struct AnalyticsKindSwitch: View {
+    let kind: Record.Kind
+    let choose: (Record.Kind) -> Void
+
+    var body: some View {
+        HStack(spacing: 0) {
+            segment("Расходы", .expense)
+            segment("Доходы", .income)
+        }
+        .padding(3)
+        .background(PastelColor.track.color, in: Capsule())
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Что показать")
+    }
+
+    private func segment(_ title: String, _ value: Record.Kind) -> some View {
+        let selected = kind == value
+        return Button { choose(value) } label: {
+            Text(title)
+                .font(.footnote.weight(selected ? .bold : .semibold))
+                .foregroundStyle((selected ? PastelColor.ink : .muted).color)
+                .lineLimit(1)
+                .padding(.horizontal, 10)
+                .frame(maxWidth: .infinity, minHeight: 38)
+                .background(selected ? PastelColor.card.color : .clear, in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// «‹ Октябрь 2026 ›»: a pill with two 44 pt arrows at its edges and the period between them, a menu of the spans; at
+/// an edge of the history the arrow is off.
+struct AnalyticsPeriodPill: View {
+    let stepper: AnalyticsPage.Stepper
+    let span: AnalyticsSpan
+    let actions: AnalyticsActions
+
+    var body: some View {
+        HStack(spacing: 0) {
+            arrow("chevron.left", "Предыдущий период", enabled: stepper.canGoBack) { actions.step(-1) }
+            Menu {
+                Picker("Период", selection: Binding(get: { span }, set: { actions.span($0) })) {
+                    ForEach(AnalyticsSpan.allCases, id: \.self) { span in
+                        Text(span.title).tag(span)
                     }
                 }
-            Spacer(minLength: 0)
-            button("chevron.right", "Следующий период", enabled: stepper.canGoForward) { step(1) }
+            } label: {
+                HStack(spacing: 3) {
+                    Text(stepper.title)
+                        .font(.subheadline.weight(.heavy))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .contentTransition(.opacity)
+                    Image(systemName: "chevron.down")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(PastelColor.muted.color)
+                        .accessibilityHidden(true)
+                }
+                .foregroundStyle(PastelColor.ink.color)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .accessibilityLabel(stepper.title)
+            .accessibilityHint("Выбрать неделю, месяц или год")
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityAdjustableAction { direction in
+                switch direction {
+                case .increment where stepper.canGoForward: actions.step(1)
+                case .decrement where stepper.canGoBack: actions.step(-1)
+                default: break
+                }
+            }
+            arrow("chevron.right", "Следующий период", enabled: stepper.canGoForward) { actions.step(1) }
         }
+        .background(PastelColor.card.color, in: Capsule())
         .animation(.snappy, value: stepper)
     }
 
-    private func button(_ symbol: String, _ label: String, enabled: Bool, action: @escaping () -> Void) -> some View {
+    private func arrow(_ symbol: String, _ label: String, enabled: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.body.weight(.bold))
+                .font(.subheadline.weight(.bold))
                 .foregroundStyle(PastelColor.ink.color)
                 .frame(width: 44, height: 44)
-                .background(PastelColor.card.color, in: Circle())
+                .contentShape(Circle())
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
@@ -317,12 +392,17 @@ struct AnalyticsCard<Content: View>: View {
     }
 }
 
-/// `CategoryBars.md`: «По категориям» with the legend of the tick, the ring, and the rows — each opens the category.
+/// `CategoryBars.md`: «По категориям» with the legend of the tick and the rows — each opens the category. The first
+/// three rows show; «Все N категорий» opens the rest (#814: the ring is gone — the rows say the same).
 struct AnalyticsCategories: View {
     let legend: String?
     let rows: [AnalyticsPage.Row]
     let footnote: String
 
+    /// Rows before «Все N категорий».
+    static let folded = 3
+
+    @State private var expanded = false
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -353,17 +433,31 @@ struct AnalyticsCategories: View {
             .padding(.horizontal, 4)
             .padding(.top, 4)
             VStack(spacing: 0) {
-                if rows.contains(where: { $0.amountMinor > 0 }) {
-                    AnalyticsDonut(rows: rows)
-                        .padding(.vertical, 12)
-                }
-                ForEach(rows) { row in
+                ForEach(shown) { row in
                     NavigationLink(value: AnalyticsRoute(key: row.id)) {
                         AnalyticsRowView(row: row)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(row.spoken)
                     .accessibilityHint("Открыть операции")
+                }
+                if rows.count > Self.folded {
+                    Button {
+                        withAnimation(.snappy) { expanded.toggle() }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Text(expanded ? "Свернуть" : AnalyticsWords.allCategories(rows.count))
+                            Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                                .font(.caption.weight(.bold))
+                                .accessibilityHidden(true)
+                        }
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(PastelColor.ink.color)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.vertical, 4)
                 }
             }
             .padding(.horizontal, 8)
@@ -374,6 +468,10 @@ struct AnalyticsCategories: View {
                 .foregroundStyle(PastelColor.muted.color)
                 .padding(.horizontal, 4)
         }
+    }
+
+    private var shown: ArraySlice<AnalyticsPage.Row> {
+        expanded ? rows[...] : rows.prefix(Self.folded)
     }
 }
 

@@ -1,0 +1,120 @@
+import SwiftUI
+
+/// What «Дальше» of «Обзор» shows besides its links (#814): the forecast and the goals, moved there from Home.
+struct AnalyticsNext {
+    /// «К 31 декабря останется ≈ …» (roadmap №8) — Home's summary counts it.
+    var forecast: MonthForecast?
+    /// «Цели» (roadmap №10); none in the screenshots.
+    var goals: GoalsModel?
+}
+
+/// «Дальше» under the chart (#814): the forecast of the month's balance, the goals, and the lines «Регулярные платежи»
+/// and «Спросить Kapelka» — once words in the bar on top. Nothing to show — no section.
+struct AnalyticsNextSection: View {
+    let next: AnalyticsNext
+    let actions: AnalyticsActions
+    var records: RecordsList?
+
+    @State private var showsGoals = false
+
+    var body: some View {
+        if hasContent {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Дальше")
+                    .font(.title3.weight(.bold))
+                    .foregroundStyle(PastelColor.ink.color)
+                    .accessibilityAddTraits(.isHeader)
+                    .padding(.horizontal, 4)
+                VStack(alignment: .leading, spacing: 12) {
+                    if let forecast = next.forecast {
+                        HomeForecastCard(forecast: forecast)
+                    }
+                    if let goals = shownGoals {
+                        HomeGoalsCard(lines: goals.lines) { showsGoals = true }
+                    }
+                    if actions.regular != nil || actions.ask != nil {
+                        links
+                    }
+                }
+            }
+            .navigationDestination(isPresented: $showsGoals) {
+                if let goals = next.goals {
+                    GoalsScreen(model: goals)
+                }
+            }
+        }
+    }
+
+    private var hasContent: Bool {
+        next.forecast != nil || shownGoals != nil || actions.regular != nil || actions.ask != nil
+    }
+
+    /// The goals once read; a failure with none to show hides the card, as on Home.
+    private var shownGoals: GoalsModel? {
+        guard let goals = next.goals, goals.loaded, goals.problem == nil || !goals.goals.isEmpty else { return nil }
+        return goals
+    }
+
+    private var links: some View {
+        VStack(spacing: 0) {
+            if let regular = actions.regular {
+                NavigationLink {
+                    RegularPaymentsView(load: regular, records: records, choices: StoredRegularChoices.shared)
+                } label: {
+                    AnalyticsNextLine(symbol: "repeat", title: "Регулярные платежи", detail: "Что списывается каждый месяц")
+                }
+                .buttonStyle(.plain)
+            }
+            if actions.regular != nil, actions.ask != nil {
+                Divider().padding(.leading, 68)
+            }
+            if let ask = actions.ask {
+                NavigationLink {
+                    AskView(service: ask)
+                } label: {
+                    AnalyticsNextLine(
+                        symbol: "questionmark.bubble", title: "Спросить Kapelka", detail: "Ответ по вашим записям"
+                    )
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .background(PastelColor.card.color, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+    }
+}
+
+/// A line of «Дальше»: a 40 pt circle with the icon, the name and what it is for, the chevron.
+struct AnalyticsNextLine: View {
+    let symbol: String
+    let title: String
+    let detail: String
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol)
+                .font(.body.weight(.semibold))
+                .foregroundStyle(PastelColor.ink.color)
+                .frame(width: 40, height: 40)
+                .background(PastelColor.track.color, in: Circle())
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.body.weight(.bold))
+                    .foregroundStyle(PastelColor.ink.color)
+                Text(detail)
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(PastelColor.muted.color)
+            }
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right")
+                .font(.footnote.weight(.bold))
+                .foregroundStyle(PastelColor.muted.color)
+                .accessibilityHidden(true)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .frame(minHeight: 64)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+}
