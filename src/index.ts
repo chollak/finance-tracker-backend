@@ -7,7 +7,7 @@ import { createModules } from './appModules';
 import { AppConfig } from './shared/infrastructure/config/appConfig';
 import { ConfigurationError } from './shared/domain/errors/AppError';
 import { initializeDatabases, closeDatabase, AppDataSource } from './shared/infrastructure/database/database.config';
-import { createLogger, LogCategory } from './shared/infrastructure/logging';
+import { createLogger, flushLogs, LogCategory } from './shared/infrastructure/logging';
 import { registerLoggerFactory } from './shared/application/logging';
 import { BOT_STOP_GRACE_MS, closeHttpServer, createGracefulShutdown } from './delivery/runtime/gracefulShutdown';
 import { createBotFailureHandler } from './delivery/runtime/botFailurePolicy';
@@ -29,7 +29,13 @@ if (startErrorTracking()) logger.info('Error tracking on');
  */
 function exitOnCrash(kind: 'uncaughtException' | 'unhandledRejection', reason: unknown): void {
   logger.error(`Process crashed: ${kind}`, reason instanceof Error ? reason : new Error(String(reason)));
-  void flushErrorTracking(2000).finally(() => setTimeout(() => process.exit(1), 500));
+  void flushOutside().finally(() => setTimeout(() => process.exit(1), 500));
+}
+
+/** What is still batched for the tracker and Better Stack Logs (#704, #705), at most two seconds. */
+function flushOutside(): Promise<unknown> {
+  const limit = new Promise(resolve => setTimeout(resolve, 2000).unref());
+  return Promise.race([Promise.all([flushErrorTracking(2000), flushLogs()]), limit]);
 }
 process.on('uncaughtException', error => exitOnCrash('uncaughtException', error));
 process.on('unhandledRejection', reason => exitOnCrash('unhandledRejection', reason));
@@ -101,7 +107,8 @@ async function startApplication() {
         },
       },
       // A macrotask before exiting lets the last log lines reach stdout (journald)
-      { exit: code => setImmediate(() => process.exit(code)), logger }
+      // and the lines still batched for Better Stack go first (#705)
+      { exit: code => void flushOutside().finally(() => setImmediate(() => process.exit(code))), logger }
     );
     const onPollingFailed = createBotFailureHandler({ nodeEnv: AppConfig.NODE_ENV, shutdown, logger });
 

@@ -27,6 +27,7 @@ Required environment variables in `.env` file:
 **Logging:**
 - `ADMIN_ALERTS` - optional; `off` turns off the Telegram alerts of `error` lines to `ADMIN_TELEGRAM_IDS` (#702). On whenever there are admins (never under Jest). One kind of error once an hour, its repeats counted into the next alert; 20 alerts an hour at most
 - `ERROR_TRACKING_DSN` - optional; the DSN of a Sentry-compatible error tracker (Better Stack Errors, #704). Empty — no tracker. A secret: only its name goes into the repository
+- `LOGS_SOURCE_TOKEN`, `LOGS_INGEST_HOST` - optional; the source token and the «Ingesting host» of a Better Stack Logs source (#705). With the token, the journal's lines from `info` up also go to Better Stack (`logShipping.ts`); empty — the journal stays on the server. Secrets: on the server through `ops.yml → configure`
 - `KAPELKA_RELEASE` - optional; the release the tracker names; without it the short commit of the running copy
 - `LOG_LEVEL` - Log level: `error`, `warn`, `info`, `debug`; without it `info` in production and `debug` elsewhere. Read from the env file too: it is loaded before the logger is created (FT-165)
 

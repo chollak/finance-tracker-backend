@@ -58,6 +58,7 @@ import {
   securityHeaders
 } from './middleware/errorMiddleware';
 import { requestIdMiddleware } from './middleware/requestIdMiddleware';
+import { createClientErrorRoutes } from './routes/clientErrorRoutes';
 import { getTelegramBotStatus } from '../../messaging/telegram/telegramBot';
 import { createHealthHandler } from './routes/healthRoutes';
 
@@ -112,6 +113,9 @@ export function buildServer(
 
   // Health check: monitoring and the webapp's offline mode; 503 when the bot failed for good (FT-154)
   router.get('/health', createHealthHandler(getTelegramBotStatus));
+
+  // Errors the Mini App caught, into the same journal, alerts and tracker as the server's own (#704)
+  router.use('/client-errors', createClientErrorRoutes());
 
   router.use(
     '/transactions',

@@ -51,6 +51,8 @@ ENV_SET_KEYS="ENABLE_TELEGRAM_POLLING OPENAI_MODEL WHISPER_MODEL LOG_LEVEL FREE_
 VALUE_RE='^[A-Za-z0-9._-]{1,64}$'
 # Keys that configure accepts into ops.env
 OPS_ENV_KEYS="HC_PING_URL HC_BACKUP_PING_URL RESTIC_REPOSITORY RESTIC_PASSWORD AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY"
+# The app's own secrets that configure writes into .env.local (#704, #705): the error tracker and Better Stack Logs
+APP_SECRET_KEYS="ERROR_TRACKING_DSN LOGS_SOURCE_TOKEN LOGS_INGEST_HOST"
 
 say() { printf 'kapelka-ops: %s\n' "$*"; }
 fail() {
@@ -311,7 +313,7 @@ action_check() {
 }
 
 action_configure() {
-  local tmp key line count=0
+  local tmp key line count=0 app_lines=""
   mkdir -p "$(dirname "$OPS_ENV")"
   chmod 700 "$(dirname "$OPS_ENV")"
   tmp="$(mktemp "$(dirname "$OPS_ENV")/.ops.env.XXXXXX")"
@@ -326,11 +328,47 @@ action_configure() {
           count=$((count + 1))
         fi
         ;;
-      *) [ -z "$line" ] || say "ignored a line with an unknown key" ;;
+      *)
+        case " $APP_SECRET_KEYS " in
+          *" $key "*) [ -z "${line#*=}" ] || app_lines+="$line"$'\n' ;;
+          *) [ -z "$line" ] || say "ignored a line with an unknown key" ;;
+        esac
+        ;;
     esac
   done
   mv "$tmp" "$OPS_ENV"
   say "ops.env written: $count key(s): $(cut -d= -f1 "$OPS_ENV" | tr '\n' ' ')"
+  [ -z "$app_lines" ] || configure_app_secrets "$app_lines"
+}
+
+# The app's secrets into .env.local, each replacing its old line; the service restarts when one changed (#704, #705).
+# Only the keys' names are printed.
+configure_app_secrets() {
+  local lines="$1" tmp key changed=""
+  [ -f .env.local ] || fail ".env.local is missing; copy it from the PC first (server.md)"
+  tmp="$(mktemp)"
+  cp .env.local "$tmp"
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    key="${line%%=*}"
+    grep -qxF -- "$line" "$tmp" && continue
+    grep -v "^$key=" "$tmp" >"$tmp.next" || true
+    printf '%s\n' "$line" >>"$tmp.next"
+    mv "$tmp.next" "$tmp"
+    changed+="$key "
+  done <<<"$lines"
+  # The file keeps its mode (cat into it, not mv over it)
+  cat "$tmp" >.env.local
+  rm -f "$tmp"
+  if [ -z "$changed" ]; then
+    say "app settings unchanged"
+    return 0
+  fi
+  say "app settings written: $changed"
+  if [ "$(is_active)" = "active" ]; then
+    systemctl_ restart "$SERVICE"
+    wait_until_healthy || fail "restarted with the new settings, but no healthy answer"
+  fi
 }
 
 action_env_set() {
