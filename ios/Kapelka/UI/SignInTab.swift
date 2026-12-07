@@ -3,7 +3,7 @@ import SwiftUI
 /// «Записи» while the app is not signed in (#454): the sign-in screen in the tab's place, with its title and the gear —
 /// the address may still be missing. A new flow each time it shows: nothing of the last sign-in carries over.
 struct SignInTab: View {
-    /// The tab's title: «Записи» or «Главная» (#482) — both need the sign-in.
+    /// The tab's title: «Записи», «Главная» (#482) or «Обзор» (#814) — all need the sign-in.
     let title: String
     let openSettings: () -> Void
 

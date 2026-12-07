@@ -160,6 +160,11 @@ struct AnalyticsWords: Equatable, Sendable {
         "\(up ? "↑" : "↓") \(percent)%"
     }
 
+    /// The button under the first rows of «По категориям» (#814): «Все 4 категории», «Все 12 категорий».
+    static func allCategories(_ count: Int) -> String {
+        "Все \(count) \(plural(count, "категория", "категории", "категорий"))"
+    }
+
     /// «1 день», «3 дня», «5 дней».
     static func plural(_ count: Int, _ one: String, _ few: String, _ many: String) -> String {
         let tens = count % 100

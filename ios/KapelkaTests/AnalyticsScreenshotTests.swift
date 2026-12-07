@@ -7,8 +7,8 @@ import UIKit
 /// Where the screenshots go; without it they are not taken.
 private let screenshotsFolder = ProcessInfo.processInfo.environment["KAPELKA_SCREENSHOTS"].map { URL(fileURLWithPath: $0) }
 
-/// Screenshots of «Аналитика» to hold against the boards of the Mini App (#656): «расходы», «доходы», «категория «Кафе»»,
-/// «первый месяц», «первые дни», «пока пусто» and a year — 390 pt, light and dark, the usual type and the large. The
+/// Screenshots of «Обзор» (#656, #814) to hold against the boards of the Mini App: «расходы» with «Дальше», «доходы»,
+/// «категория «Кафе»», «первый месяц», «первые дни», «пока пусто», a week and a year — 390 pt, light and dark, the usual type and the large. The
 /// numbers are the shared examples' (`analytics-cases.json`), October 14 as on the boards. They run only when asked:
 ///
 ///   TEST_RUNNER_KAPELKA_SCREENSHOTS=/private/tmp/656-shots ios/scripts/test.sh -only-testing:KapelkaTests/AnalyticsScreenshotTests
@@ -29,7 +29,7 @@ struct AnalyticsScreenshotTests {
         return (book, try #require(DayNumber.of(analytics.today)))
     }
 
-    @Test("аналитика: расходы, доходы, категория, первый месяц, первые дни, пусто, год")
+    @Test("обзор: расходы с «Дальше», доходы, категория, первый месяц, первые дни, пусто, неделя, год")
     func screens() async throws {
         let folder = try #require(screenshotsFolder)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -42,13 +42,19 @@ struct AnalyticsScreenshotTests {
             ("AnalyticsFirstMonth", book, .expense, .month, august),
             ("AnalyticsFresh", fresh, .expense, .month, today),
             ("AnalyticsEmpty", fresh, .income, .month, today),
+            ("AnalyticsWeek", book, .expense, .week, today),
             ("AnalyticsYear", book, .expense, .year, today),
         ]
         for (name, book, kind, span, day) in variants {
             let report = AnalyticsReport.make(book, kind: kind, period: .containing(day, span: span), today: today)
             let page = AnalyticsPage.make(report)
-            try await shots(name, height: 1_400) {
-                AnalyticsScreen(state: .ready(page), span: span, kind: kind, path: .constant([]))
+            // «Дальше» on the first: the forecast and both lines
+            let next = name == "Analytics" ? Self.next : AnalyticsNext()
+            let actions = name == "Analytics" ? Self.nextActions : AnalyticsActions()
+            try await shots(name, height: name == "Analytics" ? 1_900 : 1_400) {
+                AnalyticsScreen(
+                    state: .ready(page), span: span, kind: kind, path: .constant([]), actions: actions, next: next
+                )
             }
         }
         let report = AnalyticsReport.make(book, kind: .expense, period: .containing(today, span: .month), today: today)
@@ -66,6 +72,17 @@ struct AnalyticsScreenshotTests {
             }
         }
     }
+
+    private static let next = AnalyticsNext(forecast: MonthForecast(
+        title: "К 31 октября останется ≈ 2 140 000 сум",
+        detail: "Если тратить, как в октябре, — 548 900 сум в день, и регулярные 450 000 сум. Доходы не учтены",
+        isShort: false
+    ))
+
+    private static let nextActions = AnalyticsActions(
+        regular: { [] },
+        ask: AskService(ask: { _ in .failure(.notConfigured) })
+    )
 
     private func shots(_ name: String, height: CGFloat, _ screen: () -> some View) async throws {
         let folder = try #require(screenshotsFolder)
@@ -88,7 +105,7 @@ struct AnalyticsScreenshotTests {
         let screen = TabView(selection: .constant(2)) {
             Color.clear.tabItem { Label("Главная", systemImage: "house") }.tag(0)
             Color.clear.tabItem { Label("Записи", systemImage: "list.bullet") }.tag(1)
-            content.tabItem { Label("Аналитика", systemImage: "chart.bar") }.tag(2)
+            content.tabItem { Label("Обзор", systemImage: "chart.bar") }.tag(2)
         }
         .tint(.primary)
         .environment(\.dynamicTypeSize, type)

@@ -1,12 +1,14 @@
 import SwiftUI
 
-/// The tabs «Главная» (#482) and «Записи» with the field «Записать…» over the tab bar, the capture sheet it opens and
-/// the settings sheet (FT-220, #655). «Записать трату» from the Action Button opens the capture sheet listening,
-/// whichever tab is open.
+/// The tabs «Главная» (#482), «Записи» and «Обзор» (#814) with the field «Записать…» over the tab bar, the capture
+/// sheet it opens and the settings sheet (FT-220, #655). «Записать трату» from the Action Button opens the capture
+/// sheet listening, whichever tab is open.
 struct RootView: View {
     let model: AppModel
 
     @State private var navigation = AppNavigation()
+    /// Home's summary and the goals, one of each for «Главная» and «Обзор» (#814).
+    @State private var tabs = TabModels()
     /// The sign-in over the history from the copy (#499).
     @State private var showsSignIn = false
     /// «Сверка по выписке» over the tabs (#628): a new flow each time it opens.
@@ -28,7 +30,7 @@ struct RootView: View {
                 .tag(AppNavigation.Tab.records)
             analyticsTab
                 .captureAccessoryBeforeIOS26 { accessory }
-                .tabItem { Label("Аналитика", systemImage: "chart.bar") }
+                .tabItem { Label("Обзор", systemImage: "chart.bar") }
                 .tag(AppNavigation.Tab.analytics)
         }
         .captureAccessory { accessory }
@@ -129,6 +131,8 @@ struct RootView: View {
         if model.auth.isSignedIn {
             HomeView(
                 model: model,
+                home: tabs.home(model),
+                goals: tabs.goals(model),
                 openSettings: openSettings,
                 openRecords: { navigation.tab = .records },
                 openCapture: { navigation.openCapture(.look) },
@@ -147,17 +151,19 @@ struct RootView: View {
         }
     }
 
-    /// «Аналитика» counts from the copy, which comes with the session of the sign-in through the bot (#656).
+    /// «Обзор» (#656, #814) counts from the copy, which comes with the session of the sign-in through the bot.
     @ViewBuilder private var analyticsTab: some View {
         if model.auth.isSignedIn {
             AnalyticsView(
                 model: model,
+                home: tabs.home(model),
+                goals: tabs.goals(model),
                 request: navigation.analyticsRequest,
                 openSettings: openSettings,
                 openCapture: { navigation.openCapture(.keyboard) }
             )
         } else {
-            SignInTab(model: model, title: "Аналитика", openSettings: openSettings)
+            SignInTab(model: model, title: "Обзор", openSettings: openSettings)
         }
     }
 

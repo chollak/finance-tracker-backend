@@ -139,6 +139,16 @@ struct AnalyticsTests {
         #expect(august.stepper.canGoBack == false)
     }
 
+    @Test("«Все N категорий» под первыми тремя строками (#814)")
+    func allCategories() {
+        #expect(AnalyticsCategories.folded == 3)
+        #expect(AnalyticsWords.allCategories(4) == "Все 4 категории")
+        #expect(AnalyticsWords.allCategories(5) == "Все 5 категорий")
+        #expect(AnalyticsWords.allCategories(12) == "Все 12 категорий")
+        #expect(AnalyticsWords.allCategories(21) == "Все 21 категория")
+        #expect(AnalyticsWords.allCategories(22) == "Все 22 категории")
+    }
+
     @Test("первые дни и пустой месяц: «выводы через 3 дня, сравнение в ноябре», «Записать доход»")
     func firstDaysAndEmpty() throws {
         let (book, today) = try Self.book("the first days")
