@@ -237,6 +237,14 @@ export function isUnsupportedMessage(update: Update): update is Update.MessageUp
   return 'message' in update && UNSUPPORTED_MESSAGE_KEYS.some(key => key in update.message);
 }
 
+/** A file a bank statement or receipt comes as — xlsx, xls, csv, pdf (QA 2026-12-07): it gets where to load it. */
+const STATEMENT_FILE = /\.(xlsx|xls|csv|pdf)$/i;
+
+function isStatementFile(message: MessageContext['message']): boolean {
+  const document = 'document' in message ? message.document : undefined;
+  return Boolean(document?.file_name && STATEMENT_FILE.test(document.file_name.trim()));
+}
+
 /**
  * One line instead of silence (#279): the bot reads only a text and a voice; a caption is not read either. An album
  * comes as a message per photo or video, with one `media_group_id`: only its first message is answered.
@@ -245,7 +253,7 @@ export function createUnsupportedMessageAnswer(albums: RecentMediaGroups = new R
   return async function answerUnsupportedMessage(ctx: MessageContext): Promise<void> {
     const album = 'media_group_id' in ctx.message ? ctx.message.media_group_id : undefined;
     if (album && !albums.isFirst(`${ctx.chat.id}:${album}`)) return;
-    await ctx.reply(RU.capture.unsupported);
+    await ctx.reply(isStatementFile(ctx.message) ? RU.capture.statementFile : RU.capture.unsupported);
   };
 }
 

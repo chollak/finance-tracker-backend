@@ -99,6 +99,9 @@ export const RU = {
     notConvertedVoice: 'Не получилось открыть голосовое — ничего не записал.\nОтправьте его ещё раз или напишите текстом.',
     // A photo, an audio file, a video note, a video, a document or a sticker: the bot reads none of them (#279)
     unsupported: 'Пока понимаю текст и голосовые. Напишите: такси 18к.',
+    // A bank statement or receipt file (xlsx, xls, csv, pdf): the bot does not read it, the iPhone app does (#624)
+    statementFile: 'Выписку и чек банка я здесь не читаю — загрузите их в Kapelka на iPhone: на главной кнопка «Сверка» вверху. '
+      + 'А сюда пишите траты: такси 18к.',
     // #310: longer than the capture path parses — nothing of it written, so it is safe to send in parts
     tooLong: `Сообщение слишком длинное: разбираю до ${MAX_CAPTURE_TEXT_LENGTH} знаков, поэтому ничего не записал.\n`
       + 'Разделите его на несколько сообщений покороче.',
