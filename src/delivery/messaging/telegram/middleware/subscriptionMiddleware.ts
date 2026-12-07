@@ -9,28 +9,17 @@ import { UserModule } from '../../../../modules/user/userModule';
 import { LimitType } from '../../../../modules/subscription/domain/usageLimit';
 import { SUBSCRIPTION_PRICE_STARS } from '../../../../modules/subscription/domain/subscription';
 import { createLogger, LogCategory } from '../../../../shared/infrastructure/logging';
+import { lookUpBotUser } from '../utils/userCategories';
 
 const logger = createLogger(LogCategory.SUBSCRIPTION);
 
 /**
- * Helper to get user UUID from telegram context
+ * The update's user, as the bot looked them up once for the update (#443); null when the lookup failed — the limit
+ * check then lets the action go on (a policy question for the subscription decision, #443 point 8).
  */
 async function getUserUUID(ctx: Context, userModule: UserModule): Promise<string | null> {
   if (!ctx.from) return null;
-
-  try {
-    const user = await userModule.getGetOrCreateUserUseCase().execute({
-      telegramId: String(ctx.from.id),
-      userName: ctx.from.username,
-      firstName: ctx.from.first_name,
-      lastName: ctx.from.last_name,
-      languageCode: ctx.from.language_code,
-    });
-    return user.id;
-  } catch (error) {
-    logger.error('Failed to get user UUID', error as Error);
-    return null;
-  }
+  return lookUpBotUser(ctx, userModule).catch(() => null);
 }
 
 /**

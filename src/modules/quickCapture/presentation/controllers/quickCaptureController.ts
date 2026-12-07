@@ -21,7 +21,8 @@ import { aiRateLimiter, standardRateLimiter } from '../../../../delivery/web/exp
  */
 export function createQuickCaptureRouter(
   quickCaptureService: QuickCaptureService,
-  userModule?: UserModule
+  // Required (#443): without it a Telegram id went to the write as it is — a record no screen reads (#315)
+  userModule: UserModule
 ): Router {
   const router = Router();
 
@@ -76,7 +77,7 @@ export function createQuickCaptureRouter(
         return handleControllerError(error, res);
       }
 
-      const resolvedUserId = userModule ? await resolveUserIdToUUID(userId, userModule) : userId;
+      const resolvedUserId = await resolveUserIdToUUID(userId, userModule);
 
       const result = await quickCaptureService.capture({
         text,
@@ -108,7 +109,7 @@ export function createQuickCaptureRouter(
 
       const result = await quickCaptureService.capturePayment({
         ...payment.data,
-        userId: userModule ? await resolveUserIdToUUID(userId, userModule) : userId,
+        userId: await resolveUserIdToUUID(userId, userModule),
         userName: typeof userName === 'string' ? userName : undefined,
       });
       handleControllerSuccess(result, res, 200, 'Quick capture processed');
@@ -133,7 +134,7 @@ export function createQuickCaptureRouter(
 
       const result = await quickCaptureService.captureRecord({
         ...record.data,
-        userId: userModule ? await resolveUserIdToUUID(userId, userModule) : userId,
+        userId: await resolveUserIdToUUID(userId, userModule),
         userName: typeof userName === 'string' ? userName : undefined,
       });
       handleControllerSuccess(result, res, 200, 'Quick capture processed');

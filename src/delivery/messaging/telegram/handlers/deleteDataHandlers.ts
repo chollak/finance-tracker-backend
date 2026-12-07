@@ -1,5 +1,6 @@
 import { Telegraf } from 'telegraf';
 import { BotContext } from '../types';
+import { botUserId } from '../utils/userCategories';
 import { RU } from '../i18n/ru';
 import { commandTrigger } from '../utils/command';
 import { isChatClosed } from '../utils/chatClosed';
@@ -41,8 +42,7 @@ export function registerDeleteDataHandlers(bot: Telegraf<BotContext>): void {
       return;
     }
     try {
-      const user = await ctx.modules.userModule.getGetOrCreateUserUseCase().execute({ telegramId: String(telegramId) });
-      const result = await deleteMyData.execute({ userId: user.id, telegramId: String(telegramId) });
+      const result = await deleteMyData.execute({ userId: await botUserId(ctx), telegramId: String(telegramId) });
       if (!result.success) throw result.error;
       await ctx.editMessageText(RU.deleteData.done).catch(() => ctx.reply(RU.deleteData.done));
     } catch (error) {

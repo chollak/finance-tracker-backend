@@ -20,7 +20,7 @@ import { UserModule } from '../../../../modules/user/userModule';
 import {
   createTelegramCheckLimitMiddleware,
 } from '../middleware/subscriptionMiddleware';
-import { resolveUserIdToUUID } from '../../../../shared/application/helpers/userIdResolver';
+import { lookUpBotUser } from '../utils/userCategories';
 import { LimitType } from '../../../../modules/subscription/domain/usageLimit';
 import { createLogger, LogCategory } from '../../../../shared/infrastructure/logging';
 import { toCapturedTransaction } from '../../../../modules/quickCapture/application/toCapturedTransaction';
@@ -62,8 +62,8 @@ async function incrementUsage(
  * for that user or not at all — under the Telegram id it was a record no screen reads.
  */
 async function resolveUserId(ctx: BotContext, userModule: UserModule | undefined): Promise<string> {
-  const telegramId = String(ctx.from?.id ?? 'unknown');
-  return userModule ? resolveUserIdToUUID(telegramId, userModule) : telegramId;
+  // Looked up once for the update (#443): the guard, «Сумму», the limit and the handler share it
+  return userModule ? lookUpBotUser(ctx, userModule) : String(ctx.from?.id ?? 'unknown');
 }
 
 /** The press of «Отправить ещё раз» under a phrase the database did not take (#609). */
@@ -155,25 +155,37 @@ export function createRepeatedMessageGuard(userModule?: UserModule) {
     const clientId = messageClientId(ctx);
     if (!clientId) return next();
 
-    let userId: string;
-    let earlier: Transaction[];
+    // What the bot did with the message, read first (#443): it does not depend on the user, so a user lookup that fails
+    // does not skip it — the records of a confirmation kept here are not written again
     let handled: HandledMessage | null;
     let recent: BotMessage[];
     try {
-      // A user lookup that fails goes on as the other lookups here do (#315): the handler looks the user up itself
-      // and answers, and the message's client id keeps a repeat from being written twice
-      userId = await resolveUserId(ctx, userModule);
-      [earlier, handled, recent] = await Promise.all([
-        ctx.modules.transactionModule.findByClientId(userId, clientId),
-        handledMessage(ctx, clientId),
-        recentBotMessages(ctx),
-      ]);
+      [handled, recent] = await Promise.all([handledMessage(ctx, clientId), recentBotMessages(ctx)]);
     } catch (error) {
       logger.error('Failed to look for what a repeated message did', error as Error, { telegramId: ctx.from?.id });
       return next();
     }
 
     const kept = handled?.confirmation ?? null;
+    if (handled && !kept) {
+      logger.info('Telegram sent a handled message again; it changes nothing more', { telegramId: ctx.from?.id });
+      return;
+    }
+
+    let userId: string;
+    let earlier: Transaction[];
+    try {
+      userId = await resolveUserId(ctx, userModule);
+      earlier = kept ? [] : await ctx.modules.transactionModule.findByClientId(userId, clientId);
+    } catch (error) {
+      logger.error('Failed to look for what a repeated message did', error as Error, { telegramId: ctx.from?.id });
+      // The records of the kept confirmation are written: nothing to do again, only the confirmation is not sent.
+      // Otherwise the handler goes on: it answers a lookup that failed, and the client id keeps a repeat from being
+      // written twice (#315)
+      if (kept) return;
+      return next();
+    }
+
     if (kept || earlier.length > 0) {
       const recordIds = kept ? kept.recordIds : earlier.map(record => record.id!);
       logger.info('Telegram sent a handled message again; its records are not written twice', { userId, records: recordIds.length });
@@ -186,10 +198,6 @@ export function createRepeatedMessageGuard(userModule?: UserModule) {
       return;
     }
 
-    if (handled) {
-      logger.info('Telegram sent a handled message again; it changes nothing more', { userId });
-      return;
-    }
     return next();
   };
 }
