@@ -49,11 +49,6 @@ export const RU = {
     withTransaction: '+ транзакция создана',
   },
 
-  // A quick-add category button of a message sent before FT-124: the amount comes next
-  quickCategories: {
-    enterAmount: (category: string) => `${category}\n\nВведите сумму:`,
-  },
-
   // Record messages (FT-122): what the bot says around its confirmations
   record: {
     notFound: 'Не нашёл эту запись.',

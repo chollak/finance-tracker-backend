@@ -1,5 +1,5 @@
 import { Telegraf, Telegram } from 'telegraf';
-import { registerCallbackHandlers, registerUnknownPressHandler } from '../src/delivery/messaging/telegram/handlers/callbackHandlers';
+import { registerUnknownPressHandler } from '../src/delivery/messaging/telegram/handlers/callbackHandlers';
 import { BotContext } from '../src/delivery/messaging/telegram/types';
 
 /**
@@ -36,7 +36,6 @@ afterEach(() => jest.restoreAllMocks());
 describe('a press no handler knows', () => {
   it('is answered with a short note, so the spinner stops', async () => {
     const { bot, calls } = botWithCalls();
-    registerCallbackHandlers(bot);
     registerUnknownPressHandler(bot);
 
     await bot.handleUpdate(press('gone:feature:42'));
@@ -44,6 +43,18 @@ describe('a press no handler knows', () => {
     const answers = calls.filter(call => call.method === 'answerCallbackQuery');
     expect(answers).toHaveLength(1);
     expect(answers[0].payload).toMatchObject({ callback_query_id: 'press-1', text: 'Эта кнопка больше не работает.' });
+  });
+
+  // #311: the quick-add and «Изменить / Удалить / Подтвердить» buttons of messages sent before FT-122 and FT-124
+  it.each(['quickadd:c-cafe', 'edit:t1', 'delete:t1', 'confirm:t1', 'back'])('answers %s of an old message as stale', async (data) => {
+    const { bot, calls } = botWithCalls();
+    registerUnknownPressHandler(bot);
+
+    await bot.handleUpdate(press(data));
+
+    const answers = calls.filter(call => call.method === 'answerCallbackQuery');
+    expect(answers).toHaveLength(1);
+    expect(answers[0].payload).toMatchObject({ text: 'Эта кнопка больше не работает.' });
   });
 
   it('does not take a press an earlier handler took', async () => {

@@ -48,7 +48,7 @@ its user — that is not a failure.
 | Caller | On a failed lookup | Why |
 |---|---|---|
 | `POST /api/quick-capture`, `/payment` (`quickCaptureController`) | `500 INTERNAL_ERROR`, nothing parsed or written; the same `clientId` sent again writes once, for the user | A write. The iOS queue and the Mini App send a 5xx again (#299) |
-| Bot text, voice, the amount of a quick-add button (`messageHandlers.resolveUserId`) | «Не получилось записать — ничего не сохранил…» (`RU.capture.notSaved`, `notSavedVoice`), before the text is read or the voice downloaded | A write. The handlers' own fallback to the Telegram id is removed |
+| Bot text and voice (`messageHandlers.resolveUserId`) | «Не получилось записать — ничего не сохранил…» (`RU.capture.notSaved`, `notSavedVoice`), before the text is read or the voice downloaded | A write. The handlers' own fallback to the Telegram id is removed |
 | Bot answer to «Сумму» / «Сколько?» (`createAmountAnswerMiddleware`) | The same answer; the question stays open, the text is not read as a phrase | A write or a change of a record |
 | Bot repeated-message guard (`createRepeatedMessageGuard`) | Goes on to the handler, as when its other lookups fail | A read. The handler looks the user up itself and answers; the message's client id keeps a repeat from a second record |
 | Bot buttons and commands (`botUserId`: record buttons, `/undo`, quick add, reminders, «Да, не было») | The handler's own error answer (`RU.errors.generic`, «Не получилось — попробуйте ещё раз») or nothing but a log line, as for any error there; nothing changes | They change data — under the Telegram id «Да, не было» and «Позже» wrote notice rows of no user. A command still closes no question and runs (`closeAmountQuestionOnCommand` catches) |

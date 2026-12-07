@@ -241,22 +241,6 @@ describe('Telegram message handlers', () => {
       expect(replyText(reply)).toBe('Произошла ошибка. Попробуйте снова.');
     });
 
-    it('answers a quick-add amount that was not written in the user\'s words (#302)', async () => {
-      const { ctx, reply } = createTextContext({
-        message: { text: '500' },
-        session: { pendingAction: { type: 'awaiting_amount', category: 'coffee' } },
-      });
-      (ctx as any).modules.transactionModule.getCreateTransactionUseCase = () => ({
-        execute: jest.fn().mockResolvedValue({ success: false, error: new ValidationError('Account «Наличные» is hidden', 'accountId') }),
-      });
-      const handler = createTextMessageHandler();
-
-      await handler(ctx as any);
-
-      expect(reply).toHaveBeenCalledTimes(1);
-      expect(replyText(reply)).toBe('Произошла ошибка. Попробуйте снова.');
-    });
-
     // #310: the API parses up to 2000 characters, Telegram sends up to 4096 — the bot now parses what the API does
     it('does not parse a text longer than the API takes and says why, in a short line', async () => {
       const long = 'кофе 25к '.repeat(300).slice(0, MAX_CAPTURE_TEXT_LENGTH + 1);
@@ -380,21 +364,6 @@ describe('Telegram message handlers', () => {
       expect(reply).not.toHaveBeenCalled();
     });
 
-    it('keeps the quick-add amount flow off the capture path and confirms the record the same way', async () => {
-      const { ctx, capture, reply } = createTextContext({
-        message: { text: '500' },
-        session: { pendingAction: { type: 'awaiting_amount', category: 'coffee' } },
-      }, undefined, [stored({ id: 'tx-quick-add', amountMinor: 50_000, category: 'Кафе', description: 'Кафе' })]);
-      const createExecute = jest.fn().mockResolvedValue({ success: true, data: 'tx-quick-add' });
-      (ctx as any).modules.transactionModule.getCreateTransactionUseCase = () => ({ execute: createExecute });
-      const handler = createTextMessageHandler();
-
-      await handler(ctx as any);
-
-      expect(capture).not.toHaveBeenCalled();
-      expect(createExecute).toHaveBeenCalled();
-      expect(replyText(reply).split('\n')[0]).toBe(`<b>Расход ${MINUS}500${NB}сум</b>`);
-    });
   });
 
   describe('confirmation (FT-122)', () => {
