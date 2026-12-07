@@ -210,7 +210,7 @@ struct ReceiptRowsTests {
 
     @Test("длинный текст — тысячи строк — делится на ряды быстро: поиск наклона не квадратичен")
     func manyLinesAreFast() {
-        // 2000 rows — 4000 lines — tilted 2°: the search runs; each piece's corners rise with the tilt
+        // Tilted 2°: the search runs; each piece's corners rise with the tilt
         let height: CGFloat = 0.0002, aspect: CGFloat = 0.5
         let rise = tan(2 * CGFloat.pi / 180) * aspect
         func tilted(_ text: String, x: CGFloat, y: CGFloat) -> ReceiptRows.Line {
@@ -221,14 +221,23 @@ struct ReceiptRowsTests {
             return ReceiptRows.Line(text: text, box: CGRect(x: x, y: ys.min()!, width: width, height: ys.max()! - ys.min()!),
                                     corners: corners)
         }
-        let lines = (0..<2000).flatMap { index -> [ReceiptRows.Line] in
-            let y = 0.9 - CGFloat(index) * height * 1.6
-            return [tilted("Подпись \(index)", x: 0.05, y: y), tilted("\(index) сум", x: 0.7, y: y)]
+        func lines(_ rows: Int) -> [ReceiptRows.Line] {
+            (0..<rows).flatMap { index -> [ReceiptRows.Line] in
+                let y = 0.9 - CGFloat(index) * height * 1.6
+                return [tilted("Подпись \(index)", x: 0.05, y: y), tilted("\(index) сум", x: 0.7, y: y)]
+            }
         }
-        let clock = ContinuousClock()
-        var text = ""
-        let elapsed = clock.measure { text = ReceiptRows.text(lines, aspect: aspect) }
-        #expect(elapsed < .seconds(3), "\(elapsed)")
+        // The best of three runs: a slow machine slows both sizes alike (#647 — a fixed limit in seconds could flicker)
+        func fastest(_ lines: [ReceiptRows.Line]) -> (Duration, String) {
+            let clock = ContinuousClock()
+            var text = ""
+            let best = (0..<3).map { _ in clock.measure { text = ReceiptRows.text(lines, aspect: aspect) } }.min()!
+            return (best, text)
+        }
+        let (small, _) = fastest(lines(500))
+        let (large, text) = fastest(lines(2000))
+        // Four times the rows: about four times the time when linear, sixteen when quadratic
+        #expect(large < small * 9, "500: \(small), 2000: \(large)")
         #expect(text.split(separator: "\n").count == 2000)
         #expect(text.hasPrefix("Подпись 0\t0 сум\nПодпись 1\t1 сум"))
     }
