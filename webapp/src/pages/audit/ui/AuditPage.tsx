@@ -103,7 +103,7 @@ export function AuditPage() {
   let content;
   let footer = null;
   if (!data) {
-    content = audit.isError ? <ReadFailed onRetry={() => void audit.refetch()} retrying={audit.isFetching} /> : <LoadingAudit />;
+    content = audit.isError ? <ReadFailed onRetry={() => void audit.refetch()} error={audit.error} retrying={audit.isFetching} /> : <LoadingAudit />;
   } else if (data.state === 'too_early') {
     content = <TooEarly audit={data} />;
   } else if (view === 'list') {

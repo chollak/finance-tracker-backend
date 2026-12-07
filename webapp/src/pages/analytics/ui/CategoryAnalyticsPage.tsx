@@ -115,7 +115,7 @@ export function CategoryAnalyticsPage() {
   let content;
   if (!data) {
     content = analytics.isError && !refusedMonth ? (
-      <ReadFailed text="Не удалось загрузить категорию." onRetry={() => void analytics.refetch()} retrying={analytics.isFetching} />
+      <ReadFailed text="Не удалось загрузить категорию." onRetry={() => void analytics.refetch()} error={analytics.error} retrying={analytics.isFetching} />
     ) : (
       <LoadingCategory />
     );

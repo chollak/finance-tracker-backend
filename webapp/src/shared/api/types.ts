@@ -12,4 +12,9 @@ export interface ApiError {
   /** The reason the server gave, whichever envelope it used (see readServerError). */
   serverMessage?: string;
   code?: string;
+  /**
+   * The id of the request (#708): the server's `X-Request-Id`, else the one the client sent. Every log line of the
+   * request carries it, so «Номер запроса» on an error screen finds them. Missing only on errors made before a send.
+   */
+  requestId?: string;
 }

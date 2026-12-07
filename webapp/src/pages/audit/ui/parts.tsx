@@ -251,6 +251,6 @@ export function LoadingAudit() {
 }
 
 /** A read that failed says so and reads again. */
-export function ReadFailed({ onRetry, retrying }: { onRetry: () => void; retrying: boolean }) {
-  return <SharedReadFailed text="Не удалось загрузить ревизию." onRetry={onRetry} retrying={retrying} />;
+export function ReadFailed({ onRetry, retrying, error }: { onRetry: () => void; retrying: boolean; error?: unknown }) {
+  return <SharedReadFailed text="Не удалось загрузить ревизию." onRetry={onRetry} retrying={retrying} error={error} />;
 }

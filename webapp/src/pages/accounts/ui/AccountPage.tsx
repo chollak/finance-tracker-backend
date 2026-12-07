@@ -238,6 +238,7 @@ export function AccountPage() {
                 <ReadFailed
                   text="Не удалось загрузить прошлые операции."
                   onRetry={() => void operations.fetchNextPage()}
+                  error={operations.error}
                   retrying={operations.isFetchingNextPage}
                 />
               ) : operations.isFetchingNextPage ? (
@@ -255,7 +256,7 @@ export function AccountPage() {
       </>
     );
   } else if (operations.isError) {
-    content = <ReadFailed text="Не удалось загрузить счёт." onRetry={() => void operations.refetch()} retrying={operations.isFetching} />;
+    content = <ReadFailed text="Не удалось загрузить счёт." onRetry={() => void operations.refetch()} error={operations.error} retrying={operations.isFetching} />;
   } else {
     content = (
       <>

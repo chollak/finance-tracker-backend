@@ -261,6 +261,64 @@ describe('a write that waits too long', () => {
 
     const error = await apiClient.post('/quick-capture', { text: 'кофе 25к' }, { timeoutMs: 30_000 }).catch((reason: unknown) => reason);
 
-    expect(error).toEqual({ message: 'Network error', statusCode: 0 });
+    expect(error).toEqual({ message: 'Network error', statusCode: 0, requestId: expect.stringMatching(/^[0-9a-f]{16}$/) });
+  });
+});
+
+// #708: every request names itself, so an error on screen leads to its lines in the log
+describe('the request id', () => {
+  it('goes with every request: 16 hex characters, new each time', async () => {
+    const { apiClient } = await client();
+    fetchMock.mockImplementation(async () => new Response(JSON.stringify({ success: true, data: [] }), { status: 200 }));
+
+    await apiClient.get('/settings');
+    await apiClient.post('/transactions', { amount: 1 });
+
+    const ids = fetchMock.mock.calls.map(call => ((call[1] as RequestInit).headers as Record<string, string>)['X-Request-Id']);
+    expect(ids[0]).toMatch(/^[0-9a-f]{16}$/);
+    expect(ids[1]).toMatch(/^[0-9a-f]{16}$/);
+    expect(ids[0]).not.toBe(ids[1]);
+  });
+
+  it("is the server's in an error it answered", async () => {
+    const { apiClient, requestIdOf } = await client();
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ success: false }), { status: 500, headers: { 'X-Request-Id': 'srv-id-0001' } })
+    );
+
+    const error = await apiClient.get('/accounts').catch(e => e);
+    expect(error).toMatchObject({ statusCode: 500, requestId: 'srv-id-0001' });
+    expect(requestIdOf(error)).toBe('srv-id-0001');
+  });
+
+  it('is the one sent when the answer has no header', async () => {
+    const { apiClient, requestIdOf } = await client();
+    fetchMock.mockResolvedValueOnce(new Response('<html>Bad gateway</html>', { status: 502 }));
+
+    const error = await apiClient.get('/accounts').catch(e => e);
+    expect(requestIdOf(error)).toBe(sentHeaders()['X-Request-Id']);
+  });
+
+  it('is not shown for «no connection»: the server never saw the request', async () => {
+    const { apiClient, requestIdOf } = await client();
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+
+    const error = await apiClient.get('/accounts').catch(e => e);
+    expect(error).toMatchObject({ statusCode: 0 });
+    expect(error.requestId).toBe(sentHeaders()['X-Request-Id']);
+    expect(requestIdOf(error)).toBeUndefined();
+  });
+
+  it('goes with a file download too', async () => {
+    const { apiClient } = await client();
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ success: false }), { status: 500, headers: { 'X-Request-Id': 'srv-file-01' } }));
+
+    await expect(apiClient.getFile('/export/records.csv')).rejects.toMatchObject({ requestId: 'srv-file-01' });
+    expect(sentHeaders()['X-Request-Id']).toMatch(/^[0-9a-f]{16}$/);
+  });
+
+  it.each([null, undefined, 'text', { statusCode: 400 }, { statusCode: 400, requestId: '' }])('is none in %j', async value => {
+    const { requestIdOf } = await client();
+    expect(requestIdOf(value)).toBeUndefined();
   });
 });

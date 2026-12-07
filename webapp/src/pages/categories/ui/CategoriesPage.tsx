@@ -123,7 +123,7 @@ export function CategoriesPage() {
       </>
     );
   } else if (categories.isError) {
-    content = <ReadFailed text="Не удалось загрузить категории." onRetry={() => void categories.refetch()} retrying={categories.isFetching} />;
+    content = <ReadFailed text="Не удалось загрузить категории." onRetry={() => void categories.refetch()} error={categories.error} retrying={categories.isFetching} />;
   } else {
     content = (
       <>

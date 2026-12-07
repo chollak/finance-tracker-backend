@@ -311,7 +311,7 @@ export function TransferPage() {
         <h1 className="type-section text-ink">Перевод</h1>
       </header>
       {accounts.isError ? (
-        <ReadFailed text="Не удалось загрузить счета." onRetry={() => void accounts.refetch()} retrying={accounts.isFetching} />
+        <ReadFailed text="Не удалось загрузить счета." onRetry={() => void accounts.refetch()} error={accounts.error} retrying={accounts.isFetching} />
       ) : (
         <>
           <LoadingForm />

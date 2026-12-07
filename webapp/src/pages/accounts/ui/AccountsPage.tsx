@@ -185,7 +185,7 @@ export function AccountsPage() {
       </>
     );
   } else if (accounts.isError) {
-    content = <ReadFailed text="Не удалось загрузить счета." onRetry={() => void accounts.refetch()} retrying={accounts.isFetching} />;
+    content = <ReadFailed text="Не удалось загрузить счета." onRetry={() => void accounts.refetch()} error={accounts.error} retrying={accounts.isFetching} />;
   } else {
     content = (
       <>
