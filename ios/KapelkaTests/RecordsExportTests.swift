@@ -49,7 +49,7 @@ struct RecordsExportTests {
 
     @Test("401 — сессия забыта, нужно войти")
     func signedOut() async throws {
-        let ended = Sessions()
+        let ended = EndedSessions()
         let client = Self.client(FakeTransport([.http(401, body: #"{"success":false}"#)]), signedOut: { await ended.add($0) })
         await #expect(throws: ExportFailure.signedOut) { try await client.download() }
         #expect(await ended.values == [TestSettings.session])
@@ -81,7 +81,7 @@ struct RecordsExportTests {
 }
 
 /// The sessions the client reported as ended.
-private actor Sessions {
+private actor EndedSessions {
     private(set) var values: [String] = []
 
     func add(_ session: String) {
