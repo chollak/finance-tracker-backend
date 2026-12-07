@@ -101,6 +101,12 @@ export const API_ENDPOINTS = {
   // «Удалить мои данные» in «Ещё» (#773): everything of the signed-in person
   MY_DATA: '/me/data',
 
+  // «Спросить Kapelka» on Home (#788): a question about one's own money, answered by the AI
+  ASK: '/ask',
+
+  // «Скоро» on Home (#789): the regular payments of the next days
+  REGULAR_SOON: '/regular-payments/soon',
+
   // Accounts (FT-101); the first launch sets their opening balances (FT-109)
   ACCOUNTS: {
     LIST: '/accounts',

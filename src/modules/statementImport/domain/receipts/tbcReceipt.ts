@@ -43,7 +43,8 @@ export const tbcReceipt: ReceiptRule = {
       totalMinor: null,
       from,
       to: transfer ? to : null,
-      merchant: transfer ? '' : parties.to.name || parties.to.bank || '',
+      // A transfer without the recipient's card still names them: its debit is «to <name>» (#647)
+      merchant: transfer ? (to === null ? parties.to.name ?? '' : '') : parties.to.name || parties.to.bank || '',
       statusLabel: valueAfter(doc, [/статус/]) ?? '',
       rawKey: [],
     };
@@ -92,20 +93,26 @@ function partyRows(doc: ReceiptDocument): PartyRow[] {
 function partiesOf(doc: ReceiptDocument): Record<Side, Party> {
   const parties: Record<Side, Party> = { from: { name: null, card: null, bank: null }, to: { name: null, card: null, bank: null } };
   const rows = partyRows(doc);
-  rows.forEach(({ side, pieces }, index) => {
+  for (const [index, { side, pieces }] of rows.entries()) {
     for (const piece of pieces) {
       const found = FIELD_LABELS.find(([, label]) => label.test(piece));
       if (!found) continue;
       const [field, label] = found;
       const owner = side === 'both' ? (['from', 'to'] as const).find(key => parties[key][field] === null) : side;
       if (owner === undefined || parties[owner][field] !== null) continue;
-      const own = piece.replace(label, '').trim();
-      const next = rows[index + 1]?.pieces.join(' ') ?? '';
-      // An empty field («Счёт» of a card the bank does not name) leaves the next label's row alone
-      parties[owner][field] = own === '' && pieces.length === 1 && !ANY_LABEL.test(next) ? next : own;
+      parties[owner][field] = fieldValue(piece.replace(label, '').trim(), pieces.length, rows[index + 1]);
     }
-  });
+  }
   return parties;
+}
+
+/**
+ * A field's value: what follows its label, or — a label alone on its row — the next row. An empty field («Счёт» of a
+ * card the bank does not name) leaves the next label's row alone.
+ */
+function fieldValue(own: string, piecesOnRow: number, nextRow: PartyRow | undefined): string {
+  const next = nextRow?.pieces.join(' ') ?? '';
+  return own === '' && piecesOnRow === 1 && !ANY_LABEL.test(next) ? next : own;
 }
 
 /** A block's card with its holder's name; null when the block has no card. */

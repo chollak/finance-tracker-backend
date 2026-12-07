@@ -1,6 +1,7 @@
 import { ParseStatementUseCase } from '../src/modules/statementImport/application/parseStatement';
 import { XlsxWorkbookReader } from '../src/modules/statementImport/infrastructure/xlsxWorkbookReader';
-import { readSharedStrings, readSheetRows, SheetLimits } from '../src/modules/statementImport/infrastructure/spreadsheetXml';
+import { readSharedStrings, readSheetRows, SheetLimits, TooManyCellsError } from '../src/modules/statementImport/infrastructure/spreadsheetXml';
+import { timedInWorker } from './helpers/timedInWorker';
 import { buildXlsx, worksheet } from './helpers/xlsxBuilder';
 
 /**
@@ -85,23 +86,66 @@ describe('a cell past the last column (#624 review)', () => {
 });
 
 describe('XML read in linear time (#624 review, as #269 for the log)', () => {
-  it('a tag with a long run of name characters and no «=»', () => {
-    const { ms } = timed(() => readSheetRows(worksheet(`<row ${'a'.repeat(2_000_000)}/>`), [], limits()));
-    expect(ms).toBeLessThan(500);
+  // Loading TypeScript in each worker takes a few seconds on a busy machine
+  jest.setTimeout(60_000);
+  // In a worker: a quadratic regression would hold Jest's own thread, and the test would hang, not fail (#632)
+  const SPREADSHEET_XML = 'src/modules/statementImport/infrastructure/spreadsheetXml.ts';
+  const rowsTime = (xml: string) => timedInWorker(SPREADSHEET_XML, 'readSheetRows', [xml, [], limits()], 10_000);
+
+  it('a tag with a long run of name characters and no «=»', async () => {
+    expect(await rowsTime(worksheet(`<row ${'a'.repeat(2_000_000)}/>`))).toBeLessThan(500);
   });
 
-  it('rows, cells and shared strings left open', () => {
+  it('rows, cells and shared strings left open', async () => {
     for (const xml of [worksheet('<row>'.repeat(200_000)), worksheet(`<row>${'<c>'.repeat(200_000)}</row>`)]) {
-      const { ms } = timed(() => readSheetRows(xml, [], limits()));
-      expect(ms).toBeLessThan(500);
+      expect(await rowsTime(xml)).toBeLessThan(500);
     }
-    const { ms } = timed(() => readSharedStrings(`<sst>${'<si>'.repeat(200_000)}</sst>`));
+    const ms = await timedInWorker(SPREADSHEET_XML, 'readSharedStrings', [`<sst>${'<si>'.repeat(200_000)}</sst>`], 10_000);
     expect(ms).toBeLessThan(500);
   });
 
-  it('a tag without its «>»', () => {
-    const { ms } = timed(() => readSheetRows(worksheet(`<row r="1">${'<c r="A1" '.repeat(200_000)}`), [], limits()));
-    expect(ms).toBeLessThan(500);
+  it('a tag without its «>»', async () => {
+    expect(await rowsTime(worksheet(`<row r="1">${'<c r="A1" '.repeat(200_000)}`))).toBeLessThan(500);
+  });
+
+  it('a call past its deadline is a red test with the reason, not a hung run', async () => {
+    // A row of a million cells under no budget takes far longer than a millisecond
+    const huge = worksheet(`<row r="1">${'<c><v>1</v></c>'.repeat(1_000_000)}</row>`);
+    const noBudget = { cellsRead: { count: 0 }, maxCells: Number.MAX_SAFE_INTEGER };
+    await expect(timedInWorker(SPREADSHEET_XML, 'readSheetRows', [huge, [], noBudget], 1)).rejects.toThrow('did not finish in 1 ms');
+  });
+});
+
+describe('the cell budget counts as it reads (#632)', () => {
+  it('a row of a million empty cells stops at the budget, not after the row is built', () => {
+    const xml = worksheet(`<row r="1">${'<c/>'.repeat(1_000_000)}</row>`);
+    const budget = { cellsRead: { count: 0 }, maxCells: 1000 };
+    expect(() => readSheetRows(xml, [], budget)).toThrow(TooManyCellsError);
+    expect(budget.cellsRead.count).toBe(1001);
+  });
+
+  it('the empty cells before a far column count too', () => {
+    const budget = { cellsRead: { count: 0 }, maxCells: 1000 };
+    expect(() => readSheetRows(worksheet('<row r="1"><c r="ZZ1"><v>1</v></c></row>'), [], budget)).not.toThrow();
+    expect(budget.cellsRead.count).toBe(702);
+    expect(() => readSheetRows(worksheet('<row r="2"><c r="AAA2"><v>1</v></c></row>'), [], budget)).toThrow(TooManyCellsError);
+  });
+
+  it('shared strings are in the same budget', () => {
+    const budget = { cellsRead: { count: 0 }, maxCells: 1000 };
+    expect(() => readSharedStrings(`<sst>${'<si/>'.repeat(5000)}</sst>`, budget)).toThrow(TooManyCellsError);
+    expect(budget.cellsRead.count).toBe(1001);
+  });
+
+  it('a file of tiny shared strings is refused as too large, quickly', () => {
+    const file = buildXlsx({
+      sheets: [{ name: 'Card Statement' }],
+      parts: { 'worksheets/sheet1.xml': worksheet('<row r="1"><c r="A1" t="s"><v>0</v></c></row>') },
+      sharedStrings: `<sst>${'<si/>'.repeat(600_000)}</sst>`,
+    });
+    const { value, ms } = timed(() => outcome(file));
+    expect(value).toBe('too_large');
+    expect(ms).toBeLessThan(5000);
   });
 });
 

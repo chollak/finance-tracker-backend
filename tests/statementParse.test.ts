@@ -260,6 +260,43 @@ describe('the state of a row (#624 review)', () => {
   });
 });
 
+describe('a TBC row without «ID транзакции» by its own cells (#632)', () => {
+  const header = ['Тип операции', 'TransactionType', 'Сумма транзакции', 'Фактическая сумма', 'Дата/время транзакции', 'Компания',
+    'Статус', 'Номер карты'];
+  const row = (number: number, overrides: Record<number, string> = {}): SheetRow => {
+    const cells = ['Расходы', 'Транзакция по карте', '1000.00 UZS', '1000.00 UZS', '10.11.2026 10:00:00', 'DEMO SHOP', 'Завершено',
+      '4278 **** **** 0042'];
+    return { number, cells: cells.map((cell, index) => overrides[index] ?? cell) };
+  };
+  const operationsOf = (rows: SheetRow[]) => parsed(parseStatementWorkbook({
+    date1904: false,
+    sheets: [{ name: 'Card Statement', rows: () => [{ number: 6, cells: header }, ...rows] }],
+  })).operations;
+
+  it('a pending row keeps its id once posted: the state and «Фактическая сумма» are not part of it', () => {
+    const [posted] = operationsOf([row(7)]);
+    const [pending] = operationsOf([row(7, { 3: '', 6: 'Ожидается' })]);
+    expect(posted.externalId).toMatch(/^tbc:[0-9a-f]{20}:1$/);
+    expect(pending.externalId).toBe(posted.externalId);
+  });
+
+  it('what TBC wrote makes it: another shop, time or card is another row; equal rows count in file order', () => {
+    const [first, otherShop, otherTime, otherCard, again] = operationsOf([
+      row(7), row(8, { 5: 'OTHER SHOP' }), row(9, { 4: '10.11.2026 10:00:01' }), row(10, { 7: '4278 **** **** 0043' }), row(11),
+    ]);
+    expect(new Set([first, otherShop, otherTime, otherCard].map(op => op.externalId)).size).toBe(4);
+    expect(again.externalId).toBe(first.externalId.replace(/:1$/, ':2'));
+  });
+
+  it('a row with the bank\'s id keeps it', () => {
+    const withId = parsed(parseStatementWorkbook({
+      date1904: false,
+      sheets: [{ name: 'Card Statement', rows: () => [{ number: 6, cells: [...header, 'ID транзакции'] }, { number: 7, cells: [...row(7).cells, '4000000009'] }] }],
+    })).operations;
+    expect(withId[0].externalId).toBe('tbc:4000000009');
+  });
+});
+
 describe('a Payme row by its own cells (#624 review)', () => {
   const header = ['Дата платежа', 'Время платежа', 'Тип операции', 'Имя поставщика', 'Сумма платежа', 'Категория', 'Номер карты',
     'Название карты', 'Комментарий к платежу', 'Состояние чека', 'Терминал'];

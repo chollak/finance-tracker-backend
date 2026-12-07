@@ -68,6 +68,32 @@ describe('Uzum Bank transfer receipt (#650)', () => {
     ]);
   });
 
+  it('«Sender amount» with the fee already in it: the fee is not counted twice (#647)', () => {
+    // 125 000 left the card: 124 000 reached the recipient and 1 000 is the fee
+    const included = RECEIPTS.uzumTransfer
+      .replace('Receiver amount\t125,000.50 UZS', 'Receiver amount\t124,000.00 UZS')
+      .replace('Sender fee\t0.00 UZS', 'Sender fee\t1,000.00 UZS')
+      .replace('Sender amount\t125,000.50 UZS', 'Sender amount\t125,000.00 UZS');
+    const operations = parsed(included).operations;
+    expect(operations.map(op => [op.direction, op.kind, op.amountMinor])).toEqual([
+      ['debit', 'card_transfer', 12400000],
+      ['credit', 'card_transfer', 12400000],
+      ['debit', 'purchase', 100000],
+    ]);
+    // What left the card is «Sender amount», whole
+    expect(operations.filter(op => op.direction === 'debit').reduce((sum, op) => sum + op.amountMinor, 0)).toBe(12500000);
+  });
+
+  it('refuses a sender fee in another currency (#647)', () => {
+    expect(parseReceiptText(RECEIPTS.uzumTransfer.replace('Sender fee\t0.00 UZS', 'Sender fee\t1.00 USD'), FILE_NAME)).toEqual({ reason: 'incomplete' });
+  });
+
+  it('read as columns, a label without its value trusts none of the values after it (#647)', () => {
+    // «Received date» lost its value: every value after it would go to the label before
+    const lost = RECEIPTS.uzumTransferColumns.replace('02.12.2026 18:40:07\n', '');
+    expect(parseReceiptText(lost, FILE_NAME)).toEqual({ reason: 'incomplete' });
+  });
+
   it.each([
     ['sender amount', 'Sender amount\t125,000.50 UZS', 'Sender amount\t10.00 USD'],
     ['receiver amount', 'Receiver amount\t125,000.50 UZS', 'Receiver amount\t10.00 USD'],
@@ -119,6 +145,19 @@ describe('Uzum Bank transfer receipt (#650)', () => {
       const review = reviewStatement({ operations: parsed(RECEIPTS.uzumTransfer).operations, cards }, DATA);
       expect(review.transfer).toEqual([expect.objectContaining({ fromAccountId: 'a-uzum', toAccountId: 'a-tbc', amountMinor: 12500050 })]);
       expect(review.ask).toEqual([]);
+    });
+
+    it('own cards with a receiver fee above 0 still make one move (#647)', () => {
+      const own = RECEIPTS.uzumTransfer
+        .replace('PETROV PETR', 'IVAN IVANOV')
+        .replace('Receiver fee\t0.00 UZS', 'Receiver fee\t500.00 UZS')
+        .replace('Receiver amount\t125,000.50 UZS', 'Receiver amount\t124,500.50 UZS');
+      const cards = [{ cardLast4: '1111', accountId: 'a-uzum' }, { cardLast4: '3333', accountId: 'a-tbc' }];
+      const review = reviewStatement({ operations: parsed(own).operations, cards }, DATA);
+      // What reached the card moves; the receiver's fee is a purchase of its own
+      expect(review.transfer).toEqual([expect.objectContaining({ fromAccountId: 'a-uzum', toAccountId: 'a-tbc', amountMinor: 12450050 })]);
+      const others = [...review.new, ...review.ask].map(item => [item.operation.merchant, item.operation.amountMinor]);
+      expect(others).toEqual([['Комиссия Uzum', 50000]]);
     });
 
     it("the recipient's card another's: the phone sends the debit alone — «Трата или перемещение?»", () => {

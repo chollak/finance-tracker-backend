@@ -1,0 +1,73 @@
+name: Board
+
+# Доска Kapelka сама следует за работой (Шукур 2026-12-07: «доска всегда актуальная»):
+# - ветка claude/<N>-<slug> создана → #N «В работе»;
+# - PR открыт или снят из черновика → каждая «Closes #N» из описания → «Проверка»; PR в черновике → «В работе»;
+# - PR закрыт без мержа → «В работе»; мерж и закрытие issue → «Готово» делают встроенные workflows доски;
+# - вручную (workflow_dispatch: issue + колонка) — так треды Claude двигают карточку через REST, без GraphQL.
+# Токен с доступом к доске — секрет PROJECT_TOKEN (classic, scope project). Журнал публичный: номер и колонка.
+
+on:
+  create:
+  pull_request:
+    types: [opened, reopened, ready_for_review, converted_to_draft, closed]
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: Номер issue
+        required: true
+      status:
+        description: Колонка
+        required: true
+        type: choice
+        options: [Очередь, В работе, Проверка, Backlog]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: board-${{ github.event.pull_request.number || github.event.ref || github.event.inputs.issue }}
+  cancel-in-progress: false
+
+jobs:
+  move:
+    # Секрет есть только у веток этого репозитория; PR из форков доску не трогают
+    if: >-
+      (github.event_name != 'create' || (github.event.ref_type == 'branch' && startsWith(github.event.ref, 'claude/'))) &&
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
+      (github.event_name != 'pull_request' || github.event.action != 'closed' || !github.event.pull_request.merged)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/board
+      - name: Move cards
+        env:
+          EVENT: ${{ github.event_name }}
+          ACTION: ${{ github.event.action }}
+          REF: ${{ github.event.ref }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_DRAFT: ${{ github.event.pull_request.draft }}
+          INPUT_ISSUE: ${{ github.event.inputs.issue }}
+          INPUT_STATUS: ${{ github.event.inputs.status }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then echo "Нет секрета PROJECT_TOKEN — доска не двигается"; exit 0; fi
+          set_status() { bash scripts/board/set-status.sh "$1" "$2"; }
+          case "$EVENT" in
+            workflow_dispatch)
+              set_status "$INPUT_ISSUE" "$INPUT_STATUS" ;;
+            create)
+              n=$(printf '%s' "$REF" | sed -nE 's#^claude/([0-9]+)-.*#\1#p')
+              if [ -n "$n" ]; then set_status "$n" "В работе"; else echo "Ветка без номера issue — пропуск"; fi ;;
+            pull_request)
+              # Встроенный workflow «PR linked → В работе» срабатывает на ту же связь; ставим свою колонку после него
+              sleep 20
+              target="Проверка"
+              if [ "$PR_DRAFT" = "true" ] || [ "$ACTION" = "closed" ]; then target="В работе"; fi
+              issues=$(printf '%s' "$PR_BODY" | grep -oiE '(close[sd]?|fix(e[sd])?|resolve[sd]?) +#[0-9]+' | grep -oE '[0-9]+$' | sort -u || true)
+              if [ -z "$issues" ]; then echo "В описании PR нет Closes #N — пропуск"; exit 0; fi
+              for n in $issues; do set_status "$n" "$target"; done ;;
+          esac
