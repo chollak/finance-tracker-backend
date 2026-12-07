@@ -9,7 +9,6 @@ import { CaptureNotSavedError } from '../src/modules/voiceProcessing/domain/voic
 import { ProcessVoiceInputUseCase } from '../src/modules/voiceProcessing/application/processVoiceInput';
 import { OpenAITranscriptionService } from '../src/modules/voiceProcessing/infrastructure/openAITranscriptionService';
 import { TranscriptionService } from '../src/modules/voiceProcessing/domain/transcriptionService';
-import { TransactionLearningService } from '../src/shared/application/learning/transactionLearning';
 import { captureLogLines, LogCapture } from './helpers/logLines';
 import { writesThrough } from './helpers/writesThrough';
 
@@ -46,7 +45,6 @@ function parserOf(heard: string, parsed: unknown = PARSED) {
   return {
     transcribe: jest.fn().mockResolvedValue(heard),
     analyzeInput: jest.fn().mockResolvedValue(parsed),
-    analyzeTransactions: jest.fn(),
   };
 }
 
@@ -193,30 +191,5 @@ describe('the log keeps counts and signs, not what the user wrote (#269)', () =>
     const originalError = String((thrown as { context?: { originalError?: string } }).context?.originalError);
     expect(originalError).toMatch(/^Invalid JSON response/);
     expect(originalError).not.toContain('Кофе');
-  });
-
-  it('a learned correction: which fields changed, not the phrase or the new values', async () => {
-    const learning = new TransactionLearningService(dir);
-
-    await learning.recordCorrection(PHRASE, { amount: 47000, merchant: 'Korzinka' }, { amount: 52000, merchant: 'Makro' }, 'user-1234567890', 0.9);
-
-    const lines = await capture.lines();
-    expectNothingPrivate(lines);
-    const recorded = lineWith(lines, 'Learning data recorded successfully');
-    expect(recorded).not.toContain('52000');
-    expect(recorded).not.toContain('Makro');
-    expect(recorded).toContain('"corrections":["amount","merchant"]');
-    expect(recorded).toContain(`"textLength":${PHRASE.length}`);
-  });
-
-  it('a correction that could not be learned: the length of the phrase, not its words', async () => {
-    const learning = new TransactionLearningService(dir);
-    jest.spyOn(learning as unknown as { updatePatterns(): Promise<void> }, 'updatePatterns').mockRejectedValue(new Error('disk full'));
-
-    await learning.recordCorrection(PHRASE, {}, { category: 'cafe' }, 'user-1234567890', 0.9);
-
-    const lines = await capture.lines();
-    expectNothingPrivate(lines);
-    expect(lineWith(lines, 'Failed to record learning data')).toContain(`"textLength":${PHRASE.length}`);
   });
 });

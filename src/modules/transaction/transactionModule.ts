@@ -7,7 +7,6 @@ import { GetCategoryAnalyticsUseCase } from './application/getCategoryAnalytics'
 import { GetTransactionByIdUseCase } from './application/getTransactionById';
 import { DeleteTransactionUseCase, RestoreTransactionUseCase } from './application/deleteTransaction';
 import { UpdateTransactionUseCase } from './application/updateTransaction';
-import { UpdateTransactionWithLearningUseCase } from './application/updateTransactionWithLearning';
 import { TransactionRepository } from './domain/transactionRepository';
 import { CategoryResolver } from './domain/categoryResolver';
 import { AccountResolver } from './domain/accountResolver';
@@ -141,12 +140,6 @@ export class TransactionModule {
   getUpdateTransactionUseCase(): UpdateTransactionUseCase {
     return new UpdateTransactionUseCase(
       this.repository, this.categoryResolver, this.accountResolver, this.categoryLessons, this.recordEdits
-    );
-  }
-
-  getUpdateTransactionWithLearningUseCase(): UpdateTransactionWithLearningUseCase {
-    return new UpdateTransactionWithLearningUseCase(
-      this.repository, this.categoryResolver, this.accountResolver, this.recordEdits
     );
   }
 

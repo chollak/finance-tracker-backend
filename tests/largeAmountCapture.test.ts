@@ -47,7 +47,6 @@ describe('a suspiciously large amount of a phrase or a voice is written to be ch
     parsed = [];
     parser = {
       analyzeInput: jest.fn(async () => ({ transactions: parsed, debts: [] })),
-      analyzeTransactions: jest.fn(),
       transcribe: jest.fn(),
     } as unknown as TranscriptionService;
   });

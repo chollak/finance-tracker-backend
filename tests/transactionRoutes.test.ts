@@ -14,7 +14,6 @@ import { GetTransactionHistoryUseCase } from '../src/modules/transaction/applica
 import { GetTransactionByIdUseCase } from '../src/modules/transaction/application/getTransactionById';
 import { DeleteTransactionUseCase, RestoreTransactionUseCase } from '../src/modules/transaction/application/deleteTransaction';
 import { UpdateTransactionUseCase } from '../src/modules/transaction/application/updateTransaction';
-import { UpdateTransactionWithLearningUseCase } from '../src/modules/transaction/application/updateTransactionWithLearning';
 import { NotFoundError } from '../src/shared/domain/errors/AppError';
 import { UserModule } from '../src/modules/user/userModule';
 import { listenOnLoopback } from './helpers/testServer';
@@ -61,7 +60,6 @@ function buildTransactionTestApp(options: { userModule?: UserModule } = {}) {
   const getByIdUseCase = { execute: jest.fn() } as unknown as GetTransactionByIdUseCase;
   const deleteUseCase = { execute: jest.fn() } as unknown as DeleteTransactionUseCase;
   const updateUseCase = { execute: jest.fn() } as unknown as UpdateTransactionUseCase;
-  const updateWithLearningUseCase = { execute: jest.fn() } as unknown as UpdateTransactionWithLearningUseCase;
   const restoreUseCase = { execute: jest.fn() } as unknown as RestoreTransactionUseCase;
 
   router.use('/transactions', createTransactionRouter(
@@ -70,7 +68,6 @@ function buildTransactionTestApp(options: { userModule?: UserModule } = {}) {
     getByIdUseCase,
     deleteUseCase,
     updateUseCase,
-    updateWithLearningUseCase,
     undefined,
     options.userModule,
     restoreUseCase

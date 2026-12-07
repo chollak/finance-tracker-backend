@@ -2,9 +2,7 @@ import express from 'express';
 import { createTransactionRouter } from '../src/modules/transaction/presentation/controllers/transactionController';
 import { errorHandler } from '../src/delivery/web/express/middleware/errorMiddleware';
 import { UpdateTransactionUseCase } from '../src/modules/transaction/application/updateTransaction';
-import { UpdateTransactionWithLearningUseCase } from '../src/modules/transaction/application/updateTransactionWithLearning';
 import { GetTransactionByIdUseCase } from '../src/modules/transaction/application/getTransactionById';
-import { transactionLearning } from '../src/shared/application/learning/transactionLearning';
 import { UserModule } from '../src/modules/user/userModule';
 import { prepareDatabaseOnce, TestDatabase } from './helpers/testDatabase';
 import { recordsOn } from './helpers/records';
@@ -49,13 +47,11 @@ describe('PUT { description: null } is an empty note (FT-249)', () => {
       new GetTransactionByIdUseCase(records.repository),
       unused,
       new UpdateTransactionUseCase(records.repository, records.catalog, records.book),
-      new UpdateTransactionWithLearningUseCase(records.repository, records.catalog, records.book),
       undefined,
       users
     ));
     app.use(errorHandler);
     api = await listenOnLoopback(app);
-    jest.spyOn(transactionLearning, 'recordCorrection').mockResolvedValue();
   });
 
   afterEach(async () => {

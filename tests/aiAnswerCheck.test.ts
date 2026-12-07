@@ -161,7 +161,6 @@ describe('the date of an item named without an amount is checked as well', () =>
     const parser = {
       transcribe: jest.fn().mockResolvedValue('такси'),
       analyzeInput: jest.fn().mockResolvedValue({ transactions: [], debts: [], withoutAmount: [taxi('2026-12-01')] }),
-      analyzeTransactions: jest.fn(),
     } as unknown as TranscriptionService;
     const { useCase } = creator();
 
@@ -175,7 +174,7 @@ describe('the date of an item named without an amount is checked as well', () =>
 
   it('the record written once the amount is known is to check', async () => {
     const { useCase, execute } = creator();
-    const parser = { analyzeInput: jest.fn(), analyzeTransactions: jest.fn(), transcribe: jest.fn() } as unknown as TranscriptionService;
+    const parser = { analyzeInput: jest.fn(), transcribe: jest.fn() } as unknown as TranscriptionService;
 
     await new ProcessTextInputUseCase(parser, useCase).executeWithAmount(
       { ...taxi(TODAY), needsReview: true },

@@ -207,7 +207,7 @@ describe('the bot when the user lookup fails (#315)', () => {
   let db: DatabaseFile;
   let ds: DataSource;
   let stand: TelegramStand;
-  const parser = { transcribe: jest.fn(), analyzeInput: jest.fn(), analyzeTransactions: jest.fn() };
+  const parser = { transcribe: jest.fn(), analyzeInput: jest.fn() };
   const coffee = { intent: 'transaction', amount: 25000, category: 'Кафе', type: 'expense', date: '2026-11-18', description: 'кофе' };
 
   const sent = () => stand.sent().map(message => message.text);
@@ -216,7 +216,6 @@ describe('the bot when the user lookup fails (#315)', () => {
   beforeEach(async () => {
     parser.transcribe.mockReset();
     parser.analyzeInput.mockReset().mockResolvedValue({ transactions: [coffee], debts: [] });
-    parser.analyzeTransactions.mockReset();
     db = migrated.newFile();
     ds = await db.open();
     jest.spyOn(AppConfig, 'getWebAppUrl').mockReturnValue('https://miniapp.test');

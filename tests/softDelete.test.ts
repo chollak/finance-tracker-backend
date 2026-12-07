@@ -154,7 +154,7 @@ describe('soft delete and restore of records (FT-105)', () => {
         records.create, unused,
         new GetTransactionByIdUseCase(records.repository),
         new DeleteTransactionUseCase(records.repository),
-        records.update, unused,
+        records.update,
         undefined, users,
         new RestoreTransactionUseCase(records.repository)
       ));

@@ -4,7 +4,6 @@ import { createTransactionRouter } from '../src/modules/transaction/presentation
 import { errorHandler } from '../src/delivery/web/express/middleware/errorMiddleware';
 import { CreateTransactionUseCase } from '../src/modules/transaction/application/createTransaction';
 import { UpdateTransactionUseCase } from '../src/modules/transaction/application/updateTransaction';
-import { UpdateTransactionWithLearningUseCase } from '../src/modules/transaction/application/updateTransactionWithLearning';
 import { GetTransactionByIdUseCase } from '../src/modules/transaction/application/getTransactionById';
 import { CreateDebtUseCase } from '../src/modules/debt/application/createDebt';
 import { DebtRepository } from '../src/modules/debt/domain/debtRepository';
@@ -17,7 +16,7 @@ import { UserModule } from '../src/modules/user/userModule';
 import { listenOnLoopback } from './helpers/testServer';
 
 jest.mock('../src/shared/application/learning/transactionLearning', () => ({
-  transactionLearning: { recordCorrection: jest.fn().mockResolvedValue(undefined) },
+  transactionLearning: { learnCategory: jest.fn().mockResolvedValue(undefined), unlearnRecord: jest.fn().mockResolvedValue(undefined) },
 }));
 
 /** Stores what a writer asked for, the way SqliteTransactionRepository does: minor units only. */
@@ -78,7 +77,6 @@ describe('FT-097: every writer may send amountMinor or the old amount', () => {
       new GetTransactionByIdUseCase(repo),
       unused,
       new UpdateTransactionUseCase(repo),
-      new UpdateTransactionWithLearningUseCase(repo),
       undefined,
       users
     ));
@@ -137,7 +135,7 @@ describe('FT-097: every writer may send amountMinor or the old amount', () => {
     expect((await modern.json()).data).toMatchObject({ amountMinor: 2950050, amount: 29500.5 });
   });
 
-  it('PUT with learning stores minor units and teaches the parser in сум', async () => {
+  it('PUT with the old learning fields stores minor units and teaches nothing the old way (#303)', async () => {
     const created = await repository.create({ ...owned, type: 'expense', amount: 25000 });
 
     const res = await json('PUT', `/api/transactions/${created.id}`, {
@@ -149,14 +147,8 @@ describe('FT-097: every writer may send amountMinor or the old amount', () => {
 
     expect(res.status).toBe(200);
     expect(repository.rows.get(created.id!)?.amountMinor).toBe(3000000);
-    expect(transactionLearning.recordCorrection).toHaveBeenCalledWith(
-      'кофе 25к',
-      expect.objectContaining({ amount: 25000 }),
-      { amount: 30000 },
-      // The record's owner, not the userId the body names
-      OWNER_UUID,
-      0.8
-    );
+    // The body's phrase and parsing are not read: nothing reaches the learning
+    expect(jest.mocked(transactionLearning.learnCategory)).not.toHaveBeenCalled();
   });
 
   it('bot quick-add and the AI parser send amount in сум through CreateTransactionUseCase', async () => {

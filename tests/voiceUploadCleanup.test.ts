@@ -47,7 +47,6 @@ describe('a voice leaves no files behind (FT-216)', () => {
     const parser = {
       transcribe,
       analyzeInput: jest.fn().mockResolvedValue({ transactions: [], debts: [] }),
-      analyzeTransactions: jest.fn(),
     } as unknown as TranscriptionService;
     voice = new ProcessVoiceInputUseCase(parser, writesThrough({ execute: jest.fn() }));
   });

@@ -55,7 +55,7 @@ function buildTestApp() {
   } as unknown as UserModule;
   router.use('/transactions', createTransactionRouter(
     records.create as never, unused, records.byId as never,
-    unused, unused, unused,
+    unused, unused,
     undefined,
     userModule
   ));

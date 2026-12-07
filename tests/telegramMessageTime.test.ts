@@ -69,7 +69,6 @@ describe('the bot dates a message by the time it was sent (FT-182)', () => {
   const parser = {
     transcribe: jest.fn(),
     analyzeInput: jest.fn(),
-    analyzeTransactions: jest.fn(),
   };
 
   /** What the bot sent to the chat, in order, as it sent it. */
@@ -84,7 +83,6 @@ describe('the bot dates a message by the time it was sent (FT-182)', () => {
     warn = jest.spyOn(winstonLogger, 'warn');
     parser.transcribe.mockReset();
     parser.analyzeInput.mockReset();
-    parser.analyzeTransactions.mockReset();
 
     db = await migrated.open();
     const ds = db.dataSource;

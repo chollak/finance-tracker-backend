@@ -1,8 +1,6 @@
 import { UpdateTransactionUseCase } from '../src/modules/transaction/application/updateTransaction';
-import { UpdateTransactionWithLearningUseCase } from '../src/modules/transaction/application/updateTransactionWithLearning';
 import { TransactionRepository } from '../src/modules/transaction/domain/transactionRepository';
 import { Transaction } from '../src/modules/transaction/domain/transactionEntity';
-import { transactionLearning } from '../src/shared/application/learning/transactionLearning';
 
 function buildRepo(existing: Transaction): TransactionRepository {
   return {
@@ -100,51 +98,5 @@ describe('UpdateTransactionUseCase - an update that changes nothing (FT-248)', (
     await useCase.execute({ id: 'tx-1', categoryId: 'cat-cafe', description: 'капучино' });
 
     expect(repo.update).toHaveBeenCalledWith('tx-1', expect.objectContaining({ categoryId: 'cat-cafe', description: 'капучино' }));
-  });
-});
-
-describe('UpdateTransactionWithLearningUseCase - an update that changes nothing (FT-248)', () => {
-  const existing: Transaction = {
-    id: 'tx-1',
-    date: '2026-10-30',
-    category: 'Кафе',
-    description: 'кофе',
-    amount: 25000,
-    amountMinor: 2_500_000,
-    type: 'expense',
-    semanticType: 'expense',
-    merchant: 'Bon',
-    userId: 'user1',
-  };
-  const learningContext = {
-    userId: 'user1',
-    originalText: 'кофе 25000',
-    originalParsing: { amount: 25000, category: 'Кафе', type: 'expense' as const },
-  };
-
-  afterEach(() => jest.restoreAllMocks());
-
-  it('writes nothing and records no correction', async () => {
-    const recordCorrection = jest.spyOn(transactionLearning, 'recordCorrection').mockResolvedValue();
-    const repo = buildRepo(existing);
-    const useCase = new UpdateTransactionWithLearningUseCase(repo);
-
-    const result = await useCase.execute({ id: 'tx-1', amount: 25000, merchant: 'Bon', description: 'кофе', ...learningContext });
-
-    expect(result).toEqual({ success: true, data: existing });
-    expect(repo.update).not.toHaveBeenCalled();
-    expect(recordCorrection).not.toHaveBeenCalled();
-  });
-
-  it('writes a new merchant, meaning or «Нужно проверить» next to unchanged fields', async () => {
-    jest.spyOn(transactionLearning, 'recordCorrection').mockResolvedValue();
-    for (const change of [{ merchant: 'Korzinka' }, { semanticType: 'own_transfer' as const }, { needsReview: true }]) {
-      const repo = buildRepo(existing);
-      const useCase = new UpdateTransactionWithLearningUseCase(repo);
-
-      await useCase.execute({ id: 'tx-1', amount: 25000, ...change, ...learningContext });
-
-      expect(repo.update).toHaveBeenCalledWith('tx-1', expect.objectContaining(change));
-    }
   });
 });

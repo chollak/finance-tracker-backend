@@ -22,7 +22,6 @@ const taxi: ItemWithoutAmount = { description: 'такси', category: 'Тран
 function parser(result: Partial<Awaited<ReturnType<TranscriptionService['analyzeInput']>>>): TranscriptionService {
   return {
     analyzeInput: jest.fn().mockResolvedValue({ transactions: [], debts: [], ...result }),
-    analyzeTransactions: jest.fn(),
     transcribe: jest.fn(),
   } as unknown as TranscriptionService;
 }

@@ -192,17 +192,6 @@ export class OpenAITranscriptionService implements TranscriptionService {
     }
   }
 
-  /**
-   * @deprecated Use analyzeInput instead
-   * Kept for backward compatibility
-   */
-  async analyzeTransactions(
-    text: string
-  ): Promise<ParsedTransaction[]> {
-    const result = await this.analyzeInput(text);
-    return result.transactions;
-  }
-
   /** Reads the items of `{ items: [...] }`; an item without a date gets `today`. */
   private parseAnalysisResponse(content: string, today: string = todayDateOnly()): AnalysisResult {
     const cleanContent = withoutCodeFence(content);
@@ -329,34 +318,5 @@ export class OpenAITranscriptionService implements TranscriptionService {
       confidence,
       description: item.description ? String(item.description) : undefined,
     };
-  }
-
-  /**
-   * Record user correction for learning
-   */
-  async recordCorrection(
-    originalText: string,
-    originalParsing: {
-      amount: number;
-      category: string;
-      type: 'income' | 'expense';
-      merchant?: string;
-      confidence?: number;
-    },
-    userCorrection: {
-      amount?: number;
-      category?: string;
-      type?: 'income' | 'expense';
-      merchant?: string;
-    },
-    userId: string
-  ): Promise<void> {
-    await transactionLearning.recordCorrection(
-      originalText,
-      originalParsing,
-      userCorrection,
-      userId,
-      originalParsing.confidence || 0.8
-    );
   }
 }

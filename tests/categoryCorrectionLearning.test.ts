@@ -64,7 +64,6 @@ describe('a category correction teaches (FT-184)', () => {
       new GetTransactionByIdUseCase(records.repository),
       unused,
       new UpdateTransactionUseCase(records.repository, records.catalog, records.book, learning),
-      unused,
       undefined,
       users
     ));

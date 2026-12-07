@@ -2,7 +2,6 @@ import express from 'express';
 import { createTransactionRouter } from '../src/modules/transaction/presentation/controllers/transactionController';
 import { errorHandler } from '../src/delivery/web/express/middleware/errorMiddleware';
 import { UpdateTransactionUseCase } from '../src/modules/transaction/application/updateTransaction';
-import { UpdateTransactionWithLearningUseCase } from '../src/modules/transaction/application/updateTransactionWithLearning';
 import { GetTransactionByIdUseCase } from '../src/modules/transaction/application/getTransactionById';
 import { transactionLearning } from '../src/shared/application/learning/transactionLearning';
 import { UserModule } from '../src/modules/user/userModule';
@@ -57,13 +56,11 @@ describe('PUT checks the note and the merchant as POST does (#210)', () => {
       new GetTransactionByIdUseCase(records.repository),
       unused,
       new UpdateTransactionUseCase(records.repository, records.catalog, records.book),
-      new UpdateTransactionWithLearningUseCase(records.repository, records.catalog, records.book),
       undefined,
       users
     ));
     app.use(errorHandler);
     api = await listenOnLoopback(app);
-    jest.spyOn(transactionLearning, 'recordCorrection').mockResolvedValue();
   });
 
   afterEach(async () => {
@@ -223,23 +220,16 @@ describe('PUT checks the note and the merchant as POST does (#210)', () => {
     });
   });
 
-  describe('the learning update', () => {
-    it('learns the trimmed merchant', async () => {
+  describe('a body with the old learning fields (not read since #303)', () => {
+    it('writes the trimmed merchant and nothing reaches the learning', async () => {
+      const learnCategory = jest.spyOn(transactionLearning, 'learnCategory').mockResolvedValue();
       const id = await record('капучино', 'Bon');
 
-      expect((await put(id, { ...LEARNING_CONTEXT, merchant: ' Korzinka ' })).status).toBe(200);
+      const answer = await put(id, { ...LEARNING_CONTEXT, merchant: ' Korzinka ' });
 
-      expect(transactionLearning.recordCorrection).toHaveBeenCalledWith(
-        LEARNING_CONTEXT.originalText, LEARNING_CONTEXT.originalParsing, { merchant: 'Korzinka' }, USER, 0.8
-      );
-    });
-
-    it('a cleared merchant teaches nothing: there is no name to learn', async () => {
-      const id = await record('капучино', 'Bon');
-
-      expect((await put(id, { ...LEARNING_CONTEXT, merchant: null })).status).toBe(200);
-
-      expect(transactionLearning.recordCorrection).not.toHaveBeenCalled();
+      expect(answer.status).toBe(200);
+      expect(answer.body.data).toMatchObject({ merchant: 'Korzinka' });
+      expect(learnCategory).not.toHaveBeenCalled();
     });
   });
 });

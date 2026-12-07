@@ -38,11 +38,6 @@ export interface ParsedDebt {
 }
 
 /**
- * Union type for all parsed items
- */
-export type ParsedItem = ParsedTransaction | ParsedDebt;
-
-/**
  * Result of analyzing text input. `debts` stays for the response shape but is always empty: debt
  * parsing is off (decision Д2) — debts are recorded as expenses in «Другое».
  */
@@ -55,11 +50,6 @@ export interface AnalysisResult {
 
 export interface TranscriptionService {
   transcribe(filePath: string): Promise<string>;
-
-  /**
-   * @deprecated Use analyzeInput instead
-   */
-  analyzeTransactions(text: string): Promise<ParsedTransaction[]>;
 
   /**
    * Analyze text and extract transactions, choosing among the user's categories when given

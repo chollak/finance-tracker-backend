@@ -103,7 +103,6 @@ describe('a message Telegram sends again after a restart (FT-167)', () => {
   const parser = {
     transcribe: jest.fn(),
     analyzeInput: jest.fn(),
-    analyzeTransactions: jest.fn(),
   };
 
   /** What the bot sent to the chat, in order, as it sent it; a reply that never came back is not in it. */
@@ -227,7 +226,6 @@ describe('a message Telegram sends again after a restart (FT-167)', () => {
     updates.clear();
     parser.transcribe.mockReset();
     parser.analyzeInput.mockReset().mockResolvedValue({ transactions: [coffee], debts: [] });
-    parser.analyzeTransactions.mockReset();
     db = migrated.newFile();
     jest.spyOn(AppConfig, 'getWebAppUrl').mockReturnValue('https://miniapp.test');
     stand = new TelegramStand({ id: TELEGRAM_ID, first_name: 'Shukur' });

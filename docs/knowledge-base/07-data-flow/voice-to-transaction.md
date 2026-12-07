@@ -258,7 +258,7 @@ WSL отстают после сна), бот пишет в лог с `warn`, а
 
 ### 6. OpenAI Transaction Parsing (`gpt-4.1-mini`)
 **Service:** `OpenAITranscriptionService.analyzeInput(text, { categories, presetNames, today })` — и для голоса, и для
-текста, который не взял быстрый путь. `analyzeTransactions()` осталась с `@deprecated` и не вызывается.
+текста, который не взял быстрый путь.
 
 **API Call:**
 ```typescript
@@ -714,10 +714,10 @@ confidence = Math.max(0.1, Math.min(1.0, confidence));
 
 Обучение не ломает правку: ошибка пишется в лог, запись всё равно меняется.
 
-`PUT` с непустыми `userId`, `originalText` и `originalParsing` в теле (все три — `transactionController.ts`) работает
-как раньше: запрос идёт в
-`UpdateTransactionWithLearningUseCase`, который учит по присланному тексту старым правилом паттернов. Сейчас так не
-шлёт ни один клиент.
+Путь один (#303): `userId`, `originalText` и `originalParsing` в теле `PUT` не читаются. Прежний
+`UpdateTransactionWithLearningUseCase` учил по присланному тексту общие паттерны всех пользователей — любой вошедший мог
+записать туда произвольный текст; он удалён вместе с `recordCorrection`. Старая история и паттерны читаются как
+раньше (`migrateLearningData`, `migratePatterns`).
 
 Известно (принятые риски):
 - точный магазин сильнее словаря и своего названия категории: одна ошибочная правка «EVOS» уводит все EVOS-оплаты без

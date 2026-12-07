@@ -28,7 +28,7 @@ function aiReading(amount: number, extra: Partial<ParsedTransaction> = {}): Anal
 
 function makeText(ai: AnalysisResult | Error = { transactions: [], debts: [] }) {
   const analyzeInput = ai instanceof Error ? jest.fn().mockRejectedValue(ai) : jest.fn().mockResolvedValue(ai);
-  const openAIService = { analyzeInput, analyzeTransactions: jest.fn(), transcribe: jest.fn() } as unknown as TranscriptionService;
+  const openAIService = { analyzeInput, transcribe: jest.fn() } as unknown as TranscriptionService;
   const createTransactionUseCase = writesThrough({
     execute: jest.fn().mockResolvedValue({ success: true, data: 'record-1' }),
   });
@@ -234,7 +234,6 @@ describe('a decimal comma in a phrase (FT-185)', () => {
       const openAIService = {
         transcribe: jest.fn().mockResolvedValue(heard),
         analyzeInput: jest.fn().mockResolvedValue(ai),
-        analyzeTransactions: jest.fn(),
       } as unknown as TranscriptionService;
       const createTransactionUseCase = writesThrough({
         execute: jest.fn().mockResolvedValue({ success: true, data: 'voice-1' }),

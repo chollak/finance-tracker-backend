@@ -10,6 +10,7 @@ import { QuickCaptureService } from '../src/modules/quickCapture/application/qui
 import { PaymentCaptureRequest } from '../src/modules/quickCapture/domain/quickCaptureTypes';
 import { AccountModule } from '../src/modules/account/accountModule';
 import { TransactionLearningService } from '../src/shared/application/learning/transactionLearning';
+import { merchantKey } from '../src/modules/voiceProcessing/domain/lessonWords';
 import { prepareDatabaseOnce, TestDatabase } from './helpers/testDatabase';
 import { recordsOn } from './helpers/records';
 
@@ -177,7 +178,7 @@ describe('a payment from Apple Pay (FT-176)', () => {
       expect((await stored(result.transactions[0].id)).originalParsing).toMatchObject({ category: 'Другое', amount: 25_000 });
     });
 
-    // What learning does with the record's own originalText; the correction through PUT { categoryId } that records
+    // What learning does with the merchant a correction taught; the correction through PUT { categoryId } that teaches
     // it is tested in categoryCorrectionLearning.test.ts (FT-184)
     it('of a merchant learned from the merchant’s earlier records needs no AI', async () => {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ft176-learning-'));
@@ -190,7 +191,10 @@ describe('a payment from Apple Pay (FT-176)', () => {
         // A pattern counts from its second use (MIN_PATTERN_USES)
         for (let paid = 0; paid < 2; paid += 1) {
           const record = await stored((await pay({ merchant: 'KORZINKA 24' })).transactions[0].id);
-          await learning.recordCorrection(record.originalText!, record.originalParsing!, { category: 'groceries' }, USER, 0.8);
+          await learning.learnCategory({
+            kind: 'merchant', recordId: record.id!, userId: USER, presetKey: 'groceries',
+            originalParsing: record.originalParsing!, merchant: merchantKey('KORZINKA 24'),
+          });
         }
         openAI.categoryOfMerchant.mockClear();
         const next = await pay({ merchant: 'KORZINKA 7' });

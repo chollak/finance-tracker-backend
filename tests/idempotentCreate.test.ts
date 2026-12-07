@@ -93,7 +93,7 @@ describe('idempotent create for the offline queue (FT-106)', () => {
       app.use(express.json());
       app.use('/api/transactions', createTransactionRouter(
         records.create, unused, new GetTransactionByIdUseCase(records.repository),
-        unused, records.update, unused,
+        unused, records.update,
         undefined, new UserModule(new SqliteUserRepository(db.dataSource))
       ));
       app.use(errorHandler);

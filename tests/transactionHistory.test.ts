@@ -243,7 +243,7 @@ describe('history with search and filters (FT-107)', () => {
       server = await startTestServer({
         '/transactions': createTransactionRouter(
           records.create, history, new GetTransactionByIdUseCase(records.repository),
-          unused, records.update, unused, undefined, userModule
+          unused, records.update, undefined, userModule
         ),
         '/settings': createSettingsRoutes(userModule),
       });

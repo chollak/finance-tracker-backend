@@ -42,7 +42,7 @@ describe('a voice heard longer than the API takes (#310)', () => {
   });
 
   function useCase(heard: string): ProcessVoiceInputUseCase {
-    const parser = { transcribe: jest.fn().mockResolvedValue(heard), analyzeInput, analyzeTransactions: jest.fn() };
+    const parser = { transcribe: jest.fn().mockResolvedValue(heard), analyzeInput };
     return new ProcessVoiceInputUseCase(
       parser as unknown as TranscriptionService,
       writesThrough({ execute: createTransaction })

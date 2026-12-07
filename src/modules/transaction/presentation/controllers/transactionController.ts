@@ -6,7 +6,6 @@ import { GetFrequentRecordsUseCase } from '../../application/getFrequentRecords'
 import { GetTransactionByIdUseCase } from '../../application/getTransactionById';
 import { DeleteTransactionUseCase, RestoreTransactionUseCase } from '../../application/deleteTransaction';
 import { UpdateTransactionUseCase } from '../../application/updateTransaction';
-import { UpdateTransactionWithLearningUseCase } from '../../application/updateTransactionWithLearning';
 import { Transaction } from '../../domain/transactionEntity';
 import { TransactionValidator } from '../../../../shared/application/validation/transactionValidator';
 import { handleControllerError, handleControllerSuccess, getStringParam } from '../../../../shared/infrastructure/utils/controllerHelpers';
@@ -25,11 +24,9 @@ import {
   currentUserId,
 } from '../../../../delivery/web/express/middleware/currentUserMiddleware';
 import { verifyResourceOwnership } from '../../../../shared/infrastructure/utils/ownershipVerification';
-import { createLogger, LogCategory } from '../../../../shared/infrastructure/logging';
 // Import for type extensions on Express.Request
 import '../../../../delivery/web/express/middleware/authMiddleware';
 
-const logger = createLogger(LogCategory.TRANSACTION);
 
 /**
  * Fetch transaction and verify ownership
@@ -76,7 +73,6 @@ export function createTransactionRouter(
   getByIdUseCase: GetTransactionByIdUseCase,
   deleteUseCase: DeleteTransactionUseCase,
   updateUseCase: UpdateTransactionUseCase,
-  updateWithLearningUseCase: UpdateTransactionWithLearningUseCase,
   // Kept for the router's call signature; usage is counted in CreateTransactionUseCase.
   _subscriptionModule?: SubscriptionModule,
   userModule?: UserModule,
@@ -299,36 +295,9 @@ export function createTransactionRouter(
         );
       }
 
-      // Check if we have learning context
-      const hasLearningContext = req.body.userId && req.body.originalText && req.body.originalParsing;
-
-      logger.debug('Transaction update request', {
-        transactionId,
-        hasLearningContext,
-        userId: req.body.userId?.substring(0, 8),
-        updates: Object.keys(updates)
-      });
-
-      let updateResult;
-      if (hasLearningContext) {
-        logger.debug('Using learning-enabled update');
-        // Use learning-enabled update
-        updateResult = await updateWithLearningUseCase.execute({
-          id: transactionId,
-          ...updates,
-          // The record's owner, verified above — never a userId the body names
-          userId: ownershipResult.transaction.userId,
-          originalText: req.body.originalText,
-          originalParsing: req.body.originalParsing
-        });
-      } else {
-        logger.debug('Using regular update (no learning context)');
-        // Use regular update
-        updateResult = await updateUseCase.execute({
-          id: transactionId,
-          ...updates
-        });
-      }
+      // One path for every edit (#303): the category lesson is taught by UpdateTransactionUseCase (FT-184). The body's
+      // `userId`, `originalText` and `originalParsing` are not read — they wrote any text into patterns shared by all users
+      const updateResult = await updateUseCase.execute({ id: transactionId, ...updates });
 
       if (!updateResult.success) {
         return handleControllerError(updateResult.error, res);
