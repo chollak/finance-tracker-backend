@@ -30,8 +30,10 @@ export function summaryTiles(
     if (minor === undefined) return { kind, label, value: null, ariaLabel: `${label}. Открыть аналитику` };
     const shown = currency === 'USD' ? uzsToUsdMinor(minor, display.rateMinor!) : minor;
     const signed = kind === 'income' ? shown : -shown;
-    // Dollars converted at the rate inside: an approximate sum, «≈» as in analytics (Mini App audit 2026-12)
-    const approx = minor !== 0 && totals?.usdConverted?.[kind] === true;
+    // Dollars converted at the rate inside: an approximate sum, «≈» as in analytics (Mini App audit 2026-12). Only in
+    // сум: in dollars the whole month is at the rate, shown as the board does, without «≈» on either tile (QA
+    // 2026-12-07 — the expense had it and the income, all сум converted, did not)
+    const approx = minor !== 0 && currency === 'UZS' && totals?.usdConverted?.[kind] === true;
     const value = formatMinor(signed, currency, { sign: 'always', unit: false });
     return {
       kind,
