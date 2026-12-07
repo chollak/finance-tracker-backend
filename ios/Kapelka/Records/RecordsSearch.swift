@@ -8,9 +8,11 @@ struct RecordsQuery: Equatable, Sendable {
     var text = ""
     var accountId: String?
     var categoryId: String?
+    /// A calendar month, `YYYY-MM` (#817).
+    var month: String?
 
     /// No search and no filter: the whole history.
-    var isEmpty: Bool { RecordsSearch(text) == nil && accountId == nil && categoryId == nil }
+    var isEmpty: Bool { RecordsSearch(text) == nil && accountId == nil && categoryId == nil && month == nil }
 }
 
 /// A search as the server reads it (`parseHistorySearch`): «Такси наличные» → two words; «25 000» → the amount
@@ -89,6 +91,12 @@ struct AccountChip: Equatable, Identifiable, Sendable {
     let name: String
 }
 
+/// A month of the month filter (#817): `YYYY-MM` and «Декабрь 2026».
+struct MonthChip: Equatable, Identifiable, Sendable {
+    let id: String
+    let name: String
+}
+
 /// The category filter's menu: «Расходы», then «Доходы» — the visible categories of each kind in their order,
 /// «Другое» last; a kind without categories is left out (the Mini App's `categoryFilterGroups`).
 struct CategoryFilterGroup: Equatable, Identifiable, Sendable {
@@ -104,6 +112,18 @@ enum RecordsFilters {
         return sorted
             .filter { !$0.isHidden || $0.id == chosen }
             .map { AccountChip(id: $0.id, name: $0.name) }
+    }
+
+    /// The months with records, newest first, as the filter's menu names them.
+    static func monthChips(_ months: [String]) -> [MonthChip] {
+        months.compactMap { month in monthTitle(month).map { MonthChip(id: month, name: $0) } }
+    }
+
+    /// «Декабрь 2026» of `2026-12`; `nil` for anything else.
+    static func monthTitle(_ month: String) -> String? {
+        let parts = month.split(separator: "-")
+        guard parts.count == 2, let number = Int(parts[1]), (1...12).contains(number) else { return nil }
+        return "\(HomeWords.monthNominative[number - 1].capitalized) \(parts[0])"
     }
 
     static func categoryGroups(_ categories: [CopyCategory]) -> [CategoryFilterGroup] {
@@ -123,10 +143,11 @@ enum RecordsFilters {
     }
 
     /// What an empty result says (board «История · ничего не найдено»): what was searched, then the way out.
-    static func nothingFound(text: String, category: String?, account: String?) -> String {
+    static func nothingFound(text: String, category: String?, account: String?, month: String? = nil) -> String {
         var parts: [String] = []
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmed.isEmpty { parts.append("по запросу «\(trimmed)»") }
+        if let month { parts.append("за \(month.lowercased())") }
         if let category { parts.append("в категории «\(category)»") }
         if let account { parts.append("на счёте «\(account)»") }
         return "Ничего нет \(parts.joined(separator: ", ")). Попробуйте другое слово или снимите фильтр."

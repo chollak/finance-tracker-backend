@@ -55,8 +55,10 @@ final class RecordsList {
     /// The copy holds a first synchronisation: the history can show without a session (#499). Set only when it changes,
     /// so the tabs are not drawn again with each read.
     private(set) var hasCopy = false
-    /// The chips of the accounts over the list.
+    /// The accounts of the account filter's menu.
     private(set) var accountChips: [AccountChip] = []
+    /// The months of the month filter's menu (#817), newest first.
+    private(set) var monthChips: [MonthChip] = []
     /// The menu of the category filter.
     private(set) var categoryGroups: [CategoryFilterGroup] = []
     /// «2 записи · −109 000 сум» while the search or a filter is on and found something.
@@ -169,6 +171,16 @@ final class RecordsList {
     /// The chosen category's name for its chip; `nil` — «Категория».
     var chosenCategory: String? {
         query.categoryId.flatMap { id in history.categories.first { $0.id == id }?.name }
+    }
+
+    /// The chosen account's name for its chip; `nil` — «Счёт».
+    var chosenAccount: String? {
+        query.accountId.flatMap { id in accountChips.first { $0.id == id }?.name }
+    }
+
+    /// The chosen month for its chip, «Декабрь 2026»; `nil` — «Месяц».
+    var chosenMonth: String? {
+        query.month.flatMap(RecordsFilters.monthTitle)
     }
 
     /// The search and the filters off.
@@ -846,6 +858,7 @@ final class RecordsList {
         let names = Dictionary(history.accounts.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
         update(\.hasCopy, loaded && history.meta.hasCopy)
         update(\.accountChips, RecordsFilters.accountChips(history.accounts, chosen: query.accountId))
+        update(\.monthChips, RecordsFilters.monthChips(index.months))
         update(\.categoryGroups, RecordsFilters.categoryGroups(history.categories))
         update(\.notes, RecordsNotes.cards(history))
         update(\.status, Self.status(
@@ -877,7 +890,8 @@ final class RecordsList {
             return .nothingFound(RecordsFilters.nothingFound(
                 text: query.text,
                 category: chosenCategory,
-                account: query.accountId.flatMap { names[$0] }
+                account: query.accountId.flatMap { names[$0] },
+                month: chosenMonth
             ))
         }
         return .list

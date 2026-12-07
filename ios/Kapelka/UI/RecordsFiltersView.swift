@@ -25,27 +25,35 @@ struct ChipButtonStyle: ButtonStyle {
     }
 }
 
-/// The chips over the history (#483): «Категория» with its menu, then the accounts. A tap on a chosen account lets it go.
+/// The filters over the history (#483, #817): one row of pills — «Месяц», «Категория», «Счёт» — each a menu with
+/// «Все …» first; a chosen value names its pill. They narrow together with the search.
 struct RecordsFilterChips: View {
     let list: RecordsList
 
     var body: some View {
-        @Bindable var list = list
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
+                monthMenu
                 categoryMenu
-                ForEach(list.accountChips) { chip in
-                    let isOn = list.query.accountId == chip.id
-                    Button(chip.name) {
-                        list.query.accountId = isOn ? nil : chip.id
-                    }
-                    .buttonStyle(ChipButtonStyle(isOn: isOn))
-                    .accessibilityAddTraits(isOn ? .isSelected : [])
-                    .accessibilityHint("Только записи этого счёта")
+                if !list.accountChips.isEmpty {
+                    accountMenu
                 }
             }
             .padding(.horizontal, 16)
         }
+    }
+
+    private var monthMenu: some View {
+        Menu {
+            Button("Все месяцы") { list.query.month = nil }
+            ForEach(list.monthChips) { month in
+                choice(month.name, isOn: list.query.month == month.id) { list.query.month = month.id }
+            }
+        } label: {
+            RecordsFilterLabel(title: list.chosenMonth ?? "Месяц")
+        }
+        .buttonStyle(ChipButtonStyle(isOn: list.query.month != nil))
+        .accessibilityLabel(list.chosenMonth.map { "Месяц: \($0)" } ?? "Месяц")
     }
 
     private var categoryMenu: some View {
@@ -54,28 +62,54 @@ struct RecordsFilterChips: View {
             ForEach(list.categoryGroups) { group in
                 Section(group.title) {
                     ForEach(group.categories) { category in
-                        Button {
+                        choice(category.name, isOn: list.query.categoryId == category.id) {
                             list.query.categoryId = category.id
-                        } label: {
-                            if list.query.categoryId == category.id {
-                                Label(category.name, systemImage: "checkmark")
-                            } else {
-                                Text(category.name)
-                            }
                         }
                     }
                 }
             }
         } label: {
-            HStack(spacing: 4) {
-                Text(list.chosenCategory ?? "Категория")
-                Image(systemName: "chevron.down")
-                    .font(.caption.weight(.bold))
-                    .accessibilityHidden(true)
-            }
+            RecordsFilterLabel(title: list.chosenCategory ?? "Категория")
         }
         .buttonStyle(ChipButtonStyle(isOn: list.query.categoryId != nil))
         .accessibilityLabel(list.chosenCategory.map { "Категория: \($0)" } ?? "Категория")
+    }
+
+    private var accountMenu: some View {
+        Menu {
+            Button("Все счета") { list.query.accountId = nil }
+            ForEach(list.accountChips) { account in
+                choice(account.name, isOn: list.query.accountId == account.id) { list.query.accountId = account.id }
+            }
+        } label: {
+            RecordsFilterLabel(title: list.chosenAccount ?? "Счёт")
+        }
+        .buttonStyle(ChipButtonStyle(isOn: list.query.accountId != nil))
+        .accessibilityLabel(list.chosenAccount.map { "Счёт: \($0)" } ?? "Счёт")
+    }
+
+    private func choice(_ title: String, isOn: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            if isOn {
+                Label(title, systemImage: "checkmark")
+            } else {
+                Text(title)
+            }
+        }
+    }
+}
+
+/// A filter pill's face: the value or the filter's name, and the chevron of its menu.
+private struct RecordsFilterLabel: View {
+    let title: String
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Text(title)
+            Image(systemName: "chevron.down")
+                .font(.caption.weight(.bold))
+                .accessibilityHidden(true)
+        }
     }
 }
 

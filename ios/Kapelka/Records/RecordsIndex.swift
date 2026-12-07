@@ -21,9 +21,11 @@ struct RecordsIndex: Sendable {
     /// The day the titles were counted from: «Сегодня» moves at midnight.
     let today: String
     let usdRateMinor: Int?
+    /// The months with records, `YYYY-MM`, newest first: the month filter's menu (#817).
+    let months: [String]
     private let positions: [String: Int]
 
-    static let empty = RecordsIndex(entries: [], allDays: [], today: "", usdRateMinor: nil, positions: [:])
+    static let empty = RecordsIndex(entries: [], allDays: [], today: "", usdRateMinor: nil, months: [], positions: [:])
 
     /// Everything the list shows of this read.
     static func build(_ history: CopyHistory, now: Date, calendar: Calendar) -> RecordsIndex {
@@ -43,6 +45,7 @@ struct RecordsIndex: Sendable {
             ),
             today: day(of: now, calendar: calendar),
             usdRateMinor: history.usdRateMinor,
+            months: Set(history.records.map { String($0.date.prefix(7)) }).sorted(by: >),
             positions: Dictionary(
                 entries.indices.map { (entries[$0].record.id, $0) }, uniquingKeysWith: { first, _ in first }
             )
@@ -67,6 +70,7 @@ struct RecordsIndex: Sendable {
             return !cancelled
                 && (filter.accountId == nil || entry.record.accountId == filter.accountId)
                 && (filter.categoryId == nil || entry.record.categoryId == filter.categoryId)
+                && (filter.month.map { entry.record.date.hasPrefix($0) } ?? true)
                 && (filter.search?.matches(searchText: entry.searchText, wholeAmount: entry.wholeAmount) ?? true)
         }
         guard !cancelled else { return nil }
@@ -91,14 +95,16 @@ struct RecordsFilter: Equatable, Sendable {
     let search: RecordsSearch?
     let accountId: String?
     let categoryId: String?
+    let month: String?
 
     init(_ query: RecordsQuery) {
         search = RecordsSearch(query.text)
         accountId = query.accountId
         categoryId = query.categoryId
+        month = query.month
     }
 
-    var isEmpty: Bool { search == nil && accountId == nil && categoryId == nil }
+    var isEmpty: Bool { search == nil && accountId == nil && categoryId == nil && month == nil }
 }
 
 /// The list for one filter, ready for the screen.

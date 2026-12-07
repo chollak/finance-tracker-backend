@@ -86,6 +86,8 @@ struct RecordsView: View {
             if filters {
                 Section {
                     RecordsFilterChips(list: list)
+                        // The top of the list since the line «Обновлено…» went (#817); under the sign-in note the note
+                        .id(signIn == nil ? Self.top : "records-filters")
                         .listRowInsets(EdgeInsets())
                         .listRowBackground(Color.clear)
                 }
@@ -115,8 +117,7 @@ struct RecordsView: View {
                 } else if RecordsTab.showsCaption(list.status, signInNote: signIn != nil) {
                     Section {
                         RecordsCaptionView(list: list)
-                            // Under the sign-in note the note is the top
-                            .id(signIn == nil ? Self.top : "records-caption")
+                            .id("records-caption")
                             .listRowBackground(Color.clear)
                     }
                 }

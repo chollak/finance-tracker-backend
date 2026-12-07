@@ -21,9 +21,11 @@ enum RecordsTab: Equatable {
     /// which says it already (PR #505 review).
     static func showsCaption(_ status: RecordsStatus?, signInNote: Bool) -> Bool {
         switch status {
-        case nil: false
+        // Fresh or refreshing says nothing worth a line (#817: «Обновлено только что» went): the pull has its own
+        // indicator
+        case nil, .refreshing?, .updated?: false
         case .stale(.signedOut, _): !signInNote
-        default: true
+        case .stale: true
         }
     }
 
