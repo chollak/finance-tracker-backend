@@ -6,6 +6,10 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		AA0000000000000000000067 /* KapelkaWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000061 /* KapelkaWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
 /* Begin PBXContainerItemProxy section */
 		AA0000000000000000000024 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -14,10 +18,33 @@
 			remoteGlobalIDString = AA0000000000000000000010;
 			remoteInfo = Kapelka;
 		};
+		AA0000000000000000000068 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = AA0000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = AA0000000000000000000060;
+			remoteInfo = KapelkaWidgets;
+		};
 /* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		AA0000000000000000000066 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				AA0000000000000000000067 /* KapelkaWidgets.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		AA0000000000000000000004 /* Kapelka.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Kapelka.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		AA0000000000000000000061 /* KapelkaWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = KapelkaWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		AA000000000000000000006A /* KapelkaWidgets-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "KapelkaWidgets-Info.plist"; sourceTree = "<group>"; };
 		AA0000000000000000000005 /* KapelkaTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = KapelkaTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		AA0000000000000000000009 /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Base.xcconfig; sourceTree = "<group>"; };
 		AA000000000000000000000A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -33,6 +60,11 @@
 		AA0000000000000000000007 /* KapelkaTests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = KapelkaTests;
+			sourceTree = "<group>";
+		};
+		AA0000000000000000000062 /* KapelkaWidgets */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = KapelkaWidgets;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -52,6 +84,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		AA0000000000000000000064 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -61,6 +100,7 @@
 				AA0000000000000000000008 /* Config */,
 				AA0000000000000000000006 /* Kapelka */,
 				AA0000000000000000000007 /* KapelkaTests */,
+				AA0000000000000000000062 /* KapelkaWidgets */,
 				AA0000000000000000000003 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -70,6 +110,7 @@
 			children = (
 				AA0000000000000000000004 /* Kapelka.app */,
 				AA0000000000000000000005 /* KapelkaTests.xctest */,
+				AA0000000000000000000061 /* KapelkaWidgets.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -80,6 +121,7 @@
 				AA0000000000000000000009 /* Base.xcconfig */,
 				AA000000000000000000000B /* Signing.local.xcconfig.example */,
 				AA000000000000000000000A /* Info.plist */,
+				AA000000000000000000006A /* KapelkaWidgets-Info.plist */,
 			);
 			path = Config;
 			sourceTree = "<group>";
@@ -94,10 +136,12 @@
 				AA0000000000000000000011 /* Sources */,
 				AA0000000000000000000012 /* Frameworks */,
 				AA0000000000000000000013 /* Resources */,
+				AA0000000000000000000066 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				AA0000000000000000000069 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				AA0000000000000000000006 /* Kapelka */,
@@ -132,6 +176,28 @@
 			productReference = AA0000000000000000000005 /* KapelkaTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
+		AA0000000000000000000060 /* KapelkaWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AA0000000000000000000070 /* Build configuration list for PBXNativeTarget "KapelkaWidgets" */;
+			buildPhases = (
+				AA0000000000000000000063 /* Sources */,
+				AA0000000000000000000064 /* Frameworks */,
+				AA0000000000000000000065 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				AA0000000000000000000062 /* KapelkaWidgets */,
+			);
+			name = KapelkaWidgets;
+			packageProductDependencies = (
+			);
+			productName = KapelkaWidgets;
+			productReference = AA0000000000000000000061 /* KapelkaWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -148,6 +214,9 @@
 					AA0000000000000000000020 = {
 						CreatedOnToolsVersion = 27.1;
 						TestTargetID = AA0000000000000000000010;
+					};
+					AA0000000000000000000060 = {
+						CreatedOnToolsVersion = 27.1;
 					};
 				};
 			};
@@ -167,6 +236,7 @@
 			targets = (
 				AA0000000000000000000010 /* Kapelka */,
 				AA0000000000000000000020 /* KapelkaTests */,
+				AA0000000000000000000060 /* KapelkaWidgets */,
 			);
 		};
 /* End PBXProject section */
@@ -180,6 +250,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		AA0000000000000000000023 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AA0000000000000000000065 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -203,6 +280,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		AA0000000000000000000063 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -210,6 +294,11 @@
 			isa = PBXTargetDependency;
 			target = AA0000000000000000000010 /* Kapelka */;
 			targetProxy = AA0000000000000000000024 /* PBXContainerItemProxy */;
+		};
+		AA0000000000000000000069 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = AA0000000000000000000060 /* KapelkaWidgets */;
+			targetProxy = AA0000000000000000000068 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -332,6 +421,52 @@
 			};
 			name = Release;
 		};
+		AA0000000000000000000071 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/KapelkaWidgets-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = Kapelka;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(KAPELKA_BUNDLE_ID).widgets";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		AA0000000000000000000072 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/KapelkaWidgets-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = Kapelka;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(KAPELKA_BUNDLE_ID).widgets";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -358,6 +493,15 @@
 			buildConfigurations = (
 				AA0000000000000000000051 /* Debug */,
 				AA0000000000000000000052 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		AA0000000000000000000070 /* Build configuration list for PBXNativeTarget "KapelkaWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AA0000000000000000000071 /* Debug */,
+				AA0000000000000000000072 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
