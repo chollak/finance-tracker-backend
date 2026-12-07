@@ -291,7 +291,12 @@ private struct GoalForm: View {
         guard let fields else { return }
         busy = true
         Task {
-            let done = goal == nil ? await model.add(fields) : await model.change(goal!.id, fields)
+            let done: Bool
+            if let goal {
+                done = await model.change(goal.id, fields)
+            } else {
+                done = await model.add(fields)
+            }
             busy = false
             if done { dismiss() }
         }
