@@ -320,6 +320,24 @@ gh api graphql -f query='mutation($p:ID!,$r:String!){updateProjectV2(input:{proj
   -f p=PVT_kwHOAbnyHM4BNlOY -f r="$(cat readme.md)"
 ```
 
+### Колонки двигаются сами (`board.yml`, 2026-12-07)
+
+Облачные сессии Claude не ходят в GraphQL, поэтому карточки двигает Action `.github/workflows/board.yml` с токеном
+доски (секрет `PROJECT_TOKEN`: classic token Шукура, только scope `project`):
+
+- ветка `claude/<N>-<slug>` создана → #N «В работе»;
+- PR открыт или снят из черновика → каждая `Closes #N` из описания → «Проверка»; PR в черновике или закрыт без мержа →
+  «В работе»; мерж и закрытие issue → «Готово» (встроенные workflows доски);
+- любая колонка вручную, без GraphQL — из облака тоже:
+
+```bash
+gh api repos/chollak/finance-tracker-backend/actions/workflows/board.yml/dispatches \
+  -f ref=main -f 'inputs[issue]=<N>' -f 'inputs[status]=Очередь'   # Очередь | В работе | Проверка | Backlog
+```
+
+Штаб ставит «Очередь», когда разрешает задачу, и «Backlog», когда откладывает. Закрытые и не помеченные `board`
+issues Action не трогает. Без секрета он пишет в журнал «нет секрета» и ничего не делает.
+
 `gh project item-add` вместо `gh issue create --project`: он возвращает id карточки, нужный для полей, и при повторе не
 создаёт вторую. Токену `gh` нужен scope `project` (`gh auth refresh -s project`).
 
