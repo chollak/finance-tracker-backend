@@ -71,6 +71,7 @@ struct LastPhraseTests {
         deleting: Bool = false,
         saving: String? = nil,
         note: LastPhrase.Note? = nil,
+        failedRequest: String? = nil,
         now: Date = inputTime
     ) -> LastPhrase? {
         LastPhrase.of(state, LastPhrase.Context(
@@ -81,6 +82,7 @@ struct LastPhraseTests {
             deleting: deleting,
             saving: saving,
             note: note,
+            failedRequest: failedRequest,
             now: now,
             calendar: Self.calendar
         ))
@@ -147,6 +149,26 @@ struct LastPhraseTests {
         #expect(shown.deletion == .fromPhone(capture.clientId))
         #expect(shown.offersSendNow)
         #expect(!shown.opensSettings)
+    }
+
+    @Test("«Сервер ответил ошибкой» и «Не уходит» — с номером запроса; «Нет связи» и «Не ответил» — без (#799)")
+    func requestId() throws {
+        let capture = phrase("кофе 25к", attempts: 1)
+        let id = "0123456789abcdef"
+        let failed = try #require(card(state([capture]) { $0.wait = .serverError }, failedRequest: id))
+        #expect(failed.requestId == id)
+        #expect(RequestId.line(id) == "Номер запроса: 0123456789abcdef")
+
+        for wait in [QueueWait.offline, .noAnswer] {
+            let shown = try #require(card(state([capture]) { $0.wait = wait }, failedRequest: id))
+            #expect(shown.requestId == nil)
+        }
+
+        let stuck = try #require(card(state([phrase("такси 30к", .stuck, attempts: 5)]), failedRequest: id))
+        #expect(stuck.requestId == id)
+        // No 5xx kept (a relaunch): no line
+        let unknown = try #require(card(state([capture]) { $0.wait = .serverError }))
+        #expect(unknown.requestId == nil)
     }
 
     @Test("в очереди за записью, которая не ушла, — та же причина")

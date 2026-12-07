@@ -56,6 +56,7 @@ final class LastPhraseCard {
             deleting: deleting,
             saving: saving,
             note: note,
+            failedRequest: FailedRequests.shared.latest(now: now),
             now: now,
             calendar: calendar
         ))

@@ -43,6 +43,14 @@ struct LastPhraseSection: View {
                     .id(Part.footnote)
                     .cardRow()
             }
+            if let requestId = phrase.requestId {
+                Text(RequestId.line(requestId))
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(PastelColor.muted.color)
+                    .textSelection(.enabled)
+                    .id(Part.requestId)
+                    .cardRow()
+            }
             if let note = phrase.note {
                 Text(note)
                     .font(.footnote.weight(.semibold))
@@ -95,6 +103,7 @@ struct LastPhraseSection: View {
     /// The rows under the lines, by their ids in the list; a line's id is its own.
     private enum Part {
         static let footnote = "last-phrase-footnote"
+        static let requestId = "last-phrase-request-id"
         static let note = "last-phrase-note"
         static let settings = "last-phrase-settings"
         static let sendNow = "last-phrase-send-now"
@@ -109,6 +118,7 @@ struct LastPhraseSection: View {
         if phrase.offersSendNow { return Part.sendNow }
         if phrase.opensSettings { return Part.settings }
         if phrase.note != nil { return Part.note }
+        if phrase.requestId != nil { return Part.requestId }
         if phrase.footnote != nil { return Part.footnote }
         return phrase.lines.last?.id ?? Part.footnote
     }
