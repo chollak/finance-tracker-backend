@@ -19,8 +19,11 @@ struct KapelkaApp: App {
     var body: some Scene {
         WindowGroup {
             RootView(model: model)
-                // Once, on the screen: a command or a background refresh has none and asks nothing
-                .task { await SystemNotices.askOnce() }
+                // Once, on the screen, after the sign-in: asked in the middle of it the question had no context (UI/UX
+                // audit 2026-12). A command or a background refresh has no screen and asks nothing
+                .task(id: model.auth.isSignedIn) {
+                    if model.auth.isSignedIn { await SystemNotices.askOnce() }
+                }
         }
         // On screen a haptic answers, off it a notification (FT-251): the phase from the start, before any change
         .onChange(of: scenePhase, initial: true) { _, phase in

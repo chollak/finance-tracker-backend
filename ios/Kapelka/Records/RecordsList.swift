@@ -73,6 +73,8 @@ final class RecordsList {
     /// Which Apple Pay payments were looked at — an edit, «Ок» of «Проверить» (#657): a new payment leaves it. `nil` —
     /// none kept.
     @ObservationIgnored var reviewMemory: (any ReviewMemory)?
+    /// «Отменить» after «Ок» put rows back in «Проверить»: Home reads again — a payment new again changes no copy.
+    @ObservationIgnored var reviewUndone: @MainActor () async -> Void = {}
     /// The user confirmed an account for a record (#717): «Ок» of a record with «!», or another account chosen. The
     /// app links an Apple Pay payment's card to it (`AppModel`).
     @ObservationIgnored var accountConfirmed: @MainActor (Record, String) -> Void = { _, _ in }
@@ -570,6 +572,34 @@ final class RecordsList {
         }
     }
 
+    /// «Отменить» after «Ок» in «Проверить» (UI/UX audit 2026-12): «!» goes back on the records that had it, a new
+    /// payment is new again on this phone. The card linked to its account by «Ок» (#717) stays linked.
+    func undoConfirmed() async {
+        guard let confirmed = bar.startUndoingConfirmed() else { return }
+        var failure: RecordsFailure?
+        for item in confirmed.items {
+            if item.wasFlagged {
+                do {
+                    try await copy.edit(item.id, [.needsReview: .bool(true)], seen: [.needsReview: .bool(false)])
+                } catch {
+                    let reason = editFailure(error)
+                    if reason != .recordGone { failure = reason }
+                }
+            } else {
+                reviewMemory?.forget(item.id)
+            }
+        }
+        await reload()
+        await reviewUndone()
+        bar.dismiss()
+        if let failure {
+            bar.say("Не отменил: \(failure.reason)")
+            feedback(.editFailed)
+        } else {
+            feedback(.editSaved)
+        }
+    }
+
     /// VoiceOver closes the bar that does not go by itself.
     func dismissNotice() {
         bar.dismiss()
@@ -642,12 +672,14 @@ final class RecordsList {
         guard record.needsReview else {
             markPaymentSeen(id)
             feedback(.editSaved)
+            bar.offerConfirmed(.init(id: id, wasFlagged: false))
             return
         }
         do {
             try await edit(id, [.needsReview: .bool(false)], seen: [.needsReview: .bool(true)])
             // «Ок» of a payment whose account was guessed: the account is right, its card learns it (#717)
             if let accountId = record.accountId { accountConfirmed(record, accountId) }
+            bar.offerConfirmed(.init(id: id, wasFlagged: true))
         } catch {
             if error != .recordGone {
                 bar.say(error.message)

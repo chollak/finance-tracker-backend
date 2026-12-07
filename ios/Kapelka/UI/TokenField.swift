@@ -85,6 +85,8 @@ final class TokenTextField: UITextField {
         autocapitalizationType = .none
         autocorrectionType = .no
         spellCheckingType = .no
+        // Latin letters and digits: the Russian keyboard typed a hex token in Cyrillic (UI/UX audit 2026-12)
+        keyboardType = .asciiCapable
         font = .preferredFont(forTextStyle: .body)
         adjustsFontForContentSizeCategory = true
         // The settings tint their controls `.primary`

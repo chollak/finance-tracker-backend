@@ -168,13 +168,4 @@ struct AnalyticsWords: Equatable, Sendable {
         if (2...4).contains(ones) && (tens < 12 || tens > 14) { return few }
         return many
     }
-
-    /// «Больше всего — продукты»: a name inside a sentence, unless it is an abbreviation («IT»).
-    static func inSentence(_ name: String) -> String {
-        let letters = Array(name)
-        guard letters.count > 1 else { return name.lowercased() }
-        let second = String(letters[1])
-        if second == second.uppercased() && second != second.lowercased() { return name }
-        return String(letters[0]).lowercased() + String(letters.dropFirst())
-    }
 }

@@ -40,8 +40,8 @@ struct HomeReviewLine: View {
     }
 }
 
-/// The list of «Проверить» (#657): the records by day as in «Записи»; a leading swipe «Ок» — full too — takes the row
-/// off, a tap opens the record card (#653) over Home, the trailing swipe deletes with «Вернуть». Everything goes into
+/// The list of «Проверить» (#657): the records by day as in «Записи»; «✓» at the row's end or a leading swipe «Ок» —
+/// full too — takes the row off with «Проверено · Отменить» on the bar, a tap opens the record card (#653) over Home, the trailing swipe deletes with «Вернуть». Everything goes into
 /// the copy and the queue, without a connection too. Emptied — «Всё проверено»; the card of Home is gone by then.
 struct HomeReviewScreen: View {
     let review: HomeReview
@@ -71,6 +71,26 @@ struct HomeReviewScreen: View {
                     UnlinkedCardsNote(cards: unlinkedCards, link: openSettings)
                 }
                 .listRowBackground(PastelColor.pastel("butter").color)
+            }
+            if let confirm, !review.merchants.isEmpty {
+                Section {
+                    ForEach(review.merchants) { group in
+                        HomeReviewMerchantRow(group: group, busy: confirmingAll) {
+                            confirmingAll = true
+                            Task {
+                                for id in group.ids { await confirm(id) }
+                                confirmingAll = false
+                            }
+                        }
+                    }
+                } header: {
+                    Text("Одним касанием")
+                        .font(.footnote.weight(.bold))
+                        .foregroundStyle(PastelColor.muted.color)
+                        .textCase(nil)
+                        .accessibilityAddTraits(.isHeader)
+                }
+                .listRowBackground(PastelColor.card.color)
             }
             ForEach(review.days) { day in
                 Section {
@@ -120,6 +140,35 @@ struct HomeReviewScreen: View {
     }
 }
 
+/// Batch review (roadmap №3): a merchant met two times and more — «Korzinka · 4 записи · Продукты» with «Ок все»,
+/// one tap for all its rows; «Проверено 4 · Отменить» brings them back.
+private struct HomeReviewMerchantRow: View {
+    let group: HomeReview.MerchantGroup
+    let busy: Bool
+    let confirm: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(group.name)
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(PastelColor.ink.color)
+                    .lineLimit(1)
+                Text(group.caption)
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(PastelColor.muted.color)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Button("Ок все", action: confirm)
+                .buttonStyle(.pastelSecondary)
+                .disabled(busy)
+                .accessibilityLabel("Ок все \(group.ids.count) — \(group.name)")
+        }
+        .frame(minHeight: 56)
+        .accessibilityElement(children: .contain)
+    }
+}
+
 /// Over the list when a payment's account was guessed (#715): why, and the way out — link the card once.
 private struct UnlinkedCardsNote: View {
     let cards: [String]
@@ -161,25 +210,41 @@ private struct HomeReviewRow: View {
     let confirm: ((String) async -> Void)?
 
     var body: some View {
-        Button {
-            records?.openCard(for: row.id, place: .home)
-        } label: {
-            VStack(alignment: .leading, spacing: 0) {
-                RecordLineView(line: row.line)
-                if let reason {
-                    // Why it is here (#715), under the row, in the words of the cause
-                    Text(reason.text)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(reason.isQuestion ? Color.orange : PastelColor.muted.color)
-                        .padding(.leading, 52)
-                        .padding(.bottom, 10)
-                        .padding(.top, -4)
+        HStack(spacing: 8) {
+            Button {
+                records?.openCard(for: row.id, place: .home)
+            } label: {
+                VStack(alignment: .leading, spacing: 0) {
+                    RecordLineView(line: row.line)
+                    if let reason {
+                        // Why it is here (#715), under the row, in the words of the cause
+                        Text(reason.text)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(reason.isQuestion ? Color.orange : PastelColor.muted.color)
+                            .padding(.leading, 52)
+                            .padding(.bottom, 10)
+                            .padding(.top, -4)
+                    }
                 }
             }
+            .buttonStyle(.plain)
+            .accessibilityHint("Изменить запись")
+            .accessibilityAction(named: "Ок") { ok() }
+            if confirm != nil {
+                // «Ок» in one tap (UI/UX audit 2026-12): the swipe alone took three and was found by few
+                Button(action: ok) {
+                    Image(systemName: "checkmark")
+                        .font(.body.weight(.bold))
+                        .foregroundStyle(PastelColor.ink.color)
+                        .frame(width: 44, height: 44)
+                        .background(PastelColor.track.color, in: Circle())
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Ок")
+                .accessibilityHint("Запись верна, убрать из списка")
+            }
         }
-        .buttonStyle(.plain)
-        .accessibilityHint("Изменить запись")
-        .accessibilityAction(named: "Ок") { ok() }
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
             Button(action: ok) {
                 Label("Ок", systemImage: "checkmark")

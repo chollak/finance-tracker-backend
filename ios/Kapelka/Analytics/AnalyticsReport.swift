@@ -41,7 +41,7 @@ struct AnalyticsReport: Equatable, Sendable {
         case change(name: String, up: Bool, diffMinor: Int)
         /// «Подарки: 500 000 сум — в сентябре не было».
         case new(name: String, amountMinor: Int)
-        /// «Больше всего — продукты: 29% расходов».
+        /// «Больше всего — «Продукты»: 29% расходов».
         case largest(name: String, sharePercent: Int)
         /// «Пока записи за 3 дня — выводы через 4 дня».
         case tooEarly(days: Int, daysLeft: Int)
