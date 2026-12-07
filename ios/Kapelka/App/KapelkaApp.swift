@@ -14,7 +14,14 @@ struct KapelkaApp: App {
         services.autoSender.start()
         // Before the launch ends: a tap on a notification that launched the app comes to it (FT-253)
         UNUserNotificationCenter.current().delegate = NoticePresenter.shared
+        // Crashes and hangs of earlier runs come with a later launch (#747); kept for the process
+        if let client = services.crashReports {
+            Self.crashDiagnostics = CrashDiagnostics(client: client)
+            Self.crashDiagnostics?.start()
+        }
     }
+
+    @MainActor private static var crashDiagnostics: CrashDiagnostics?
 
     var body: some Scene {
         WindowGroup {
