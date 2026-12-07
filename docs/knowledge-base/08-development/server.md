@@ -85,8 +85,10 @@ tailnet как эфемерный узел `tag:ci` через **workload identi
 
 `backup-offsite.sh` ночью: `scripts/backup-db.sh` (онлайн-копия, `PRAGMA integrity_check`, JSON рядом) в
 `~/backups/local`, затем `restic backup` новой копии и `restic forget --prune`. Метка времени последнего успеха —
-`~/.local/state/kapelka/last-offsite-backup`; `check` считает бэкап старше 26 ч проблемой. healthchecks.io получает
-отдельный пинг бэкапа (`HC_BACKUP_PING_URL`, период 1 день).
+`~/.local/state/kapelka/last-offsite-backup`; `check` считает бэкап старше 26 ч проблемой. Пока в `ops.env` нет
+`RESTIC_REPOSITORY` (бэкап вне сервера отложен до публичного запуска), `check` пишет `offsite_backup_age_hours=off` и
+не считает это проблемой, `restore-test` пропускается. Пульс (`HC_PING_URL`) и пинг бэкапа (`HC_BACKUP_PING_URL`, период
+1 день) принимает любой сервис с адресом «живой» и `<адрес>/fail` — сейчас heartbeat Better Stack.
 
 Восстановление на сервере (пароль restic есть у Шукура в менеджере паролей, репозиторий — в B2):
 

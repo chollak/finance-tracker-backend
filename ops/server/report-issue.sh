@@ -24,7 +24,8 @@ $marker"
 gh api "repos/$repo/labels" -f name="сервер" -f color="b60205" \
   -f description="Тревоги и сбои облачного сервера (#453)" >/dev/null 2>&1 || true
 
-existing="$(gh api "repos/$repo/issues?state=open&labels=сервер&per_page=100" \
+# The label goes as a parameter, so gh encodes it: written raw into the path, the Cyrillic broke the request (HTML 400)
+existing="$(gh api -X GET "repos/$repo/issues" -f state=open -f labels=сервер -f per_page=100 \
   --jq ".[] | select(.body != null and (.body | contains(\"$marker\"))) | .number" | head -n 1)"
 
 if [ -n "$existing" ]; then

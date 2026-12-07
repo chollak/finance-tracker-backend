@@ -269,8 +269,11 @@ action_status() {
   avail="$(awk '/MemAvailable/ {print int($2/1024)}' /proc/meminfo 2>/dev/null || echo "?")"
   if [ -f "$STATE_DIR/last-offsite-backup" ]; then
     backup_age=$((($(date +%s) - $(cat "$STATE_DIR/last-offsite-backup")) / 3600))
-  else
+  elif offsite_backup_configured; then
     backup_age="never"
+  else
+    # The offsite backup is not set up yet (Shukur put it off until the public launch): not a problem of the check
+    backup_age="off"
   fi
   updates="$(apt-get -s upgrade 2>/dev/null | grep -c '^Inst' || true)"
   reboot="no"
@@ -416,11 +419,19 @@ action_backup_init() {
   say "the restic repository is initialised"
 }
 
+# Whether ops.env names a restic repository: without one there is no offsite backup to age or restore
+offsite_backup_configured() {
+  (load_ops_env && [ -n "${RESTIC_REPOSITORY:-}" ])
+}
+
 # Restores the newest offsite copy into a scratch folder and compares it with the live database: counters only
 action_restore_test() {
   local scratch restored result live_count copy_count
   load_ops_env
-  [ -n "${RESTIC_REPOSITORY:-}" ] || fail "RESTIC_REPOSITORY missing: run configure"
+  if [ -z "${RESTIC_REPOSITORY:-}" ]; then
+    say "offsite backup is off (no RESTIC_REPOSITORY): nothing to restore"
+    return 0
+  fi
   scratch="$(mktemp -d)"
   trap 'rm -rf "$scratch"' RETURN
   restic restore latest --tag kapelka --target "$scratch" >/dev/null 2>&1 || fail "restic restore failed"
