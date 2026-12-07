@@ -1,7 +1,7 @@
 import fs from 'fs/promises';
 import { createHash } from 'crypto';
 import path from 'path';
-import { createLogger, LogCategory } from '../logging';
+import { getLogger, LogCategory } from '../logging';
 import { CATEGORY_PRESETS, presetKeyForLearning } from '../../../modules/category/domain/categoryPresets';
 import { isBareBrand, namingWordsOf } from '../../../modules/voiceProcessing/domain/categoryGuess';
 import { CategoryLesson, CategoryLessons } from '../../../modules/transaction/domain/categoryLessons';
@@ -18,7 +18,7 @@ import {
 
 export type { CategoryPattern, LearnedPatterns, LearningData, MerchantPattern } from './learningTypes';
 
-const logger = createLogger(LogCategory.LEARNING);
+const logger = getLogger(LogCategory.LEARNING);
 
 /** A pattern counts once it has been used this many times: the AI prompt shows it, and it names a category (FT-138). */
 export const MIN_PATTERN_USES = 2;

@@ -50,6 +50,8 @@ const UNREADABLE_TOAST = {
 /**
  * One open record of the record sheet (FT-115, TxnSheet.md): the sheet, its pickers, the calendar and the keypad. In
  * its own piece of the build (#378): `RecordSheet` loads it when a record is first opened, so Home opens without it.
+ *
+ * @public Loaded by a dynamic import (`loadRecordSheet.ts`), which knip does not follow by name.
  */
 export function RecordSheetSession({
   target,

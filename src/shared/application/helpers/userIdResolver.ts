@@ -6,11 +6,11 @@
  */
 
 import { UserModule } from '../../../modules/user/userModule';
-import { createLogger, LogCategory } from '../logging';
+import { getLogger, LogCategory } from '../logging';
 import { StorageError, ValidationError } from '../../domain/errors/AppError';
 import { telegramIdOf } from '../../domain/access/telegramAccess';
 
-const logger = createLogger(LogCategory.USER);
+const logger = getLogger(LogCategory.USER);
 
 /**
  * The user could not be looked up (#315): the database is busy, the disk. Whoever asked does nothing under a guessed

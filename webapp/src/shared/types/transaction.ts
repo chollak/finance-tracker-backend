@@ -78,15 +78,3 @@ export interface CreateTransactionDTO {
   userName?: string;
   merchant?: string;
 }
-
-export interface UpdateTransactionDTO {
-  amount?: number;
-  category?: string;
-  categoryId?: string;
-  description?: string;
-  date?: string;
-  type?: 'income' | 'expense';
-  semanticType?: TransactionSemanticType;
-  needsReview?: boolean;
-  merchant?: string;
-}

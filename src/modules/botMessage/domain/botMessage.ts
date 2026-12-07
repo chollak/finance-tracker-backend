@@ -26,10 +26,6 @@ export function isRecordMessageMode(value: unknown): value is RecordMessageMode 
 export const BOT_QUESTIONS = ['amount', 'missing', 'large'] as const;
 export type BotQuestion = (typeof BOT_QUESTIONS)[number];
 
-export function isBotQuestion(value: unknown): value is BotQuestion {
-  return typeof value === 'string' && (BOT_QUESTIONS as readonly string[]).includes(value);
-}
-
 /** «45» read as 45 000 (FT-103): what was written and the amount it became. */
 export interface AssumedThousands {
   written: string;

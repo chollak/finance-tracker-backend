@@ -9,7 +9,7 @@
  * logger.error('Login failed', error, { email: 'test@example.com' });
  */
 
-export { createLogger, logger, LogCategory, winstonLogger, setErrorSink, flushLogs } from './logger';
+export { createLogger, LogCategory, winstonLogger, setErrorSink, flushLogs } from './logger';
 export type { ILogger, LogCategoryType, ErrorLogEntry, ErrorSink } from './logger';
 export { currentRequestContext, requestIdFrom, runWithRequestContext } from './requestContext';
 export type { RequestContext } from './requestContext';

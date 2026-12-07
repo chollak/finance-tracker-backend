@@ -24,11 +24,6 @@ export function noteWithinLimit(note: string): string {
   return last >= 0xd800 && last <= 0xdbff ? cut.slice(0, -1) : cut;
 }
 
-export interface ValidationResult {
-  isValid: boolean;
-  errors: string[];
-}
-
 /**
  * Common validation utilities
  */

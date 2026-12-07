@@ -2,7 +2,6 @@
 export type {
   Transaction,
   CreateTransactionDTO,
-  UpdateTransactionDTO,
   TransactionSemanticType,
 } from '@/shared/types';
 

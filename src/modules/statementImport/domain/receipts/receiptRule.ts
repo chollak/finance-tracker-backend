@@ -4,8 +4,6 @@ import { ReceiptDocument } from './receiptDocument';
 /** The banks whose receipts Kapelka reads (#629, TBC #648). */
 export type ReceiptBank = 'payme' | 'uzum' | 'alif' | 'tbc';
 
-export const RECEIPT_BANKS: readonly ReceiptBank[] = ['payme', 'uzum', 'alif', 'tbc'];
-
 /** A card of the receipt and its holder's name as the receipt writes it ('' when it has none). */
 export interface ReceiptCard {
   last4: string;

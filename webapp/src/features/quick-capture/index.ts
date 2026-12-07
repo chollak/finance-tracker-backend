@@ -36,7 +36,6 @@ export type {
   CaptureSource,
   CaptureAssumption,
   QuickCaptureStatus,
-  QuickCaptureRequest,
   QuickCaptureResult,
   CapturedTransaction,
   CapturedDebt,
