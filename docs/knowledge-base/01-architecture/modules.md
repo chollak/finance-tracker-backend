@@ -59,8 +59,8 @@ The application has two main delivery mechanisms:
 
 ### Data Flow
 
-Voice commands → OpenAI Whisper (`whisper-1`) → parsing with `gpt-4.1-mini` (`OPENAI_MODEL`) → Transaction Creation → Database (SQLite via TypeORM)
-Text input → parsing with `gpt-4.1-mini` → Transaction Creation → Database
+Voice commands → OpenAI `gpt-transcribe` (`WHISPER_MODEL`) → parsing with `gpt-6-luna` (`OPENAI_MODEL`) → Transaction Creation → Database (SQLite via TypeORM)
+Text input → parsing with `gpt-6-luna` → Transaction Creation → Database
 HTTP API → Controller → Use Case → Repository → Database
 
 ## Module Dependencies

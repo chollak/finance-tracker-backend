@@ -24,7 +24,7 @@ import { OpenAITranscriptionService } from '../src/modules/voiceProcessing/infra
 import { transactionLearning } from '../src/shared/application/learning/transactionLearning';
 import { openCaptureStand } from './capture-eval/captureStand';
 import { loadPhraseSet } from './capture-eval/phraseSet';
-import { probeFetch, RequestTrial } from './capture-eval/probeFetch';
+import { describeRequestStats, emptyRequestStats, probeFetch, RequestStats, RequestTrial } from './capture-eval/probeFetch';
 import { EvalDeps, ParserOfRun, runEval } from './capture-eval/runEval';
 import { formatEval } from './capture-eval/formatEval';
 
@@ -128,8 +128,8 @@ function trialWords(trial: RequestTrial): string[] {
 }
 
 /** The app's own parser over a `fetch` that keeps what the model answered. */
-function realParser(apiKey: string, trial: RequestTrial): ParserOfRun {
-  const probe = probeFetch(trial);
+function realParser(apiKey: string, trial: RequestTrial, stats: RequestStats): ParserOfRun {
+  const probe = probeFetch(trial, globalThis.fetch, stats);
   return {
     parser: new OpenAITranscriptionService(apiKey, { fetch: probe.fetch }),
     calls: () => probe.calls,
@@ -166,15 +166,18 @@ export async function main(argv: readonly string[], io: CliIo): Promise<number> 
       return 2;
     }
 
+    const stats = emptyRequestStats();
     const result = await runEval(set, options, {
       // The fast path reads the learned words the prompt shows: this copy's, as in the app
       openStand: () => openCaptureStand(transactionLearning),
-      parserOfRun: () => realParser(io.apiKey, options.trial),
+      parserOfRun: () => realParser(io.apiKey, options.trial, stats),
       ...io.deps,
     });
 
     io.out(formatEval(result, {
       model: AppConfig.OPENAI_MODEL,
+      effort: /^gpt-(3|4)/.test(AppConfig.OPENAI_MODEL) ? undefined : AppConfig.OPENAI_REASONING_EFFORT,
+      requests: describeRequestStats(stats),
       today: set.today,
       repeat: options.repeat,
       trial: trialWords(options.trial),
@@ -184,7 +187,9 @@ export async function main(argv: readonly string[], io: CliIo): Promise<number> 
     if (options.json) {
       const report = {
         model: AppConfig.OPENAI_MODEL,
+        reasoningEffort: AppConfig.OPENAI_REASONING_EFFORT,
         trial: options.trial,
+        requests: stats,
         repeat: options.repeat,
         summary: result.summary,
         phrases: result.results.map(({ phrase, byAI, runs }) => ({ id: phrase.id, phrase: phrase.phrase, byAI, runs })),
