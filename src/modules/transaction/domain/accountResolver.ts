@@ -27,6 +27,12 @@ export interface AccountResolutionInput {
    * returned and the caller sees the mismatch in `currency`.
    */
   currency?: 'UZS' | 'USD';
+  /**
+   * A captured phrase (bot, Mini App, iOS text): a user who never had a cash account and writes «нал», or never had a
+   * dollar account and writes «$», gets «Наличные» or «Доллары» (opening balance 0, the first launch's own ids) instead
+   * of the record landing on «Карта» (QA 2026-12-07: a bot-first user had only «Карта»).
+   */
+  createMissing?: boolean;
 }
 
 /**

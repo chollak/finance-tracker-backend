@@ -108,7 +108,7 @@ describe('text and voice capture pass it through (FT-123)', () => {
 
       expect(service.analyzeInput).toHaveBeenCalled();
       expect(created.execute).toHaveBeenCalledTimes(1);
-      expect(created.execute.mock.calls[0][1].accountHint).toEqual({ text: undefined, kind: undefined });
+      expect(created.execute.mock.calls[0][1].accountHint).toEqual({ text: undefined, kind: undefined, createMissing: true });
       expect(result.withoutAmount).toEqual([cashTaxi]);
     });
 
@@ -135,7 +135,7 @@ describe('text and voice capture pass it through (FT-123)', () => {
       await useCase.execute({ filePath: '/nowhere/voice.ogg', userId: 'user-1', source: 'telegram' });
 
       expect(created.execute).toHaveBeenCalledTimes(1);
-      expect(created.execute.mock.calls[0][1].accountHint).toEqual({ text: undefined, kind: undefined });
+      expect(created.execute.mock.calls[0][1].accountHint).toEqual({ text: undefined, kind: undefined, createMissing: true });
       jest.restoreAllMocks();
     });
   });

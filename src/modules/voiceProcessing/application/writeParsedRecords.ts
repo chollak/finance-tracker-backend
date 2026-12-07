@@ -395,7 +395,7 @@ export class ParsedRecordWriter {
       let category: ResolvedCategory | undefined;
       const prepared = await this.createTransactionUseCase.prepare(transaction, {
         visibleCategoriesOnly: true,
-        accountHint: { text: money.accountText, kind: money.kind },
+        accountHint: { text: money.accountText, kind: money.kind, createMissing: true },
         allowCurrencyMismatch: true,
         onResolved: resolved => {
           account = resolved.account;
