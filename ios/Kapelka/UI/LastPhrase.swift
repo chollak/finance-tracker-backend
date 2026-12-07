@@ -297,7 +297,8 @@ struct LastPhrase: Equatable, Sendable {
             && reply.records.allSatisfy { $0.accountName == nil }
     }
 
-    /// What the server refused (#558), «без суммы» and «не нашёл»; an answer of a server before FT-255 — its ack alone.
+    /// What the server refused (#558), «без суммы» and «не нашёл»; an answer without records (a transfer between
+    /// own accounts, #763) — its ack alone.
     private static func unwritten(_ reply: CaptureReply) -> [Line] {
         var lines = NotWrittenText.lines(reply.notWritten).enumerated().map { index, text in
             Line(id: "not-written-\(index)", kind: .notWritten, text: text, explanation: nil, record: nil)

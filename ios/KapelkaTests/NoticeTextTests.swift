@@ -189,14 +189,17 @@ struct NoticeTextTests {
         #expect(WrittenText.line(record("  ", "", minor: 100)) == amount(-100))
     }
 
-    @Test("ответ без записей (сервер до FT-255) — итог сервера")
+    @Test("ответ без записей (перевод между своими счетами, #763) — итог сервера")
     func ackOnly() throws {
         let saved = try phrase("кофе 25к", ServerReply.saved())
-        let review = try phrase("долг", ServerReply.saved(status: "needs_review", title: "Записал долг", summary: "Долгов записано: 1"))
+        let transfer = try phrase(
+            "перевёл 200к с карты на наличные",
+            ServerReply.saved(title: "Перевёл", summary: "Карта → Наличные · 200 000 сум")
+        )
 
         #expect(notices([.wrote([saved])]).map(\.body) == ["Записал: Кофе · 25 000 сум"])
-        #expect(notices([.wrote([review])]).map(\.body) == ["Записал, проверьте: Долгов записано: 1"])
-        #expect(notices([.wrote([saved, review])]).map(\.body) == ["Записал 2 записи · 1 к проверке"])
+        #expect(notices([.wrote([transfer])]).map(\.body) == ["Записал: Карта → Наличные · 200 000 сум"])
+        #expect(notices([.wrote([saved, transfer])]).map(\.body) == ["Записал 2 записи"])
     }
 
     // MARK: Payments
