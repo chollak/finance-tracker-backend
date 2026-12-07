@@ -14,6 +14,7 @@ import { createMerchantRuleRoutes } from '../../../modules/category/presentation
 import { AccountModule } from '../../../modules/account/accountModule';
 import { createAccountRoutes } from '../../../modules/account/presentation/accountController';
 import { createMoveRoutes } from '../../../modules/account/presentation/moveController';
+import { createSavingsGoalRoutes } from '../../../modules/account/presentation/savingsGoalController';
 import { FxModule } from '../../../modules/fx/fxModule';
 import { createFxRoutes } from '../../../modules/fx/presentation/fxController';
 import { ExportModule } from '../../../modules/export/exportModule';
@@ -150,6 +151,8 @@ export function buildServer(
     if (moneyModules.accountModule) {
       router.use('/accounts', createAccountRoutes(moneyModules.accountModule, userModule));
       router.use('/moves', createMoveRoutes(moneyModules.accountModule, userModule));
+      // «Цели» (roadmap №10)
+      router.use('/savings-goals', createSavingsGoalRoutes(moneyModules.accountModule.getSavingsGoals(), userModule));
     }
     if (moneyModules.fxModule) {
       router.use('/rates', createFxRoutes(moneyModules.fxModule.getService(), userModule));
