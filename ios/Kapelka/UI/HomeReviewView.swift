@@ -72,6 +72,26 @@ struct HomeReviewScreen: View {
                 }
                 .listRowBackground(PastelColor.pastel("butter").color)
             }
+            if let confirm, !review.merchants.isEmpty {
+                Section {
+                    ForEach(review.merchants) { group in
+                        HomeReviewMerchantRow(group: group, busy: confirmingAll) {
+                            confirmingAll = true
+                            Task {
+                                for id in group.ids { await confirm(id) }
+                                confirmingAll = false
+                            }
+                        }
+                    }
+                } header: {
+                    Text("Одним касанием")
+                        .font(.footnote.weight(.bold))
+                        .foregroundStyle(PastelColor.muted.color)
+                        .textCase(nil)
+                        .accessibilityAddTraits(.isHeader)
+                }
+                .listRowBackground(PastelColor.card.color)
+            }
             ForEach(review.days) { day in
                 Section {
                     ForEach(day.rows) { row in
@@ -117,6 +137,35 @@ struct HomeReviewScreen: View {
                 }
             }
         }
+    }
+}
+
+/// Batch review (roadmap №3): a merchant met two times and more — «Korzinka · 4 записи · Продукты» with «Ок все»,
+/// one tap for all its rows; «Проверено 4 · Отменить» brings them back.
+private struct HomeReviewMerchantRow: View {
+    let group: HomeReview.MerchantGroup
+    let busy: Bool
+    let confirm: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(group.name)
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(PastelColor.ink.color)
+                    .lineLimit(1)
+                Text(group.caption)
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(PastelColor.muted.color)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Button("Ок все", action: confirm)
+                .buttonStyle(.pastelSecondary)
+                .disabled(busy)
+                .accessibilityLabel("Ок все \(group.ids.count) — \(group.name)")
+        }
+        .frame(minHeight: 56)
+        .accessibilityElement(children: .contain)
     }
 }
 

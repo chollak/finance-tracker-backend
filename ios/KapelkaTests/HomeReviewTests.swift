@@ -101,6 +101,24 @@ struct HomeReviewTests {
         #expect(review.without(["p1", "u"]) == .empty)
     }
 
+    @Test("пакетная проверка: магазин от двух записей — одной строкой «Ок все», уходит с «Ок» строк (роадмап №3)")
+    func merchants() {
+        let review = Self.review(
+            [
+                Self.payment("k1"), Self.payment("k2", date: "2026-11-30"), Self.payment("k3", date: "2026-11-29"),
+                CopyFixtures.record("u1", seq: 0, needsReview: true), CopyFixtures.record("u2", seq: 0, needsReview: true),
+                CopyFixtures.record("once", seq: 0, needsReview: true, description: "такси"),
+            ],
+            seen: ReviewSeen(owner: "1", since: 0, ids: [])
+        )
+        #expect(review.merchants.map(\.name) == ["Korzinka", "кофе"])
+        #expect(review.merchants[0].ids == ["k1", "k2", "k3"])
+        #expect(review.merchants[0].caption == "3 записи · Продукты")
+        let left = review.without(["k1", "u1"])
+        #expect(left.merchants.map(\.name) == ["Korzinka"])
+        #expect(left.merchants[0].ids == ["k2", "k3"])
+    }
+
     @Test("память: другой аккаунт начинает заново, просмотренные хранятся и ограничены")
     func memory() throws {
         let defaults = try #require(UserDefaults(suiteName: "657-review-\(UUID())"))
