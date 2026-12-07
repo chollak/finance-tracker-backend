@@ -75,7 +75,8 @@ export interface ItemWithoutAmount {
  * visible account in the record's `currency`, `refused` — any other refusal of the record itself. A write that fails
  * is no reason here: a phrase is written by one statement (#608), whole or not at all, and the failure is an error.
  */
-export type NotWrittenReason = 'amount_too_large' | 'amount_invalid' | 'no_account' | 'refused';
+/** `own_transfer`: money moved between two of the user's accounts — a transfer, made in Kapelka, not a record. */
+export type NotWrittenReason = 'amount_too_large' | 'amount_invalid' | 'no_account' | 'refused' | 'own_transfer';
 
 /**
  * A record of the phrase that was not written (#299), named with the reason; the other records of the phrase are
@@ -87,6 +88,9 @@ export interface NotWrittenItem {
   reason: NotWrittenReason;
   /** With `no_account`: the currency no visible account has. */
   currency?: 'UZS' | 'USD';
+  /** With `own_transfer`: the two accounts, by name, so the answer can say «Карта → Наличные». */
+  fromAccount?: string;
+  toAccount?: string;
 }
 
 export interface ProcessedTransaction {

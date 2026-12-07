@@ -68,6 +68,9 @@ export const RU = {
       amount_invalid: (name: string) => `${name} — сумма должна быть числом больше нуля, не записал.`,
       refused: (name: string) => `${name} — запись не прошла проверку, не записал.`,
     },
+    // Own money moved between two of the user's accounts: a transfer, not a record — the bot does not make transfers
+    ownTransfer: (from: string, to: string) => `Перевод ${from}\u00a0→ ${to} не записал: это не трата, а перевод между `
+      + 'вашими счетами. Сделайте его в Kapelka: «Счета» → «Перевести» — тогда оба остатка будут верными.',
     skipped: (name: string) => `${name} — пропустил.`,
     writtenSeparately: (name: string) => `${name} — записал отдельным сообщением.`,
     changed: (what: string) => `Изменил: ${what}`,

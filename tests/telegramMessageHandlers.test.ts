@@ -308,6 +308,20 @@ describe('Telegram message handlers', () => {
         expect(replyText(reply)).toBe('Счёта в долларах нет — добавьте его в Kapelka.');
       });
 
+      it('money moved between two own accounts is named as a transfer to make in Kapelka (QA 2026-12-07)', async () => {
+        const refused: QuickCaptureResult = {
+          ...captureResult([], { text: 'перевёл 200к с карты на наличные' }),
+          notWritten: [{ description: 'перевод', reason: 'own_transfer', fromAccount: 'Карта', toAccount: 'Наличные' }],
+        };
+        const { ctx, reply } = createTextContext({}, refused);
+        const handler = createTextMessageHandler();
+
+        await handler(ctx as any);
+
+        expect(replyText(reply)).toBe(`Перевод Карта${NB}→ Наличные не записал: это не трата, а перевод между вашими счетами. `
+          + 'Сделайте его в Kapelka: «Счета» → «Перевести» — тогда оба остатка будут верными.');
+      });
+
       it('confirms what was written and then names what was refused', async () => {
         const partly: QuickCaptureResult = {
           ...captureResult([captured()]),

@@ -28,6 +28,7 @@ enum NotWrittenText {
         case "amount_too_large": "сумма больше 1\u{00A0}000\u{00A0}000\u{00A0}000"
         case "amount_invalid": "сумма должна быть числом больше нуля"
         case "no_account": item.currency == "USD" ? "нет счёта в\u{00A0}долларах" : "нет счёта в\u{00A0}сумах"
+        case "own_transfer": "это перевод между счетами — «Счета» → «Перевести»"
         default: "запись не прошла проверку"
         }
     }

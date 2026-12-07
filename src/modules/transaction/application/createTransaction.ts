@@ -11,7 +11,7 @@ import { getLogger, LogCategory } from '../../../shared/application/logging';
 import { Validators } from '../../../shared/application/validation/validators';
 import { fromMinor } from '../../../shared/domain/money/money';
 import { CategoryResolver, ResolvedCategory } from '../domain/categoryResolver';
-import { AccountResolver, ResolvedAccount } from '../domain/accountResolver';
+import { AccountResolutionInput, AccountResolver, ResolvedAccount } from '../domain/accountResolver';
 import { toDateOnly } from '../../../shared/domain/dates/dateOnly';
 import { isStoredClientId } from '../domain/clientId';
 
@@ -80,6 +80,16 @@ export class CreateTransactionUseCase {
   /** Wired after modules are created; see createModules(). */
   setAccountResolver(accountResolver: AccountResolver): void {
     this.accountResolver = accountResolver;
+  }
+
+  /**
+   * The account the words name, as a record would get it — for a writer that must know an account before it writes
+   * (own money moved between two accounts, QA 2026-12-07). Null without a resolver or when it fails.
+   */
+  async resolveAccount(input: AccountResolutionInput): Promise<ResolvedAccount | null> {
+    if (!this.accountResolver) return null;
+    const resolved = await this.accountResolver.resolveForRecord(input);
+    return resolved.success ? resolved.data : null;
   }
 
   /** Wired after modules are created; see createModules(). */
