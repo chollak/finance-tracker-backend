@@ -158,11 +158,21 @@ struct SettingsScreen<Account: View>: View {
         .navigationTitle("Настройки")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button("Отмена", action: actions.cancel)
-            }
-            ToolbarItem(placement: .confirmationAction) {
-                Button("Сохранить", action: actions.save)
+            // Nothing typed or chosen: «Готово» alone — «Отмена / Сохранить» asked what would be cancelled, and at the
+            // largest type they cut the title to «Настро…» (UX audit 2026-12-06)
+            if draft.isChanged || cards.isChanged {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Отмена", action: actions.cancel)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Сохранить", action: actions.save)
+                        .fontWeight(.bold)
+                }
+            } else {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Готово", action: actions.cancel)
+                        .fontWeight(.bold)
+                }
             }
         }
     }
