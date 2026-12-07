@@ -83,6 +83,8 @@ diagnose`, и это выглядит как зависание. Сам скри
 шага, который таймер запускает). «Ничего не случилось» проверяется после события, которое иначе случилось бы раньше, а
 не после `Task.sleep`.
 
-**Снимки в CI.** После тестов CI «iOS» гоняет все наборы `*ScreenshotTests` (без сборки) и кладёт картинки в
-артефакт `screenshots` прогона (14 дней) — экраны PR видны без мака:
-`gh api repos/chollak/finance-tracker-backend/actions/runs/<run>/artifacts`, затем `…/artifacts/<id>/zip`.
+**Снимки в CI.** После тестов CI «iOS» на PR гоняет наборы `*ScreenshotTests`, которые PR задел
+(`affected-tests.sh`; не может сказать — все), без сборки. Картинки — артефакт `screenshots` прогона (14 дней) и ветка
+`ci-screenshots`, папка `pr-<номер>/` (её кладёт отдельная работа `screenshots`, код PR она не запускает). Из облака
+артефакт не скачать (хранилище Azure закрыто), а ветку — можно: `git fetch origin ci-screenshots` и
+`git show FETCH_HEAD:pr-<номер>/<файл>.png > файл.png`.

@@ -26,6 +26,8 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       # The Xcode the project is kept with (LastUpgradeCheck 2710); the runner's default may move on
       - name: Select Xcode 27.1
@@ -41,20 +43,56 @@ jobs:
         run: ios/scripts/test.sh
 
       # Screenshots of the screens the PR touches, to look at without a Mac: the suites `*ScreenshotTests` run only when
-      # asked (`KAPELKA_SCREENSHOTS`). Light and dark, 390 pt; the review downloads the artifact «screenshots».
+      # asked (`KAPELKA_SCREENSHOTS`). Only those the PR touches (`affected-tests.sh`); all when it cannot tell. The
+      # job `screenshots` below puts them on the branch `ci-screenshots`, folder `pr-<number>/`.
       - name: Screenshots
-        if: success()
+        if: success() && github.event_name == 'pull_request'
+        timeout-minutes: 15
         run: |
           mkdir -p "$RUNNER_TEMP/shots"
-          suites=$(cd ios/KapelkaTests && ls *ScreenshotTests.swift | sed 's/\.swift$//' | sed 's|^|-only-testing:KapelkaTests/|')
+          git fetch -q origin main
+          affected=$(ios/scripts/affected-tests.sh origin/main 2>/dev/null || true)
+          all=$(cd ios/KapelkaTests && ls *ScreenshotTests.swift | sed 's/\.swift$//' | sed 's|^|-only-testing:KapelkaTests/|')
+          if [ -z "$affected" ]; then suites="$all"; else suites=$(echo "$affected" | grep ScreenshotTests || true); fi
+          [ -n "$suites" ] || { echo "No screenshot suite touched"; exit 0; }
+          echo "$suites"
           TEST_RUNNER_KAPELKA_SCREENSHOTS="$RUNNER_TEMP/shots" KAPELKA_SKIP_BUILD=1 ios/scripts/test.sh $suites || true
           ls "$RUNNER_TEMP/shots" | wc -l
 
       - name: Upload screenshots
-        if: success()
+        if: success() && github.event_name == 'pull_request'
         uses: actions/upload-artifact@v4
         with:
           name: screenshots
           path: ${{ runner.temp }}/shots
           retention-days: 14
           if-no-files-found: ignore
+
+  # The screenshots on a branch, readable through the GitHub API (a cloud session cannot download artifacts). Runs no
+  # code of the PR: it only copies the pictures. Not for forks — their token cannot push.
+  screenshots:
+    needs: test
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: screenshots
+          path: shots
+      - name: Push to ci-screenshots
+        env:
+          PR: ${{ github.event.pull_request.number }}
+          TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          [ -d shots ] && [ -n "$(ls shots)" ] || { echo "No screenshots"; exit 0; }
+          mkdir site && cd site && git init -q
+          git remote add origin "https://x-access-token:${TOKEN}@github.com/${REPO}"
+          if git fetch -q --depth 1 origin ci-screenshots; then git checkout -q FETCH_HEAD; else git checkout -q --orphan ci-screenshots; fi
+          rm -rf "pr-$PR" && mkdir "pr-$PR" && cp ../shots/* "pr-$PR/"
+          git add -A
+          git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" commit -qm "screenshots of PR $PR"
+          git push -q origin HEAD:ci-screenshots
