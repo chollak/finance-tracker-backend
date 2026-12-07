@@ -59,7 +59,7 @@ describe('POST /api/quick-capture/record (#655)', () => {
     openAI = { analyzeInput: jest.fn(), categoryOfMerchant: jest.fn() };
     const parser = openAI as unknown as TranscriptionService;
     const service = new QuickCaptureService(
-      new ProcessTextInputUseCase(parser, records.create, undefined, records.catalog),
+      new ProcessTextInputUseCase(parser, records.create, records.catalog),
       records.repository,
       undefined,
       undefined,

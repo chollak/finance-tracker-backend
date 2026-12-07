@@ -69,7 +69,7 @@ export async function openCaptureStand(learned: LearnedCategoryWords): Promise<V
   return {
     async capture(phrase, ai, today) {
       const userId = await newUser();
-      const useCase = new ProcessTextInputUseCase(ai, create, undefined, catalog, learned);
+      const useCase = new ProcessTextInputUseCase(ai, create, catalog, learned);
       return outcomeOf(await useCase.execute(phrase, userId, { source: 'miniapp', today }));
     },
     async captureVoice(phrase, ai, today) {
@@ -81,7 +81,7 @@ export async function openCaptureStand(learned: LearnedCategoryWords): Promise<V
         analyzeInput: (text, context) => ai.analyzeInput(text, context),
         categoryOfMerchant: (merchant, context) => ai.categoryOfMerchant(merchant, context),
       };
-      const useCase = new ProcessVoiceInputUseCase(heard, create, undefined, catalog, learned);
+      const useCase = new ProcessVoiceInputUseCase(heard, create, catalog, learned);
       return outcomeOf(await useCase.execute({ filePath, userId, source: 'telegram', today }));
     },
     async close() {

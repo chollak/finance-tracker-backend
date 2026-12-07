@@ -33,17 +33,6 @@ export interface DetectedTransaction {
   description?: string;
 }
 
-export interface DetectedDebt {
-  id: string;
-  debtType: 'i_owe' | 'owed_to_me';
-  personName: string;
-  amount: number;
-  dueDate?: string | null;
-  description?: string;
-  confidence?: number;
-  linkedTransactionId?: string;
-}
-
 /**
  * Something the phrase names without an amount: «такси» in «кофе 25к, такси, обед 45» (FT-123). Nothing is
  * written for it; the bot asks «Сколько?» and writes it with the amount of the answer
@@ -114,7 +103,6 @@ export interface CapturedTransfer {
 export interface ProcessedTransaction {
   text: string;
   transactions: DetectedTransaction[];
-  debts: DetectedDebt[];
   /** Named without an amount, so not written (FT-123). */
   withoutAmount?: ItemWithoutAmount[];
   /** Refused for what they say, so not written (#299); absent when there are none. */

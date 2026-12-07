@@ -16,11 +16,10 @@ function aiReading(...amounts: number[]): AnalysisResult {
     transactions: amounts.map((amount): ParsedTransaction => (
       { intent: 'transaction', amount, category: 'Другое', type: 'expense', date: '2026-10-31' }
     )),
-    debts: [],
   };
 }
 
-function makeText(ai: AnalysisResult = { transactions: [], debts: [] }) {
+function makeText(ai: AnalysisResult = { transactions: []}) {
   const analyzeInput = jest.fn().mockResolvedValue(ai);
   const openAIService = { analyzeInput, transcribe: jest.fn() } as unknown as TranscriptionService;
   let created = 0;

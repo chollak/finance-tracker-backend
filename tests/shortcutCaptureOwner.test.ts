@@ -156,7 +156,7 @@ describe('POST /api/quick-capture from the iPhone in production (FT-155)', () =>
       transactions: [{ intent: 'transaction', amount: 25000, category: 'Кафе', type: 'expense', date: '2026-10-27', description: 'кофе' }],
       debts: [],
     });
-    const pipeline = new ProcessTextInputUseCase({ analyzeInput } as unknown as TranscriptionService, records.create, undefined, records.catalog);
+    const pipeline = new ProcessTextInputUseCase({ analyzeInput } as unknown as TranscriptionService, records.create, records.catalog);
     const quickCaptureModule = new QuickCaptureModule(new QuickCaptureService(pipeline, records.repository));
     const userModule = new UserModule(new SqliteUserRepository(db.dataSource), new SqliteUserSettingsRepository(db.dataSource));
 

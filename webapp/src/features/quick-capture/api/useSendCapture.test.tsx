@@ -74,7 +74,6 @@ function result(transactions: Array<Partial<CapturedTransaction>>, text = 'ко�
       category: 'Кафе', categoryId: 'c-cafe', accountId: 'card', date: '2026-10-14', needsReview: false, countsAsRealExpense: true,
       ...overrides,
     })),
-    debts: [],
     ack: { title: '', summary: '', actions: [] },
     review: { reasons: [] },
   };

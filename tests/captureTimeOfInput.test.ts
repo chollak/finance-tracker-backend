@@ -28,7 +28,7 @@ describe('quick capture keeps the time of input (FT-175)', () => {
     db = await migrated.open();
     const records = recordsOn(db.dataSource);
     openAI = { analyzeInput: jest.fn() };
-    const pipeline = new ProcessTextInputUseCase(openAI as unknown as TranscriptionService, records.create, undefined, records.catalog);
+    const pipeline = new ProcessTextInputUseCase(openAI as unknown as TranscriptionService, records.create, records.catalog);
     serviceAt = now => new QuickCaptureService(pipeline, records.repository, () => now);
     service = serviceAt(NOW);
   });

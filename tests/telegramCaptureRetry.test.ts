@@ -39,7 +39,7 @@ function saved(): QuickCaptureResult {
   const transactions = [captured()];
   return {
     status: 'saved', text: 'такси 18к', source: 'telegram', transactions, debts: [],
-    ack: buildCaptureAck(transactions, { debtsDetected: 0 }), review: { reasons: [] },
+    ack: buildCaptureAck(transactions), review: { reasons: [] },
   };
 }
 

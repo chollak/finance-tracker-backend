@@ -247,7 +247,7 @@ describe('categories in the database (FT-099)', () => {
       it('from text: the label is matched to the user\'s visible categories', async () => {
         const { create } = recordsOn(db.dataSource);
         const openAI = { analyzeInput: jest.fn() } as unknown as TranscriptionService;
-        const useCase = new ProcessTextInputUseCase(openAI, create, undefined, catalog);
+        const useCase = new ProcessTextInputUseCase(openAI, create, catalog);
 
         const taxi = await useCase.execute('такси 18000', 'user-1', { source: 'miniapp' });
         const coffee = await useCase.execute('кофе 25к', 'user-1', { source: 'miniapp' });
@@ -263,11 +263,11 @@ describe('categories in the database (FT-099)', () => {
         await repo.update(categories.find(c => c.name === 'Кафе')!.id, { name: 'Рестораны' });
         await repo.update(categories.find(c => c.name === 'Связь')!.id, { isHidden: true });
         const openAI = {
-          analyzeInput: jest.fn().mockResolvedValue({ transactions: [], debts: [] }),
+          analyzeInput: jest.fn().mockResolvedValue({ transactions: [] }),
         } as unknown as TranscriptionService;
         const { create } = recordsOn(db.dataSource);
 
-        await new ProcessTextInputUseCase(openAI, create, undefined, catalog).execute('вчера ужин с друзьями и такси домой', 'user-1', { source: 'miniapp' });
+        await new ProcessTextInputUseCase(openAI, create, catalog).execute('вчера ужин с друзьями и такси домой', 'user-1', { source: 'miniapp' });
 
         const context = (openAI.analyzeInput as jest.Mock).mock.calls[0][1];
         const names = context.categories.map((c: { name: string }) => c.name);
@@ -461,7 +461,6 @@ describe('categories in the database (FT-099)', () => {
       }));
 
       expect(result).toEqual({
-        debts: [],
         transactions: [
           expect.objectContaining({ amount: 300000, category: 'Другое', type: 'expense', semanticType: 'expense', merchant: 'Азиз' }),
           expect.objectContaining({ amount: 25000, category: 'Кафе' }),

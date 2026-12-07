@@ -24,26 +24,11 @@ export interface ParsedTransaction {
 }
 
 /**
- * Parsed debt from voice/text input
- */
-export interface ParsedDebt {
-  intent: 'debt';
-  debtType: 'i_owe' | 'owed_to_me';
-  personName: string;
-  amount: number;
-  dueDate?: string | null;
-  description?: string;
-  moneyTransferred: boolean;
-  confidence?: number;
-}
-
-/**
- * Result of analyzing text input. `debts` stays for the response shape but is always empty: debt
- * parsing is off (decision Д2) — debts are recorded as expenses in «Другое».
+ * Result of analyzing text input. There are no debts: a debt the model reports is an expense in «Другое» (decision Д2,
+ * #266).
  */
 export interface AnalysisResult {
   transactions: ParsedTransaction[];
-  debts: ParsedDebt[];
   /** Named without an amount («такси» in «кофе 25к, такси»): nothing is written for them (FT-123). */
   withoutAmount?: ItemWithoutAmount[];
 }

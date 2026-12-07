@@ -25,7 +25,7 @@ describe('a transfer between own accounts made from a phrase (#763)', () => {
     accounts = new AccountModule(records.accountRepository, undefined, records.moveRepository);
     openAI = { analyzeInput: jest.fn() };
     capture = new ProcessTextInputUseCase(
-      openAI as unknown as TranscriptionService, records.create, undefined, records.catalog, undefined, accounts.ownTransfers()
+      openAI as unknown as TranscriptionService, records.create, records.catalog, undefined, accounts.ownTransfers()
     );
     // The first launch's «Карта», then «Наличные»
     await records.book.listForUser('user-1');
@@ -95,7 +95,7 @@ describe('a transfer between own accounts made from a phrase (#763)', () => {
   it('a transfer the accounts do not allow: refused with both names, nothing moved', async () => {
     openAI.analyzeInput.mockResolvedValue(parsed(200000));
     const refusing = new ProcessTextInputUseCase(
-      openAI as unknown as TranscriptionService, records.create, undefined, records.catalog, undefined,
+      openAI as unknown as TranscriptionService, records.create, records.catalog, undefined,
       { transfer: async () => ({ refused: true }) }
     );
     const before = await balances();
@@ -121,7 +121,7 @@ describe('a transfer between own accounts made from a phrase (#763)', () => {
   it('a transfer that could not be stored fails the capture', async () => {
     openAI.analyzeInput.mockResolvedValue(parsed(200000));
     const failing = new ProcessTextInputUseCase(
-      openAI as unknown as TranscriptionService, records.create, undefined, records.catalog, undefined,
+      openAI as unknown as TranscriptionService, records.create, records.catalog, undefined,
       { transfer: () => Promise.reject(new Error('disk full')) }
     );
 

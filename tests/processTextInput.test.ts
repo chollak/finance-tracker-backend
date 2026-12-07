@@ -1,8 +1,6 @@
 import { ProcessTextInputUseCase } from '../src/modules/voiceProcessing/application/processTextInput';
 import { TranscriptionService } from '../src/modules/voiceProcessing/domain/transcriptionService';
 import { CaptureNotSavedError } from '../src/modules/voiceProcessing/domain/voiceErrors';
-import { CreateDebtUseCase } from '../src/modules/debt/application/createDebt';
-import { DebtStatus, DebtType } from '../src/modules/debt/domain/debtEntity';
 import { writesThrough } from './helpers/writesThrough';
 
 /** Text and voice paths choose categories and accounts automatically (FT-099, FT-103). */
@@ -185,8 +183,7 @@ describe('ProcessTextInputUseCase', () => {
           semanticType: 'group_payment',
           date: '2026-07-22',
           needsReview: true,
-        }],
-        debts: []
+        }]
       }),
       transcribe: jest.fn()
     } as unknown as TranscriptionService;
@@ -206,53 +203,18 @@ describe('ProcessTextInputUseCase', () => {
   });
 
   it('falls back to OpenAI for debt-language text instead of using a fast path', async () => {
+    // The debt words still send the phrase to the AI (#266): a debt the model reports is written as an expense there
     const openAIService = {
-      analyzeInput: jest.fn().mockResolvedValue({
-        transactions: [],
-        debts: [{
-          debtType: 'i_owe',
-          personName: 'друг',
-          amount: 50000,
-          dueDate: null,
-          description: 'занял у друга 50000',
-          moneyTransferred: true,
-          confidence: 0.9,
-        }],
-      }),
+      analyzeInput: jest.fn().mockResolvedValue({ transactions: [] }),
       transcribe: jest.fn()
     } as unknown as TranscriptionService;
+    const createTransactionUseCase = writesThrough({ execute: jest.fn() });
+    const useCase = new ProcessTextInputUseCase(openAIService, createTransactionUseCase);
 
-    const createTransactionUseCase = writesThrough({
-      execute: jest.fn(),
-    });
-    const createDebtUseCase = {
-      execute: jest.fn().mockResolvedValue({
-        success: true,
-        data: {
-          id: 'debt-fast-1',
-          userId: 'user1',
-          type: DebtType.I_OWE,
-          personName: 'друг',
-          originalAmount: 50000,
-          remainingAmount: 50000,
-          currency: 'UZS',
-          status: DebtStatus.ACTIVE,
-          createdAt: new Date(),
-          updatedAt: new Date(),
-        },
-      }),
-    } as unknown as CreateDebtUseCase;
-
-    const useCase = new ProcessTextInputUseCase(openAIService, createTransactionUseCase, createDebtUseCase);
-
-    const result = await useCase.execute('занял у друга 50000', 'user1', { source: 'miniapp' });
+    await useCase.execute('занял у друга 50000', 'user1', { source: 'miniapp' });
 
     expect(openAIService.analyzeInput).toHaveBeenCalledTimes(1);
-    expect(result.debts).toEqual([
-      expect.objectContaining({ id: 'debt-fast-1', personName: 'друг' })
-    ]);
   });
-
 
   it('passes through a semanticType returned by OpenAI into the create payload and response', async () => {
     const openAIService = {
@@ -265,8 +227,7 @@ describe('ProcessTextInputUseCase', () => {
           semanticType: 'own_transfer',
           date: '2026-07-22',
           merchant: 'card to card',
-        }],
-        debts: []
+        }]
       }),
       transcribe: jest.fn()
     } as unknown as TranscriptionService;
@@ -297,8 +258,7 @@ describe('ProcessTextInputUseCase', () => {
           type: 'income',
           // semanticType intentionally omitted
           date: '2026-07-22',
-        }],
-        debts: []
+        }]
       }),
       transcribe: jest.fn()
     } as unknown as TranscriptionService;
@@ -328,8 +288,7 @@ describe('ProcessTextInputUseCase', () => {
           type: 'expense',
           date: '2026-07-22',
           needsReview: true,
-        }],
-        debts: []
+        }]
       }),
       transcribe: jest.fn()
     } as unknown as TranscriptionService;
@@ -358,8 +317,7 @@ describe('ProcessTextInputUseCase', () => {
           category: 'other',
           type: 'expense',
           date: '2026-07-22',
-        }],
-        debts: []
+        }]
       }),
       transcribe: jest.fn()
     } as unknown as TranscriptionService;
@@ -385,8 +343,7 @@ describe('ProcessTextInputUseCase', () => {
         transactions: [
           { intent: 'transaction', amount: 480000, category: 'groceries', type: 'expense', date: '2026-07-22', merchant: 'мясо' },
           { intent: 'transaction', amount: 35000, category: 'groceries', type: 'expense', date: '2026-07-22', merchant: 'яблоки' }
-        ],
-        debts: []
+        ]
       }),
       transcribe: jest.fn()
     } as unknown as TranscriptionService;
@@ -420,8 +377,7 @@ describe('ProcessTextInputUseCase', () => {
           category: 'Food',
           type: 'expense',
           date: '2024-01-01'
-        }],
-        debts: []
+        }]
       }),
       transcribe: jest.fn()
     } as unknown as TranscriptionService;
@@ -451,8 +407,7 @@ describe('ProcessTextInputUseCase', () => {
         confidence: undefined,
         description: 'test',
         needsReview: false
-      }],
-      debts: []
+      }]
     });
   });
 
@@ -462,8 +417,7 @@ describe('ProcessTextInputUseCase', () => {
         transactions: [
           { intent: 'transaction', amount: 5, category: 'Food', type: 'expense', date: '2024-01-01' },
           { intent: 'transaction', amount: 40, category: 'Debt', type: 'expense', date: '2024-01-01' }
-        ],
-        debts: []
+        ]
       }),
       transcribe: jest.fn()
     } as unknown as TranscriptionService;
@@ -511,8 +465,7 @@ describe('ProcessTextInputUseCase', () => {
           description: 'text',
           needsReview: false
         }
-      ],
-      debts: []
+      ]
     });
   });
 
@@ -526,8 +479,7 @@ describe('ProcessTextInputUseCase', () => {
           category: 'Food',
           type: 'expense',
           date: '2024-01-01'
-        }],
-        debts: []
+        }]
       }),
       transcribe: jest.fn()
     } as unknown as TranscriptionService;
@@ -549,7 +501,7 @@ describe('ProcessTextInputUseCase', () => {
   describe('amount magnitude words', () => {
     function makeDeps(createdId = 'magnitude-1') {
       const openAIService = {
-        analyzeInput: jest.fn().mockResolvedValue({ transactions: [], debts: [] }),
+        analyzeInput: jest.fn().mockResolvedValue({ transactions: [] }),
         transcribe: jest.fn()
       } as unknown as TranscriptionService;
 
@@ -690,8 +642,7 @@ describe('ProcessTextInputUseCase', () => {
           category: 'other',
           type: 'expense',
           date: '2026-08-16',
-        }],
-        debts: []
+        }]
       });
 
       await useCase.execute('12 млн', 'user1', { source: 'miniapp' });
@@ -711,8 +662,7 @@ describe('ProcessTextInputUseCase', () => {
           category: 'salary',
           type: 'income',
           date: '2026-08-16',
-        }],
-        debts: []
+        }]
       });
 
       await useCase.execute('зарплата 1,5 млн', 'user1', { source: 'miniapp' });
@@ -732,8 +682,7 @@ describe('ProcessTextInputUseCase', () => {
           category: 'groceries',
           type: 'expense',
           date: '2026-08-16',
-        }],
-        debts: []
+        }]
       });
 
       await useCase.execute('мясо 4кг', 'user1', { source: 'miniapp' });
@@ -753,8 +702,7 @@ describe('ProcessTextInputUseCase', () => {
           category: 'salary',
           type: 'income',
           date: '2026-08-16',
-        }],
-        debts: []
+        }]
       });
 
       await useCase.execute('зарплата 12 лямов', 'user1', { source: 'miniapp' });
@@ -772,7 +720,7 @@ describe('ProcessTextInputUseCase', () => {
   describe('numbers next to a currency-marked amount', () => {
     function makeDeps(createdId = 'anchored-1') {
       const openAIService = {
-        analyzeInput: jest.fn().mockResolvedValue({ transactions: [], debts: [] }),
+        analyzeInput: jest.fn().mockResolvedValue({ transactions: [] }),
         transcribe: jest.fn()
       } as unknown as TranscriptionService;
 
@@ -798,8 +746,7 @@ describe('ProcessTextInputUseCase', () => {
           date: '2026-09-03',
           merchant: 'hermes',
           description: 'кофе 1234 сум',
-        }],
-        debts: []
+        }]
       });
 
       await useCase.execute('тест hermes кофе 1234 сум 1788405366', 'user1', { source: 'miniapp' });
@@ -823,8 +770,7 @@ describe('ProcessTextInputUseCase', () => {
           type: 'expense',
           date: '2026-09-03',
           merchant: 'hermes',
-        }],
-        debts: []
+        }]
       });
 
       await useCase.execute('тест hermes кофе 1234 сум 1788405366', 'user1', { source: 'miniapp' });
@@ -844,8 +790,7 @@ describe('ProcessTextInputUseCase', () => {
           category: 'other',
           type: 'expense',
           date: '2026-09-03',
-        }],
-        debts: []
+        }]
       });
 
       await useCase.execute('2 билета по 50000 сум', 'user1', { source: 'miniapp' });
@@ -874,8 +819,7 @@ describe('ProcessTextInputUseCase', () => {
             type: 'expense',
             date: '2026-09-03',
           },
-        ],
-        debts: []
+        ]
       });
 
       await useCase.execute('продукты 12000 сум и такси 30000', 'user1', { source: 'miniapp' });
@@ -895,8 +839,7 @@ describe('ProcessTextInputUseCase', () => {
           category: 'other',
           type: 'expense',
           date: '2026-09-03',
-        }],
-        debts: []
+        }]
       });
 
       await useCase.execute('кофе 1234 сум обед 5000 сум 777', 'user1', { source: 'miniapp' });
@@ -910,7 +853,7 @@ describe('ProcessTextInputUseCase', () => {
   describe('cash withdrawal wording', () => {
     function makeDeps(createdId = 'cash-1') {
       const openAIService = {
-        analyzeInput: jest.fn().mockResolvedValue({ transactions: [], debts: [] }),
+        analyzeInput: jest.fn().mockResolvedValue({ transactions: [] }),
         transcribe: jest.fn()
       } as unknown as TranscriptionService;
 
@@ -972,8 +915,7 @@ describe('ProcessTextInputUseCase', () => {
           type: 'expense',
           semanticType: 'cash_withdrawal',
           date: '2026-08-16',
-        }],
-        debts: []
+        }]
       });
 
       await useCase.execute(phrase, 'user1', { source: 'miniapp' });
@@ -995,60 +937,10 @@ describe('ProcessTextInputUseCase', () => {
     });
   });
 
-  it('does not report the debt id as linkedTransactionId when the debt result has no transaction id', async () => {
-    const openAIService = {
-      analyzeInput: jest.fn().mockResolvedValue({
-        transactions: [],
-        debts: [{
-          debtType: 'owed_to_me',
-          personName: 'Bob',
-          amount: 100,
-          dueDate: null,
-          description: 'lent Bob 100',
-          moneyTransferred: true,
-          confidence: 0.9,
-        }],
-      }),
-      transcribe: jest.fn(),
-    } as unknown as TranscriptionService;
-
-    const createTransactionUseCase = writesThrough({
-      execute: jest.fn(),
-    });
-    const createDebtUseCase = {
-      execute: jest.fn().mockResolvedValue({
-        success: true,
-        data: {
-          id: 'debt-1',
-          userId: 'user1',
-          type: DebtType.OWED_TO_ME,
-          personName: 'Bob',
-          originalAmount: 100,
-          remainingAmount: 100,
-          currency: 'UZS',
-          status: DebtStatus.ACTIVE,
-          createdAt: new Date(),
-          updatedAt: new Date(),
-        },
-      }),
-    } as unknown as CreateDebtUseCase;
-
-    const useCase = new ProcessTextInputUseCase(openAIService, createTransactionUseCase, createDebtUseCase);
-
-    const result = await useCase.execute('lent Bob 100', 'user1', { source: 'miniapp' });
-
-    expect(result.debts).toEqual([
-      expect.objectContaining({
-        id: 'debt-1',
-        linkedTransactionId: undefined,
-      }),
-    ]);
-  });
-
   describe('repayment wording', () => {
     function makeDeps(createdId = 'repayment-1') {
       const openAIService = {
-        analyzeInput: jest.fn().mockResolvedValue({ transactions: [], debts: [] }),
+        analyzeInput: jest.fn().mockResolvedValue({ transactions: [] }),
         transcribe: jest.fn()
       } as unknown as TranscriptionService;
 
@@ -1091,8 +983,7 @@ describe('ProcessTextInputUseCase', () => {
           semanticType: 'expense',
           needsReview: false,
           date: '2026-09-03',
-        }],
-        debts: []
+        }]
       });
 
       const result = await useCase.execute('я вернул 50000', 'user1', { source: 'miniapp' });
@@ -1118,8 +1009,7 @@ describe('ProcessTextInputUseCase', () => {
           semanticType: 'income',
           needsReview: false,
           date: '2026-09-03',
-        }],
-        debts: []
+        }]
       });
 
       const result = await useCase.execute('мне вернули 100000', 'user1', { source: 'miniapp' });
@@ -1143,8 +1033,7 @@ describe('ProcessTextInputUseCase', () => {
           semanticType: 'reimbursement',
           needsReview: false,
           date: '2026-09-03',
-        }],
-        debts: []
+        }]
       });
 
       await useCase.execute('мне вернули 100000', 'user1', { source: 'miniapp' });
@@ -1178,101 +1067,4 @@ describe('ProcessTextInputUseCase', () => {
     });
   });
 
-  describe('debt direction wording', () => {
-    function makeDeps(parsedDebtType: 'i_owe' | 'owed_to_me', personName: string) {
-      const openAIService = {
-        analyzeInput: jest.fn().mockResolvedValue({
-          transactions: [],
-          debts: [{
-            intent: 'debt',
-            debtType: parsedDebtType,
-            personName,
-            amount: 300000,
-            dueDate: null,
-            moneyTransferred: true,
-            confidence: 0.9,
-          }],
-        }),
-        transcribe: jest.fn()
-      } as unknown as TranscriptionService;
-
-      const createTransactionUseCase = writesThrough({
-        execute: jest.fn(),
-      });
-
-      const createDebtUseCase = {
-        execute: jest.fn().mockResolvedValue({
-          success: true,
-          data: {
-            id: 'debt-direction-1',
-            userId: 'user1',
-            type: DebtType.OWED_TO_ME,
-            personName,
-            originalAmount: 300000,
-            remainingAmount: 300000,
-            currency: 'UZS',
-            status: DebtStatus.ACTIVE,
-            createdAt: new Date(),
-            updatedAt: new Date(),
-          },
-        }),
-      } as unknown as CreateDebtUseCase;
-
-      return {
-        createDebtUseCase,
-        useCase: new ProcessTextInputUseCase(openAIService, createTransactionUseCase, createDebtUseCase),
-      };
-    }
-
-    const lendingPhrases = [
-      'одолжил Азизу 300000',
-      'одолжила Азизу 300000',
-      'дал в долг Азизу 300000',
-    ];
-
-    it.each(lendingPhrases)('records "%s" as owed_to_me even when the parse says i_owe', async (phrase) => {
-      const { createDebtUseCase, useCase } = makeDeps('i_owe', 'Азиз');
-
-      const result = await useCase.execute(phrase, 'user1', { source: 'miniapp' });
-
-      expect(createDebtUseCase.execute).toHaveBeenCalledWith(expect.objectContaining({
-        type: DebtType.OWED_TO_ME,
-        personName: 'Азиз',
-        amount: 300000,
-      }));
-      expect(result.debts).toEqual([
-        expect.objectContaining({ debtType: 'owed_to_me' })
-      ]);
-    });
-
-    const borrowingPhrases = [
-      'занял 200000 у Алишера',
-      'одолжил у Азиза 300000',
-      'мне одолжил Азиз 300000',
-      'взял в долг у Азиза 300000',
-    ];
-
-    it.each(borrowingPhrases)('keeps "%s" as the parsed i_owe direction', async (phrase) => {
-      const { createDebtUseCase, useCase } = makeDeps('i_owe', 'Азиз');
-
-      const result = await useCase.execute(phrase, 'user1', { source: 'miniapp' });
-
-      expect(createDebtUseCase.execute).toHaveBeenCalledWith(expect.objectContaining({
-        type: DebtType.I_OWE,
-      }));
-      expect(result.debts).toEqual([
-        expect.objectContaining({ debtType: 'i_owe' })
-      ]);
-    });
-
-    it('leaves a debt phrase without a lending verb to the parser', async () => {
-      const { createDebtUseCase, useCase } = makeDeps('i_owe', 'Азиз');
-
-      await useCase.execute('долг Азизу 300000', 'user1', { source: 'miniapp' });
-
-      expect(createDebtUseCase.execute).toHaveBeenCalledWith(expect.objectContaining({
-        type: DebtType.I_OWE,
-      }));
-    });
-  });
 });

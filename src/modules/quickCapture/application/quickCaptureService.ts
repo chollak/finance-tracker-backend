@@ -17,7 +17,6 @@ import {
   CapturedTransfer,
   CaptureReplay,
   CaptureReviewReason,
-  CapturedDebt,
   CapturedTransaction,
   PaymentCaptureRequest,
   QuickCaptureRequest,
@@ -93,7 +92,7 @@ export class QuickCaptureService {
     const text = request.merchant ?? '';
     const earlier = await this.earlierRecords(request.userId, request.clientId);
     // The clientId may be a phrase's or a form's too: the answer says where the record found came from
-    if (earlier) return { ...buildResult(text, earlier[0].source ?? APPLE_PAY_SOURCE, earlier.map(capturedFromRecord), []), repeated: true };
+    if (earlier) return { ...buildResult(text, earlier[0].source ?? APPLE_PAY_SOURCE, earlier.map(capturedFromRecord)), repeated: true };
 
     if (!this.recordPayment) throw ErrorFactory.configuration('Payments are not wired into quick capture');
     const written = await this.recordPayment.execute({
@@ -110,7 +109,7 @@ export class QuickCaptureService {
     });
     if (!written.success) throw written.error;
 
-    const result = buildResult(text, APPLE_PAY_SOURCE, [toCapturedTransaction(written.data)], []);
+    const result = buildResult(text, APPLE_PAY_SOURCE, [toCapturedTransaction(written.data)]);
     // The merchant and the account are the user's data: only what was given and what came out are logged
     logger.info('Payment captured', {
       currency: request.currency,
@@ -124,7 +123,7 @@ export class QuickCaptureService {
 
   private async captureRecordOnce(request: ReadyRecordCaptureRequest): Promise<QuickCaptureResult> {
     const earlier = await this.earlierRecords(request.userId, request.clientId);
-    if (earlier) return { ...buildResult(request.note, earlier[0].source ?? IOS_SOURCE, earlier.map(capturedFromRecord), []), repeated: true };
+    if (earlier) return { ...buildResult(request.note, earlier[0].source ?? IOS_SOURCE, earlier.map(capturedFromRecord)), repeated: true };
 
     if (!this.createRecord) throw ErrorFactory.configuration('Ready records are not wired into quick capture');
     const transaction: Transaction = {
@@ -150,7 +149,7 @@ export class QuickCaptureService {
     // A category or an account deleted since the phone saw it: refused (400), so the queue does not send it forever
     if (!written.success) throw written.error instanceof NotFoundError ? readyRecordGone(written.error) : written.error;
 
-    const result = buildResult(request.note, IOS_SOURCE, [capturedFromRecord({ ...transaction, id: written.data })], []);
+    const result = buildResult(request.note, IOS_SOURCE, [capturedFromRecord({ ...transaction, id: written.data })]);
     // The note and the amount are the user's data: only their shape is logged
     logger.info('Ready record captured', { type: request.type, currency: request.currency, hasNote: request.note.length > 0, hasMerchant: Boolean(request.merchant), account: Boolean(request.accountId) });
     return result;
@@ -196,7 +195,7 @@ export class QuickCaptureService {
 
     // Blank input never reaches the parser: no OpenAI call, no write.
     if (!text) {
-      return buildResult('', request.source, [], []);
+      return buildResult('', request.source, []);
     }
 
     // A repeat from the offline queue answers with what the first request wrote (FT-106) and what it did not (#440)
@@ -218,7 +217,6 @@ export class QuickCaptureService {
       text,
       request.source,
       processed.transactions.map(toCapturedTransaction),
-      processed.debts,
       processed.notWritten,
       processed.transfers
     );
@@ -240,7 +238,6 @@ export class QuickCaptureService {
       source: request.source ?? 'unspecified',
       status: result.status,
       transactions: result.transactions.length,
-      debts: processed.debts.length,
       withoutAmount: processed.withoutAmount?.length ?? 0,
       notWritten: processed.notWritten?.length ?? 0,
       transfers: processed.transfers?.length ?? 0,
@@ -281,8 +278,8 @@ export class QuickCaptureService {
     );
     const text = `${request.item.description} ${request.answer.text}`.trim();
     // Refused for what it says: nothing written, and the reason for the asker to say
-    if ('refused' in written) return buildResult(text, request.source, [], [], [written.refused]);
-    return buildResult(text, request.source, [toCapturedTransaction(written)], []);
+    if ('refused' in written) return buildResult(text, request.source, [], [written.refused]);
+    return buildResult(text, request.source, [toCapturedTransaction(written)]);
   }
 }
 
@@ -302,7 +299,7 @@ function repeatResult(
   earlier: Transaction[],
   kept: CaptureLeftovers | null
 ): QuickCaptureResult {
-  const result = buildResult(text, source, earlier.map(capturedFromRecord), [], kept?.notWritten ?? []);
+  const result = buildResult(text, source, earlier.map(capturedFromRecord), kept?.notWritten ?? []);
   if (kept?.withoutAmount.length) result.withoutAmount = kept.withoutAmount;
   return { ...result, repeated: true };
 }
@@ -311,7 +308,6 @@ function buildResult(
   text: string,
   source: RecordSource | undefined,
   transactions: CapturedTransaction[],
-  debts: CapturedDebt[],
   notWritten: CapturedNotWritten[] = [],
   transfers: CapturedTransfer[] = []
 ): QuickCaptureResult {
@@ -319,30 +315,24 @@ function buildResult(
   if (transactions.some(transaction => transaction.needsReview)) {
     reasons.push('transaction_needs_review');
   }
-  if (debts.length > 0) {
-    reasons.push('debt_detected');
-  }
 
   return {
-    status: resolveStatus(transactions, debts.length, transfers.length),
+    status: resolveStatus(transactions, transfers.length),
     text,
     source,
     transactions,
-    debts,
-    ack: buildCaptureAck(transactions, { debtsDetected: debts.length, notWritten, transfers }),
+    debts: [],
+    ack: buildCaptureAck(transactions, { notWritten, transfers }),
     review: { reasons },
     ...(notWritten.length ? { notWritten } : {}),
     ...(transfers.length ? { transfers } : {}),
   };
 }
 
-function resolveStatus(transactions: CapturedTransaction[], debtsDetected: number, transfers = 0): QuickCaptureStatus {
+function resolveStatus(transactions: CapturedTransaction[], transfers = 0): QuickCaptureStatus {
   if (transactions.length === 0) {
     // A transfer made (#763) is something written
-    if (transfers > 0) return 'saved';
-    // A debt-only capture did write something, so it is not "no transaction" —
-    // it is an outcome the client has to surface for review.
-    return debtsDetected > 0 ? 'needs_review' : 'no_transaction';
+    return transfers > 0 ? 'saved' : 'no_transaction';
   }
 
   return transactions.some(transaction => transaction.needsReview) ? 'needs_review' : 'saved';

@@ -187,3 +187,19 @@ describe('the AI is told the day the phrase was said (FT-175)', () => {
     expect(result.transactions.map(transaction => transaction.date)).toEqual(['2026-10-25', '2026-10-25']);
   });
 });
+
+describe('a debt the model reports is written as an expense (#266)', () => {
+  it('keeps its own currency and day and puts it into «Другое»', async () => {
+    const { fetch } = completionFetch([
+      { intent: 'transaction', amount: 25000, category: 'Кафе', type: 'expense', description: 'кофе' },
+      { intent: 'debt', debtType: 'owed_to_me', personName: 'Азиз', amount: 100, currency: 'USD', date: '2026-10-24' },
+    ]);
+    const service = new OpenAITranscriptionService('test-api-key', { fetch: fetch as never });
+
+    const result = await service.analyzeInput('кофе 25к и вчера дал Азизу 100 долларов', { today: '2026-10-25' });
+
+    const debt = result.transactions[1];
+    expect(result.transactions).toHaveLength(2);
+    expect(debt).toMatchObject({ amount: 100, currency: 'USD', date: '2026-10-24', category: 'Другое', type: 'expense' });
+  });
+});

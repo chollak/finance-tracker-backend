@@ -93,7 +93,7 @@
 | Модуль | Назначение | Зависимости |
 |--------|------------|-------------|
 | **TransactionModule** | CRUD операций транзакций + analytics | Независимый при создании; Subscription + User доинжектируются через `setSubscriptionDependencies()` |
-| **VoiceProcessingModule** | Обработка голоса/текста | TransactionModule (CreateTransactionUseCase); остаток DebtModule до #266 |
+| **VoiceProcessingModule** | Обработка голоса/текста | TransactionModule (CreateTransactionUseCase) |
 | **UserModule** | Пользователи (telegramId → UUID) и их настройки (FT-098) | Независимый |
 | **CategoryModule** | Категории пользователя (FT-099); разрешает категорию записи | Независимый; TransactionModule получает его как `CategoryResolver` |
 | **QuickCaptureModule** | `POST /api/quick-capture` поверх текстового разбора | VoiceProcessingModule |
@@ -112,7 +112,7 @@
 
 **Долгов нет вне пути записи (#265).** `/api/debts*`, их use cases, лимит активных долгов и экраны webapp удалены по
 решению 2026-11-04; таблицы `debts` и `debt_payments` с их строками остались, записи с прежней связью с долгом —
-обычные. Путь записи держит `DebtModule` с одним `CreateDebtUseCase` до #266 — [Modules](modules.md), «Долги».
+обычные. Остаток модуля долгов убран в #266 — [Modules](modules.md), «Долги».
 
 Подробнее: [Modules](modules.md)
 

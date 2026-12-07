@@ -5,7 +5,6 @@ import { DailyLimitedAi } from './modules/voiceProcessing/infrastructure/dailyLi
 import { AiDailyAllowance } from './shared/domain/ai/aiDailyLimit';
 import { VoiceProcessingModule } from './modules/voiceProcessing/voiceProcessingModule';
 import { QuickCaptureModule } from './modules/quickCapture/quickCaptureModule';
-import { DebtModule } from './modules/debt/debtModule';
 import { UserModule } from './modules/user/userModule';
 import { SubscriptionModule } from './modules/subscription/subscriptionModule';
 import { RepositoryFactory } from './shared/infrastructure/database/repositoryFactory';
@@ -62,9 +61,6 @@ export function createModules() {
   // Set subscription dependencies for TransactionModule (for decrementing on delete)
   transactionModule.setSubscriptionDependencies(subscriptionModule, userModule);
 
-  // What is left of debts (#265): the frozen capture path still takes CreateDebtUseCase until #266
-  const debtModule = DebtModule.create(transactionModule);
-
   // Each person's AI readings a day are limited (#770): one person cannot spend the OpenAI key
   const openAIService = new DailyLimitedAi(
     new OpenAITranscriptionService(AppConfig.OPENAI_API_KEY), new AiDailyAllowance(AppConfig.AI_DAILY_LIMIT)
@@ -73,7 +69,7 @@ export function createModules() {
   transactionModule.setQuestionAnswerer(openAIService);
   // Learned patterns: a category they give is not the AI's guess (FT-138)
   const voiceModule = new VoiceProcessingModule(
-    openAIService, transactionModule, debtModule, categoryModule.getCatalog(), transactionLearning, categoryModule.getMerchantRules()
+    openAIService, transactionModule, categoryModule.getCatalog(), transactionLearning, categoryModule.getMerchantRules()
   );
   // «перевёл 200к с карты на наличные» moves money between the accounts (#763), not a record
   voiceModule.setOwnTransfers(accountModule.ownTransfers());

@@ -26,7 +26,6 @@ presentation` внутри каждого модуля `src/modules/`; прав�
 | `export` | CSV всех записей и перемещений (FT-126): скачать или прислать в чат с ботом |
 | `auth` | Вход в браузере через бота (FT-128): одноразовая ссылка на 5 минут, сессия — httpOnly-cookie |
 | `audit` | Ревизия трат и цели (FT-130, FT-131): `/api/audits`, `/api/goals` |
-| `debt` | Только `CreateDebtUseCase` с записью в `debts` — для замороженного пути записи: `createModules()` создаёт модуль для `voiceProcessing` и не возвращает; уберёт #266 после FT-217 |
 
 **Бот** (`src/delivery/messaging/telegram/`; сверено с кодом в #281): меню команд
 (`setMyCommands`, FT-124) — `/today`, `/month`, `/undo`, `/help`, `/start`; вне меню `/stats` отвечает как `/month`,
@@ -86,7 +85,7 @@ webapp, проверка шрифтов и токенов, dependency-cruiser.
 | `callbackHandlers.ts`, «Удалить» в боте | `DeleteTransactionUseCase.execute(transactionId)` строкой вместо `{ id }`; «последняя запись» сравнивала разные ключи | Исправлено в FT-087; с FT-122 «Удалить» старых сообщений — отмена с «Вернуть», памяти о «последней записи» нет |
 | `CreateTransactionUseCase` + обработчики бота + middleware `POST /transactions` | счётчик записей free-лимита рос дважды | Исправлено в FT-087: к счётчику записей прибавляет только `CreateTransactionUseCase`, бот считает только голосовые |
 | `requireAdmin` | перед ним не было авторизации — всегда 401 | Маршруты с ним убраны в FT-107 и FT-174; остался только на `POST /api/subscription/grant`, после `requireAuth`; админы — `ADMIN_TELEGRAM_IDS` (#255) |
-| Репозитории транзакций | `isDebtRelated`, `relatedDebtId`, `tags`, `splitGroupId` не сохраняются | Так и есть; долги из текста не разбираются (Д2), остатки — #266 |
+| Репозитории транзакций | `isDebtRelated`, `relatedDebtId`, `tags`, `splitGroupId` не сохраняются | Так и есть; долги из текста не разбираются (Д2), остаток убран в #266 |
 
 ## Webapp — `webapp/src/`
 
@@ -98,8 +97,7 @@ Query, zustand, Dexie, React Router 7; ESLint входит в `verify` (#296). �
 (лимиты выключены); если лимиты вернутся, их экраны рисуются в «Пастели».
 
 Feature-Sliced Design: `app`, `pages` (16), `widgets` (7), `features` (11), `entities` (10), `shared`. 444 файла, из
-них 136 — тесты Vitest: чистые функции, компоненты и экраны (jsdom). `entities/debt` — только ключи кэша `debtKeys`:
-их сбрасывает запись фразы с долгом (замороженный путь записи, #266).
+них 136 — тесты Vitest: чистые функции, компоненты и экраны (jsdom).
 
 **Запуск.** `app/index.tsx`: `AppProviders` — `ErrorBoundary` (сбой вне роутера — «Экран не открылся», #240),
 `ThemeController`, TanStack Query, `HydrationGate` (ждёт сохранённое состояние zustand, а без связи — и сохранённые чтения),

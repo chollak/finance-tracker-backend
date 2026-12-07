@@ -4,7 +4,6 @@ import { ChatCompletionMessageParam } from 'openai/resources/chat';
 import {
   TranscriptionService,
   ParsedTransaction,
-  ParsedDebt,
   AnalysisResult,
 } from '../domain/transcriptionService';
 import { AppConfig } from '../../../shared/infrastructure/config/appConfig';
@@ -129,7 +128,7 @@ export class OpenAITranscriptionService implements TranscriptionService {
   }
 
   /**
-   * Analyze text and extract both transactions and debts
+   * Analyze text and extract its records
    */
   async analyzeInput(text: string, context: AnalysisContext = {}): Promise<AnalysisResult> {
     if (!text || text.trim().length === 0) {
@@ -248,7 +247,6 @@ export class OpenAITranscriptionService implements TranscriptionService {
       const items: any[] = hasItems ? parsed.items : [];
 
       const transactions: ParsedTransaction[] = [];
-      const debts: ParsedDebt[] = [];
       const withoutAmount: ItemWithoutAmount[] = [];
 
       for (const item of items) {
@@ -264,7 +262,7 @@ export class OpenAITranscriptionService implements TranscriptionService {
         if (unpriced) withoutAmount.push(unpriced);
       }
 
-      return { transactions, debts, ...(withoutAmount.length ? { withoutAmount } : {}) };
+      return { transactions, ...(withoutAmount.length ? { withoutAmount } : {}) };
     } catch (error) {
       // How long the answer was, not the answer: it holds the user's notes and amounts (#269)
       const loggable = loggableParseError(error);
@@ -277,31 +275,23 @@ export class OpenAITranscriptionService implements TranscriptionService {
   }
 
   /**
-   * A debt item («одолжил», «взял в долг», «кредит», «рассрочка») becomes an ordinary expense in
-   * «Другое» — decision Д2; the debt module stays but is no longer filled from text.
+   * A debt item («одолжил», «взял в долг», «кредит», «рассрочка») becomes an ordinary expense in «Другое» — decision
+   * Д2, #266: with its own day, currency and way of paying, as any record; the person is the merchant.
    */
   private debtAsExpense(item: any, today: string): ParsedTransaction | null {
-    // A negative amount is kept: the writer takes its modulus, to check (#300)
-    const money = moneyOf(item);
-    if (money.amount === 0) return null;
-
     const personName = item.personName ? String(item.personName).trim() : '';
-    const description = item.description ? String(item.description) : personName || undefined;
-    const confidence = typeof item.confidence === 'number' ? Math.max(0.1, Math.min(1.0, item.confidence)) : 0.8;
-
-    return {
-      intent: 'transaction',
-      amount: money.amount,
-      ...(money.currency === 'USD' ? { currency: money.currency } : {}),
+    const parsed = this.parseTransactionItem({
+      ...item,
       category: 'Другое',
       type: 'expense',
       semanticType: 'expense',
-      needsReview: money.doubtful,
-      date: today,
-      merchant: personName || undefined,
-      confidence,
-      description,
-    };
+      merchant: personName || item.merchant,
+      description: item.description || personName || undefined,
+    }, today);
+    if (!parsed) return null;
+    // A lending is no misread category: the model's own confidence stands, not the «Другое» cap of an ordinary record
+    const confidence = typeof item.confidence === 'number' ? Math.max(0.1, Math.min(1.0, item.confidence)) : 0.8;
+    return { ...parsed, confidence };
   }
 
   /**

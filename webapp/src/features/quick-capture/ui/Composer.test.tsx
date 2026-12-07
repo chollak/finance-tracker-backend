@@ -175,7 +175,6 @@ describe('sending a phrase (FT-146)', () => {
           categoryId: 'c-cafe', accountId: 'card', date: '2026-10-14', needsReview: false, countsAsRealExpense: true,
         },
       ],
-      debts: [],
       ack: { title: '', summary: '', actions: [] },
       review: { reasons: [] },
     },
@@ -297,7 +296,7 @@ describe('sending a phrase (FT-146)', () => {
     await serverAnswers({
       success: true,
       data: {
-        status: 'no_transaction', text: 'такси', transactions: [], debts: [], withoutAmount: [TAXI],
+        status: 'no_transaction', text: 'такси', transactions: [], withoutAmount: [TAXI],
         ack: { title: 'Не нашёл операцию', summary: '', actions: [] }, review: { reasons: [] },
       },
     });
@@ -326,7 +325,7 @@ describe('sending a phrase (FT-146)', () => {
     await serverAnswers({
       success: true,
       data: {
-        status: 'no_transaction', text: 'машина 1.2 млрд', transactions: [], debts: [], notWritten: [CAR],
+        status: 'no_transaction', text: 'машина 1.2 млрд', transactions: [], notWritten: [CAR],
         ack: { title: 'Не записал', summary: 'Машина — сумма больше 1 000 000 000', actions: [] }, review: { reasons: [] },
       },
     });

@@ -41,7 +41,7 @@ const coffee = (changes: Partial<ParsedTransaction> = {}): ParsedTransaction => 
 async function write(parsed: Partial<AnalysisResult>, text = 'кофе 25000') {
   const { useCase, execute } = creator();
   const result = await new ParsedRecordWriter(useCase).writeParsed(
-    { transactions: [], debts: [], ...parsed },
+    { transactions: [], ...parsed },
     { text, input: 'text', source: 'miniapp', userId: 'user-1', fastPath: false, learned: new Map(), today: TODAY }
   );
   return { result, written: execute.mock.calls.map(call => call[0]) };

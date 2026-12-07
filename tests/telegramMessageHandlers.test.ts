@@ -5,7 +5,6 @@ import {
 import { buildCaptureAck } from '../src/modules/quickCapture/application/buildCaptureAck';
 import { CapturedTransaction, QuickCaptureResult } from '../src/modules/quickCapture/domain/quickCaptureTypes';
 import {
-  DetectedDebt,
   DetectedTransaction,
   ProcessedTransaction,
 } from '../src/modules/voiceProcessing/domain/processedTransaction';
@@ -74,20 +73,17 @@ function stored(overrides: Partial<Transaction> = {}): Transaction {
  */
 function captureResult(
   transactions: CapturedTransaction[],
-  extra: { debts?: DetectedDebt[]; text?: string } = {}
+  extra: { text?: string } = {}
 ): QuickCaptureResult {
-  const debts = extra.debts ?? [];
   const needsReview = transactions.some(transaction => transaction.needsReview);
 
   return {
-    status: transactions.length === 0
-      ? (debts.length > 0 ? 'needs_review' : 'no_transaction')
-      : (needsReview ? 'needs_review' : 'saved'),
+    status: transactions.length === 0 ? 'no_transaction' : (needsReview ? 'needs_review' : 'saved'),
     text: extra.text ?? 'такси 18к',
     source: 'telegram',
     transactions,
-    debts,
-    ack: buildCaptureAck(transactions, { debtsDetected: debts.length }),
+    debts: [],
+    ack: buildCaptureAck(transactions),
     review: { reasons: needsReview ? ['transaction_needs_review'] : [] },
   };
 }
@@ -450,20 +446,6 @@ describe('Telegram message handlers', () => {
       expect(replyText(reply)).not.toMatch(EMOJI);
     });
 
-    it('still reports debts detected alongside the capture', async () => {
-      const result = captureResult([], {
-        text: 'одолжил Бобу 200000',
-        debts: [{ id: 'debt-1', debtType: 'owed_to_me', personName: 'Боб', amount: 200000 }],
-      });
-      const { ctx, reply } = createTextContext({ message: { text: 'одолжил Бобу 200000' } }, result);
-      const handler = createTextMessageHandler();
-
-      await handler(ctx as any);
-
-      expect(replyText(reply)).toContain('Долг записан');
-      expect(replyText(reply)).toContain('Боб');
-    });
-
     it('says an own transfer does not count as spending', async () => {
       const result = captureResult([captured({ id: 'transfer-1', semanticType: 'own_transfer', countsAsRealExpense: false })]);
       const { ctx, reply } = createTextContext({ message: { text: 'перевел 500000 на Alif' } }, result, [
@@ -497,7 +479,6 @@ describe('Telegram message handlers', () => {
       return {
         text: 'такси восемнадцать тысяч',
         transactions: [detected()],
-        debts: [],
         ...overrides,
       };
     }
@@ -632,26 +613,11 @@ describe('Telegram message handlers', () => {
       expect(replyText(reply)).not.toContain('Уверенность');
     });
 
-    it('still reports detected debts with the voice prefix', async () => {
-      const { ctx, reply } = createVoiceContext({}, voiceResult({
-        text: 'одолжил Бобу 200000',
-        transactions: [],
-        debts: [{ id: 'debt-1', debtType: 'owed_to_me', personName: 'Боб', amount: 200000 } as DetectedDebt],
-      }));
-      const handler = createVoiceMessageHandler();
-
-      await handler(ctx as any);
-
-      expect(replyText(reply)).toContain('Долг записан');
-      expect(replyText(reply)).toContain('Боб');
-    });
-
     it('says what to write when it heard words with nothing to write, and asks again when it heard none (FT-123)', async () => {
       const notHeard = 'Не расслышал.\nСкажите ещё раз — что купили и сколько, например: «такси восемнадцать тысяч». Или напишите текстом.';
       const { ctx, reply } = createVoiceContext({}, voiceResult({
         text: 'привет, как дела',
         transactions: [],
-        debts: [],
       }));
       const handler = createVoiceMessageHandler();
 
@@ -817,7 +783,6 @@ describe('Telegram message handlers', () => {
       const { ctx, reply } = createVoiceContext({}, voiceResult({
         text: 'купил машину за миллиард двести',
         transactions: [],
-        debts: [],
         notWritten: [{ description: 'машина', reason: 'amount_too_large' }],
       }));
       const handler = createVoiceMessageHandler();

@@ -1,7 +1,6 @@
 import type { QueryKey } from '@tanstack/react-query';
 
 import { balanceReaderKeys, transactionKeys } from '@/entities/transaction';
-import { debtKeys } from '@/entities/debt/api/keys';
 
 import { toCaptureFeedback } from '../model/toCaptureFeedback';
 import type { QuickCaptureResult } from '../model/types';
@@ -32,11 +31,5 @@ export function quickCaptureInvalidationKeys(
   const { didPersist } = toCaptureFeedback(result);
   if (!didPersist) return [];
 
-  const keys = capturedRecordKeys(userId);
-
-  if (result.debts.length > 0) {
-    keys.push(debtKeys.lists(), debtKeys.summary(userId));
-  }
-
-  return keys;
+  return capturedRecordKeys(userId);
 }

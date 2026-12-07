@@ -55,7 +55,6 @@ const SESSION: ReviewSession = reviewSessionFrom(
         accountId: 'usd', description: 'за лендинг', date: addDays(TODAY, -1),
       }),
     ],
-    debts: [],
     ack: { title: 'Записал', summary: '', actions: [] },
     review: { reasons: [] },
   },

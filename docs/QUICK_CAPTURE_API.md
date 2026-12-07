@@ -12,7 +12,7 @@
 > [Planned but not implemented](#planned-but-not-implemented).
 
 Quick Capture is the shared application boundary that turns one line of natural-language text into saved
-transactions/debts and a ready-to-render acknowledgement. It is a thin wrapper around the existing text pipeline
+transactions and a ready-to-render acknowledgement. It is a thin wrapper around the existing text pipeline
 (`ProcessTextInputUseCase`) — parsing, the conservative transfer/savings/withdrawal safeguards and persistence all stay
 inside that use case. A card payment from Apple Pay comes ready and is not parsed: it has a route of its own,
 [Payments](#payments-post-apiquick-capturepayment) (FT-176). A record the iOS app sends ready — a quick chip of a
@@ -586,7 +586,7 @@ database is busy, the disk — is never a `200`: see [A record that could not be
 | `text` | `string` | The trimmed input text, echoed back. |
 | `source` | `RecordSource` \| absent | Echoed from the request; the key is omitted from JSON when no source was sent. `apple_pay` for a [payment](#payments-post-apiquick-capturepayment); on a repeat of a payment, the source of the record found by its `clientId`. |
 | `transactions` | `CapturedTransaction[]` | Transactions the pipeline **already persisted**. May be empty. |
-| `debts` | `CapturedDebt[]` | Debts the pipeline **already persisted**. May be empty. |
+| `debts` | `[]` | Always empty since #266: a debt the AI names is written as an expense in «Другое» (decision Д2). Kept only so a cached old Mini App bundle that reads `debts.length` does not break; clients must not read it. |
 | `ack` | `CaptureAck` | Ready-to-render confirmation (Russian), shared by all clients. |
 | `review` | `CaptureReview` | Machine-readable reasons the capture may need attention. |
 | `withoutAmount` | `CapturedWithoutAmount[]` \| absent | FT-123. What the text names without an amount («такси» in «кофе 25к, такси»): **nothing is written** for these. Each item: `description`, `category` (the parser's choice, by name), `type`, `semanticType?`, `date?`, `paymentKind?` (`cash` \| `card`), `merchant?`. The key is omitted when there are none; a repeat of the `clientId` carries the first answer's list (#440). The bot asks «Сколько?» and writes the item with the answer (`QuickCaptureService.captureWithAmount`); the Mini App (#304) says it under the phrase on the review screen, «Без суммы, не записал: такси — напишите с суммой» («с суммой» with a non-breaking space, #558), and when the text wrote nothing else it says the same in a toast instead of «Не понял, что записать» and keeps the text in the field to add the amount; the iOS app shows the same line with «скажите». |
@@ -598,8 +598,8 @@ database is busy, the disk — is never a `200`: see [A record that could not be
 | Status | When |
 |---|---|
 | `saved` | At least one transaction was created and none is flagged `needsReview`; or the text made only a transfer between the user's own accounts (`transfers`, #763). |
-| `needs_review` | At least one created transaction has `needsReview: true`, **or** no transaction was created but one or more debts were (a debt-only capture did write something, so it is not "nothing found"). |
-| `no_transaction` | Nothing was written and nothing failed: nothing was parsed (no transactions and no debts), or every record the text names was refused for what it says — then `notWritten` and `ack` («Не записал») say what and why (#299). Final: sending the same text again changes nothing. |
+| `needs_review` | At least one created transaction has `needsReview: true`. |
+| `no_transaction` | Nothing was written and nothing failed: nothing was parsed, or every record the text names was refused for what it says — then `notWritten` and `ack` («Не записал») say what and why (#299). Final: sending the same text again changes nothing. |
 
 A record is flagged `needsReview` by the parse (returned-money wording, an amount it misread), by the account
 (dollars kept on a сум account) and, since #305, by the **large-amount rule** (`isSuspiciouslyLarge`,
@@ -666,7 +666,7 @@ refused, or named without an amount — is answered from the row too, `repeated:
 write it fails nothing (above). A row that cannot be read is no row. A text leaves a row only when something of it was not
 written; rows older than 90 days are removed at the start of the server (#686), as the sync tombstones.
 
-Everything in `transactions`/`debts` is **already written to the database** by the time the response is sent. A
+Everything in `transactions` is **already written to the database** by the time the response is sent. A
 `needs_review` result is a request to correct a saved row, not a pending draft awaiting confirmation.
 
 ### `CapturedTransaction`
@@ -691,21 +691,6 @@ Everything in `transactions`/`debts` is **already written to the database** by t
 | `needsReview` | `boolean` | Always a real boolean (missing → `false`). |
 | `countsAsRealExpense` | `boolean` | Mirrors `countsAsRealExpense(semanticType)` so clients never re-derive transfer/savings semantics. `false` for income, own transfers, savings deposits and cash withdrawals. |
 
-### `CapturedDebt`
-
-Alias of `DetectedDebt` (`src/modules/voiceProcessing/domain/processedTransaction.ts`), so the two shapes cannot drift:
-
-| Field | Type |
-|---|---|
-| `id` | `string` |
-| `debtType` | `"i_owe" \| "owed_to_me"` |
-| `personName` | `string` |
-| `amount` | `number` |
-| `dueDate` | `string \| null`, optional |
-| `description` | `string?` |
-| `confidence` | `number?` |
-| `linkedTransactionId` | `string?` |
-
 ### `ack`
 
 Pure formatter (`src/modules/quickCapture/application/buildCaptureAck.ts`) of the HTTP response. What the clients
@@ -721,10 +706,10 @@ show of it:
 
 | Field | Type | Notes |
 |---|---|---|
-| `title` | `string` | `Записал` · `Нужно проверить` · `Записал N` · `Записал N · M к проверке` · `Записал долг` · `Не нашёл операцию` |
+| `title` | `string` | `Записал` · `Нужно проверить` · `Записал N` · `Записал N · M к проверке` · `Не нашёл операцию` |
 | `summary` | `string` | Single capture: `Label · Amount сум · Category` (category dropped when it duplicates the label). Multi-capture: one `Label · Amount сум` line per transaction, newline-joined. |
 | `details` | `string?` | Single capture only: `Сегодня` or the calendar day, plus `· Не входит в расходы` when the transaction is not a real expense (transfers/savings/withdrawals; not shown for plain income). |
-| `actions` | `("edit" \| "delete" \| "review")[]` | `["edit","delete"]` normally, `["edit","delete","review"]` when something needs review, `["review"]` for a debt-only capture, `[]` when nothing was found. |
+| `actions` | `("edit" \| "delete" \| "review")[]` | `["edit","delete"]` normally, `["edit","delete","review"]` when something needs review, `[]` when nothing was found. |
 
 `actions` are hints for the client UI; this endpoint does not implement them — edit/delete go through the existing
 transaction routes.
@@ -732,11 +717,11 @@ transaction routes.
 ### `review`
 
 ```json
-{ "reasons": ["transaction_needs_review", "debt_detected"] }
+{ "reasons": ["transaction_needs_review"] }
 ```
 
 `reasons: []` when there is nothing to check. `transaction_needs_review` — at least one created transaction is flagged.
-`debt_detected` — at least one debt was created (debts always warrant a look, even alongside saved transactions).
+The reason `debt_detected` is gone with debts (#266).
 
 ---
 
@@ -1032,7 +1017,7 @@ Tests that pin this behavior:
 - `tests/localDevAuth.test.ts`, `tests/allowedTelegramIds.test.ts` — the Shortcut outside production and the list
 - `tests/appSignature.test.ts` — the signature date: its format, only with the token, a wrong one ignored, the table (#450);
   `tests/appSignatureReminder.test.ts` — the bot's reminder: the day before, once per date, restarts, retries, a missed day
-- `tests/quickCaptureService.test.ts` — status resolution, semantic safeguards, multi-item, debts
+- `tests/quickCaptureService.test.ts` — status resolution, semantic safeguards, multi-item
 - `tests/captureTimeOfInput.test.ts`, `tests/capturedAt.test.ts`, `tests/captureDay.test.ts` — the time of input, its
   limits and repeats, the day words of the fast paths, the Tashkent day before 05:00 (FT-175)
 - `tests/paymentAmount.test.ts`, `tests/recordPayment.test.ts`, `tests/paymentCaptureRoutes.test.ts` — payments: the

@@ -34,7 +34,7 @@ describe('a repeat answers what the phrase did not write (#440)', () => {
     db = await migrated.open();
     const records = recordsOn(db.dataSource);
     openAI = { analyzeInput: jest.fn(), transcribe: jest.fn() };
-    const pipeline = new ProcessTextInputUseCase(openAI as unknown as TranscriptionService, records.create, undefined, records.catalog);
+    const pipeline = new ProcessTextInputUseCase(openAI as unknown as TranscriptionService, records.create, records.catalog);
     leftovers = new SqliteCaptureLeftoversRepository(db.dataSource);
     service = new QuickCaptureService(pipeline, records.repository, undefined, undefined, undefined, leftovers);
   });

@@ -51,17 +51,6 @@ export interface CapturedTransaction {
   deletedAt?: string;
 }
 
-export interface CapturedDebt {
-  id: string;
-  debtType: 'i_owe' | 'owed_to_me';
-  personName: string;
-  amount: number;
-  dueDate?: string | null;
-  description?: string;
-  confidence?: number;
-  linkedTransactionId?: string;
-}
-
 export type CaptureAckAction = 'edit' | 'delete' | 'review';
 
 /** Ready-to-render Russian confirmation, shared with the Telegram bot. */
@@ -72,7 +61,7 @@ export interface CaptureAck {
   actions: CaptureAckAction[];
 }
 
-export type CaptureReviewReason = 'transaction_needs_review' | 'debt_detected';
+export type CaptureReviewReason = 'transaction_needs_review';
 
 export interface CaptureReview {
   reasons: CaptureReviewReason[];
@@ -83,7 +72,6 @@ export interface QuickCaptureResult {
   text: string;
   source?: CaptureSource;
   transactions: CapturedTransaction[];
-  debts: CapturedDebt[];
   ack: CaptureAck;
   review: CaptureReview;
   /** A repeated `clientId` (FT-106): nothing new was written. */

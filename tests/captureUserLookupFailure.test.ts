@@ -124,7 +124,7 @@ describe('POST /api/quick-capture when the user lookup fails (#315)', () => {
     };
     const parser = openAI as unknown as TranscriptionService;
     const service = new QuickCaptureService(
-      new ProcessTextInputUseCase(parser, records.create, undefined, records.catalog),
+      new ProcessTextInputUseCase(parser, records.create, records.catalog),
       records.repository,
       undefined,
       new RecordPaymentUseCase(parser, records.create, records.catalog)

@@ -138,7 +138,7 @@ describe('the log keeps counts and signs, not what the user wrote (#269)', () =>
 
     const lines = await capture.lines();
     expectNothingPrivate(lines);
-    expect(lineWith(lines, 'No transactions or debts found in voice input')).toContain(`"textLength":${heard.length}`);
+    expect(lineWith(lines, 'No transactions found in voice input')).toContain(`"textLength":${heard.length}`);
   });
 
   it('a voice whose record was not written: the signs of the record, not its amount, note or merchant', async () => {

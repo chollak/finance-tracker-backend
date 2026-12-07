@@ -2,7 +2,6 @@ import { todayDateOnly } from '../../../shared/domain/dates/dateOnly';
 import { CaptureAck, CaptureAckAction, CapturedNotWritten, CapturedTransaction, CapturedTransfer } from '../domain/quickCaptureTypes';
 
 export interface BuildCaptureAckOptions {
-  debtsDetected?: number;
   /** Records refused for what they say (#299): the ack names each with the reason. */
   notWritten?: CapturedNotWritten[];
   /** Transfers between own accounts the phrase made (#763): a line each. */
@@ -127,13 +126,12 @@ export function buildCaptureAck(
   transactions: CapturedTransaction[],
   options: BuildCaptureAckOptions = {}
 ): CaptureAck {
-  const debtsDetected = options.debtsDetected ?? 0;
   const today = options.today ?? todayDateOnly();
   const notWritten = options.notWritten ?? [];
   const transfers = options.transfers ?? [];
 
   // Only transfers (#763): moved between the accounts, nothing spent
-  if (transactions.length === 0 && debtsDetected === 0 && transfers.length > 0) {
+  if (transactions.length === 0 && transfers.length > 0) {
     return withNotWritten({
       title: transfers.length === 1 ? 'Перевёл' : `Перевёл ${transfers.length}`,
       summary: transfers.map(transferLine).join('\n'),
@@ -143,16 +141,6 @@ export function buildCaptureAck(
   }
 
   if (transactions.length === 0) {
-    // A debt was persisted even though no transaction was: do not report "nothing found".
-    if (debtsDetected > 0) {
-      return {
-        title: 'Записал долг',
-        summary: `Долгов записано: ${debtsDetected}`,
-        details: 'Проверьте в разделе долгов',
-        actions: ['review'],
-      };
-    }
-
     // Read, but refused for what it says (#299): not «не нашёл» — the person is told what and why
     if (notWritten.length > 0) {
       return {

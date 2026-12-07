@@ -3,7 +3,6 @@ import { UserRepository } from '../../../modules/user/domain/userRepository';
 import { UserSettingsRepository } from '../../../modules/user/domain/userSettingsRepository';
 import { UserDataEraser } from '../../../modules/user/domain/userDataEraser';
 import { SqliteUserDataEraser } from '../../../modules/user/infrastructure/persistence/SqliteUserDataEraser';
-import { DebtRepository } from '../../../modules/debt/domain/debtRepository';
 import { SubscriptionRepository } from '../../../modules/subscription/domain/subscriptionRepository';
 import { UsageLimitRepository } from '../../../modules/subscription/domain/usageLimitRepository';
 import { CategoryRepository } from '../../../modules/category/domain/categoryRepository';
@@ -21,7 +20,6 @@ import { SqliteUserRepository } from '../../../modules/user/infrastructure/persi
 import { SqliteUserSettingsRepository } from '../../../modules/user/infrastructure/persistence/SqliteUserSettingsRepository';
 import { AppSignatureRepository } from '../../../modules/user/domain/appSignature';
 import { SqliteAppSignatureRepository } from '../../../modules/user/infrastructure/persistence/SqliteAppSignatureRepository';
-import { SqliteDebtRepository } from '../../../modules/debt/infrastructure/SqliteDebtRepository';
 import { SqliteSubscriptionRepository } from '../../../modules/subscription/infrastructure/SqliteSubscriptionRepository';
 import { SqliteUsageLimitRepository } from '../../../modules/subscription/infrastructure/SqliteUsageLimitRepository';
 import { BotMessageRepository } from '../../../modules/botMessage/domain/botMessageRepository';
@@ -65,10 +63,6 @@ export class RepositoryFactory {
 
   static createCaptureLeftoversRepository(): CaptureLeftoversStore {
     return new SqliteCaptureLeftoversRepository();
-  }
-
-  static createDebtRepository(): DebtRepository {
-    return new SqliteDebtRepository();
   }
 
   static createSubscriptionRepository(): SubscriptionRepository {
