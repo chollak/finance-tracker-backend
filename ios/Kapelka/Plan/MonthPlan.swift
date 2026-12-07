@@ -1,8 +1,9 @@
 import Foundation
 
 /// The month's plan on Home's balance card (roadmap №7, #815): «Потрачено 1 200 000 из 3 000 000 сум» with its bar,
-/// and «Можно ещё 180 000 сум в день до 31 декабря» — what is left of the plan (`monthPlanMinor` of the settings)
-/// spread evenly over the days left, today included. Counted on Tashkent's calendar month.
+/// and «Можно ещё 180 000 сум в день до 31 декабря» — what is left of the plan (`monthPlanMinor` of the settings), the
+/// regular payments still expected this month (#719) set aside, spread evenly over the days left, today included.
+/// Counted on Tashkent's calendar month.
 struct MonthPlan: Equatable, Sendable {
     enum State: Equatable, Sendable {
         /// «Можно ещё 180 000 сум в день до 31 декабря».
@@ -30,8 +31,9 @@ struct MonthPlan: Equatable, Sendable {
         return Int(value)
     }
 
-    /// `spentMinor` — the month's expenses in сум, today's in it; `daysLeft` — today included; `lastDay` — «31 декабря».
-    static func make(planMinor: Int, spentMinor: Int, daysLeft: Int, lastDay: String) -> MonthPlan {
+    /// `spentMinor` — the month's expenses in сум, today's in it; `upcomingMinor` — regular payments in сум expected
+    /// after today and before the month ends; `daysLeft` — today included; `lastDay` — «31 декабря».
+    static func make(planMinor: Int, spentMinor: Int, upcomingMinor: Int = 0, daysLeft: Int, lastDay: String) -> MonthPlan {
         let bar = min(100, max(0, Int((Double(spentMinor) * 100 / Double(planMinor)).rounded())))
         let spent = "Потрачено \(MoneyText.bare(minor: spentMinor, currency: "UZS")) из \(money(planMinor))"
         if spentMinor > planMinor {
@@ -42,15 +44,17 @@ struct MonthPlan: Equatable, Sendable {
         }
         return MonthPlan(
             state: .within, spent: spent, lead: "Можно ещё",
-            amount: money(perDayMinor(planMinor: planMinor, spentMinor: spentMinor, daysLeft: daysLeft)),
+            amount: money(perDayMinor(
+                planMinor: planMinor, spentMinor: spentMinor, upcomingMinor: upcomingMinor, daysLeft: daysLeft
+            )),
             tail: "в день до \(lastDay)", bar: bar
         )
     }
 
-    /// What is left of the plan by the days left, today included: (план − потрачено) / дни, never under zero; a day at
-    /// least.
-    static func perDayMinor(planMinor: Int, spentMinor: Int, daysLeft: Int) -> Int {
-        max(0, planMinor - spentMinor) / max(1, daysLeft)
+    /// What is left of the plan by the days left, today included: (план − потрачено − ожидаемые регулярные) / дни,
+    /// never under zero; a day at least. Without the regular payments set aside, «Интернет» tomorrow made the figure lie.
+    static func perDayMinor(planMinor: Int, spentMinor: Int, upcomingMinor: Int = 0, daysLeft: Int) -> Int {
+        max(0, planMinor - spentMinor - upcomingMinor) / max(1, daysLeft)
     }
 
     /// A suggestion for the plan: the average month of expenses of the last three whole months with any, rounded up
