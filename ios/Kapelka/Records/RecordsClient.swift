@@ -141,6 +141,11 @@ struct RecordsClient: Sendable {
         _ = try await call(.deleteSavingsGoal(id), answer: DeletedRule.self)
     }
 
+    /// «Спросить Kapelka» (roadmap №9): the AI's answer from the server's totals.
+    func ask(_ question: String) async throws(RecordsFailure) -> AskAnswer {
+        try await call(.ask(question), answer: AskAnswer.self)
+    }
+
     /// «План месяца» (roadmap №7): `PATCH /api/settings` with `monthPlanMinor`; `nil` takes the plan away.
     func setMonthPlan(_ minor: Int?) async throws(RecordsFailure) {
         _ = try await call(.monthPlan(minor), answer: SettingsAnswer.self)
@@ -234,6 +239,7 @@ private enum Route {
     case addSavingsGoal(SavingsGoalFields)
     case changeSavingsGoal(String, SavingsGoalFields)
     case deleteSavingsGoal(String)
+    case ask(String)
 
     /// For the log: never ids, amounts or names.
     var name: String {
@@ -251,7 +257,14 @@ private enum Route {
         case .addSavingsGoal: "add savings goal"
         case .changeSavingsGoal: "change savings goal"
         case .deleteSavingsGoal: "delete savings goal"
+        case .ask: "ask"
         }
+    }
+
+    /// The AI takes longer than a list to answer.
+    var timeout: TimeInterval {
+        if case .ask = self { return 40 }
+        return RecordsClient.timeout
     }
 
     /// A 404 here is not about a record.
@@ -318,8 +331,13 @@ private enum Route {
         case let .deleteSavingsGoal(id):
             request = URLRequest(url: api.appending(path: "savings-goals").appending(path: id))
             request.httpMethod = "DELETE"
+        case let .ask(question):
+            request = URLRequest(url: api.appending(path: "ask"))
+            request.httpMethod = "POST"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try? JSONSerialization.data(withJSONObject: ["question": question])
         }
-        request.timeoutInterval = RecordsClient.timeout
+        request.timeoutInterval = timeout
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.send(.session, value: session)
         return request

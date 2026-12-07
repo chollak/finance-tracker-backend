@@ -42,7 +42,8 @@ struct AnalyticsView: View {
                 openCapture: openCapture,
                 regular: { [copy = model.services.copy] in
                     await RegularPaymentsSource.read(copy, choices: StoredRegularChoices.shared.read())
-                }
+                },
+                ask: AskService.live(model.services.accounts)
             ),
             records: model.records
         )
@@ -82,6 +83,8 @@ struct AnalyticsActions {
     var openCapture: () -> Void = {}
     /// «Регулярные платежи» (#719); none in the screenshots.
     var regular: (() async -> [RegularPayment])?
+    /// «Спросить Kapelka» (roadmap №9); none in the screenshots.
+    var ask: AskService?
 }
 
 /// Analytics as it is drawn, from its state alone: the screenshots of the boards take it without the app's services.
@@ -121,6 +124,17 @@ struct AnalyticsScreen: View {
                                 .labelStyle(.titleOnly)
                         }
                         .accessibilityLabel("Регулярные платежи")
+                    }
+                }
+                if let ask = actions.ask {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        NavigationLink {
+                            AskView(service: ask)
+                        } label: {
+                            Label("Спросить", systemImage: "questionmark.bubble")
+                                .labelStyle(.titleOnly)
+                        }
+                        .accessibilityLabel("Спросить Kapelka")
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
