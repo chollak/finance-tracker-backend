@@ -36,6 +36,8 @@ struct AppServices: Sendable {
     var balance: BalanceClient?
     /// Which account each card of a statement goes to, by its last four digits (#628).
     var statementCards = StatementCardMemory()
+    /// «Скачать все записи» (#787): the server's CSV with the session of the sign-in; `nil` in the tests' services.
+    var export: RecordsExportClient?
     /// Crashes and hangs MetricKit hands over, to the server's error tracker (#747); `nil` in the tests' services.
     var crashReports: ClientErrorClient?
 
@@ -146,6 +148,7 @@ struct AppServices: Sendable {
             balanceCheck: balanceCheck,
             statements: StatementClient(configuration: access, transport: transport, signedOut: sessionEnded),
             balance: BalanceClient(configuration: access, transport: transport, signedOut: sessionEnded),
+            export: RecordsExportClient(configuration: access, transport: transport, signedOut: sessionEnded),
             crashReports: ClientErrorClient(configuration: access, transport: transport)
         )
     }

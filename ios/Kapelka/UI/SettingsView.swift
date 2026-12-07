@@ -79,6 +79,8 @@ struct SettingsView: View {
                                 )
                             }
                         }
+                        // «Скачать все записи» (#787): the server's CSV through «Поделиться»
+                        ExportSection(export: model.services.export)
                     }
                 },
                 cards: cardAccounts,
