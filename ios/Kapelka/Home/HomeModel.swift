@@ -29,6 +29,8 @@ final class HomeModel {
         let day: String
         /// What «Проверить» took away (#657).
         let seen: ReviewSeen
+        /// «Это не регулярный», «Напоминать» (roadmap №2).
+        let regular: RegularChoices
     }
 
     private static let logger = Logger(subsystem: "kapelka", category: "home")
@@ -45,6 +47,7 @@ final class HomeModel {
     private let now: @Sendable () -> Date
     /// Reminders the day before each regular payment (roadmap №2); `nil` — none (the tests).
     private let reminders: (any RegularReminderCenter)?
+    private let regularChoices: any RegularChoicesMemory
     @ObservationIgnored private var reminded: [RegularReminder]?
     @ObservationIgnored private let probe: OffMainProbe?
     @ObservationIgnored private var queued = 0
@@ -65,9 +68,11 @@ final class HomeModel {
         review: any ReviewMemory = KeptReviewMemory(),
         now: @escaping @Sendable () -> Date = { Date() },
         probe: OffMainProbe? = nil,
-        reminders: (any RegularReminderCenter)? = nil
+        reminders: (any RegularReminderCenter)? = nil,
+        regularChoices: any RegularChoicesMemory = KeptRegularChoices()
     ) {
         self.reminders = reminders
+        self.regularChoices = regularChoices
         self.copy = copy
         self.memory = memory
         reviewMemory = review
@@ -146,7 +151,8 @@ final class HomeModel {
             // Only those the check found for this account's copy (#528)
             let source = Source(
                 version: version.rows, queued: queued, serverCursor: memory.serverCursor(of: meta.owner),
-                day: Self.day(of: now), seen: reviewMemory.seen(owner: meta.owner ?? "", now: now)
+                day: Self.day(of: now), seen: reviewMemory.seen(owner: meta.owner ?? "", now: now),
+                regular: regularChoices.read()
             )
             guard source != counted else { return }
             var input = HomeInput()
@@ -160,12 +166,13 @@ final class HomeModel {
             input.serverCursor = source.serverCursor
             input.queued = source.queued
             input.reviewSeen = source.seen
+            input.regularChoices = source.regular
             let ready = input
             let summary = await OffMain.run(probe) { HomeSummary.make(ready, now: now) }
             builds += 1
             counted = source
             show(.ready(summary))
-            await remind(summary.regular, now: now)
+            await remind(summary.regular.filter(source.regular.reminds), now: now)
         } catch {
             // Before the first unlock the copy cannot be opened: what is on screen stays
             Self.logger.error("Home not read: \(String(describing: error), privacy: .public)")

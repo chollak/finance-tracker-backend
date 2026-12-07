@@ -112,8 +112,8 @@ private struct RecordCardForm: View {
                     Button {
                         Task { await card.repeatToday() }
                     } label: {
+                        // Left, as «Разделить» under it (UX audit 2026-12-06)
                         Label("Повторить сегодня", systemImage: "plus.square.on.square")
-                            .frame(maxWidth: .infinity)
                     }
                     .disabled(!card.repeatsNow)
                     // Several categories in one payment (#720): «Продукты» and «Дом» of one receipt
@@ -121,6 +121,11 @@ private struct RecordCardForm: View {
                         Label("Разделить на категории", systemImage: "square.split.2x1")
                     }
                     .disabled(!card.repeatsNow)
+                } footer: {
+                    // Grey without a word read as broken (UX audit 2026-12-06)
+                    if !card.repeatsNow {
+                        Text("Сначала сохраните правки — «Готово».")
+                    }
                 }
             }
             Section {
@@ -137,7 +142,8 @@ private struct RecordCardForm: View {
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
         .background(PastelColor.background.color.ignoresSafeArea())
-        .navigationTitle(card.draft.type == .income ? "Доход" : "Расход")
+        // «Расход / Доход» is the switch right under it: the title names the record, not its type (UX audit 2026-12-06)
+        .navigationTitle(card.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {

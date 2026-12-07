@@ -86,6 +86,12 @@ final class RecordCard: Identifiable {
 
     // MARK: What the card shows
 
+    /// The card's title: the merchant, else «Операция» — «Расход / Доход» is the switch under it.
+    var title: String {
+        let merchant = record.merchant?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return merchant.isEmpty ? "Операция" : merchant
+    }
+
     /// The merchant of an expense, for «Всегда «Кафе» для «KORZINKA»» (roadmap №4); `nil` — no rule offered.
     var ruleMerchant: String? {
         guard list.merchantRules != nil, draft.type == .expense, draft.categoryId != nil,

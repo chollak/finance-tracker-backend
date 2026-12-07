@@ -51,7 +51,7 @@ struct HomeView: View {
         if let home { return home }
         let made = HomeModel(
             copy: model.services.copy, memory: model.services.balanceCheck, review: model.services.reviewSeen,
-            reminders: SystemRegularReminders()
+            reminders: SystemRegularReminders(), regularChoices: StoredRegularChoices.shared
         )
         home = made
         return made

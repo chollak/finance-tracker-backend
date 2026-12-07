@@ -17,6 +17,8 @@ struct HomeInput: Sendable {
     var queued = 0
     /// What «Проверить» already took away on this phone (#657); `nil` — nothing yet, every new payment counts.
     var reviewSeen: ReviewSeen?
+    /// «Это не регулярный» and «Напоминать» of the regular payments (roadmap №2).
+    var regularChoices = RegularChoices()
 }
 
 /// Home after the board «Главная» of the Mini App (FT-111): the balance card, the month's tiles, the queue's line and
@@ -156,6 +158,7 @@ extension HomeSummary {
         let todayParts = tashkent.dateComponents([.year, .month, .day], from: now)
         let today = String(format: "%04d-%02d-%02d", todayParts.year ?? 0, todayParts.month ?? 0, todayParts.day ?? 0)
         let regular = RegularPayments.find(input.records, categories: input.categories, today: today)
+            .filter(input.regularChoices.shows)
         let planMinor = MonthPlan.planMinor(input.settings)
         let upcomingMinor = regular
             .filter { $0.currency == "UZS" && $0.nextDay > today && $0.nextDay <= month.to }

@@ -40,7 +40,9 @@ struct AnalyticsView: View {
                 category: { key in await analyticsModel().category(key) },
                 openSettings: openSettings,
                 openCapture: openCapture,
-                regular: { [copy = model.services.copy] in await RegularPaymentsSource.read(copy) }
+                regular: { [copy = model.services.copy] in
+                    await RegularPaymentsSource.read(copy, choices: StoredRegularChoices.shared.read())
+                }
             ),
             records: model.records
         )
@@ -110,7 +112,7 @@ struct AnalyticsScreen: View {
                 if let regular = actions.regular {
                     ToolbarItem(placement: .topBarLeading) {
                         NavigationLink {
-                            RegularPaymentsView(load: regular, records: records)
+                            RegularPaymentsView(load: regular, records: records, choices: StoredRegularChoices.shared)
                         } label: {
                             // A word, not the icon alone (UI/UX audit 2026-12): «⇄» read as «swap»
                             Label("Регулярные", systemImage: "repeat")

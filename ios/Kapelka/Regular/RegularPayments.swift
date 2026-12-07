@@ -19,8 +19,19 @@ struct RegularPayment: Equatable, Identifiable, Sendable {
     /// `YYYY-MM-DD` of the last payment and of the next one expected (a month after it).
     let lastDay: String
     let nextDay: String
-    /// The record of the last payment: a tap opens it.
+    /// The record of the last payment.
     let lastRecordId: String
+    /// Every payment found, the newest first: the payment's screen lists them (UX audit 2026-12-06).
+    var charges: [Charge] = []
+
+    struct Charge: Equatable, Identifiable, Sendable {
+        let recordId: String
+        /// `YYYY-MM-DD`.
+        let day: String
+        let amountMinor: Int
+
+        var id: String { recordId }
+    }
 
     var rose: Bool { lastMinor > amountMinor + amountMinor / 20 }
 }
@@ -63,7 +74,10 @@ enum RegularPayments {
                 id: key, name: label(last), categoryName: category?.name, color: category?.color ?? "mist",
                 currency: last.currency, amountMinor: median, lastMinor: last.amountMinor, months: months.count,
                 lastDay: String(last.date.prefix(10)), nextDay: monthLater(String(last.date.prefix(10))),
-                lastRecordId: last.id
+                lastRecordId: last.id,
+                charges: sorted.reversed().map {
+                    RegularPayment.Charge(recordId: $0.id, day: String($0.date.prefix(10)), amountMinor: $0.amountMinor)
+                }
             ))
         }
         return found.sorted { ($0.nextDay, $0.name) < ($1.nextDay, $1.name) }
@@ -108,14 +122,16 @@ enum RegularPayments {
 
 /// Reads the copy for «Регулярные платежи» off the main thread.
 enum RegularPaymentsSource {
-    static func read(_ copy: OfflineCopy, now: Date = Date()) async -> [RegularPayment] {
+    static func read(
+        _ copy: OfflineCopy, choices: RegularChoices = RegularChoices(), now: Date = Date()
+    ) async -> [RegularPayment] {
         await Task.detached(priority: .userInitiated) {
             guard let records = try? await copy.records(), let categories = try? await copy.store.categories() else {
                 return []
             }
             let parts = HomeSummary.tashkent.dateComponents([.year, .month, .day], from: now)
             let today = String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
-            return RegularPayments.find(records, categories: categories, today: today)
+            return RegularPayments.find(records, categories: categories, today: today).filter(choices.shows)
         }.value
     }
 }

@@ -45,7 +45,7 @@ struct RecordDayTotalsTests {
         days(records, lastDayComplete: lastDayComplete).map(\.header)
     }
 
-    @Test("расходы вычитаются, доходы прибавляются; итог в сумах со знаком в заголовке дня")
+    @Test("траты и доходы дня — отдельно, в сумах со знаком (аудит UI/UX: «+» зарплаты читался как доход дня)")
     func netOfDay() throws {
         let list = try headers([
             record("coffee", amountMinor: 2_500_000),
@@ -56,7 +56,7 @@ struct RecordDayTotalsTests {
 
         #expect(list == [
             "Сегодня, 29 октября · \u{2212}43\u{00A0}000\u{00A0}сум",
-            "Вчера, 28 октября · +11\u{00A0}995\u{00A0}000\u{00A0}сум",
+            "Вчера, 28 октября · \u{2212}5\u{00A0}000\u{00A0}сум · +12\u{00A0}000\u{00A0}000\u{00A0}сум",
         ])
     }
 
@@ -79,9 +79,9 @@ struct RecordDayTotalsTests {
             record("app", date: "2026-10-28", amountMinor: 999, currency: "USD"),
         ])
 
-        // −120 000 − 55 × 12 600 + 43 × 12 600 = −271 200; 9,99 × 12 600 = 125 874
+        // −120 000 − 55 × 12 600 = −813 000; 43 × 12 600 = 541 800; 9,99 × 12 600 = 125 874
         #expect(list == [
-            "Сегодня, 29 октября · ≈\u{00A0}\u{2212}271\u{00A0}200\u{00A0}сум",
+            "Сегодня, 29 октября · ≈\u{00A0}\u{2212}813\u{00A0}000\u{00A0}сум · ≈\u{00A0}+541\u{00A0}800\u{00A0}сум",
             "Вчера, 28 октября · ≈\u{00A0}\u{2212}125\u{00A0}874\u{00A0}сум",
         ])
     }
@@ -124,28 +124,32 @@ struct RecordDayTotalsTests {
         #expect(list.map(\.total?.text) == ["\u{2212}50\u{00A0}001\u{00A0}сум"])
     }
 
-    @Test("итог выше нуля — зелёный с «+», как доход; ниже нуля и ноль — обычным цветом")
+    @Test("день только с доходом — зелёный «+»; с тратами — обычным цветом")
     func incomeIsGreen() throws {
         let list = try days([
             record("salary", type: "income", amountMinor: 1_000_000_000),
-            record("app", amountMinor: 999, currency: "USD"),
             record("bread", date: "2026-10-28", amountMinor: 500_000),
+            record("tip", date: "2026-10-28", type: "income", amountMinor: 100_000),
         ])
 
         #expect(list.map(\.total) == [
-            DayTotal(text: "≈\u{00A0}+9\u{00A0}874\u{00A0}126\u{00A0}сум", isIncome: true),
-            DayTotal(text: "\u{2212}5\u{00A0}000\u{00A0}сум", isIncome: false),
+            DayTotal(text: "+10\u{00A0}000\u{00A0}000\u{00A0}сум", isIncome: true),
+            DayTotal(text: "\u{2212}5\u{00A0}000\u{00A0}сум · +1\u{00A0}000\u{00A0}сум", isIncome: false),
         ])
     }
 
-    @Test("ноль — «0 сум» без знака, как у Mini App")
+    @Test("траты и доходы поровну — обе части, не «0 сум»; записи по нулям — «0 сум»")
     func zero() throws {
         let list = try days([
             record("in", type: "income", amountMinor: 2_500_000),
             record("out", amountMinor: 2_500_000),
+            record("free", date: "2026-10-28", amountMinor: 0),
         ])
 
-        #expect(list.map(\.total) == [DayTotal(text: "0\u{00A0}сум", isIncome: false)])
+        #expect(list.map(\.total) == [
+            DayTotal(text: "\u{2212}25\u{00A0}000\u{00A0}сум · +25\u{00A0}000\u{00A0}сум", isIncome: false),
+            DayTotal(text: "0\u{00A0}сум", isIncome: false),
+        ])
     }
 
     @Test("последний день загруженных страниц — без итога, пока не пришла следующая; остальные — с итогом")
