@@ -41,7 +41,6 @@ function parser(heard: string, answer: AnalysisResult): TranscriptionService {
   return {
     transcribe: jest.fn().mockResolvedValue(heard),
     analyzeInput: jest.fn().mockResolvedValue(answer),
-    analyzeTransactions: jest.fn(),
   } as unknown as TranscriptionService;
 }
 

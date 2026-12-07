@@ -41,7 +41,7 @@ describe('TransactionLearningService runtime data policy', () => {
     expect(fs.existsSync(path.join(tempDir, 'data', 'patterns.json'))).toBe(false);
   });
 
-  it('creates ignored runtime learning files from tracked seed data when recording a correction', async () => {
+  it('creates ignored runtime learning files from tracked seed data when learning a lesson', async () => {
     fs.writeFileSync(
       path.join(tempDir, 'data', 'learning-data.seed.json'),
       JSON.stringify([
@@ -62,13 +62,10 @@ describe('TransactionLearningService runtime data policy', () => {
 
     const service = new TransactionLearningService(tempDir);
 
-    await service.recordCorrection(
-      'купил в evos',
-      { amount: 0, category: 'other', type: 'expense', confidence: 0.3 },
-      { category: 'restaurants', merchant: 'Evos' },
-      'user-1',
-      0.3
-    );
+    await service.learnCategory({
+      kind: 'merchant', recordId: 'r1', userId: 'user-1', presetKey: 'cafe',
+      originalParsing: { amount: 0, category: 'other', type: 'expense', confidence: 0.3 }, merchant: 'evos',
+    });
 
     const learningData = JSON.parse(fs.readFileSync(path.join(tempDir, 'data', 'learning-data.json'), 'utf-8'));
     const patterns = JSON.parse(fs.readFileSync(path.join(tempDir, 'data', 'patterns.json'), 'utf-8'));
@@ -76,7 +73,7 @@ describe('TransactionLearningService runtime data policy', () => {
     expect(learningData).toHaveLength(2);
     expect(learningData[0].userId).toBe('system-seed');
     expect(learningData[1].userId).toBe('user-1');
-    expect(patterns.categories[0].category).toBe('restaurants');
+    expect(patterns.merchants[0]).toMatchObject({ normalizedName: 'evos', category: 'cafe' });
   });
 
   describe('categories after FT-099', () => {

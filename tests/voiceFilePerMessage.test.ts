@@ -54,7 +54,6 @@ describe('the same voice twice at once: each message has its own file (FT-222)',
   const parser = {
     transcribe: jest.fn(),
     analyzeInput: jest.fn(),
-    analyzeTransactions: jest.fn(),
   };
 
   beforeEach(async () => {

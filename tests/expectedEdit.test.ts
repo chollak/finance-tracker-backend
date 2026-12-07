@@ -351,28 +351,6 @@ describe('PUT /api/transactions/:id with expected (#480)', () => {
     expect((await seen(id)).categoryId).toBe(transport);
   });
 
-  it('the learning PUT of the Mini App waits for the same record’s edit too (#491)', async () => {
-    const id = await record();
-    const saw = await seen(id);
-    const repository = transactionModule.getRepository();
-    const update = repository.update.bind(repository);
-    jest.spyOn(repository, 'update').mockImplementation(async (...args) => {
-      await new Promise(resolve => setTimeout(resolve, 50));
-      return update(...args);
-    });
-    const transport = await categoryIdOf('Транспорт');
-
-    const [, phone] = await Promise.all([
-      transactionModule.getUpdateTransactionWithLearningUseCase().execute({ id, categoryId: transport }),
-      transactionModule.getUpdateTransactionUseCase().executeChecked(
-        { id, categoryId: await categoryIdOf('Продукты') }, pick(saw, ['categoryId', 'needsReview', 'type'])
-      ),
-    ]);
-
-    expect(phone.success && phone.data.conflicts).toHaveLength(2);
-    expect((await seen(id)).categoryId).toBe(transport);
-  });
-
   describe('400, nothing written', () => {
     it.each(['__proto__', 'hasOwnProperty', 'constructor', 'toString'])(
       'a key of every object, %s, is not a field of an edit (#491)',

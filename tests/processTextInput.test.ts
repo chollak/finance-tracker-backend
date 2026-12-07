@@ -29,7 +29,6 @@ describe('ProcessTextInputUseCase', () => {
 
     const openAIService = {
       analyzeInput: jest.fn(),
-      analyzeTransactions: jest.fn(),
       transcribe: jest.fn()
     } as unknown as TranscriptionService;
 
@@ -72,7 +71,6 @@ describe('ProcessTextInputUseCase', () => {
   it('classifies an obvious own-transfer phrase locally without calling OpenAI', async () => {
     const openAIService = {
       analyzeInput: jest.fn(),
-      analyzeTransactions: jest.fn(),
       transcribe: jest.fn()
     } as unknown as TranscriptionService;
 
@@ -99,7 +97,6 @@ describe('ProcessTextInputUseCase', () => {
   it('classifies an obvious savings-deposit phrase locally without calling OpenAI', async () => {
     const openAIService = {
       analyzeInput: jest.fn(),
-      analyzeTransactions: jest.fn(),
       transcribe: jest.fn()
     } as unknown as TranscriptionService;
 
@@ -126,7 +123,6 @@ describe('ProcessTextInputUseCase', () => {
   it('classifies an obvious cash-withdrawal phrase locally without calling OpenAI', async () => {
     const openAIService = {
       analyzeInput: jest.fn(),
-      analyzeTransactions: jest.fn(),
       transcribe: jest.fn()
     } as unknown as TranscriptionService;
 
@@ -153,7 +149,6 @@ describe('ProcessTextInputUseCase', () => {
   it('classifies an obvious salary/income phrase locally without calling OpenAI', async () => {
     const openAIService = {
       analyzeInput: jest.fn(),
-      analyzeTransactions: jest.fn(),
       transcribe: jest.fn()
     } as unknown as TranscriptionService;
 
@@ -193,7 +188,6 @@ describe('ProcessTextInputUseCase', () => {
         }],
         debts: []
       }),
-      analyzeTransactions: jest.fn(),
       transcribe: jest.fn()
     } as unknown as TranscriptionService;
 
@@ -225,7 +219,6 @@ describe('ProcessTextInputUseCase', () => {
           confidence: 0.9,
         }],
       }),
-      analyzeTransactions: jest.fn(),
       transcribe: jest.fn()
     } as unknown as TranscriptionService;
 
@@ -275,7 +268,6 @@ describe('ProcessTextInputUseCase', () => {
         }],
         debts: []
       }),
-      analyzeTransactions: jest.fn(),
       transcribe: jest.fn()
     } as unknown as TranscriptionService;
 
@@ -308,7 +300,6 @@ describe('ProcessTextInputUseCase', () => {
         }],
         debts: []
       }),
-      analyzeTransactions: jest.fn(),
       transcribe: jest.fn()
     } as unknown as TranscriptionService;
 
@@ -340,7 +331,6 @@ describe('ProcessTextInputUseCase', () => {
         }],
         debts: []
       }),
-      analyzeTransactions: jest.fn(),
       transcribe: jest.fn()
     } as unknown as TranscriptionService;
 
@@ -371,7 +361,6 @@ describe('ProcessTextInputUseCase', () => {
         }],
         debts: []
       }),
-      analyzeTransactions: jest.fn(),
       transcribe: jest.fn()
     } as unknown as TranscriptionService;
 
@@ -399,7 +388,6 @@ describe('ProcessTextInputUseCase', () => {
         ],
         debts: []
       }),
-      analyzeTransactions: jest.fn(),
       transcribe: jest.fn()
     } as unknown as TranscriptionService;
 
@@ -435,7 +423,6 @@ describe('ProcessTextInputUseCase', () => {
         }],
         debts: []
       }),
-      analyzeTransactions: jest.fn(),
       transcribe: jest.fn()
     } as unknown as TranscriptionService;
 
@@ -478,7 +465,6 @@ describe('ProcessTextInputUseCase', () => {
         ],
         debts: []
       }),
-      analyzeTransactions: jest.fn(),
       transcribe: jest.fn()
     } as unknown as TranscriptionService;
 
@@ -543,7 +529,6 @@ describe('ProcessTextInputUseCase', () => {
         }],
         debts: []
       }),
-      analyzeTransactions: jest.fn(),
       transcribe: jest.fn()
     } as unknown as TranscriptionService;
 
@@ -565,7 +550,6 @@ describe('ProcessTextInputUseCase', () => {
     function makeDeps(createdId = 'magnitude-1') {
       const openAIService = {
         analyzeInput: jest.fn().mockResolvedValue({ transactions: [], debts: [] }),
-        analyzeTransactions: jest.fn(),
         transcribe: jest.fn()
       } as unknown as TranscriptionService;
 
@@ -789,7 +773,6 @@ describe('ProcessTextInputUseCase', () => {
     function makeDeps(createdId = 'anchored-1') {
       const openAIService = {
         analyzeInput: jest.fn().mockResolvedValue({ transactions: [], debts: [] }),
-        analyzeTransactions: jest.fn(),
         transcribe: jest.fn()
       } as unknown as TranscriptionService;
 
@@ -928,7 +911,6 @@ describe('ProcessTextInputUseCase', () => {
     function makeDeps(createdId = 'cash-1') {
       const openAIService = {
         analyzeInput: jest.fn().mockResolvedValue({ transactions: [], debts: [] }),
-        analyzeTransactions: jest.fn(),
         transcribe: jest.fn()
       } as unknown as TranscriptionService;
 
@@ -1027,7 +1009,6 @@ describe('ProcessTextInputUseCase', () => {
           confidence: 0.9,
         }],
       }),
-      analyzeTransactions: jest.fn(),
       transcribe: jest.fn(),
     } as unknown as TranscriptionService;
 
@@ -1068,7 +1049,6 @@ describe('ProcessTextInputUseCase', () => {
     function makeDeps(createdId = 'repayment-1') {
       const openAIService = {
         analyzeInput: jest.fn().mockResolvedValue({ transactions: [], debts: [] }),
-        analyzeTransactions: jest.fn(),
         transcribe: jest.fn()
       } as unknown as TranscriptionService;
 
@@ -1213,7 +1193,6 @@ describe('ProcessTextInputUseCase', () => {
             confidence: 0.9,
           }],
         }),
-        analyzeTransactions: jest.fn(),
         transcribe: jest.fn()
       } as unknown as TranscriptionService;
 

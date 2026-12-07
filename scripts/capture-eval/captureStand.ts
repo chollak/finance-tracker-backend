@@ -78,7 +78,6 @@ export async function openCaptureStand(learned: LearnedCategoryWords): Promise<V
       fs.writeFileSync(filePath, 'voice');
       const heard: TranscriptionService = {
         transcribe: async () => phrase,
-        analyzeTransactions: text => ai.analyzeTransactions(text),
         analyzeInput: (text, context) => ai.analyzeInput(text, context),
         categoryOfMerchant: (merchant, context) => ai.categoryOfMerchant(merchant, context),
       };
@@ -118,5 +117,5 @@ export function parserNeverAsked(): TranscriptionService {
   const refuse = async (): Promise<never> => {
     throw new Error('The AI was asked for a phrase a text fast path should read');
   };
-  return { transcribe: refuse, analyzeTransactions: refuse, analyzeInput: refuse, categoryOfMerchant: refuse };
+  return { transcribe: refuse, analyzeInput: refuse, categoryOfMerchant: refuse };
 }

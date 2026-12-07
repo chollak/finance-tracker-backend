@@ -155,7 +155,7 @@ describe('bot record messages (FT-122)', () => {
       ...(planMissing.length ? { withoutAmount: planMissing } : {}),
     }));
     // The answer to «Сколько?» goes through the real pipeline: the item with the answer's amount (FT-123)
-    const parser = { analyzeInput: jest.fn(), analyzeTransactions: jest.fn(), transcribe: jest.fn() } as unknown as TranscriptionService;
+    const parser = { analyzeInput: jest.fn(), transcribe: jest.fn() } as unknown as TranscriptionService;
     const quickCapture = new QuickCaptureService(new ProcessTextInputUseCase(parser, transactionModule.getCreateTransactionUseCase()));
     const captureWithAmount = jest.fn((request: Parameters<QuickCaptureService['captureWithAmount']>[0]) => quickCapture.captureWithAmount(request));
     // The voice use case: what was heard goes to the caller first, as ProcessVoiceInputUseCase does

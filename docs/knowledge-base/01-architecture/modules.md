@@ -158,9 +158,6 @@ Core module системы — управление финансовыми тр�
   записи (`unlearnRecord`), затем учит магазин оплаты целиком или слова фразы (`lessonWordsOf`, без слов оплаты и
   названий счетов — `AccountResolver.accountNames`); своя категория без `presetKey` не учит
 - `DeleteTransactionUseCase` - удаление транзакции
-- `UpdateTransactionWithLearningUseCase` - обновление с ML записью по `originalText`/`originalParsing` из тела запроса;
-  `PUT` идёт в него, только когда в теле непустые `userId`, `originalText` и `originalParsing` — все три; сейчас так не
-  шлёт ни один клиент
 
 - `GetMonthAnalyticsUseCase`, `GetCategoryAnalyticsUseCase` - аналитика «Пастели» с честным сравнением (FT-120): `GET /api/analytics`, `GET /api/analytics/categories/:id`, каждый в своём файле; общее чтение месяца — `application/analyticsFrame.ts`; правила — `domain/monthAnalytics.ts`, суммы — через `PeriodTotalsService`; категорию ищет порт `CategoryResolver.findForUser`
 

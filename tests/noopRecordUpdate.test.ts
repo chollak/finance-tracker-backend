@@ -2,7 +2,6 @@ import express from 'express';
 import { createTransactionRouter } from '../src/modules/transaction/presentation/controllers/transactionController';
 import { errorHandler } from '../src/delivery/web/express/middleware/errorMiddleware';
 import { UpdateTransactionUseCase } from '../src/modules/transaction/application/updateTransaction';
-import { UpdateTransactionWithLearningUseCase } from '../src/modules/transaction/application/updateTransactionWithLearning';
 import { GetTransactionByIdUseCase } from '../src/modules/transaction/application/getTransactionById';
 import { transactionLearning } from '../src/shared/application/learning/transactionLearning';
 import { UserModule } from '../src/modules/user/userModule';
@@ -44,7 +43,6 @@ describe('a PUT that changes nothing writes nothing (FT-248)', () => {
       new GetTransactionByIdUseCase(records.repository),
       unused,
       new UpdateTransactionUseCase(records.repository, records.catalog, records.book),
-      new UpdateTransactionWithLearningUseCase(records.repository, records.catalog, records.book),
       undefined,
       users
     ));
@@ -236,7 +234,7 @@ describe('a PUT that changes nothing writes nothing (FT-248)', () => {
     });
   });
 
-  describe('the learning update (a body with originalText and originalParsing)', () => {
+  describe('a body with the old learning fields originalText and originalParsing, not read since #303', () => {
     const context = {
       userId: USER,
       originalText: 'кофе 25000',
@@ -244,7 +242,7 @@ describe('a PUT that changes nothing writes nothing (FT-248)', () => {
     };
 
     it('nothing changed: the row stays and no correction is recorded', async () => {
-      const recordCorrection = jest.spyOn(transactionLearning, 'recordCorrection').mockResolvedValue();
+      const recordCorrection = jest.spyOn(transactionLearning, 'learnCategory').mockResolvedValue();
       const id = await recordOf({ merchant: 'Bon' });
       const before = await rowOf(id);
 
@@ -262,7 +260,6 @@ describe('a PUT that changes nothing writes nothing (FT-248)', () => {
       ['a new merchant', { merchant: 'Korzinka' }, { merchant: 'Korzinka' }],
       ['another meaning', { semanticType: 'own_transfer' }, { semanticType: 'own_transfer' }],
     ])('%s next to the same category is written', async (_name, change, written) => {
-      jest.spyOn(transactionLearning, 'recordCorrection').mockResolvedValue();
       const id = await recordOf({ merchant: 'Bon' });
 
       const answer = await put(id, { ...context, categoryId: await categoryId('Кафе'), ...change });
@@ -272,7 +269,7 @@ describe('a PUT that changes nothing writes nothing (FT-248)', () => {
     });
 
     it('«Нужно проверить» taken off next to the same category: a confirmation, updatedAt stays (#681)', async () => {
-      const recordCorrection = jest.spyOn(transactionLearning, 'recordCorrection').mockResolvedValue();
+      const recordCorrection = jest.spyOn(transactionLearning, 'learnCategory').mockResolvedValue();
       const id = await recordOf({ merchant: 'Bon' });
 
       const answer = await put(id, { ...context, categoryId: await categoryId('Кафе'), needsReview: false });

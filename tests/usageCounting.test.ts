@@ -143,7 +143,6 @@ describe('POST /api/transactions does not count transactions a second time', () 
       stub(),
       stub(),
       stub(),
-      stub(),
       subscription.module,
       userModule
     ));

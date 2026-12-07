@@ -125,7 +125,6 @@ export function buildServer(
       transactionModule.getGetTransactionByIdUseCase(),
       transactionModule.getDeleteTransactionUseCase(),
       transactionModule.getUpdateTransactionUseCase(),
-      transactionModule.getUpdateTransactionWithLearningUseCase(),
       subscriptionModule,
       userModule,
       transactionModule.getRestoreTransactionUseCase(),

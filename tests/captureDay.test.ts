@@ -14,7 +14,6 @@ const TASHKENT_NIGHT = new Date('2026-10-28T20:30:00.000Z');
 function parser(result: Partial<Awaited<ReturnType<TranscriptionService['analyzeInput']>>> = {}) {
   return {
     analyzeInput: jest.fn().mockResolvedValue({ transactions: [], debts: [], ...result }),
-    analyzeTransactions: jest.fn(),
     transcribe: jest.fn(),
   };
 }

@@ -70,7 +70,7 @@ beforeAll(async () => {
 
   server = await startTestServer({
     '/transactions': createTransactionRouter(
-      records.create, unused, unused, unused, unused, unused, subscriptionModule, users
+      records.create, unused, unused, unused, unused, subscriptionModule, users
     ),
     '/subscription': createSubscriptionRoutes(subscriptionModule, users),
   });

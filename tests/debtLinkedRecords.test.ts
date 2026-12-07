@@ -51,7 +51,6 @@ describe('a record once written by a debt is an ordinary record (#265)', () => {
       transactionModule.getGetTransactionByIdUseCase(),
       transactionModule.getDeleteTransactionUseCase(),
       transactionModule.getUpdateTransactionUseCase(),
-      transactionModule.getUpdateTransactionWithLearningUseCase(),
       undefined,
       userModule,
       transactionModule.getRestoreTransactionUseCase(),

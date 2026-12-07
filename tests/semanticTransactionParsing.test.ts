@@ -133,7 +133,6 @@ describe('ProcessVoiceInputUseCase - semanticType flow-through', () => {
         }],
         debts: [],
       }),
-      analyzeTransactions: jest.fn(),
     } as unknown as TranscriptionService;
 
     const createTransactionUseCase = writesThrough({
@@ -163,7 +162,6 @@ describe('ProcessVoiceInputUseCase - semanticType flow-through', () => {
         ],
         debts: [],
       }),
-      analyzeTransactions: jest.fn(),
     } as unknown as TranscriptionService;
     const createTransactionUseCase = writesThrough({
       execute: jest.fn().mockResolvedValue({ success: true, data: 'voice-1' }),
@@ -180,7 +178,6 @@ describe('ProcessVoiceInputUseCase - semanticType flow-through', () => {
     const openAIService = {
       transcribe: jest.fn().mockResolvedValue('150 тысяч'),
       analyzeInput: jest.fn(),
-      analyzeTransactions: jest.fn(),
     } as unknown as TranscriptionService;
     const createTransactionUseCase = writesThrough({ execute: jest.fn() });
     const takeHeardText = jest.fn().mockResolvedValue(true);
@@ -198,7 +195,6 @@ describe('ProcessVoiceInputUseCase - semanticType flow-through', () => {
     const openAIService = {
       transcribe: jest.fn().mockResolvedValue('такси 18000'),
       analyzeInput: jest.fn().mockResolvedValue({ transactions: [], debts: [] }),
-      analyzeTransactions: jest.fn(),
     } as unknown as TranscriptionService;
     const createTransactionUseCase = writesThrough({ execute: jest.fn() });
 
@@ -221,7 +217,6 @@ describe('ProcessVoiceInputUseCase - semanticType flow-through', () => {
         }],
         debts: [],
       }),
-      analyzeTransactions: jest.fn(),
     } as unknown as TranscriptionService;
 
     const createTransactionUseCase = writesThrough({
@@ -253,7 +248,6 @@ describe('ProcessVoiceInputUseCase - semanticType flow-through', () => {
         }],
         debts: [],
       }),
-      analyzeTransactions: jest.fn(),
     } as unknown as TranscriptionService;
 
     const createTransactionUseCase = writesThrough({
@@ -280,7 +274,6 @@ describe('ProcessVoiceInputUseCase - semanticType flow-through', () => {
       const openAIService = {
         transcribe: jest.fn().mockResolvedValue(heard),
         analyzeInput: jest.fn().mockResolvedValue({ transactions, debts: [] }),
-        analyzeTransactions: jest.fn(),
       } as unknown as TranscriptionService;
       const execute = jest.fn().mockResolvedValue({ success: true, data: 'voice-1' });
       const useCase = new ProcessVoiceInputUseCase(openAIService, writesThrough({ execute }));

@@ -34,7 +34,7 @@ function aiReading(...items: Array<Partial<ParsedTransaction>>): AnalysisResult 
 
 function makeText(ai: AnalysisResult = { transactions: [], debts: [] }) {
   const analyzeInput = jest.fn().mockResolvedValue(ai);
-  const openAIService = { analyzeInput, analyzeTransactions: jest.fn(), transcribe: jest.fn() } as unknown as TranscriptionService;
+  const openAIService = { analyzeInput, transcribe: jest.fn() } as unknown as TranscriptionService;
   let created = 0;
   const createTransactionUseCase = writesThrough({
     execute: jest.fn().mockImplementation(async () => ({ success: true, data: `record-${++created}` })),
