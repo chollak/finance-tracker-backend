@@ -8,9 +8,9 @@ import { PeriodTotalsService } from './periodTotalsService';
 
 const logger = getLogger(LogCategory.TRANSACTION);
 
-/** Who answers a question from the facts: the AI. A failure throws. */
+/** Who answers a question from the facts: the AI. A failure throws; so do the asker's AI readings spent for today (#770). */
 export interface QuestionAnswerer {
-  answerQuestion(question: string, facts: string): Promise<string>;
+  answerQuestion(question: string, facts: string, userId?: string): Promise<string>;
 }
 
 export interface AskAnswer {
@@ -45,7 +45,7 @@ export class AskKapelkaUseCase {
       if (records.length === 0) return ResultHelper.success({ answer: NO_RECORDS_ANSWER, asOf: today });
       const usdRateMinor = await this.periodTotals.usdRateFor(input.userId, records);
       const facts = buildAskFacts({ records, today, usdRateMinor });
-      const answer = (await this.answerer.answerQuestion(question, facts)).trim();
+      const answer = (await this.answerer.answerQuestion(question, facts, input.userId)).trim();
       logger.info('Answered a question', { recordCount: records.length, questionLength: question.length, answerLength: answer.length });
       return ResultHelper.success({ answer, asOf: today });
     } catch (error) {

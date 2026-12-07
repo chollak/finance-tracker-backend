@@ -97,6 +97,10 @@ export const RU = {
     retry: 'Отправить ещё раз',
     // The phrase the button would send is gone: deleted, written by someone else, or too old for Telegram to show it
     retryGone: 'Повторить не получится — отправьте сообщение заново.',
+    // The person's AI readings for today are spent (#770): nothing written, what to do instead
+    aiDailyLimit: (limit: number) =>
+      `Сегодня я уже разобрал ${limit} ваших сообщений — это дневной лимит, поэтому не записал.\n`
+      + 'Завтра снова. А пока можно ввести вручную в Kapelka.',
     notSavedVoice: 'Не получилось записать — ничего не сохранил.\nСкажите ещё раз или напишите текстом.',
     // #446: the voice could not be converted for the speech recognition — not «сервис не ответил», no service failed
     notConvertedVoice: 'Не получилось открыть голосовое — ничего не записал.\nОтправьте его ещё раз или напишите текстом.',

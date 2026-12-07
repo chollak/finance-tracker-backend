@@ -150,6 +150,12 @@ export const CAPTURE_AI_UNAVAILABLE: CaptureNotice = {
   detail: 'Текст остался в поле — попробуйте ещё раз или введите вручную',
 };
 
+/** The AI readings of the day are spent (#770): `429 AI_DAILY_LIMIT`. Manual entry writes without the AI. */
+export const CAPTURE_AI_DAILY_LIMIT: CaptureNotice = {
+  title: 'Разборы на сегодня закончились',
+  detail: 'Текст остался в поле — завтра снова, а сейчас можно ввести вручную',
+};
+
 export function sendFailedNotice(error: unknown): CaptureNotice {
   if (field(error, 'name') === 'CaptureTextError') {
     const message = field(error, 'message');
@@ -159,6 +165,8 @@ export function sendFailedNotice(error: unknown): CaptureNotice {
   // The server's own answer: the AI that reads the phrase did not answer. A gateway's 502 without the server is not
   // this one — the server is down, and manual entry would not help either
   if (field(error, 'code') === 'EXTERNAL_SERVICE_ERROR') return CAPTURE_AI_UNAVAILABLE;
+  // The person's AI readings for today are spent (#770): the phrase waits for tomorrow, or manual entry now
+  if (field(error, 'code') === 'AI_DAILY_LIMIT') return CAPTURE_AI_DAILY_LIMIT;
   switch (field(error, 'statusCode')) {
     case 0:
       return { title: 'Нет связи с сервером', detail: 'Текст остался в поле — отправьте, когда связь вернётся' };
@@ -169,7 +177,7 @@ export function sendFailedNotice(error: unknown): CaptureNotice {
         ? { title: 'Откройте Kapelka заново', detail: 'Закройте её и откройте снова из чата с ботом' }
         : { title: 'Нужно войти снова', detail: 'Вход — через Telegram, текст останется в поле' };
     case 429:
-      // The AI limit is per-IP: everyone on this address shares it (docs/QUICK_CAPTURE_API.md)
+      // The per-address limit of AI requests: everyone on this address shares it (docs/QUICK_CAPTURE_API.md)
       return { title: 'Слишком много запросов', detail: 'Попробуйте через несколько минут' };
     default:
       return { title: 'Не удалось записать', detail: 'Текст остался в поле — попробуйте ещё раз' };

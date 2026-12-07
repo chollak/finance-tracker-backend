@@ -14,6 +14,7 @@ import { downloadVoiceFile, cleanupFile } from '../src/delivery/messaging/telegr
 import { AudioConversionError, CaptureNotSavedError, HeardTextTooLongError, NoSpeechDetectedError } from '../src/modules/voiceProcessing/domain/voiceErrors';
 import { MAX_CAPTURE_TEXT_LENGTH } from '../src/modules/voiceProcessing/domain/captureTextLimit';
 import { ExternalServiceError, ValidationError } from '../src/shared/domain/errors/AppError';
+import { AiDailyLimitError } from '../src/shared/domain/ai/aiDailyLimit';
 import { winstonLogger } from '../src/shared/infrastructure/logging';
 
 // The voice path must not touch the filesystem or Telegram's CDN in tests; transcription itself
@@ -212,6 +213,20 @@ describe('Telegram message handlers', () => {
       expect(answer).toContain('Не получилось разобрать');
       expect(answer).toContain('не записал');
       expect(answer).not.toMatch(/External service|OpenAI|❌/);
+    });
+
+    // #770: the person's AI readings for today are spent — said so, with what to do; no technical text
+    it('says the day\'s AI readings are spent and that manual entry works', async () => {
+      const { ctx, capture, reply } = createTextContext();
+      capture.mockRejectedValue(new AiDailyLimitError(100, 3600));
+      const handler = createTextMessageHandler();
+
+      await handler(ctx as any);
+
+      expect(reply).toHaveBeenCalledTimes(1);
+      expect(replyText(reply)).toBe(
+        'Сегодня я уже разобрал 100 ваших сообщений — это дневной лимит, поэтому не записал.\nЗавтра снова. А пока можно ввести вручную в Kapelka.'
+      );
     });
 
     // #302: an AppError's message is English and written for the log and the API, so the chat never gets it
@@ -667,6 +682,20 @@ describe('Telegram message handlers', () => {
       });
       await handler(ctx as any);
       expect(replyText(reply)).toBe(notHeard);
+    });
+
+    // #770: heard, but the day's AI readings are spent
+    it('says the day\'s AI readings are spent for a voice too', async () => {
+      const { ctx, reply } = createVoiceContext();
+      (ctx as any).modules.voiceModule.getProcessVoiceInputUseCase = () => ({
+        execute: jest.fn().mockRejectedValue(new AiDailyLimitError(100, 3600)),
+      });
+      const handler = createVoiceMessageHandler();
+
+      await handler(ctx as any);
+
+      expect(reply).toHaveBeenCalledTimes(1);
+      expect(replyText(reply)).toContain('дневной лимит');
     });
 
     // #446: the voice could not be made into a file the recognition reads — no service failed, so not «сервис

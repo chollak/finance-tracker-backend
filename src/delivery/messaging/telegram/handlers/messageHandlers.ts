@@ -13,6 +13,7 @@ import { answerAmountQuestion } from './recordHandlers';
 import { parseAmountReply, refusalText } from '../utils/amountReply';
 import { fromMinor } from '../../../../shared/domain/money/money';
 import { ExternalServiceError, StorageError } from '../../../../shared/domain/errors/AppError';
+import { AiDailyLimitError } from '../../../../shared/domain/ai/aiDailyLimit';
 import { DetectedDebt } from '../../../../modules/voiceProcessing/domain/processedTransaction';
 import { notWrittenText } from '../utils/notWrittenText';
 import { isChatClosed } from '../utils/chatClosed';
@@ -86,6 +87,11 @@ function notSavedWithRetry(phraseMessageId: number) {
 async function replyWithError(ctx: BotContext, error: unknown, phraseMessageId?: number): Promise<void> {
   // The chat refuses the bot's messages (#309): an answer would be one more 403
   if (isChatClosed(error)) return;
+  // The AI readings of the day are spent (#770)
+  if (error instanceof AiDailyLimitError) {
+    await ctx.reply(RU.capture.aiDailyLimit(error.limit));
+    return;
+  }
   // A failed AI call says so in the user's words; its own message («External service error: OpenAI Chat») is for the log
   if (error instanceof ExternalServiceError) {
     await ctx.reply(RU.errors.aiUnavailable, { parse_mode: 'HTML' });
@@ -470,8 +476,10 @@ async function capturePhrase(ctx: BotContext, phrase: PhraseCapture): Promise<vo
     // Transactions are counted against the free limit by CreateTransactionUseCase, once per
     // created transaction; counting here as well doubled the usage.
   } catch (error) {
-    // How long the phrase was, not its words (#269)
-    logger.error('Text message error', error instanceof Error ? error : new Error(String(error)), {
+    // How long the phrase was, not its words (#269). The day's AI readings spent is expected: a warning, errors reach
+    // the admins in Telegram (#702, #770)
+    if (error instanceof AiDailyLimitError) logger.warn('Text message over the daily AI limit', { userId });
+    else logger.error('Text message error', error instanceof Error ? error : new Error(String(error)), {
       userId,
       textLength: text.length,
     });
@@ -650,6 +658,8 @@ export function createVoiceMessageHandler(userModule?: UserModule, subscriptionM
       // words in it is one too: a warning, not an error, since errors reach the admins in Telegram (#702)
       if (error instanceof NoSpeechDetectedError) {
         logger.warn('Voice message without speech', { userId });
+      } else if (error instanceof AiDailyLimitError) {
+        logger.warn('Voice message over the daily AI limit', { userId });
       } else if (!(error instanceof HeardTextTooLongError)) {
         logger.error('Voice message error', error instanceof Error ? error : new Error(String(error)), {
           userId,
@@ -664,6 +674,9 @@ export function createVoiceMessageHandler(userModule?: UserModule, subscriptionM
       } else if (error instanceof HeardTextTooLongError) {
         // Heard longer than the capture path parses (#310): nothing of it written
         await ctx.reply(RU.capture.tooLongVoice);
+      } else if (error instanceof AiDailyLimitError) {
+        // The AI readings of the day are spent (#770): heard, but not read
+        await ctx.reply(RU.capture.aiDailyLimit(error.limit));
       } else if (error instanceof AudioConversionError) {
         // The voice could not be made into a file the recognition reads (#446): no service failed
         await ctx.reply(RU.capture.notConvertedVoice);
