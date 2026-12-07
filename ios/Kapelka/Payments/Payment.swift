@@ -72,7 +72,7 @@ extension Payment {
             let payment = Payment(walletAmount: wallet, amount: amount, currency: currency.rawValue, merchant: merchant, card: card)
             return (payment, nil)
         case let .problem(problem):
-            if let transit = transit(input, merchant: merchant, card: card, problem: problem) {
+            if let transit = transit(input, merchant: merchant, card: card) {
                 return (transit, nil)
             }
             var code: String?
@@ -87,8 +87,8 @@ extension Payment {
     /// A transit tap (#734): Wallet gave no amount (0 or none) and no merchant, and the settings name a fare. It is
     /// written with the fare in сум and goes to «Проверить», so the trip is not lost. A payment with a merchant, in
     /// dollars or with another code stays on the phone as before.
-    private static func transit(_ input: PaymentInput, merchant: String?, card: String?, problem: WalletAmount.Problem) -> Payment? {
-        guard problem == .zero || problem == .missing, merchant == nil,
+    private static func transit(_ input: PaymentInput, merchant: String?, card: String?) -> Payment? {
+        guard givesNoAmount(input), merchant == nil,
               let fare = input.transitFareMinor, fare > 0, input.currency != .usd
         else { return nil }
         let code = (input.amountCurrency ?? "").trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
@@ -101,6 +101,12 @@ extension Payment {
             card: card,
             amountGuessed: true
         )
+    }
+
+    /// Wallet gave 0 or nothing: read before the currency, so a tap with no code and no card currency is one too.
+    private static func givesNoAmount(_ input: PaymentInput) -> Bool {
+        if let number = input.amountNumber { return number == 0 }
+        return !(input.amount ?? "").contains { ("1"..."9").contains($0) }
     }
 
     /// The amount for the list and how it reads: the number with «Код валюты» when the automation gives one, else the

@@ -164,8 +164,11 @@ final class PaymentRecorderTests {
         #expect(tap.payment.amount == "3000.00")
         #expect(tap.payment.amountGuessed == true)
         #expect(tap.payment.line == "Проезд · 3\u{00A0}000,00\u{00A0}UZS")
+        // With Wallet's code too, and with the old text field «0,00 UZS»
+        #expect(Payment.from(PaymentInput(amountNumber: 0, amountCurrency: "UZS", transitFareMinor: fare)).payment.amount == "3000.00")
+        #expect(Payment.from(PaymentInput(amount: "0,00\u{00A0}UZS", transitFareMinor: fare)).payment.amount == "3000.00")
 
-        let shop = Payment.from(PaymentInput(amountNumber: 0, merchant: "KORZINKA 24", transitFareMinor: fare))
+        let shop = Payment.from(PaymentInput(amountNumber: 0, amountCurrency: "UZS", merchant: "KORZINKA 24", transitFareMinor: fare))
         #expect(shop.problem == "Wallet передал сумму 0 — запишите оплату вручную")
         let dollars = Payment.from(PaymentInput(amountNumber: 0, currency: .usd, transitFareMinor: fare))
         #expect(dollars.problem != nil)
