@@ -1,4 +1,4 @@
-import { Telegraf, session } from 'telegraf';
+import { Telegraf } from 'telegraf';
 import fs from 'fs';
 import path from 'path';
 import { AppConfig } from '../../../shared/infrastructure/config/appConfig';
@@ -14,7 +14,7 @@ import { NotificationModule } from '../../../modules/notification/notificationMo
 import { AuthModule } from '../../../modules/auth/authModule';
 import { SUMMARY_TICK_MS } from '../../../modules/notification/application/dailySummaryNotifier';
 import { TelegramPaymentService } from '../../../modules/subscription/infrastructure/TelegramPaymentService';
-import { BotContext, BotModules, UserSession } from './types';
+import { BotContext, BotModules } from './types';
 import { registerCommandHandlers, setCommandMenu } from './handlers/commandHandlers';
 import { registerSummaryHandlers, summarySender } from './handlers/summaryHandlers';
 import { registerReminderHandlers, reminderSender } from './handlers/reminderHandlers';
@@ -22,7 +22,7 @@ import { registerDeleteDataHandlers } from './handlers/deleteDataHandlers';
 import { applePaySilenceSender } from './handlers/applePaySilenceHandlers';
 import { appSignatureSender } from './handlers/appSignatureHandlers';
 import { registerMessageHandlers } from './handlers/messageHandlers';
-import { registerCallbackHandlers, registerUnknownPressHandler } from './handlers/callbackHandlers';
+import { registerUnknownPressHandler } from './handlers/callbackHandlers';
 import { registerLoginHandlers } from './handlers/loginHandlers';
 import { closeAmountQuestionOnCommand, registerRecordHandlers } from './handlers/recordHandlers';
 import { registerPaymentHandlers } from './handlers/paymentHandlers';
@@ -126,17 +126,6 @@ const NO_BOT: TelegramBotHandle = { stop: async () => undefined };
 const STOPPING_ERROR = 'Telegram bot is stopping';
 
 /**
- * Creates initial session for a user
- */
-function createInitialSession(userId: string, userName: string): UserSession {
-  return {
-    userId,
-    userName,
-    language: 'ru',
-  };
-}
-
-/**
  * Starts and configures the Telegram bot
  * @param voiceModule - Voice processing module for text/voice input
  * @param transactionModule - Transaction module for CRUD operations
@@ -231,20 +220,6 @@ export function startTelegramBot(
       return next();
     });
 
-    // Session middleware for user state
-    bot.use(session({
-      defaultSession: () => createInitialSession('unknown', 'Guest'),
-    }));
-
-    // Initialize session from Telegram user data
-    bot.use((ctx, next) => {
-      if (ctx.from) {
-        ctx.session.userId = String(ctx.from.id);
-        ctx.session.userName = ctx.from.first_name || 'Guest';
-      }
-      return next();
-    });
-
     // Ensure user exists in database (getOrCreate)
     bot.use(async (ctx, next) => {
       if (ctx.from) {
@@ -325,8 +300,6 @@ export function startTelegramBot(
     // «Подтвердить» / «Это не я» under a web login question (FT-128)
     registerLoginHandlers(bot);
 
-    // Callback handlers: inline keyboard actions
-    registerCallbackHandlers(bot);
     // «Отменить» under a transfer a phrase made (#763)
     registerTransferHandlers(bot);
 

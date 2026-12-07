@@ -61,8 +61,6 @@ const logger = createLogger(LogCategory.TELEGRAM);
 export function registerRecordHandlers(bot: Telegraf<BotContext>) {
   bot.command(commandTrigger('undo'), handleUndo);
   bot.action(RECORD_CALLBACK_PATTERN, handleRecordPress);
-  // Buttons of confirmations sent before FT-122: the message is taken over by the new flow
-  bot.action(/^(edit|delete|confirm):(.+)$/, handleEarlierButton);
 }
 
 const FIELD_MODES: readonly RecordMessageMode[] = ['amount', 'category', 'account', 'date'];
@@ -423,37 +421,6 @@ async function handleRecordPress(ctx: BotContext) {
     await pressMessage(ctx, log, message, verb, arg);
   } catch (error) {
     logger.error('Record button failed', error as Error, { userId: ctx.from?.id, verb, arg });
-    await answer(ctx, RU.errors.generic);
-  }
-}
-
-/**
- * «Изменить», «Удалить», «Подтвердить» under a confirmation sent before FT-122: the message is
- * remembered now and redrawn the new way — «Удалить» cancels with «Вернуть».
- */
-async function handleEarlierButton(ctx: BotContext) {
-  const match = (ctx as BotContext & { match?: RegExpExecArray }).match;
-  const action = match?.[1];
-  const recordId = match?.[2] ?? '';
-  const log = botMessageLog(ctx);
-  const where = callbackMessage(ctx);
-  try {
-    const userId = await botUserId(ctx);
-    const record = await readRecord(ctx, recordId);
-    if (!log || !where || !record || record.userId !== userId) {
-      await answer(ctx, RU.record.notFound);
-      return;
-    }
-    const message = await log.find(where.chatId, where.messageId)
-      ?? await log.remember({ userId, chatId: where.chatId, messageId: where.messageId, recordIds: [recordId] });
-    if (message.userId !== userId) {
-      await answer(ctx, RU.record.notFound);
-      return;
-    }
-    const verb = action === 'edit' ? RECORD_VERBS.edit : action === 'delete' ? RECORD_VERBS.cancel : RECORD_VERBS.done;
-    await pressMessage(ctx, log, message, verb);
-  } catch (error) {
-    logger.error('Earlier record button failed', error as Error, { userId: ctx.from?.id, action, recordId });
     await answer(ctx, RU.errors.generic);
   }
 }

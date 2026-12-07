@@ -15,7 +15,6 @@ import { SqliteUserSettingsRepository } from '../src/modules/user/infrastructure
 import { BotMessageModule } from '../src/modules/botMessage/botMessageModule';
 import { SqliteBotMessageRepository } from '../src/modules/botMessage/infrastructure/SqliteBotMessageRepository';
 import { addDaysToDateOnly } from '../src/shared/domain/dates/dateOnly';
-import { resolveUserIdToUUID } from '../src/shared/application/helpers/userIdResolver';
 import { TranscriptionService } from '../src/modules/voiceProcessing/domain/transcriptionService';
 import { AnalysisContext } from '../src/modules/voiceProcessing/domain/categoryPrompt';
 import { ProcessTextInputUseCase } from '../src/modules/voiceProcessing/application/processTextInput';
@@ -132,19 +131,6 @@ describe('the bot dates a message by the time it was sent (FT-182)', () => {
     return stand.deliver(stand.voiceUpdate(undefined, { sentAt })).then(() => undefined);
   }
 
-  /**
-   * «Кафе» pressed under a quick-add message sent before FT-124: the bot asks for the amount and waits for it
-   * (`awaiting_amount`) — the next number is that record's amount.
-   */
-  async function quickAddCafe(): Promise<void> {
-    const owner = await resolveUserIdToUUID(String(TELEGRAM_ID), userModule);
-    const cafe = (await categoryModule.getCatalog().listForUser(owner)).find(category => category.name === 'Кафе')!;
-    const message = stand.sentBefore('Выберите категорию', [[{ text: 'Кафе', callback_data: `quickadd:${cafe.id}` }]]);
-    await stand.press(message, 'Кафе');
-    // The bot waits for the amount now, not for a phrase
-    expect(sent().slice(-1)[0]).toContain('Введите сумму');
-  }
-
   /** The person presses a button under a bot message. */
   async function press(messageId: number, label: string): Promise<void> {
     await stand.press(messageId, label);
@@ -231,13 +217,11 @@ describe('the bot dates a message by the time it was sent (FT-182)', () => {
 
       await sendText('такси 18000', longAgo);
       await sendVoice('такси восемнадцать тысяч', longAgo);
-      await quickAddCafe();
-      await sendText('500', longAgo);
 
-      expect(await storedDates()).toEqual(['2026-09-25', '2026-09-25', '2026-09-25']);
+      expect(await storedDates()).toEqual(['2026-09-25', '2026-09-25']);
       expect(toldDay()).toBe('2026-09-25');
       expect(sent().join('\n')).not.toMatch(/❌|30 days|capturedAt/);
-      expect(clockWarnings()).toHaveLength(3);
+      expect(clockWarnings()).toHaveLength(2);
     });
 
     it('a message ahead of the server\'s clock is its own day: WSL lags after a sleep', async () => {
@@ -248,13 +232,10 @@ describe('the bot dates a message by the time it was sent (FT-182)', () => {
 
       await sendText('такси 18000', fridayEarly);
       await sendVoice('такси восемнадцать тысяч', fridayEarly);
-      await quickAddCafe();
-      await sendText('500', fridayEarly);
 
-      expect(await storedDates()).toEqual(['2026-10-30', '2026-10-30', '2026-10-30']);
+      expect(await storedDates()).toEqual(['2026-10-30', '2026-10-30']);
       expect(clockWarnings()).toEqual([
         [expect.any(String), expect.objectContaining({ category: 'TELEGRAM_MSG', aheadMinutes: 480 })],
-        [expect.any(String), expect.objectContaining({ aheadMinutes: 480 })],
         [expect.any(String), expect.objectContaining({ aheadMinutes: 480 })],
       ]);
     });
@@ -291,12 +272,6 @@ describe('the bot dates a message by the time it was sent (FT-182)', () => {
   });
 
   describe('what else writes a record from a message', () => {
-    it('the amount after a quick-add category is written on the day it was sent', async () => {
-      await quickAddCafe();
-      await sendText('500', THURSDAY_EVENING);
-
-      expect(await storedDates()).toEqual(['2026-10-29']);
-    });
 
     it('the answer to «Сколько?» is written on the day of the phrase that named the item', async () => {
       parser.analyzeInput.mockImplementation(async (_text: string, context: AnalysisContext = {}) => ({
