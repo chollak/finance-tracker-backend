@@ -14,10 +14,18 @@ import {
   useHistoryFilters,
 } from '@/features/history-filters';
 import { openRecordCategory, openRecordSheet, RecordSheet, useRecordFlash, useRecordLink } from '@/features/record-sheet';
-import { ACCOUNT_PARAM, RECORD_PARAM } from '@/shared/lib/constants/routes';
+import { ACCOUNT_PARAM, RECORD_PARAM, REVIEW_PARAM } from '@/shared/lib/constants/routes';
 import { toLocalDate } from '@/shared/lib/dates';
 import { BackButton, Button, EmptyState, NextPage, ReadFailed, SkeletonBlock, UndoToast } from '@/shared/ui/pastel';
 import { historyFilterKey, summaryWithKept, withKeptRecord } from '../model/keptRecord';
+
+/** «Проверить» (#765): the words of the iOS app (`HomeReview.swift`), «откройте» for its «коснитесь». */
+const REVIEW_TEXT = {
+  title: 'Проверить',
+  hint: 'Разбор не уверен в этих записях: откройте запись, поправьте или нажмите «Да, верно».',
+  doneTitle: 'Всё проверено',
+  doneText: 'Здесь появятся записи под вопросом',
+} as const;
 
 /** Rows still being read: a day label and a card of grey rows (Skeleton.md), no spinner. */
 function LoadingRows({ rows = 3 }: { rows?: number }) {
@@ -58,12 +66,21 @@ const SEARCH_ICON = (
  * A record of the account screen opens here (FT-118, design-system «Экран счёта»): `?account=` starts History with
  * that account's chip on, `?record=` opens the record's sheet, and the record is kept in the list as one opened from
  * a row. «Назад» returns to the account screen.
+ *
+ * «Проверить» (#765, as in the iOS app): `?review=` opens only the records the parse was unsure of, from Home's row
+ * «Проверить · N», without the search and the chips. A record's sheet says why and takes the question off with «Да,
+ * верно»; the list is read again and the record goes.
  */
 export function TransactionsPage() {
   const [params] = useSearchParams();
-  const [link] = useState(() => ({ accountId: params.get(ACCOUNT_PARAM), recordId: params.get(RECORD_PARAM) }));
+  const [link] = useState(() => ({
+    accountId: params.get(ACCOUNT_PARAM),
+    recordId: params.get(RECORD_PARAM),
+    review: params.get(REVIEW_PARAM) !== null,
+  }));
   const filters = useHistoryFilters({ accountId: link.accountId });
-  const { query } = filters;
+  const { review } = link;
+  const query = review ? { ...filters.query, needsReview: true } : filters.query;
   const history = useRecordHistory(query);
   const categories = useCategories();
   const accounts = useAccounts();
@@ -121,7 +138,9 @@ export function TransactionsPage() {
       </>
     );
   } else if (days.length === 0) {
-    content = narrowed ? (
+    content = review ? (
+      <EmptyState icon={SEARCH_ICON} title={REVIEW_TEXT.doneTitle} text={REVIEW_TEXT.doneText} />
+    ) : narrowed ? (
       <EmptyState
         icon={SEARCH_ICON}
         title={NOTHING_FOUND_TITLE}
@@ -168,14 +187,18 @@ export function TransactionsPage() {
       <div className="sticky top-0 z-10 flex flex-col gap-3 bg-bg px-4 pb-2 pt-2">
         <header className="flex h-key items-center gap-3">
           <BackButton />
-          <h1 className="type-section text-ink">История</h1>
+          <h1 className="type-section text-ink">{review ? REVIEW_TEXT.title : 'История'}</h1>
         </header>
-        <HistoryFilters
-          filters={filters}
-          categories={categories.data}
-          accounts={accountFilterChips(allAccounts, query.accountId)}
-          result={narrowed && summary && summary.count > 0 ? resultLine(summary) : null}
-        />
+        {review ? (
+          <p className="px-1 text-[14px] font-semibold leading-snug text-ink-muted">{REVIEW_TEXT.hint}</p>
+        ) : (
+          <HistoryFilters
+            filters={filters}
+            categories={categories.data}
+            accounts={accountFilterChips(allAccounts, query.accountId)}
+            result={narrowed && summary && summary.count > 0 ? resultLine(summary) : null}
+          />
+        )}
       </div>
 
       <div className="flex flex-col gap-4 px-4 pt-2">{content}</div>

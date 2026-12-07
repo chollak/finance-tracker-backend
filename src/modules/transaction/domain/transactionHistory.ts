@@ -39,6 +39,8 @@ export interface HistoryFilters {
   categoryIds?: string[];
   accountIds?: string[];
   type?: 'income' | 'expense';
+  /** Only records to check («Проверить», #765): the parse was unsure. */
+  needsReview?: true;
   /** YYYY-MM-DD, inclusive. */
   from?: string;
   to?: string;
@@ -46,7 +48,7 @@ export interface HistoryFilters {
 
 /** A search or a filter narrows history: the result then has a summary (FT-116). */
 export function narrowsHistory(filters: HistoryFilters): boolean {
-  return Boolean(filters.search || filters.categoryIds || filters.accountIds || filters.type || filters.from || filters.to);
+  return Boolean(filters.search || filters.categoryIds || filters.accountIds || filters.type || filters.needsReview || filters.from || filters.to);
 }
 
 /** Where the previous page ended: history is ordered by date, then creation time, then id — newest first. */

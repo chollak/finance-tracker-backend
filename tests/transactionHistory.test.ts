@@ -146,6 +146,20 @@ describe('history with search and filters (FT-107)', () => {
     expect((await search({ q: '  ' })).summary).toBeNull();
   });
 
+  it('«Проверить» (#765): needsReview=true finds only the records to check, and counts them', async () => {
+    await record({ description: 'кофе', needsReview: true });
+    await record({ description: 'такси' });
+    await record({ description: 'наушники', needsReview: true });
+
+    const found = await search({ needsReview: 'true', limit: '1' });
+    expect(found.items).toHaveLength(1);
+    expect(found.summary?.count).toBe(2);
+    expect((await descriptions({ needsReview: 'true' })).sort()).toEqual(['кофе', 'наушники']);
+
+    const refused = await history.execute({ userId: 'user-1', query: { needsReview: 'yes' } });
+    expect(refused.success).toBe(false);
+  });
+
   it('keeps the search text in step when the note changes', async () => {
     const id = await record({ description: 'кофе', merchant: 'Bon' });
     await records.update.execute({ id, description: 'Капучино' });

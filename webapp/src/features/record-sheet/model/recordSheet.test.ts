@@ -14,6 +14,7 @@ import {
   chooseCategory,
   chooseDate,
   chooseType,
+  confirmReview,
   deletedToast,
   initialSheet,
   quickPickerContext,
@@ -303,5 +304,23 @@ describe('what the toasts and the quick choice say (Toast.md, Picker.md)', () =>
   it('the line over the quick choice: the note and the amount', () => {
     expect(quickPickerContext(sheet().record)).toBe(`Обед с командой · ${MINUS}145${NBSP}000${NBSP}сум`);
     expect(quickPickerContext(sheet({ description: '' }).record)).toBe(`${MINUS}145${NBSP}000${NBSP}сум`);
+  });
+});
+
+describe('«Проверить» on the sheet (#765, as the iOS card)', () => {
+  it('a record under a question says why and offers «Да, верно»; one without has none', () => {
+    expect(recordSheetModel(sheet({ needsReview: true }), CONTEXT).review).toEqual({
+      title: 'Проверить',
+      text: 'Не уверен в разборе: проверьте категорию и сумму',
+      confirm: 'Да, верно',
+    });
+    expect(recordSheetModel(sheet(), CONTEXT).review).toBeNull();
+  });
+
+  it('«Да, верно» sends only needsReview: false, and the question goes', () => {
+    const made = confirmReview(sheet({ needsReview: true }));
+    expect(made.patch).toEqual({ needsReview: false });
+    expect(recordSheetModel(made.state, CONTEXT).review).toBeNull();
+    expect(confirmReview(sheet()).patch).toBeNull();
   });
 });

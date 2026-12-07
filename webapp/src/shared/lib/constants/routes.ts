@@ -7,6 +7,9 @@ export const RECORD_PARAM = 'record';
 /** The query parameter History starts narrowed by: an account (FT-118, records of the account screen). */
 export const ACCOUNT_PARAM = 'account';
 
+/** The query parameter History opens as «Проверить» with (#765): only the records under a question. */
+export const REVIEW_PARAM = 'review';
+
 /** The query parameter of the transfer form: the account it starts from (FT-119). */
 export const TRANSFER_FROM_PARAM = 'from';
 
@@ -35,6 +38,8 @@ export const ROUTES = {
   // design-system «Экран счёта»)
   ACCOUNT_RECORD: (accountId: string, recordId: string) =>
     `/transactions?${new URLSearchParams({ [ACCOUNT_PARAM]: accountId, [RECORD_PARAM]: recordId })}`,
+  // «Проверить» (#765): History of only the records the parse was unsure of, opened from Home's row
+  REVIEW_RECORDS: `/transactions?${REVIEW_PARAM}=1`,
   // A record: Home with its sheet open (FT-115; the edit page /transactions/:id/edit is gone)
   RECORD: (id: string) => `/?${RECORD_PARAM}=${encodeURIComponent(id)}`,
 
@@ -142,6 +147,8 @@ export const API_ENDPOINTS = {
         categoryIds?: string[];
         accountIds?: string[];
         type?: 'income' | 'expense';
+        /** Only the records to check (#765). */
+        needsReview?: boolean;
         cursor?: string;
         limit?: number;
       } = {}
@@ -151,6 +158,7 @@ export const API_ENDPOINTS = {
       if (params.categoryIds?.length) query.set('categoryIds', params.categoryIds.join(','));
       if (params.accountIds?.length) query.set('accountIds', params.accountIds.join(','));
       if (params.type) query.set('type', params.type);
+      if (params.needsReview) query.set('needsReview', 'true');
       if (params.cursor) query.set('cursor', params.cursor);
       if (params.limit) query.set('limit', String(params.limit));
       const search = query.toString();

@@ -60,7 +60,7 @@ function idList(value: unknown): string[] | null {
 }
 
 /**
- * History with search and filters (FT-107): `q`, `categoryIds`, `accountIds`, `type`, `from`, `to`,
+ * History with search and filters (FT-107): `q`, `categoryIds`, `accountIds`, `type`, `needsReview` (#765), `from`, `to`,
  * `cursor`, `limit`. Search ignores case and «ё» (Russian rules): every word is looked for in the note, the
  * merchant, the category's current name and the account's name, and digits start the amount (FT-116). Pages go
  * by a cursor, newest first; the first page of a search or a filter sums up all it found, dollars at the user's
@@ -91,6 +91,10 @@ export class GetTransactionHistoryUseCase {
     if (query.type !== undefined) {
       if (query.type !== 'income' && query.type !== 'expense') return fail('type must be income or expense', 'type');
       filters.type = query.type;
+    }
+    if (query.needsReview !== undefined) {
+      if (query.needsReview !== 'true' && query.needsReview !== true) return fail('needsReview must be true', 'needsReview');
+      filters.needsReview = true;
     }
     for (const field of ['from', 'to'] as const) {
       if (query[field] === undefined) continue;

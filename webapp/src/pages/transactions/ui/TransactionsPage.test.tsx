@@ -498,3 +498,27 @@ describe('History', () => {
     });
   });
 });
+
+describe('«Проверить» (#765): History of the records under a question, opened from Home', () => {
+  it('asks only for them, without the search and the chips, and says what to do', async () => {
+    answer = () => page([{ ...T5, needsReview: true }]);
+
+    await renderHistory(ROUTES.REVIEW_RECORDS);
+
+    expect(document.body.querySelector('h1')?.textContent).toBe('Проверить');
+    expect(lastRequest().get('needsReview')).toBe('true');
+    expect(document.body.querySelector('input[type="search"]')).toBeNull();
+    expect(text()).toContain('нажмите «Да, верно»');
+    expect(text()).toContain('Кофе');
+  });
+
+  it('nothing left: «Всё проверено»', async () => {
+    answer = () => page([]);
+
+    await renderHistory(ROUTES.REVIEW_RECORDS);
+
+    expect(text()).toContain('Всё проверено');
+    expect(text()).toContain('Здесь появятся записи под вопросом');
+  });
+});
+

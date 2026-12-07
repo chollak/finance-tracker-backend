@@ -197,6 +197,8 @@ export class SqliteTransactionRepository implements TransactionRepository {
     if (filters.type) {
       builder.andWhere('transaction.type = :type', { type: filters.type === 'income' ? TransactionType.INCOME : TransactionType.EXPENSE });
     }
+    // «Проверить» (#765): the records the parse was unsure of
+    if (filters.needsReview) builder.andWhere('transaction.needsReview = :needsReview', { needsReview: true });
     // By the day: older records may keep a full moment in `date` (written before FT-100)
     if (filters.from) builder.andWhere('substr(transaction.date, 1, 10) >= :from', { from: filters.from });
     if (filters.to) builder.andWhere('substr(transaction.date, 1, 10) <= :to', { to: filters.to });
