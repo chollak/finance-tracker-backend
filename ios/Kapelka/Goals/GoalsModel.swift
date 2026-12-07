@@ -9,15 +9,15 @@ struct GoalsService: Sendable {
 
     static func live(_ client: RecordsClient) -> GoalsService {
         GoalsService(
-            list: { do { return .success(try await client.savingsGoals()) } catch { return .failure(error) } },
+            list: { do throws(RecordsFailure) { return .success(try await client.savingsGoals()) } catch { return .failure(error) } },
             add: { fields in
-                do { return .success(try await client.addSavingsGoal(fields)) } catch { return .failure(error) }
+                do throws(RecordsFailure) { return .success(try await client.addSavingsGoal(fields)) } catch { return .failure(error) }
             },
             change: { id, fields in
-                do { return .success(try await client.changeSavingsGoal(id, fields)) } catch { return .failure(error) }
+                do throws(RecordsFailure) { return .success(try await client.changeSavingsGoal(id, fields)) } catch { return .failure(error) }
             },
             delete: { id in
-                do {
+                do throws(RecordsFailure) {
                     try await client.deleteSavingsGoal(id)
                     return nil
                 } catch {

@@ -22,17 +22,17 @@ extension MerchantRules {
     static func live(_ client: RecordsClient) -> MerchantRules {
         MerchantRules(
             list: {
-                do { return .success(try await client.merchantRules()) } catch { return .failure(error) }
+                do throws(RecordsFailure) { return .success(try await client.merchantRules()) } catch { return .failure(error) }
             },
             put: { merchant, categoryId in
-                do {
+                do throws(RecordsFailure) {
                     return .success(try await client.putMerchantRule(merchant: merchant, categoryId: categoryId))
                 } catch {
                     return .failure(error)
                 }
             },
             delete: { key in
-                do {
+                do throws(RecordsFailure) {
                     try await client.deleteMerchantRule(key)
                     return nil
                 } catch {
