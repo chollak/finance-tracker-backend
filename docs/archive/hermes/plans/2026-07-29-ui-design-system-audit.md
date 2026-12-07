@@ -1,3 +1,5 @@
+> Архив, не сверяется с кодом (перенесено 2026-12-07, #326). Действующее — доска Kapelka, `CLAUDE.md`, `docs/knowledge-base/`, `docs/pastel/`.
+
 # UI Design-System Audit — Finance Tracker Mini App
 
 Date: 2026-07-29

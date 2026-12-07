@@ -31,7 +31,7 @@ transactions.json
 # Testing artifacts
 playwright-screenshots/
 .playwright-mcp/
-.hermes/ui-qa/
+docs/archive/hermes/ui-qa/
 tmp/
 
 # Database files

@@ -403,4 +403,4 @@ curl -sS -X POST <BASE_URL>/api/quick-capture \
 - Архив задач [`docs/tasks/archive/`](tasks/archive/) → `FT-076` — Telegram-вариант этой инструкции; `FT-075` — прямой API из Shortcut; `FT-155` — токен
   владельца в production; `FT-160` — Shortcut на живом экземпляре, проверка на iPhone (снята 2026-10-29: её заменило
   приложение).
-- `.hermes/plans/2026-09-02_125800-quick-capture-product-spec.md` §6.3 — исходная продуктовая формулировка Flow B.
+- `docs/archive/hermes/plans/2026-09-02_125800-quick-capture-product-spec.md` §6.3 — исходная продуктовая формулировка Flow B.

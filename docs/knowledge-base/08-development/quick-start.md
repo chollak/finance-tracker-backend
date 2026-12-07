@@ -519,4 +519,4 @@ sqlite3 data/database.sqlite
 
 **Ready to develop!** 🚀
 
-См. также: [PROJECT_DOCUMENTATION.md](../../../PROJECT_DOCUMENTATION.md) для детальной документации.
+Подробности — в [`docs/knowledge-base/`](../README.md).

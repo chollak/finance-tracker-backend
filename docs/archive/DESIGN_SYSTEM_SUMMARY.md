@@ -1,3 +1,5 @@
+> Архив, не сверяется с кодом (перенесено 2026-12-07, #326). Действующее — доска Kapelka, `CLAUDE.md`, `docs/knowledge-base/`, `docs/pastel/`.
+
 # Design System Summary
 
 Status: archived (#290). The design system is «Пастель»: rules in [`docs/pastel/design-system.md`](pastel/design-system.md), components in `webapp/src/shared/ui/pastel/`. The shadcn primitives, `PageHeader`, `FormPageHeader` and the Onest font described below are gone; this page is kept as history.

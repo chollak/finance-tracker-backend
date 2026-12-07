@@ -287,4 +287,4 @@ When implementing any FT-017 subtask:
 npm run verify
 ```
 
-4. Document the changed contract in `TASKS.md` and `AUTONOMOUS_REPORT.md`.
+4. Document the changed contract on the board issue and in `docs/QUICK_CAPTURE_API.md`.
