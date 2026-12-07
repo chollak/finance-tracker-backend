@@ -1,6 +1,7 @@
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useMonthAnalytics, type AnalyticsType } from '@/entities/analytics';
 import { useCurrentAudit } from '@/entities/audit';
+import { AskRow } from '@/features/ask-kapelka';
 import { findCategory, useCategories } from '@/entities/category';
 import { ANALYTICS_MONTH_PARAM, ANALYTICS_TYPE_PARAM, ROUTES } from '@/shared/lib/constants/routes';
 import { cn } from '@/shared/lib/utils';
@@ -121,7 +122,11 @@ export function AnalyticsPage() {
         <Segmented options={SIDES} value={type} onChange={(side) => show({ month: shownMonth, type: side })} ariaLabel="Что показать" />
       </div>
 
-      <div className="flex flex-col gap-3 px-4 pt-1">{content}</div>
+      <div className="flex flex-col gap-3 px-4 pt-1">
+        {content}
+        {/* «Спросить Kapelka» (#788): from Home to here in the redesign (#816), as «Обзор» of the iOS app */}
+        <AskRow />
+      </div>
 
       {/* «Удалено» of a record deleted on a category's screen stays after «Назад» */}
       <UndoToast />

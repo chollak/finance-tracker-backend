@@ -138,7 +138,7 @@ describe('balance card', () => {
     const noRate: AccountsOverview = { ...OVERVIEW, totalMinor: 443_000_000, rate: null, missingRate: true };
 
     expect(balanceCardModel(OVERVIEW, 'card').missingRateNote).toBeNull();
-    expect(balanceCardModel(noRate, 'card').missingRateNote).toBe('Доллары не вошли в итог: курса пока нет');
+    expect(balanceCardModel(noRate, 'card').missingRateNote).toBe('Доллары не вошли в итоги: курса пока нет');
     // One visible account: no total is shown, so there is nothing to explain
     expect(
       balanceCardModel({ ...noRate, accounts: [OVERVIEW.accounts[2]], totalMinor: 0 }, null)
@@ -323,7 +323,7 @@ describe('the line under the balance', () => {
     // 50 сум at 12 650 is less than half a cent
     expect(spendShare(totals(5_000, 5_000), 5, { currency: 'USD', rateMinor: 1_265_000 })).toEqual({
       kind: 'hint',
-      text: 'Здесь появится, какую часть дохода вы потратили за месяц.',
+      text: 'Запишите доход — увидите, какая часть потрачена.',
     });
   });
 
@@ -348,7 +348,7 @@ describe('the line under the balance', () => {
   });
 
   it('explains the line while there is no income this month (after the first launch too)', () => {
-    const hint = { kind: 'hint', text: 'Здесь появится, какую часть дохода вы потратили за месяц.' };
+    const hint = { kind: 'hint', text: 'Запишите доход — увидите, какая часть потрачена.' };
     expect(spendShare(totals(0, 0), 10)).toEqual(hint);
     expect(spendShare(totals(0, 5_000_000), 10)).toEqual(hint);
   });

@@ -12,7 +12,7 @@ import { ROUTES } from '@/shared/lib/constants/routes';
 import type { Transaction } from '@/shared/types';
 import { BalanceCardView } from '@/widgets/balance-card';
 import { SummaryTilesView } from '@/widgets/summary-tiles';
-import { FIRST_RECORD_HINT, RecentRecordsView } from '@/widgets/recent-transactions';
+import { FIRST_RECORD_EXAMPLES, RecentRecordsView } from '@/widgets/recent-transactions';
 import { HomeSkeletonView } from '@/widgets/home-skeleton';
 import { HomePage } from './HomePage';
 
@@ -115,8 +115,20 @@ function home({ accounts, totals: monthTotals, records, expanded = false, failed
         onToggle={() => {}}
         onRetry={() => {}}
       />
-      <SummaryTilesView totals={query(monthTotals, 'totals')} year={Number(TODAY.slice(0, 4))} month={MONTH} />
-      <RecentRecordsView records={query(records, 'records')} categories={CATEGORIES} today={TODAY} onOpen={() => {}} onRetry={() => {}} />
+      <SummaryTilesView
+        totals={query(monthTotals, 'totals')}
+        year={Number(TODAY.slice(0, 4))}
+        month={MONTH}
+        rateNoteAbove={!!accounts?.missingRate}
+      />
+      <RecentRecordsView
+        records={query(records, 'records')}
+        categories={CATEGORIES}
+        today={TODAY}
+        onOpen={() => {}}
+        onRetry={() => {}}
+        onExample={() => {}}
+      />
     </>
   );
 }
@@ -256,13 +268,13 @@ describe('the skeleton of Home (Skeleton.md: nothing moves when the data comes)'
   });
 
   it('keeps the hint without income two 18px lines: as tall as the bar with the line under it (#413)', () => {
-    expect(classOf(home({ accounts: ACCOUNTS, totals: totals(0, 0) }), 'Здесь появится')).toContain('leading-[18px]');
+    expect(classOf(home({ accounts: ACCOUNTS, totals: totals(0, 0) }), 'Запишите доход')).toContain('leading-[18px]');
   });
 });
 
 describe('a dollar account without a rate', () => {
   const noRate: AccountsOverview = { ...ACCOUNTS, totalMinor: 443_000_000, rate: null, missingRate: true };
-  const NOTE = 'Доллары не вошли в итог: курса пока нет';
+  const NOTE = 'Доллары не вошли в итоги: курса пока нет';
 
   it('the closed card says the total leaves the dollars out', () => {
     expect(text(home({ accounts: noRate, totals: totals(0, 0) }))).toContain(NOTE);
@@ -272,10 +284,12 @@ describe('a dollar account without a rate', () => {
     expect(text(home({ accounts: noRate, totals: totals(0, 0), expanded: true })).split(NOTE)).toHaveLength(2);
   });
 
-  it('the tiles say their sums leave the dollars out', () => {
+  it('says the dollars are left out once: the card covers the tiles too (#816)', () => {
     const monthTotals = { ...totals(0, 18_000_000), usd: { present: true, missingRate: true, rateMinor: null } };
+    const html = text(home({ accounts: noRate, totals: monthTotals }));
 
-    expect(text(home({ accounts: noRate, totals: monthTotals }))).toContain('Доллары не вошли в итоги месяца: курса пока нет');
+    expect(html.split('Доллары не вошли')).toHaveLength(2);
+    expect(html).toContain(NOTE);
     expect(text(home({ accounts: ACCOUNTS, totals: totals(0, 18_000_000) }))).not.toContain('Доллары не вошли');
   });
 });
@@ -380,8 +394,11 @@ describe('Home', () => {
 describe('Home after the first launch', () => {
   const fresh = () => text(home({ accounts: ACCOUNTS, totals: totals(0, 0), records: [] }));
 
-  it('tells how to make the first record', () => {
-    expect(fresh()).toContain(FIRST_RECORD_HINT);
+  it('tells how to make the first record with examples to try (#816)', () => {
+    const html = fresh();
+
+    expect(html).toContain('Записей пока нет');
+    for (const example of FIRST_RECORD_EXAMPLES) expect(html).toContain(example.phrase);
   });
 
   it('shows the opening balances, zero tiles and what the line under the balance will say', () => {
@@ -391,6 +408,6 @@ describe('Home after the first launch', () => {
     expect(html).toContain(`Карта 3${NBSP}180${NBSP}000`);
     expect(html).toContain(`Доход за ${monthNameLower(MONTH)} 0`);
     expect(html).toContain(`Расход за ${monthNameLower(MONTH)} 0`);
-    expect(html).toContain('Здесь появится, какую часть дохода вы потратили за месяц.');
+    expect(html).toContain('Запишите доход — увидите, какая часть потрачена.');
   });
 });

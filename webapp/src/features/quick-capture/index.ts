@@ -3,7 +3,7 @@
 // Contract: docs/QUICK_CAPTURE_API.md
 
 export { Composer } from './ui/Composer';
-export { ComposerView, type ComposerViewProps } from './ui/ComposerView';
+export { ComposerView, COMPOSER_FIELD_ID, type ComposerViewProps } from './ui/ComposerView';
 export { CaptureReview } from './ui/CaptureReview';
 export { CaptureReviewView, type CaptureReviewViewProps } from './ui/CaptureReviewView';
 

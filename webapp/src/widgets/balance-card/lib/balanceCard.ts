@@ -97,7 +97,7 @@ export function balanceCardModel(
       value: formatMinor(account.balanceMinor, account.currency),
     })),
     // In dollars the dollar accounts are counted as they are, so nothing is left out
-    missingRateNote: totalShown && totalMoney.currency === 'UZS' && overview.missingRate ? 'Доллары не вошли в итог: курса пока нет' : null,
+    missingRateNote: totalShown && totalMoney.currency === 'UZS' && overview.missingRate ? 'Доллары не вошли в итоги: курса пока нет' : null,
   };
 }
 
@@ -155,7 +155,7 @@ export function spendShare(totals: PeriodTotals, month: number, display: Display
   const currency = shownCurrency(display);
   const income = tileMinor(totals.incomeMinor, currency, display.rateMinor);
   const expense = tileMinor(totals.expenseMinor, currency, display.rateMinor);
-  const hint: SpendShare = { kind: 'hint', text: 'Здесь появится, какую часть дохода вы потратили за месяц.' };
+  const hint: SpendShare = { kind: 'hint', text: 'Запишите доход — увидите, какая часть потрачена.' };
   if (totals.incomeMinor <= 0) return hint;
   if (expense > income) {
     return { kind: 'over', lead: 'Расходы больше дохода на', amount: formatMinor(expense - income, currency), barPercent: 100 };

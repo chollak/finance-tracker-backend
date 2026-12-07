@@ -25,6 +25,9 @@ export interface ComposerViewProps {
   offline?: boolean;
 }
 
+/** The id of the field: the examples of the empty Home put a phrase there and the focus with it (#816). */
+export const COMPOSER_FIELD_ID = 'composer-text';
+
 const FOCUS = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink';
 
 function CameraIcon() {
@@ -145,6 +148,7 @@ export function ComposerView({
             <span className="sr-only">Новая запись текстом</span>
             {/* A long phrase ends with «…» rather than mid-letter where the field ends (FT-146) */}
             <input
+              id={COMPOSER_FIELD_ID}
               ref={inputRef}
               type="text"
               value={text}
