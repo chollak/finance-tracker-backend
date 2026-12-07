@@ -708,6 +708,25 @@ describe('Telegram message handlers', () => {
       }
     });
 
+    // A voice with no words is an expected refusal too: a warning, not an error the admins get in Telegram (#702)
+    it('logs a warning, not an error, for a voice with no speech', async () => {
+      const error = jest.spyOn(winstonLogger, 'error').mockImplementation(() => winstonLogger);
+      const warn = jest.spyOn(winstonLogger, 'warn').mockImplementation(() => winstonLogger);
+      const { ctx } = createVoiceContext();
+      (ctx as any).modules.voiceModule.getProcessVoiceInputUseCase = () => ({
+        execute: jest.fn().mockRejectedValue(new NoSpeechDetectedError()),
+      });
+
+      try {
+        await createVoiceMessageHandler()(ctx as any);
+        expect(error).not.toHaveBeenCalled();
+        expect(warn).toHaveBeenCalledTimes(1);
+      } finally {
+        error.mockRestore();
+        warn.mockRestore();
+      }
+    });
+
     it('says in plain words that the AI could not read the voice, never the technical error', async () => {
       const { ctx, reply } = createVoiceContext();
       (ctx as any).modules.voiceModule.getProcessVoiceInputUseCase = () => ({

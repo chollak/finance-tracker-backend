@@ -21,7 +21,7 @@ import { registerReminderHandlers, reminderSender } from './handlers/reminderHan
 import { applePaySilenceSender } from './handlers/applePaySilenceHandlers';
 import { appSignatureSender } from './handlers/appSignatureHandlers';
 import { registerMessageHandlers } from './handlers/messageHandlers';
-import { registerCallbackHandlers } from './handlers/callbackHandlers';
+import { registerCallbackHandlers, registerUnknownPressHandler } from './handlers/callbackHandlers';
 import { registerLoginHandlers } from './handlers/loginHandlers';
 import { closeAmountQuestionOnCommand, registerRecordHandlers } from './handlers/recordHandlers';
 import { registerPaymentHandlers } from './handlers/paymentHandlers';
@@ -326,6 +326,10 @@ export function startTelegramBot(
     // Message handlers: text and voice (LAST - catches remaining messages)
     // Pass subscription module for limit checking
     registerMessageHandlers(bot, subscriptionModule, userModule);
+
+    // A press no handler above took: answered, so its spinner stops (after every handler, «Повторить» of the
+    // message handlers among them)
+    registerUnknownPressHandler(bot);
 
     // ===== LAUNCH BOT =====
 
