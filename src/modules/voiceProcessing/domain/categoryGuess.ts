@@ -20,6 +20,12 @@ export interface LearnedCategoryWords {
   learnedMerchants?(): Promise<ReadonlyMap<string, string>>;
 }
 
+/** «Магазин → категория» (roadmap №4): the user's own rule for a merchant, before anything learned or guessed. */
+export interface MerchantRuleSource {
+  /** The visible expense category the user's rule gives this merchant; null without one. */
+  categoryFor(userId: string, merchant: string): Promise<{ name: string } | null>;
+}
+
 export interface CategoryOfRecord {
   /** The user's name of the category. */
   name: string;

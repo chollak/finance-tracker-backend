@@ -21,6 +21,8 @@ export interface ReviewData {
   moves: readonly AccountMove[];
   categories: readonly Category[];
   learnedMerchants: ReadonlyMap<string, string>;
+  /** The user's rules «магазин → категория» (roadmap №4), `merchantKey` → category id; empty without any. */
+  merchantRules?: ReadonlyMap<string, string>;
   links: ReadonlyMap<string, ImportedTarget>;
 }
 
@@ -71,7 +73,9 @@ export function reviewStatement(request: StatementReviewRequest, data: ReviewDat
   matchMoves(open(rows, decisions), decisions, data.moves, used);
   const history = matchRecords(open(rows, decisions), decisions, data.records, used);
   pairTransfers(open(rows, decisions), decisions);
-  const context = { categories: data.categories, learnedMerchants: data.learnedMerchants, history };
+  const context = {
+    categories: data.categories, learnedMerchants: data.learnedMerchants, merchantRules: data.merchantRules ?? new Map(), history,
+  };
   for (const row of open(rows, decisions)) decisions.set(row.index, decide(row, data.accounts, context));
 
   return collect(rows, decisions);

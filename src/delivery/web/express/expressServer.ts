@@ -10,6 +10,7 @@ import { createQuickCaptureRouter } from '../../../modules/quickCapture/presenta
 import { createSettingsRoutes } from '../../../modules/user/presentation/controllers/settingsController';
 import { CategoryModule } from '../../../modules/category/categoryModule';
 import { createCategoryRoutes } from '../../../modules/category/presentation/categoryController';
+import { createMerchantRuleRoutes } from '../../../modules/category/presentation/merchantRuleController';
 import { AccountModule } from '../../../modules/account/accountModule';
 import { createAccountRoutes } from '../../../modules/account/presentation/accountController';
 import { createMoveRoutes } from '../../../modules/account/presentation/moveController';
@@ -143,6 +144,8 @@ export function buildServer(
     router.use('/settings', createSettingsRoutes(userModule));
     if (moneyModules.categoryModule) {
       router.use('/categories', createCategoryRoutes(moneyModules.categoryModule, userModule));
+      // «Магазин → категория» (roadmap №4)
+      router.use('/merchant-rules', createMerchantRuleRoutes(moneyModules.categoryModule.getMerchantRules(), userModule));
     }
     if (moneyModules.accountModule) {
       router.use('/accounts', createAccountRoutes(moneyModules.accountModule, userModule));

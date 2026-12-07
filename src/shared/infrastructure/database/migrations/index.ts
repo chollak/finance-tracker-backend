@@ -27,6 +27,7 @@ import { CaptureLeftovers1763100000000 } from './1763100000000-CaptureLeftovers'
 import { MetricsDaily1763200000000 } from './1763200000000-MetricsDaily';
 import { CategoryParent1763300000000 } from './1763300000000-CategoryParent';
 import { MonthPlan1763400000000 } from './1763400000000-MonthPlan';
+import { MerchantRules1763500000000 } from './1763500000000-MerchantRules';
 
 /**
  * Every schema change is a migration listed here, in order. Classes are listed explicitly instead of
@@ -62,4 +63,5 @@ export const MIGRATIONS = [
   MetricsDaily1763200000000,
   CategoryParent1763300000000,
   MonthPlan1763400000000,
+  MerchantRules1763500000000,
 ];

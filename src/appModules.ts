@@ -63,7 +63,9 @@ export function createModules() {
 
   const openAIService = new OpenAITranscriptionService(AppConfig.OPENAI_API_KEY);
   // Learned patterns: a category they give is not the AI's guess (FT-138)
-  const voiceModule = new VoiceProcessingModule(openAIService, transactionModule, debtModule, categoryModule.getCatalog(), transactionLearning);
+  const voiceModule = new VoiceProcessingModule(
+    openAIService, transactionModule, debtModule, categoryModule.getCatalog(), transactionLearning, categoryModule.getMerchantRules()
+  );
 
   // Shared quick-capture boundary: wraps the existing text pipeline for API/Telegram/Mini App clients
   // A repeated clientId returns the records the first capture wrote (FT-106) and what it did not write (#440)
@@ -112,6 +114,7 @@ export function createModules() {
     moves: userId => accountModule.movesOfUser(userId),
     categories: userId => categoryModule.getCatalog().listForUser(userId),
     learnedMerchants: () => transactionLearning.learnedMerchants(),
+    merchantRules: userId => categoryModule.getMerchantRules().rulesOf(userId),
   });
 
   return {
