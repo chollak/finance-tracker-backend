@@ -115,6 +115,10 @@ struct HomeSummary: Equatable, Sendable {
     let days: [Day]
     /// «Проверить · N» (#657): empty — no card.
     var review: HomeReview
+    /// «Скоро» (roadmap №2): regular payments expected in the next `RegularSoon.days` days; empty — no card.
+    var soon: [RegularSoon] = []
+    /// Every regular payment found (#719): the reminders the day before are planned from them.
+    var regular: [RegularPayment] = []
 
     static let recentLimit = 5
     static let firstRecordHint =
@@ -139,6 +143,9 @@ extension HomeSummary {
             }
         }
         let monthName = HomeWords.monthNominative[month.month - 1]
+        let todayParts = tashkent.dateComponents([.year, .month, .day], from: now)
+        let today = String(format: "%04d-%02d-%02d", todayParts.year ?? 0, todayParts.month ?? 0, todayParts.day ?? 0)
+        let regular = RegularPayments.find(input.records, categories: input.categories, today: today)
         return HomeSummary(
             card: card(balances, defaultAccountId: defaultAccountId(input.settings), totals: totals, month: month.month),
             income: Tile(label: "Доход за \(monthName)", value: number(totals.incomeMinor, sign: true, unit: true)),
@@ -149,7 +156,9 @@ extension HomeSummary {
             review: HomeReview.make(
                 input.records, categories: input.categories, accounts: input.accounts,
                 seen: input.reviewSeen ?? ReviewSeen(owner: "", since: 0, ids: []), now: now, calendar: tashkent
-            )
+            ),
+            soon: RegularSoon.make(regular, today: today),
+            regular: regular
         )
     }
 

@@ -49,7 +49,8 @@ struct HomeView: View {
     private func homeModel() -> HomeModel {
         if let home { return home }
         let made = HomeModel(
-            copy: model.services.copy, memory: model.services.balanceCheck, review: model.services.reviewSeen
+            copy: model.services.copy, memory: model.services.balanceCheck, review: model.services.reviewSeen,
+            reminders: SystemRegularReminders()
         )
         home = made
         return made
@@ -132,6 +133,9 @@ struct HomeScreen: View {
                 }
                 if let queued = summary.queued {
                     HomeQueueLine(text: queued, action: openCapture)
+                }
+                if !summary.soon.isEmpty {
+                    HomeSoonCard(soon: summary.soon)
                 }
                 HomeRecent(days: summary.days, openRecords: openRecords, records: records)
             }
@@ -251,5 +255,52 @@ struct HomeQueueLine: View {
         }
         .buttonStyle(.plain)
         .accessibilityHint("Открыть запись")
+    }
+}
+
+/// «Скоро» (roadmap №2): the regular payments expected in the next days — the name, when and the usual amount.
+struct HomeSoonCard: View {
+    let soon: [RegularSoon]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Скоро")
+                .font(.headline.weight(.bold))
+                .foregroundStyle(PastelColor.ink.color)
+                .accessibilityAddTraits(.isHeader)
+                .padding(.horizontal, 4)
+            VStack(spacing: 0) {
+                ForEach(soon) { payment in
+                    HStack(spacing: 12) {
+                        Text(payment.letter)
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(PastelColor.pastelInk.color)
+                            .frame(width: 40, height: 40)
+                            .background(PastelColor.pastel(payment.color).color, in: Circle())
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(payment.name)
+                                .font(.body.weight(.semibold))
+                                .foregroundStyle(PastelColor.ink.color)
+                                .lineLimit(1)
+                            Text(payment.when)
+                                .font(.footnote.weight(.medium))
+                                .foregroundStyle(PastelColor.muted.color)
+                        }
+                        Spacer(minLength: 8)
+                        Text(payment.amount)
+                            .font(.subheadline.weight(.heavy).monospacedDigit())
+                            .foregroundStyle(PastelColor.ink.color)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.6)
+                    }
+                    .frame(minHeight: 56)
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 4)
+            .background(PastelColor.card.color, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        }
     }
 }

@@ -43,6 +43,9 @@ final class HomeModel {
     private let memory: any BalanceCheckMemory
     private let reviewMemory: any ReviewMemory
     private let now: @Sendable () -> Date
+    /// Reminders the day before each regular payment (roadmap №2); `nil` — none (the tests).
+    private let reminders: (any RegularReminderCenter)?
+    @ObservationIgnored private var reminded: [RegularReminder]?
     @ObservationIgnored private let probe: OffMainProbe?
     @ObservationIgnored private var queued = 0
     @ObservationIgnored private var operations: [RecordOperation] = []
@@ -61,8 +64,10 @@ final class HomeModel {
         memory: any BalanceCheckMemory,
         review: any ReviewMemory = KeptReviewMemory(),
         now: @escaping @Sendable () -> Date = { Date() },
-        probe: OffMainProbe? = nil
+        probe: OffMainProbe? = nil,
+        reminders: (any RegularReminderCenter)? = nil
     ) {
+        self.reminders = reminders
         self.copy = copy
         self.memory = memory
         reviewMemory = review
@@ -160,10 +165,20 @@ final class HomeModel {
             builds += 1
             counted = source
             show(.ready(summary))
+            await remind(summary.regular, now: now)
         } catch {
             // Before the first unlock the copy cannot be opened: what is on screen stays
             Self.logger.error("Home not read: \(String(describing: error), privacy: .public)")
         }
+    }
+
+    /// The reminders planned again only when the plan changed.
+    private func remind(_ payments: [RegularPayment], now: Date) async {
+        guard let reminders else { return }
+        let plan = RegularReminder.plan(payments, now: now)
+        guard plan != reminded else { return }
+        reminded = plan
+        await reminders.replace(with: plan)
     }
 
     /// The state with the rows «Ок» is taking away left out; set only when it changed.
