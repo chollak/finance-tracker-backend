@@ -69,14 +69,16 @@ export function valueAfter(doc: ReceiptDocument, labels: readonly RegExp[]): str
 export function wrappedValueAfter(doc: ReceiptDocument, labels: readonly RegExp[], piece: RegExp, maxLength: number): string | null {
   const found = labelledValue(doc, labels);
   if (found === null) return null;
-  let value = found.raw.replace(/\s+/g, '');
-  if (!piece.test(value)) return valueAfter(doc, labels);
+  const own = found.raw.replace(/\s+/g, '');
+  if (!piece.test(own)) return valueAfter(doc, labels);
+  let value = own;
   for (let index = found.line + 1; index < doc.lines.length; index += 1) {
     const next = doc.lines[index];
     if (!piece.test(next) || value.length + next.length > maxLength) break;
     value += next;
   }
-  return value;
+  // A wrap fills the value to its whole length (#647): a short number keeps the row of digits under it out
+  return value.length === maxLength ? value : own;
 }
 
 /** A holder's name as banks write it beside a card: a surname and initials («Иван И.», «Петрова А.Б.»). */
@@ -87,14 +89,25 @@ const HOLDER_NAME = /^\p{L}[\p{L}'’-]*(?: \p{L}[\p{L}'’-]*)* \p{L}\.(?: ?\p{
  * label's row and the card on the next, or the name a row above the label and the card a row below, the label
  * between them. Null when no card is found there.
  */
+/**
+ * A line that starts with another field's label (#647): «Карта получателя» under an empty «Карта отправителя». A card
+ * is never read through it — it is that field's.
+ */
+const FIELD_LABEL = /^(?:карта|отправитель|получатель|сумма|комиссия|итого|дата|время|статус|номер|sender|receiver)(?![\p{L}])/u;
+
+const isFieldLabel = (doc: ReceiptDocument, line: number) => FIELD_LABEL.test(doc.normalized[line] ?? '');
+
 export function cardAfter(doc: ReceiptDocument, labels: readonly RegExp[]): { last4: string; name: string } | null {
   const found = labelledValue(doc, labels);
   if (found === null) return null;
+  // The label alone on its line, and the next line another field's: this one is empty
+  if (found.line !== found.labelLine && isFieldLabel(doc, found.line)) return null;
   const value = found.raw.replace(/\t/g, ' ');
   const card = cardOfText(value);
   if (card === null) {
     const next = doc.lines[found.line + 1];
-    return next === undefined ? null : cardOfText(`${value} ${next.replace(/\t/g, ' ')}`);
+    if (next === undefined || isFieldLabel(doc, found.line + 1)) return null;
+    return cardOfText(`${value} ${next.replace(/\t/g, ' ')}`);
   }
   if (card.name !== '') return card;
   const above = doc.lines[found.labelLine - 1];
@@ -130,8 +143,12 @@ function groupsAgree(number: string): boolean {
  * integer of minor units (a run of digits OCR read off a code).
  */
 export function amountOfText(value: string): number | null {
-  const number = AMOUNT.exec(value.replace(DATE_BEFORE_AMOUNT, ' '));
+  const text = value.replace(DATE_BEFORE_AMOUNT, ' ');
+  const number = AMOUNT.exec(text);
   if (!number || !groupsAgree(number[0])) return null;
+  // A time or an ISO date before the amount («18:40\t8 000», «2026-12-05\t8 000», #647): its first number is not the
+  // amount — refused, not read as 18 or 2026
+  if (/^[:-]\d/.test(text.slice(number.index + number[0].length))) return null;
   const parsed = parseAmount(number[0]);
   if (parsed === null) return null;
   const minor = toMinorUnits(parsed.value);

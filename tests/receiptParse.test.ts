@@ -1,7 +1,7 @@
 import { parseReceiptText } from '../src/modules/statementImport/domain/receipts/parseReceipt';
 import { receiptDocumentOf } from '../src/modules/statementImport/domain/receipts/receiptDocument';
 import { uzumReceipt } from '../src/modules/statementImport/domain/receipts/uzumReceipt';
-import { amountOfText, cardOfText } from '../src/modules/statementImport/domain/receipts/receiptDocument';
+import { amountOfText, cardAfter, cardOfText } from '../src/modules/statementImport/domain/receipts/receiptDocument';
 import { parseReviewRequest } from '../src/modules/statementImport/domain/reviewRequest';
 import { isStatementExternalId, statementClientId } from '../src/modules/statementImport/domain/statementCommit';
 import { isClientId } from '../src/modules/transaction/domain/clientId';
@@ -348,4 +348,53 @@ describe('bank receipts as operations (#629)', () => {
       })]);
     });
   });
+
+  describe('review of PR #642, what was left (#647)', () => {
+    it.each(['18:40\t8 000', '18:40 8 000 сум', '2026-12-05\t8 000', '2026-12-05 18:40\t8 000 сум'])(
+      'refuses an amount after a time or an ISO date rather than read a wrong one: %s',
+      text => {
+        expect(amountOfText(text)).toBeNull();
+      }
+    );
+
+    it('a receipt with the time before the amount on its row is incomplete, not 18 сум', () => {
+      const text = RECEIPTS.alifTransferPhoto.replace('Сумма\t8 000 сум', 'Сумма\t18:40\t8 000 сум');
+      expect(parseReceiptText(text)).toEqual({ reason: 'incomplete' });
+    });
+
+    it('takes the line above the label as the holder only when it looks like a name (HOLDER_NAME)', () => {
+      const cardWithAbove = (above: string) => cardAfter(receiptDocumentOf([above, 'Отправитель', 'UZCARD**1111'].join('\n')), [/отправитель/]);
+      expect(cardWithAbove('Иван И.')).toEqual({ last4: '1111', name: 'Иван И.' });
+      expect(cardWithAbove('Петрова А.Б.')).toEqual({ last4: '1111', name: 'Петрова А.Б.' });
+      for (const notAName of ['ИСПОЛНЕНО', '05.12.2026 18:40', 'Сумма 8 000 сум', 'Номер транзакции']) {
+        expect(cardWithAbove(notAName)).toEqual({ last4: '1111', name: '' });
+      }
+    });
+
+    it('reads no card through the row of another label', () => {
+      const doc = receiptDocumentOf(['Карта отправителя', 'Карта получателя', '**2222 • Пётр П.'].join('\n'));
+      expect(cardAfter(doc, [/карта отправителя/])).toBeNull();
+      expect(cardAfter(doc, [/карта получателя/])).toEqual({ last4: '2222', name: 'Пётр П.' });
+      // The name on the label's row and the card on the next — as Alif's picture — still read
+      const split = receiptDocumentOf(['Отправитель\tИван И.', 'UZCARD**1111'].join('\n'));
+      expect(cardAfter(split, [/отправитель/])).toEqual({ last4: '1111', name: 'Иван И.' });
+      const throughLabel = receiptDocumentOf(['Отправитель\tИван И.', 'Сумма 8 000 сум', 'UZCARD**1111'].join('\n'));
+      expect(cardAfter(throughLabel, [/отправитель/])).toBeNull();
+    });
+
+    it('a short Payme number does not take the row of digits under it', () => {
+      const short = RECEIPTS.paymeTransferPhoto.replace('3fa9c0d2e1b4a7c5d6e7\nf809', 'a1b2c3\n2026');
+      expect(parsed(short).operations[0].externalId).toBe('receipt:payme:a1b2c3');
+    });
+
+    it("keeps out of the merchant only the bank's own line: a supplier named Uzum keeps its name", () => {
+      const market = RECEIPTS.uzumPayment.replace('OOO "DEMO SERVICE"', 'OOO "UZUM MARKET"');
+      expect(parsed(market).operations[0].merchant).toBe('OOO "UZUM MARKET"');
+      const bankLine = RECEIPTS.uzumPayment.replace('Uzum Bank', 'АО "Uzum Bank"');
+      expect(parsed(bankLine).operations[0].merchant).toBe('OOO "DEMO SERVICE"');
+      const onlyBank = RECEIPTS.uzumPayment.replace('Uzum Bank', 'АО "Uzum Bank"').replace('OOO "DEMO SERVICE"\n', '');
+      expect(parsed(onlyBank).operations[0].merchant).toBe('DEMO SERVICE TASHKENT');
+    });
+  });
+
 });
