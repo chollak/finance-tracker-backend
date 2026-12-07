@@ -38,6 +38,7 @@ Apple Pay через автоматизацию «Транзакция» и ка
 | [`docs/apple-pay.md`](docs/apple-pay.md) | Оплаты Apple Pay: автоматизация «Транзакция», карты → счета |
 | [`docs/command-log.md`](docs/command-log.md) | Журнал команд (#241) |
 | [`docs/testing.md`](docs/testing.md) | Тесты: `ios/scripts/test.sh`, симулятор, что проверять |
+| [`docs/widgets.md`](docs/widgets.md) | Виджет «Записать трату» и кнопка Пункта управления (роадмап №1) |
 | [`docs/install.md`](docs/install.md) | Установка на iPhone с бесплатным Apple ID: один раз и раз в 7 дней |
 | [`docs/airplane-check.md`](docs/airplane-check.md) | Проверка в авиарежиме |
 

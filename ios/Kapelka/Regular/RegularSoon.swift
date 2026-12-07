@@ -54,6 +54,21 @@ struct RegularReminder: Equatable, Sendable {
     let body: String
     /// The day of the reminder, `YYYY-MM-DD`, Tashkent's.
     let day: String
+    var title = "Регулярный платёж"
+
+    /// «Итоги месяца» (roadmap №5): on the 1st of the next month at 10:00 — the month just ending, summed up on Home.
+    static func recap(now: Date) -> RegularReminder? {
+        let calendar = HomeSummary.tashkent
+        let parts = calendar.dateComponents([.year, .month], from: now)
+        guard let year = parts.year, let month = parts.month else { return nil }
+        let next = month == 12 ? (year + 1, 1) : (year, month + 1)
+        return RegularReminder(
+            id: prefix + "recap",
+            body: "\(HomeWords.monthNominative[month - 1].capitalized) закончился — итоги месяца на главной Kapelka",
+            day: String(format: "%04d-%02d-01", next.0, next.1),
+            title: "Итоги месяца"
+        )
+    }
 
     /// One for each payment whose reminder is still ahead of `now`.
     static func plan(_ payments: [RegularPayment], now: Date) -> [RegularReminder] {
@@ -91,7 +106,7 @@ struct SystemRegularReminders: RegularReminderCenter {
             var when = DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: RegularReminder.hour)
             when.timeZone = MonthRange.serverZone
             let content = UNMutableNotificationContent()
-            content.title = "Регулярный платёж"
+            content.title = reminder.title
             content.body = reminder.body
             content.threadIdentifier = SystemNoticeCenter.thread
             let trigger = UNCalendarNotificationTrigger(dateMatching: when, repeats: false)

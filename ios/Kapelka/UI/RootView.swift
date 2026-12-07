@@ -68,6 +68,19 @@ struct RootView: View {
         .modifier(LastPhraseAnnouncements(model: model))
         // «Поделиться» → «Kapelka» in a bank's app: the file is a copy in the app's Inbox (#629)
         .onOpenURL { url in
+            // The widget and the Control Center button (roadmap №1): «kapelka://record» listens as the Action Button
+            // does, «kapelka://write» opens the sheet with the keyboard
+            if url.scheme == "kapelka" {
+                switch url.host() {
+                case "record":
+                    Task { await RecordExpenseIntent.ask(journal: model.services.journal, request: .shared) }
+                case "write":
+                    navigation.openCapture(.keyboard)
+                default:
+                    break
+                }
+                return
+            }
             guard url.isFileURL else { return }
             sharedFiles.append(url)
             openSharedFiles()

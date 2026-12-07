@@ -287,6 +287,17 @@ final class AppModel {
         }
     }
 
+    /// «План месяца» (roadmap №7): set on the server, then the copy brings it with the settings. `nil` — it went.
+    func setMonthPlan(_ minor: Int?) async -> RecordsFailure? {
+        do {
+            try await services.accounts.setMonthPlan(minor)
+            _ = await services.copy.sync.sync()
+            return nil
+        } catch {
+            return error
+        }
+    }
+
     /// The copy's categories, hidden ones too; empty before it loads.
     func copyCategories() async -> [CopyCategory] {
         (try? await services.copy.store.categories()) ?? []
