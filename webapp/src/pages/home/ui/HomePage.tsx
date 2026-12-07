@@ -8,6 +8,7 @@ import { HomeSkeleton } from '@/widgets/home-skeleton';
 import { OfflineBar, PageShell, UndoToast } from '@/shared/ui/pastel';
 import { useIsOffline } from '@/shared/lib/offline';
 import { Composer } from '@/features/quick-capture';
+import { AskRow } from '@/features/ask-kapelka';
 import { RecordSheet, useRecordLink } from '@/features/record-sheet';
 import { useHomeLoading } from '../model/homeLoading';
 
@@ -27,6 +28,8 @@ import { useHomeLoading } from '../model/homeLoading';
  *
  * Under the tiles «Проверить · N» while records wait for a look (#765), then one card about the spending audit (FT-132, InviteCard.md): the invitation with «Позже» while the audit
  * of the month before waits, «Цели после ревизии» after it.
+ *
+ * «Спросить Kapelka» (#788) under them: a question about one's own money, the AI's answer in a bottom sheet.
  *
  * A recent record opens its sheet (FT-115), and so does a link to a record (`ROUTES.RECORD`: the bot's
  * «Изменить»), which the sheet shows once Home is there.
@@ -61,6 +64,8 @@ export function HomePage() {
         {/* «Проверить · N» (#765): records the parse was unsure of, as on Home of the iOS app */}
         <ReviewRow />
         <AuditCard />
+        {/* «Спросить Kapelka» (#788): a question about one's money, the AI's answer in a sheet */}
+        <AskRow />
         <RecentTransactions />
       </div>
 
