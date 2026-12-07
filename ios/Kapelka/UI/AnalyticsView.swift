@@ -104,6 +104,8 @@ struct AnalyticsScreen: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
             }
+            // The last lines clear «Записать…» and the tabs over the bottom (UX audit 2026-12-06)
+            .contentMargins(.bottom, 72, for: .scrollContent)
             .background(PastelColor.background.color.ignoresSafeArea())
             .refreshable { await actions.refresh() }
             .navigationTitle("Аналитика")

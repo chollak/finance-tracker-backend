@@ -49,6 +49,8 @@ struct RegularPaymentsView: View {
             }
         }
         .scrollContentBackground(.hidden)
+        // The footer clears «Записать…» over the bottom (UX audit 2026-12-06)
+        .contentMargins(.bottom, 72, for: .scrollContent)
         .background(PastelColor.background.color.ignoresSafeArea())
         .overlay {
             if payments == nil {
