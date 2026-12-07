@@ -12,7 +12,11 @@ struct AskService: Sendable {
 
     static func live(_ client: RecordsClient) -> AskService {
         AskService(ask: { question in
-            do { return .success(try await client.ask(question)) } catch { return .failure(error) }
+            do throws(RecordsFailure) {
+                return .success(try await client.ask(question))
+            } catch {
+                return .failure(error)
+            }
         })
     }
 }
