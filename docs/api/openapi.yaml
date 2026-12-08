@@ -32,6 +32,8 @@ tags:
   - name: savings-goals
   - name: merchant-rules
   - name: audit
+  - name: auth
+  - name: client-errors
 
 paths:
   /api/quick-capture:
@@ -729,6 +731,116 @@ paths:
                   - required: [data]
                     properties:
                       data: { $ref: '#/components/schemas/AuditGoal' }
+        default: { $ref: '#/components/responses/Error' }
+
+  /api/auth/web-login:
+    post:
+      tags: [auth]
+      summary: «Войти через Telegram» — одноразовая ссылка на бота (FT-128); секрет браузера — в httpOnly cookie
+      responses:
+        '201':
+          description: Вход ждёт подтверждения в боте
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - required: [data]
+                    properties:
+                      data: { $ref: '#/components/schemas/PendingLogin' }
+        default: { $ref: '#/components/responses/Error' }
+    get:
+      tags: [auth]
+      summary: Как идёт вход этого браузера — страница спрашивает, пока ждёт
+      responses:
+        '200':
+          description: Состояние входа
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - required: [data]
+                    properties:
+                      data: { $ref: '#/components/schemas/WebLoginStatus' }
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [auth]
+      summary: «Отменить вход» — ссылка перестаёт работать
+      responses:
+        '200':
+          description: Вход отменён
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - required: [data]
+                    properties:
+                      data: { type: object, additionalProperties: false, required: [status], properties: { status: { const: none } } }
+        default: { $ref: '#/components/responses/Error' }
+  /api/auth/session:
+    post:
+      tags: [auth]
+      summary: Подтверждённый вход становится сессией этого браузера (cookie)
+      responses:
+        '201':
+          description: Сессия открыта
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - required: [data]
+                    properties:
+                      data: { $ref: '#/components/schemas/SignedIn' }
+        default: { $ref: '#/components/responses/Error' }
+    get:
+      tags: [auth]
+      summary: Кто вошёл в этом браузере; 401 — никто
+      responses:
+        '200':
+          description: Пользователь сессии
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - required: [data]
+                    properties:
+                      data: { $ref: '#/components/schemas/SignedIn' }
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [auth]
+      summary: «Выйти» — только в этом браузере
+      responses:
+        '200':
+          description: Сессия закрыта
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - required: [data]
+                    properties:
+                      data: { type: object, additionalProperties: false, required: [signedOut], properties: { signedOut: { const: true } } }
+        default: { $ref: '#/components/responses/Error' }
+
+  /api/client-errors:
+    post:
+      tags: [client-errors]
+      summary: Сбой клиента (Mini App, iOS) — в журнал ошибок; без текста пользователя
+      responses:
+        '202':
+          description: Принято
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [success]
+                properties:
+                  success: { const: true }
         default: { $ref: '#/components/responses/Error' }
 
   /api/categories:
@@ -1710,6 +1822,35 @@ components:
         auditInviteSnoozedUntil: { type: [string, 'null'] }
         displayCurrency: { $ref: '#/components/schemas/Currency' }
         monthPlanMinor: { type: [integer, 'null'] }
+    PendingLogin:
+      type: object
+      additionalProperties: false
+      required: [status, link, expiresAt]
+      properties:
+        status: { const: pending }
+        link: { type: string, description: 'https://t.me/<бот>?start=login_<токен>' }
+        expiresAt: { type: string, description: ISO 8601 — через 5 минут после ссылки }
+    WebLoginStatus:
+      oneOf:
+        - $ref: '#/components/schemas/PendingLogin'
+        - type: object
+          additionalProperties: false
+          required: [status]
+          properties:
+            status: { type: string, enum: [none, confirmed, rejected, expired] }
+    SignedIn:
+      type: object
+      additionalProperties: false
+      required: [user]
+      properties:
+        user:
+          type: object
+          additionalProperties: false
+          required: [telegramId, firstName, username]
+          properties:
+            telegramId: { type: string }
+            firstName: { type: [string, 'null'] }
+            username: { type: [string, 'null'] }
     AuditCandidateKind:
       type: string
       description: «Подписка», «Платный тариф», «Часто и понемногу», «Стало чаще», «Крупная покупка»

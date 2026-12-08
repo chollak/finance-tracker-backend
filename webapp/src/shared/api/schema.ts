@@ -460,6 +460,182 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Кто вошёл в этом браузере; 401 — никто */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Пользователь сессии */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Envelope"] & {
+                            data: components["schemas"]["SignedIn"];
+                        };
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        /** Подтверждённый вход становится сессией этого браузера (cookie) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Сессия открыта */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Envelope"] & {
+                            data: components["schemas"]["SignedIn"];
+                        };
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        /** «Выйти» — только в этом браузере */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Сессия закрыта */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Envelope"] & {
+                            data: {
+                                /** @constant */
+                                signedOut: true;
+                            };
+                        };
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/web-login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Как идёт вход этого браузера — страница спрашивает, пока ждёт */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Состояние входа */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Envelope"] & {
+                            data: components["schemas"]["WebLoginStatus"];
+                        };
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        /** «Войти через Telegram» — одноразовая ссылка на бота (FT-128); секрет браузера — в httpOnly cookie */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Вход ждёт подтверждения в боте */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Envelope"] & {
+                            data: components["schemas"]["PendingLogin"];
+                        };
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        /** «Отменить вход» — ссылка перестаёт работать */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Вход отменён */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Envelope"] & {
+                            data: {
+                                /** @constant */
+                                status: "none";
+                            };
+                        };
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/categories": {
         parameters: {
             query?: never;
@@ -566,6 +742,46 @@ export interface paths {
                 default: components["responses"]["Error"];
             };
         };
+        trace?: never;
+    };
+    "/api/client-errors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Сбой клиента (Mini App, iOS) — в журнал ошибок; без текста пользователя */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Принято */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @constant */
+                            success: true;
+                        };
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/export": {
@@ -2227,6 +2443,14 @@ export interface components {
             semanticType?: components["schemas"]["SemanticType"];
             type: components["schemas"]["RecordType"];
         };
+        PendingLogin: {
+            /** @description ISO 8601 — через 5 минут после ссылки */
+            expiresAt: string;
+            /** @description https://t.me/<бот>?start=login_<токен> */
+            link: string;
+            /** @constant */
+            status: "pending";
+        };
         PeriodTotals: {
             excludedMovementsMinor: number;
             expenseMinor: number;
@@ -2319,6 +2543,13 @@ export interface components {
         SentRecordsFile: {
             count: number;
             fileName: string;
+        };
+        SignedIn: {
+            user: {
+                firstName: string | null;
+                telegramId: string;
+                username: string | null;
+            };
         };
         /** @description Регулярный платёж, ожидаемый скоро (правило iOS RegularPayments.find, */
         SoonPayment: {
@@ -2536,6 +2767,10 @@ export interface components {
             /** @enum {string} */
             theme: "telegram" | "light" | "dark";
             userId: string;
+        };
+        WebLoginStatus: components["schemas"]["PendingLogin"] | {
+            /** @enum {string} */
+            status: "none" | "confirmed" | "rejected" | "expired";
         };
     };
     responses: {

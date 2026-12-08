@@ -1,17 +1,12 @@
+import type { ApiSchema } from '@/shared/api';
 /**
  * The web login (FT-128, decision Д4; boards «Вход по прямой ссылке», «Вход · ждём подтверждения», «Вход не
  * подтвердили»): what the page shows for each answer the server gives about its login.
  */
 
-export interface PendingLogin {
-  status: 'pending';
-  /** `https://t.me/<bot>?start=login_<token>` */
-  link: string;
-  /** ISO moment: 5 minutes after the link was made. */
-  expiresAt: string;
-}
+export type PendingLogin = ApiSchema<'PendingLogin'>;
 
-export type WebLoginStatus = PendingLogin | { status: 'none' | 'confirmed' | 'rejected' | 'expired' };
+export type WebLoginStatus = ApiSchema<'WebLoginStatus'>;
 
 export type LoginView =
   /** Asking the server whether a login is already under way (a reload while waiting). */
