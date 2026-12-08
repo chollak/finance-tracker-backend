@@ -1543,6 +1543,7 @@ components:
         transfers:
           type: array
           items: { $ref: '#/components/schemas/CapturedTransfer' }
+        assistant: { $ref: '#/components/schemas/CaptureAssistantReply' }
 
     # ---------- Счета ----------
     StoredAccountFields:
@@ -2440,31 +2441,46 @@ components:
       properties:
         answer: { type: string }
         asOf: { type: string, description: День, по который посчитаны факты }
-        done:
-          type: object
-          additionalProperties: false
-          required: [undo]
-          description: Записи изменены — клиент перечитывает их; `undo` возвращает как было («Отменить»)
-          properties:
-            undo: { $ref: '#/components/schemas/AssistantAction' }
-        confirm:
-          type: object
-          additionalProperties: false
-          required: [label, action]
-          description: Ничего не изменено, пока человек не подтвердит
-          properties:
-            label: { type: string, description: Надпись кнопки — «Удалить», «Поправить» }
-            action: { $ref: '#/components/schemas/AssistantAction' }
+        done: { $ref: '#/components/schemas/AssistantDone' }
+        confirm: { $ref: '#/components/schemas/AssistantConfirm' }
         choices:
           type: array
           description: Подходят несколько записей — человек выбирает одну, выбор и есть действие
-          items:
-            type: object
-            additionalProperties: false
-            required: [label, action]
-            properties:
-              label: { type: string, description: «Такси · 24 000 сум · вчера» }
-              action: { $ref: '#/components/schemas/AssistantAction' }
+          items: { $ref: '#/components/schemas/AssistantChoice' }
+    CaptureAssistantReply:
+      description: Фраза ввода оказалась командой над записями (#896) — ничего не записано, ответил ассистент
+      type: object
+      additionalProperties: false
+      required: [answer]
+      properties:
+        answer: { type: string }
+        done: { $ref: '#/components/schemas/AssistantDone' }
+        confirm: { $ref: '#/components/schemas/AssistantConfirm' }
+        choices:
+          type: array
+          items: { $ref: '#/components/schemas/AssistantChoice' }
+    AssistantDone:
+      type: object
+      additionalProperties: false
+      required: [undo]
+      description: Записи изменены — клиент перечитывает их; `undo` возвращает как было («Отменить»)
+      properties:
+        undo: { $ref: '#/components/schemas/AssistantAction' }
+    AssistantConfirm:
+      type: object
+      additionalProperties: false
+      required: [label, action]
+      description: Ничего не изменено, пока человек не подтвердит
+      properties:
+        label: { type: string, description: Надпись кнопки — «Удалить», «Поправить» }
+        action: { $ref: '#/components/schemas/AssistantAction' }
+    AssistantChoice:
+      type: object
+      additionalProperties: false
+      required: [label, action]
+      properties:
+        label: { type: string, description: «Такси · 24 000 сум · вчера» }
+        action: { $ref: '#/components/schemas/AssistantAction' }
     AssistantAction:
       description: Действие ассистента (#896). Клиент не разбирает его, а отправляет как есть в `POST /api/ask/apply`.
       type: object

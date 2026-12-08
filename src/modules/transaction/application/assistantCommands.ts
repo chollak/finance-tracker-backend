@@ -6,31 +6,12 @@ import { isValidDateOnly } from '../../../shared/domain/dates/dateOnly';
 import { isMinorInteger } from '../../../shared/domain/money/money';
 import { getLogger, LogCategory } from '../../../shared/application/logging';
 import {
-  AssistantTurn, BULK_LIMIT, CHOICE_LIMIT, describeEdit, EditFields, editFieldsOf, findRecords, previousFields, recordLabel,
+  AssistantAction, AssistantOutcome, AssistantTurn, BULK_LIMIT, CHOICE_LIMIT, describeEdit, EditFields, editFieldsOf, findRecords, previousFields, recordLabel,
 } from '../domain/assistantCommand';
 import { UpdateTransactionUseCase } from './updateTransaction';
 import { DeleteTransactionUseCase, RestoreTransactionUseCase } from './deleteTransaction';
 
 const logger = getLogger(LogCategory.TRANSACTION);
-
-/**
- * A step the assistant offers or has made (#896). Clients send it back as they got it to `POST /api/ask/apply` — to
- * confirm, to choose or to undo; the server checks it again there: the records must be the person's own.
- */
-export type AssistantAction =
-  | { kind: 'update'; edits: Array<{ id: string; fields: EditFields }> }
-  | { kind: 'delete'; ids: string[] }
-  | { kind: 'restore'; ids: string[] };
-
-/** The part of an assistant's reply beyond its text. */
-export interface AssistantOutcome {
-  /** Records were changed: clients read them again. `undo` puts them back as they were. */
-  done?: { undo: AssistantAction };
-  /** Nothing changes until the person confirms: a delete, or an edit of several records. */
-  confirm?: { label: string; action: AssistantAction };
-  /** Several records fit: the person picks one, and the pick is the action. */
-  choices?: Array<{ label: string; action: AssistantAction }>;
-}
 
 export interface AssistantReply extends AssistantOutcome {
   text: string;

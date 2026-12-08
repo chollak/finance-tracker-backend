@@ -13,6 +13,7 @@ import { ExternalServiceError, StorageError } from '../../../../shared/domain/er
 import { AiDailyLimitError } from '../../../../shared/domain/ai/aiDailyLimit';
 import { notWrittenText } from '../utils/notWrittenText';
 import { sendTransferMessages } from './transferHandlers';
+import { sendAssistantReply } from './assistantHandlers';
 import { isChatClosed } from '../utils/chatClosed';
 import { COMMAND } from '../utils/command';
 import { SubscriptionModule } from '../../../../modules/subscription/subscriptionModule';
@@ -437,6 +438,12 @@ async function capturePhrase(ctx: BotContext, phrase: PhraseCapture): Promise<vo
       ...(phrase.clientId ? { clientId: phrase.clientId } : {}),
       ...(phrase.inputDay ? { inputDay: phrase.inputDay } : {}),
     });
+
+    // «удали вчерашнее такси» (#896): a command over past records, answered by the assistant with its buttons
+    if (result.assistant) {
+      await sendAssistantReply(ctx, userId, result.assistant);
+      return;
+    }
 
     const recordIds = result.transactions.map(tx => tx.id);
     if (phrase.confirmOnce && result.repeated && recordIds.length > 0 && await alreadyShown(ctx, recordIds)) {

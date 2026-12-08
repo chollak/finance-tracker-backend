@@ -45,6 +45,43 @@ export interface AssistantRequest {
   userId?: string;
 }
 
+/**
+ * A step the assistant offers or has made (#896). Clients send it back as they got it to `POST /api/ask/apply` — to
+ * confirm, to choose or to undo; the server checks it again there: the records must be the person's own.
+ */
+export type AssistantAction =
+  | { kind: 'update'; edits: Array<{ id: string; fields: EditFields }> }
+  | { kind: 'delete'; ids: string[] }
+  | { kind: 'restore'; ids: string[] };
+
+/** The part of an assistant's reply beyond its text. */
+export interface AssistantOutcome {
+  /** Records were changed: clients read them again. `undo` puts them back as they were. */
+  done?: { undo: AssistantAction };
+  /** Nothing changes until the person confirms: a delete, or an edit of several records. */
+  confirm?: { label: string; action: AssistantAction };
+  /** Several records fit: the person picks one, and the pick is the action. */
+  choices?: Array<{ label: string; action: AssistantAction }>;
+}
+
+/**
+ * The verbs of a command over past records, as a person tells the app to do it: «удали», «поправь», «исправь»… — the
+ * imperative only, so «поменял масло 300к» or «удалил приложение» stay records to write. Also «не 18, а 22» and «на
+ * самом деле».
+ */
+const COMMAND_PATTERN = new RegExp(
+  '(?<![\\p{L}])(?:' + [
+    'удали(?:те)?', 'удалить', 'убери(?:те)?', 'сотри(?:те)?', 'поправь(?:те)?', 'исправь(?:те)?', 'измени(?:те)?',
+    'поменяй(?:те)?', 'замени(?:те)?', 'перенеси(?:те)?',
+  ].join('|') + ')(?![\\p{L}])|(?<![\\p{L}])не\\s+\\d[\\d\\s.,]*\\p{L}*\\s*,?\\s*а\\s+\\d|на\\s+самом\\s+деле',
+  'iu'
+);
+
+/** True when the phrase reads as a command over past records, not a record to write (#896). */
+export function looksLikeRecordCommand(text: string): boolean {
+  return COMMAND_PATTERN.test(text.replace(/ё/gi, 'е'));
+}
+
 /** Without a day in the phrase, the records of the last this many days are searched. */
 export const DEFAULT_SEARCH_DAYS = 31;
 /** At most this many records are offered to choose from, newest first. */

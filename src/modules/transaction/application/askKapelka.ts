@@ -5,8 +5,8 @@ import { todayDateOnly } from '../../../shared/domain/dates/dateOnly';
 import { TransactionRepository } from '../domain/transactionRepository';
 import { ASK_MONTHS, buildAskFacts, cleanQuestion, monthStart, QUESTION_LIMIT } from '../domain/askFacts';
 import { PeriodTotalsService } from './periodTotalsService';
-import { AssistantRequest, AssistantTurn } from '../domain/assistantCommand';
-import { AssistantAction, AssistantCommands, AssistantOutcome } from './assistantCommands';
+import { AssistantAction, AssistantOutcome, AssistantRequest, AssistantTurn, looksLikeRecordCommand } from '../domain/assistantCommand';
+import { AssistantCommands } from './assistantCommands';
 
 const logger = getLogger(LogCategory.TRANSACTION);
 
@@ -67,6 +67,36 @@ export class AskKapelkaUseCase {
       if (error instanceof AppError) return ResultHelper.failure(error);
       logger.error('Failed to answer a question', error as Error);
       return ResultHelper.failure(new StorageError('Failed to answer a question'));
+    }
+  }
+
+  /**
+   * A phrase sent to be written that reads as a command over past records (#896): «удали вчерашнее такси» in the
+   * input on Home or in the bot. The reply when the AI takes it as a command; null when it does not — the phrase is
+   * then a record to write — or when it does not read as a command, or there are no records to command.
+   */
+  async command(input: { userId: string; text: string }): Promise<Result<AskAnswer | null>> {
+    const question = cleanQuestion(input.text);
+    if (!question || !looksLikeRecordCommand(question)) return ResultHelper.success(null);
+    const today = todayDateOnly(this.now());
+    try {
+      const records = await this.repository.getByUserIdAndDateRange(input.userId, monthStart(today, ASK_MONTHS - 1), today);
+      if (records.length === 0) return ResultHelper.success(null);
+      const usdRateMinor = await this.periodTotals.usdRateFor(input.userId, records);
+      const facts = buildAskFacts({ records, today, usdRateMinor });
+      const turn = await this.answerer.assist({ question, facts, today, userId: input.userId });
+      if (turn.kind === 'answer') {
+        logger.info('A phrase read as a command is a record to write', { questionLength: question.length });
+        return ResultHelper.success(null);
+      }
+      const reply = await this.commands.run(turn, records, input.userId, today);
+      if (!reply.success) return ResultHelper.failure(reply.error);
+      const { text, ...outcome } = reply.data;
+      return ResultHelper.success({ answer: text, asOf: today, ...outcome });
+    } catch (error) {
+      if (error instanceof AppError) return ResultHelper.failure(error);
+      logger.error('Failed to run a command phrase', error as Error);
+      return ResultHelper.failure(new StorageError('Failed to run a command phrase'));
     }
   }
 
