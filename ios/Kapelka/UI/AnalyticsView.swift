@@ -181,10 +181,14 @@ struct AnalyticsScreen: View {
             AnalyticsCategories(legend: legend, rows: rows, footnote: footnote)
                 // A new period folds the rows back to the first three
                 .id(page.period)
-            AnalyticsCard {
-                AnalyticsBarChart(data: chart)
-                    // A new period is a new chart: the finger's bar of the old one goes
-                    .id(page.period)
+            TabSection {
+                SectionHeader(chart.title)
+            } content: {
+                AnalyticsCard {
+                    AnalyticsBarChart(data: chart)
+                        // A new period is a new chart: the finger's bar of the old one goes
+                        .id(page.period)
+                }
             }
         }
     }

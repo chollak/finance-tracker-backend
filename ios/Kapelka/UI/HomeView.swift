@@ -104,13 +104,13 @@ struct HomeScreen: View {
                         { account in checking = checks.correction(for: account.target) }
                     }, checks: balanceChecks, openPlan: setPlan == nil ? nil : { showsPlan = true })
                     HomeTiles(income: summary.income, expense: summary.expense, note: summary.monthNote, open: openAnalytics)
-                    if HomeAttentionCard.shows(review: summary.review, queued: summary.queued, soon: summary.soon) {
-                        HomeAttentionCard(
-                            review: summary.review, queued: summary.queued, soon: summary.soon,
-                            openReview: { showsReview = true }, openQueue: openCapture
-                        )
-                        .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
-                    }
+                }
+                if HomeAttentionCard.shows(review: summary.review, queued: summary.queued, soon: summary.soon) {
+                    HomeAttentionCard(
+                        review: summary.review, queued: summary.queued, soon: summary.soon,
+                        openReview: { showsReview = true }, openQueue: openCapture
+                    )
+                    .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
                 }
                 HomeRecent(days: summary.days, openRecords: openRecords, records: records)
             }

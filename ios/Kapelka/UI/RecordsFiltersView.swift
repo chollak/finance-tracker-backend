@@ -39,8 +39,9 @@ struct RecordsFilterChips: View {
                     accountMenu
                 }
             }
-            .padding(.horizontal, 16)
         }
+        // The pills start where the days' cards start (#886): the list's own margin is enough
+        .scrollClipDisabled()
     }
 
     private var monthMenu: some View {
