@@ -338,6 +338,20 @@ export function registerMessageHandlers(
 }
 
 /**
+ * A voice heard as a command over past records (#896): the assistant answers it with its buttons, and nothing is
+ * written. False — a record to write — when it is not a command, or the assistant could not answer: the voice goes on
+ * as a phrase, whose own failure is then said.
+ */
+async function answerVoiceCommand(ctx: BotContext, heard: string, userId: string): Promise<boolean> {
+  const ask = ctx.modules.transactionModule.getAskKapelkaUseCase();
+  if (!ask) return false;
+  const reply = await ask.command({ userId, text: heard });
+  if (!reply.success || !reply.data) return false;
+  await sendAssistantReply(ctx, userId, reply.data);
+  return true;
+}
+
+/**
  * Create text message handler with userModule for userId resolution
  */
 // Text capture no longer counts usage itself (CreateTransactionUseCase does); the second parameter is
@@ -616,7 +630,8 @@ export function createVoiceMessageHandler(userModule?: UserModule, subscriptionM
       const today = messageDay(ctx);
       const result = await voiceModule.getProcessVoiceInputUseCase().execute(
         { filePath, userId, source: 'telegram', ...withMessageClientId(ctx), ...(today ? { today } : {}) },
-        { takeHeardText: async heard => (answered = await answerAmountQuestion(ctx, heard, userId)) }
+        // A spoken command over past records (#896) — «удали вчерашнее такси» — is the assistant's, as a typed one
+        { takeHeardText: async heard => (answered = await answerAmountQuestion(ctx, heard, userId) || await answerVoiceCommand(ctx, heard, userId)) }
       );
 
       if (answered) {
