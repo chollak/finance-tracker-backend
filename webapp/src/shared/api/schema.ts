@@ -289,7 +289,12 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** «Спросить Kapelka» — ответ ИИ по итогам последних шести месяцев */
+        /**
+         * «Спросить Kapelka» — ответ ИИ по итогам полугода или команда над записями (#896)
+         * @description Вопрос получает ответ по фактам. Команда («поправь на 35», «удали вчерашнее такси») находит записи
+         *     пользователя: одна найденная наверняка правится сразу (`done.undo`), удаление и правка нескольких ждут
+         *     `confirm`, несколько подходящих — `choices`. Действия отправляются как есть в `POST /api/ask/apply`.
+         */
         post: {
             parameters: {
                 query?: never;
@@ -306,6 +311,51 @@ export interface paths {
             };
             responses: {
                 /** @description Ответ */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Envelope"] & {
+                            data: components["schemas"]["AskAnswer"];
+                        };
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ask/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Подтвердить, выбрать или отменить действие ассистента (#896) — без ИИ */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        action: components["schemas"]["AssistantAction"];
+                    };
+                };
+            };
+            responses: {
+                /** @description Сделано */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -2229,6 +2279,40 @@ export interface components {
             answer: string;
             /** @description День */
             asOf: string;
+            /** @description Подходят несколько записей — человек выбирает одну, выбор и есть действие */
+            choices?: {
+                action: components["schemas"]["AssistantAction"];
+                /** @description «Такси · 24 000 сум · вчера» */
+                label: string;
+            }[];
+            /** @description Ничего не изменено, пока человек не подтвердит */
+            confirm?: {
+                action: components["schemas"]["AssistantAction"];
+                /** @description Надпись кнопки — «Удалить» */
+                label: string;
+            };
+            /** @description Записи изменены — клиент перечитывает их; `undo` возвращает как было («Отменить») */
+            done?: {
+                undo: components["schemas"]["AssistantAction"];
+            };
+        };
+        /** @description Действие ассистента (#896). Клиент не разбирает его, а отправляет как есть в `POST /api/ask/apply`. */
+        AssistantAction: {
+            edits?: {
+                fields: {
+                    amountMinor?: number;
+                    category?: string;
+                    categoryId?: string;
+                    date?: string;
+                    description?: string | null;
+                    /** @enum {string} */
+                    type?: "income" | "expense";
+                };
+                id: string;
+            }[];
+            ids?: string[];
+            /** @enum {string} */
+            kind: "update" | "delete" | "restore";
         };
         /** @description Трата ревизии — что нашли правила и что решено */
         AuditCandidate: {

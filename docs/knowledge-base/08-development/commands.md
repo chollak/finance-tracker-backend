@@ -11,6 +11,7 @@
 - `scripts/live-update.sh` - live instance on the PC only (`~/dev/projects/kapelka-live`, FT-156): refuses off `main` or on a dirty tree, then `git pull --ff-only`, `npm ci`, webapp and server builds, restart of `kapelka.service`, health check
 - `npm run report:quality -- --db=<copy of the DB>` - FT-217 capture quality report: read-only on a `.backup` copy (the live `data/database.sqlite` is refused), counts only; on the PC — `live-instance.md`, «Отчёт о качестве записи (FT-217)»
 - `npm run eval:capture -- [--repeat=3] [--temperature=0] [--schema]` - #307: sends the set of typical phrases (`tests/fixtures/capturePhrases.json`) to the real model with the key from the env and prints how many came out as expected and in which fields the rest differ; costs cents, not a part of `verify` (the same set runs there offline, `tests/capturePhraseSet.test.ts`) — [`capture-phrase-set.md`](../../../docs/knowledge-base/08-development/capture-phrase-set.md)
+- `npm run eval:assistant -- [--only=подстрока]` - #896: the assistant phrase set (`scripts/assistant-eval/phrases.json`: commands that change or delete records, and questions) against the real model; prints how many read as expected and which fields differ; costs cents, not a part of `verify` (the set and scoring run offline in `tests/assistantEval.test.ts`)
 
 **Development (Choose one):**
 - `npm run dev:full` - Full-stack development with hot reload
