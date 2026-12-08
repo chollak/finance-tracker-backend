@@ -29,6 +29,12 @@ export function backupDatabaseFile(databaseFile: string, backupDir: string, now:
   return target;
 }
 
+/** Writes what `-wal` holds into the database file and empties it; a database not in WAL is left as it is. */
+async function checkpoint(dataSource: DataSource): Promise<void> {
+  const [mode] = await dataSource.query('PRAGMA journal_mode');
+  if (String(mode?.journal_mode).toLowerCase() === 'wal') await dataSource.query('PRAGMA wal_checkpoint(TRUNCATE)');
+}
+
 /** True when the database holds any table besides TypeORM's own bookkeeping — i.e. something to lose. */
 async function hasDataTables(dataSource: DataSource): Promise<boolean> {
   const rows = await dataSource.query(
@@ -53,6 +59,8 @@ export async function runMigrationsWithBackup(
 
   let backupPath: string | undefined;
   if (fs.existsSync(databaseFile) && (await hasDataTables(dataSource))) {
+    // Under WAL (#827) the newest commits may still sit in `-wal`: written into the file first, the copy has them all
+    await checkpoint(dataSource);
     backupPath = backupDatabaseFile(databaseFile, backupDir);
   }
 

@@ -69,6 +69,24 @@ function appTypeOrmLogger(withWarnings: boolean): TypeOrmLogger {
 export const DATABASE_BUSY_TIMEOUT_MS = 3000;
 
 /**
+ * The journal of the database file (#827): WAL. A reader — `GET /api/sync`'s connection, a backup, a report — no longer
+ * waits for a write, nor a write for a reader; only writers wait for each other (`busy_timeout`). The mode is kept in
+ * the file: once one connection sets it, every later one — `sqlite3` in the scripts too — opens the file in it. Next to
+ * the file live `-wal` and `-shm` while it is open: a copy is taken by `.backup` (backup-db.sh, kapelka-ops.sh) or after
+ * a checkpoint (migrationRunner.ts), never by copying the file alone.
+ */
+export const DATABASE_JOURNAL = { enableWAL: true } as const;
+
+/**
+ * What every write of the app's connection skips under WAL (#827): `synchronous = NORMAL` syncs the disk at each
+ * checkpoint, not at each commit. The database never breaks; a power cut can lose the last commits before it — the
+ * same moments a phone would send again. Kept per connection, so set after it opens.
+ */
+export async function tuneAppConnection(dataSource: DataSource): Promise<void> {
+  await dataSource.query('PRAGMA synchronous = NORMAL');
+}
+
+/**
  * One database path: TypeORM over SQLite, schema changed only by migrations (decision Д6, FT-090).
  * `synchronize` is off — it cannot convert types or move data and could drop a column silently.
  */
@@ -77,6 +95,7 @@ export function createAppDataSource(databaseFile: string = DATABASE_FILE): DataS
     type: 'sqlite',
     database: databaseFile,
     busyTimeout: DATABASE_BUSY_TIMEOUT_MS,
+    ...DATABASE_JOURNAL,
     entities: DATABASE_ENTITIES,
     migrations: MIGRATIONS,
     migrationsTableName: 'migrations',
@@ -105,6 +124,7 @@ export async function initializeDatabase(
     if (!dataSource.isInitialized) {
       await dataSource.initialize();
     }
+    await tuneAppConnection(dataSource);
 
     const { applied, backupPath } = await runMigrationsWithBackup(dataSource, databaseFile, backupDir);
     if (applied.length > 0) {
@@ -163,6 +183,7 @@ export function createWriteDataSource(databaseFile: string = DATABASE_FILE): Dat
     type: 'sqlite',
     database: databaseFile,
     busyTimeout: DATABASE_BUSY_TIMEOUT_MS,
+    ...DATABASE_JOURNAL,
     entities: DATABASE_ENTITIES,
     synchronize: false,
     logger: appTypeOrmLogger(AppConfig.NODE_ENV === 'development'),
@@ -189,6 +210,8 @@ export async function closeDatabase(): Promise<void> {
     await SyncReadDataSource.destroy();
   }
   if (AppDataSource.isInitialized) {
+    // What the query planner learned of the tables this run, for the next one (#827); a failure must not stop the close
+    await AppDataSource.query('PRAGMA optimize').catch(() => undefined);
     await AppDataSource.destroy();
     logger.info('SQLite database connection closed');
   }

@@ -138,6 +138,12 @@ migration_count() {
   sqlite3 -init /dev/null "file:$DATABASE?mode=ro" 'SELECT count(*) FROM migrations;' 2>/dev/null </dev/null || echo 0
 }
 
+# The journal of the database file (wal since #827); ? when it cannot be read
+journal_mode() {
+  [ -f "$DATABASE" ] || { echo "?"; return; }
+  sqlite3 -init /dev/null "file:$DATABASE?mode=ro" 'PRAGMA journal_mode;' 2>/dev/null </dev/null || echo "?"
+}
+
 record_count() {
   sqlite3 -init /dev/null "file:$1?mode=ro" 'SELECT count(*) FROM transactions;' 2>/dev/null </dev/null || echo "?"
 }
@@ -287,6 +293,7 @@ action_status() {
   echo "branch=$branch"
   echo "live_good=$(good_commit)"
   echo "migrations=$(migration_count)"
+  echo "journal_mode=$(journal_mode)"
   echo "disk_used_percent=$disk"
   echo "memory_available_mb=$avail"
   echo "offsite_backup_age_hours=$backup_age"
