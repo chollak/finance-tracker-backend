@@ -34,7 +34,7 @@ function load() {
   // `strict: false`: the OpenAPI keywords around the schemas (`paths`, `in`, `required: true` of a body) are not JSON
   // Schema; the schemas themselves are 2020-12, as OpenAPI 3.1 has them
   const ajv = new Ajv2020({ strict: false, allErrors: true });
-  ajv.addSchema(document as object, SCHEMA_ID);
+  ajv.addSchema(document, SCHEMA_ID);
   const routes = Object.keys(document.paths)
     // A literal segment before a parameter: /api/transactions/totals is found before /api/transactions/{id}
     .sort((a, b) => a.split('{').length - b.split('{').length)

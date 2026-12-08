@@ -87,7 +87,7 @@ describe('KeyedQueue (#495)', () => {
   it('frees the key after a task throws before returning a promise', async () => {
     const queue = new KeyedQueue();
 
-    const failed = queue.run('record', (() => { throw new Error('sync'); }) as () => Promise<void>);
+    const failed = queue.run('record', (() => { throw new Error('sync'); }));
     const next = queue.run('record', async () => 'next');
 
     await expect(failed).rejects.toThrow('sync');

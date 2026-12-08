@@ -13,7 +13,7 @@ interface PngImage {
   channels: number;
   pixels: Buffer;
 }
-// eslint-disable-next-line @typescript-eslint/no-var-requires
+ 
 const { readPng }: { readPng: (png: Buffer) => PngImage } = require('../scripts/png-pixels.js');
 
 /**

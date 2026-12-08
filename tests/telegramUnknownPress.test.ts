@@ -12,7 +12,7 @@ function botWithCalls() {
   // handleUpdate answers through a Telegram of its own: the prototype's call is the one to catch
   jest.spyOn(Telegram.prototype, 'callApi').mockImplementation(async (method: string, payload: any) => {
     calls.push({ method, payload });
-    return true as any;
+    return true;
   });
   (bot as any).botInfo = { id: 1, is_bot: true, first_name: 'Kapelka', username: 'kapelka_bot' };
   return { bot, calls };

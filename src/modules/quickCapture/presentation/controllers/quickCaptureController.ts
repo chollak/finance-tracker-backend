@@ -12,6 +12,7 @@ import { UserModule } from '../../../user/userModule';
 import { resolveUserIdToUUID } from '../../../../shared/application/helpers/userIdResolver';
 import { allowShortcutCapture, requireShortcutToken } from '../../../../delivery/web/express/middleware/authMiddleware';
 import { aiRateLimiter, standardRateLimiter } from '../../../../delivery/web/express/middleware/rateLimitMiddleware';
+import { asyncHandler } from '../../../../shared/infrastructure/utils/asyncHandler';
 
 /**
  * Mounted at `/quick-capture` inside buildServer, so the public routes are POST /api/quick-capture (a phrase),
@@ -37,7 +38,7 @@ export function createQuickCaptureRouter(
 
   // allowShortcutCapture lets the iPhone Shortcut in by its token, for its owner (FT-075, FT-155); otherwise the request
   // signs in and body.userId becomes the signed-in user (writeAsSignedInUser), so a capture is never for someone else.
-  router.post('/', allowShortcutCapture, async (req: Request, res: Response) => {
+  router.post('/', allowShortcutCapture, asyncHandler(async (req: Request, res: Response) => {
     try {
       const { text, source, userId, clientId, capturedAt } = req.body ?? {};
 
@@ -91,11 +92,11 @@ export function createQuickCaptureRouter(
     } catch (error) {
       handleControllerError(error, res);
     }
-  });
+  }));
 
   // A card payment from Apple Pay, sent ready (FT-176): the same token, owner and limit as a phrase. The body's
   // `source` is ignored — the records are `apple_pay`, set by the service
-  router.post('/payment', allowShortcutCapture, async (req: Request, res: Response) => {
+  router.post('/payment', allowShortcutCapture, asyncHandler(async (req: Request, res: Response) => {
     try {
       const body = req.body && typeof req.body === 'object' ? req.body : {};
       const payment = readPayment(body);
@@ -116,11 +117,11 @@ export function createQuickCaptureRouter(
     } catch (error) {
       handleControllerError(error, res);
     }
-  });
+  }));
 
   // A ready record of the iOS app (#655): a quick chip, «Повторить» (#663). The same token, owner and limit as a phrase;
   // the record is `ios_shortcut`, set by the service
-  router.post('/record', allowShortcutCapture, async (req: Request, res: Response) => {
+  router.post('/record', allowShortcutCapture, asyncHandler(async (req: Request, res: Response) => {
     try {
       const body = req.body && typeof req.body === 'object' ? req.body : {};
       const record = readReadyRecord(body);
@@ -141,7 +142,7 @@ export function createQuickCaptureRouter(
     } catch (error) {
       handleControllerError(error, res);
     }
-  });
+  }));
 
   return router;
 }

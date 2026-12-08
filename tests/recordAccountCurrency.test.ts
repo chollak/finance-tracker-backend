@@ -183,7 +183,7 @@ describe('account and currency of every record (FT-103)', () => {
       const written = await records.create.execute({
         userId: 'user-1', amount: 5, currency: 'USD', category: 'Связь', type: 'expense', date: '2026-10-16',
         description: 'подписка', accountId: card.id,
-      } as Transaction);
+      });
 
       expect(written.success).toBe(false);
       expect(await records.book.listForUser('user-1')).toHaveLength(1);

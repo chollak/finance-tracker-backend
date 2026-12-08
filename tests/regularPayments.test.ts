@@ -12,7 +12,7 @@ function record(fields: Partial<Transaction> & Pick<Transaction, 'date' | 'amoun
   return {
     category: 'Связь', description: '', amount: fields.amountMinor! / 100, type: 'expense', semanticType: 'expense',
     userId: 'u1', currency: 'UZS', ...fields,
-  } as Transaction;
+  };
 }
 
 /** A merchant paid on the same day of each month. */

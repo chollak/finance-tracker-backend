@@ -4,6 +4,7 @@ import { createCurrentUserMiddleware, currentUserId } from '../../../delivery/we
 import { standardRateLimiter } from '../../../delivery/web/express/middleware/rateLimitMiddleware';
 import { UserModule } from '../../user/userModule';
 import { GetSyncChangesUseCase } from '../application/getSyncChanges';
+import { asyncHandler } from '../../../shared/infrastructure/utils/asyncHandler';
 
 /**
  * `GET /api/sync?since=&epoch=&limit=` — the changes of the iOS app's copy (#480, ios-offline-sync.md, «Маршрут»). The
@@ -14,14 +15,14 @@ export function createSyncRoutes(useCase: GetSyncChangesUseCase, userModule: Use
   const router = Router();
   router.use(standardRateLimiter);
   router.use(...createCurrentUserMiddleware(userModule));
-  router.get('/', async (req: Request, res: Response) => {
+  router.get('/', asyncHandler(async (req: Request, res: Response) => {
     try {
-      const result = await useCase.execute({ userId: currentUserId(req), query: req.query as Record<string, unknown> });
+      const result = await useCase.execute({ userId: currentUserId(req), query: req.query });
       if (!result.success) return handleControllerError(result.error, res);
       handleControllerSuccess(result.data, res);
     } catch (error) {
       handleControllerError(error, res);
     }
-  });
+  }));
   return router;
 }

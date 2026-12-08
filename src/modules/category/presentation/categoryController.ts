@@ -8,6 +8,7 @@ import { standardRateLimiter } from '../../../delivery/web/express/middleware/ra
 import { UserModule } from '../../user/userModule';
 import { CategoryModule } from '../categoryModule';
 import { CreateCategoryUseCase, DeleteCategoryUseCase, ListCategoriesUseCase, UpdateCategoryUseCase } from '../application/categoryUseCases';
+import { asyncHandler } from '../../../shared/infrastructure/utils/asyncHandler';
 
 /**
  * GET/POST /api/categories, PATCH /api/categories/:id (FT-099); DELETE /api/categories/:id of a category the user
@@ -76,9 +77,9 @@ export function createCategoryRoutes(categoryModule: CategoryModule, userModule:
   const router = Router();
   router.use(standardRateLimiter);
   router.use(...createCurrentUserMiddleware(userModule));
-  router.get('/', controller.getAll);
-  router.post('/', controller.post);
-  router.patch('/:id', controller.patch);
-  router.delete('/:id', controller.delete);
+  router.get('/', asyncHandler(controller.getAll));
+  router.post('/', asyncHandler(controller.post));
+  router.patch('/:id', asyncHandler(controller.patch));
+  router.delete('/:id', asyncHandler(controller.delete));
   return router;
 }

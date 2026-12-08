@@ -24,8 +24,8 @@ function request(): Request {
 function response(): Response & EventEmitter {
   const res = new EventEmitter() as Response & EventEmitter;
   res.statusCode = 200;
-  res.status = jest.fn(() => res) as unknown as Response['status'];
-  res.json = jest.fn(() => res) as unknown as Response['json'];
+  res.status = jest.fn(() => res);
+  res.json = jest.fn(() => res);
   return res;
 }
 
@@ -90,7 +90,7 @@ describe('the «Request» line of each answer (#831)', () => {
 
   beforeEach(async () => {
     capture = captureLogLines();
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
+     
     const express = require('express') as typeof import('express');
     const records = express.Router();
     records.get('/', (_req, res) => { res.json([]); });

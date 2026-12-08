@@ -11,6 +11,7 @@ import { createUserResolutionMiddleware } from '../middleware/userResolutionMidd
 import { createResolveCurrentUserMiddleware } from '../middleware/currentUserMiddleware';
 import { requireAuth, requireAdmin, verifyOwnership } from '../middleware/authMiddleware';
 import { standardRateLimiter, adminRateLimiter } from '../middleware/rateLimitMiddleware';
+import { asyncHandler } from '../../../../shared/infrastructure/utils/asyncHandler';
 
 /**
  * Two routes (#320): the user's own status and the admin grant. `POST /check-limit`, `/cancel` and `/start-trial` had
@@ -37,7 +38,7 @@ export function createSubscriptionRoutes(
     requireAuth,
     verifyOwnership,
     resolveCurrentUser,
-    (req, res) => controller.getSubscriptionStatus(req, res)
+    asyncHandler((req, res) => controller.getSubscriptionStatus(req, res))
   );
 
   // POST /api/subscription/grant - Grant premium to user (ADMIN ONLY)
@@ -49,8 +50,8 @@ export function createSubscriptionRoutes(
     requireAuth,
     requireAdmin,
     (req, res, next) => controller.checkGrantBody(req, res, next),
-    resolveGrantTarget,
-    (req, res) => controller.grantPremium(req, res)
+    asyncHandler(resolveGrantTarget),
+    asyncHandler((req, res) => controller.grantPremium(req, res))
   );
 
   return router;

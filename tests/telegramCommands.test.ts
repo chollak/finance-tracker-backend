@@ -421,7 +421,7 @@ describe('bot commands (FT-124)', () => {
     }
 
     const telegram = { setMyCommands: jest.fn().mockResolvedValue(true) };
-    await setCommandMenu(telegram as any);
+    await setCommandMenu(telegram);
     expect(telegram.setMyCommands).toHaveBeenCalledWith(BOT_COMMANDS);
   });
 

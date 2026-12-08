@@ -5,6 +5,7 @@ import { standardRateLimiter } from '../../../delivery/web/express/middleware/ra
 import { UserModule } from '../../user/userModule';
 import { AccountModule } from '../accountModule';
 import { CreateMoveUseCase, SetMoveDeletedUseCase } from '../application/accountMoveUseCases';
+import { asyncHandler } from '../../../shared/infrastructure/utils/asyncHandler';
 
 /** POST /api/moves, DELETE /api/moves/:id, POST /api/moves/:id/restore (FT-104). */
 export class MoveController {
@@ -37,8 +38,8 @@ export function createMoveRoutes(accountModule: AccountModule, userModule: UserM
   const router = Router();
   router.use(standardRateLimiter);
   router.use(...createCurrentUserMiddleware(userModule));
-  router.post('/', controller.post);
-  router.delete('/:id', controller.delete(true));
-  router.post('/:id/restore', controller.delete(false));
+  router.post('/', asyncHandler(controller.post));
+  router.delete('/:id', asyncHandler(controller.delete(true)));
+  router.post('/:id/restore', asyncHandler(controller.delete(false)));
   return router;
 }

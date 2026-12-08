@@ -114,7 +114,7 @@ function replyText(reply: jest.Mock, call = reply.mock.calls.length - 1): string
 }
 
 function replyLabels(reply: jest.Mock, call = reply.mock.calls.length - 1): string[][] {
-  const options = reply.mock.calls[call][1] as any;
+  const options = reply.mock.calls[call][1];
   return (options?.reply_markup?.inline_keyboard ?? []).map((row: any[]) => row.map(button => button.text));
 }
 

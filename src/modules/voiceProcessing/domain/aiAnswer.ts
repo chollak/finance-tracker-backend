@@ -86,7 +86,8 @@ function readAmount(raw: unknown): ReadAmount {
  */
 export function aiAnswerMoney(rawAmount: unknown, rawCurrency: unknown): AiAnswerMoney {
   const read = readAmount(rawAmount);
-  const answered = String(rawCurrency ?? '').trim().toUpperCase();
+  // Only a string names a currency: an object the model answered with is no currency, not «[OBJECT OBJECT]»
+  const answered = (typeof rawCurrency === 'string' ? rawCurrency : '').trim().toUpperCase();
   const clash = read.currency !== undefined && answered !== '' && answered !== read.currency;
   return {
     amount: read.amount,

@@ -178,8 +178,8 @@ describe('the request of a trial (#307)', () => {
       }),
       { status: 200, headers: { 'content-type': 'application/json' } }
     );
-    const ok = probeFetch({}, (async () => answered()) as never, stats);
-    const refused = probeFetch({}, (async () => new Response('{}', { status: 429 })) as never, stats);
+    const ok = probeFetch({}, (async () => answered()), stats);
+    const refused = probeFetch({}, (async () => new Response('{}', { status: 429 })), stats);
 
     await ok.fetch('https://api.openai.com/v1/chat/completions', { method: 'POST', body: appRequest });
     await ok.fetch('https://api.openai.com/v1/chat/completions', { method: 'POST', body: appRequest });
@@ -192,7 +192,7 @@ describe('the request of a trial (#307)', () => {
   });
 
   it('keeps why the model did not answer', async () => {
-    const probe = probeFetch({}, (async () => new Response('{}', { status: 429 })) as never);
+    const probe = probeFetch({}, (async () => new Response('{}', { status: 429 })));
 
     await probe.fetch('https://api.openai.com/v1/chat/completions', { method: 'POST', body: appRequest });
 

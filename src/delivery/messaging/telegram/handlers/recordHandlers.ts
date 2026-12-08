@@ -506,6 +506,8 @@ async function sayNotWritten(ctx: BotContext, log: BotMessageLog, message: BotMe
     // Both failed (#618): the redraw's cause here, the reply's goes up to the caller's log line
     logger.error('/undo: the question closed was not redrawn after its reply failed', error as Error, { userId: ctx.from?.id });
   }
+  // The reply's own error, as Telegraf threw it, goes up to the caller's log line
+  // eslint-disable-next-line @typescript-eslint/only-throw-error
   if (replyError !== undefined) throw replyError;
 }
 

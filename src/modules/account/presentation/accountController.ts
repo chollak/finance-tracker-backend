@@ -10,6 +10,7 @@ import { AccountModule } from '../accountModule';
 import { CreateAccountUseCase, DeleteAccountUseCase, ListAccountsUseCase, UpdateAccountUseCase } from '../application/accountUseCases';
 import { GetAccountOperationsUseCase } from '../application/accountOperations';
 import { CompleteFirstLaunchUseCase } from '../application/firstLaunchUseCase';
+import { asyncHandler } from '../../../shared/infrastructure/utils/asyncHandler';
 
 /**
  * GET/POST /api/accounts, PATCH /api/accounts/:id (FT-101), POST /api/accounts/opening-balances (FT-109),
@@ -114,11 +115,11 @@ export function createAccountRoutes(accountModule: AccountModule, userModule: Us
   const router = Router();
   router.use(standardRateLimiter);
   router.use(...createCurrentUserMiddleware(userModule));
-  router.get('/', controller.getAll);
-  router.post('/', controller.post);
-  router.post('/opening-balances', controller.postOpeningBalances);
-  router.patch('/:id', controller.patch);
-  router.delete('/:id', controller.delete);
-  router.get('/:id/operations', controller.getOperations);
+  router.get('/', asyncHandler(controller.getAll));
+  router.post('/', asyncHandler(controller.post));
+  router.post('/opening-balances', asyncHandler(controller.postOpeningBalances));
+  router.patch('/:id', asyncHandler(controller.patch));
+  router.delete('/:id', asyncHandler(controller.delete));
+  router.get('/:id/operations', asyncHandler(controller.getOperations));
   return router;
 }

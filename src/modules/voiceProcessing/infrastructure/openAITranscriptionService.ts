@@ -62,7 +62,7 @@ function withoutCodeFence(content: string): string {
 function answerShape(answer: unknown): { answerType: string; keys: string[] } {
   if (Array.isArray(answer)) return { answerType: 'array', keys: [] };
   if (answer === null) return { answerType: 'null', keys: [] };
-  return { answerType: typeof answer, keys: typeof answer === 'object' ? Object.keys(answer as object).slice(0, 10) : [] };
+  return { answerType: typeof answer, keys: typeof answer === 'object' ? Object.keys(answer).slice(0, 10) : [] };
 }
 
 /**

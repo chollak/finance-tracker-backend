@@ -7,13 +7,14 @@ import {
 import { standardRateLimiter } from '../../../delivery/web/express/middleware/rateLimitMiddleware';
 import { UserModule } from '../../user/userModule';
 import { MerchantRuleBook } from '../application/merchantRules';
+import { asyncHandler } from '../../../shared/infrastructure/utils/asyncHandler';
 
 /** GET/PUT /api/merchant-rules, DELETE /api/merchant-rules/:merchantKey (roadmap №4). */
 export function createMerchantRuleRoutes(rules: MerchantRuleBook, userModule: UserModule): Router {
   const router = Router();
   router.use(standardRateLimiter);
   router.use(...createCurrentUserMiddleware(userModule));
-  router.get('/', async (req: Request, res: Response) => {
+  router.get('/', asyncHandler(async (req: Request, res: Response) => {
     try {
       const result = await rules.list(currentUserId(req));
       if (!result.success) return handleControllerError(result.error, res);
@@ -21,8 +22,8 @@ export function createMerchantRuleRoutes(rules: MerchantRuleBook, userModule: Us
     } catch (error) {
       handleControllerError(error, res);
     }
-  });
-  router.put('/', async (req: Request, res: Response) => {
+  }));
+  router.put('/', asyncHandler(async (req: Request, res: Response) => {
     try {
       const result = await rules.put(currentUserId(req), req.body ?? {});
       if (!result.success) return handleControllerError(result.error, res);
@@ -30,8 +31,8 @@ export function createMerchantRuleRoutes(rules: MerchantRuleBook, userModule: Us
     } catch (error) {
       handleControllerError(error, res);
     }
-  });
-  router.delete('/:merchantKey', async (req: Request, res: Response) => {
+  }));
+  router.delete('/:merchantKey', asyncHandler(async (req: Request, res: Response) => {
     try {
       const result = await rules.remove(currentUserId(req), String(req.params.merchantKey));
       if (!result.success) return handleControllerError(result.error, res);
@@ -39,6 +40,6 @@ export function createMerchantRuleRoutes(rules: MerchantRuleBook, userModule: Us
     } catch (error) {
       handleControllerError(error, res);
     }
-  });
+  }));
   return router;
 }

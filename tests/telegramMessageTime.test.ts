@@ -1,6 +1,5 @@
 import 'reflect-metadata';
 import fsPromises from 'fs/promises';
-import type { Update } from 'telegraf/types';
 import { AppConfig } from '../src/shared/infrastructure/config/appConfig';
 import { TransactionModule } from '../src/modules/transaction/transactionModule';
 import { SqliteTransactionRepository } from '../src/modules/transaction/infrastructure/persistence/SqliteTransactionRepository';
@@ -292,7 +291,7 @@ describe('the bot dates a message by the time it was sent (FT-182)', () => {
         from: { id: TELEGRAM_ID, is_bot: false, first_name: 'Shukur' }, text: 'такси 18000',
       };
 
-      await stand.deliver({ update_id: 900, edited_message: edited } as Update);
+      await stand.deliver({ update_id: 900, edited_message: edited });
 
       expect(await storedDates()).toEqual([]);
       expect(sent()).toEqual([]);

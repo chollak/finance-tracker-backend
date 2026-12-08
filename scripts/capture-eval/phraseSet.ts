@@ -57,7 +57,7 @@ export interface CapturePhrase {
    * The model's answer as it came (the JSON of the message content), or null when a text fast path reads the phrase
    * and the AI is never asked.
    */
-  ai: unknown | null;
+  ai: unknown;
   /** Where `ai` is from: `recorded` — the model's own answer; `edited` — its answer with a slip fixed by hand;
    * `constructed` — written by hand to show a shape of answer the code must survive. */
   aiSource?: 'recorded' | 'edited' | 'constructed';

@@ -20,7 +20,7 @@ interface CbuItem {
  * Anything else — an error page, an empty list, a rate that is not a number — counts as no answer.
  */
 export function parseCbuResponse(body: unknown, requestedDate: string): { date: string; rateMinor: number } | null {
-  const items: CbuItem[] = Array.isArray(body) ? body : body && typeof body === 'object' ? [body as CbuItem] : [];
+  const items: CbuItem[] = Array.isArray(body) ? body : body && typeof body === 'object' ? [body] : [];
   const usd = items.find(item => item && item.Ccy === 'USD');
   if (!usd || usd.Rate === undefined) return null;
 

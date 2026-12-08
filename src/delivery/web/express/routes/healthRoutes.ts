@@ -1,5 +1,6 @@
 import { RequestHandler } from 'express';
 import { AppConfig } from '../../../../shared/infrastructure/config/appConfig';
+import { asyncHandler } from '../../../../shared/infrastructure/utils/asyncHandler';
 import type { TelegramBotRuntimeStatus } from '../../../messaging/telegram/telegramBot';
 
 /** How long the database may take to answer `SELECT 1` before the check counts it as failed (#830). */
@@ -34,7 +35,7 @@ export function createHealthHandler(
   checkDatabase?: () => Promise<unknown>,
   databaseTimeoutMs: number = DATABASE_CHECK_TIMEOUT_MS
 ): RequestHandler {
-  return async (_req, res) => {
+  return asyncHandler(async (_req, res) => {
     const telegramBot = getBotStatus();
     const database = await databaseState(checkDatabase, databaseTimeoutMs);
     const healthy = telegramBot.state !== 'failed' && database !== 'failed';
@@ -48,5 +49,5 @@ export function createHealthHandler(
       ...(database ? { database } : {}),
       telegramBot,
     });
-  };
+  });
 }
