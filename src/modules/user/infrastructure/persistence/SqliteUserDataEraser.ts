@@ -1,5 +1,6 @@
 import { DataSource } from 'typeorm';
 import { AppDataSource } from '../../../../shared/infrastructure/database/database.config';
+import { serialTransaction } from '../../../../shared/infrastructure/database/serialTransaction';
 import { UserDataEraser } from '../../domain/userDataEraser';
 
 /**
@@ -39,7 +40,7 @@ export class SqliteUserDataEraser implements UserDataEraser {
   async eraseAll(ids: readonly string[]): Promise<number> {
     if (ids.length === 0) return 0;
     const marks = ids.map(() => '?').join(', ');
-    return this.dataSource.transaction(async (manager) => {
+    return serialTransaction(this.dataSource, async (manager) => {
       let deleted = 0;
       // A debt's payments name the debt, not the person
       const run = async (sql: string, parameters: string[]): Promise<void> => {

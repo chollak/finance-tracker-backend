@@ -227,6 +227,14 @@ SELECT * FROM migrations;
 .quit
 ```
 
+## Транзакции — только по очереди (#906)
+
+У приложения одно соединение SQLite, его делят все запросы и таймеры. Две `dataSource.transaction` сразу ломают
+друг друга: вторая падает «cannot start a transaction within a transaction», её откат обрывает первую — «cannot commit
+- no transaction is active». Поэтому транзакции на основном соединении открывать только через
+`serialTransaction(dataSource, manager => …)` из `src/shared/infrastructure/database/serialTransaction.ts`.
+Синхронизация и импорт выписки ходят через свои соединения и свои очереди.
+
 ## Частые проблемы
 
 - **`DriverPackageNotInstalledError: SQLite package has not been found`** — не собран нативный модуль

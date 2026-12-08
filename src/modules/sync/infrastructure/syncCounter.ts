@@ -1,6 +1,7 @@
 import { randomBytes } from 'crypto';
 import { DataSource } from 'typeorm';
 import { SyncCounter } from '../domain/syncChanges';
+import { serialTransaction } from '../../../shared/infrastructure/database/serialTransaction';
 
 /** Tombstones are kept this long: a phone that has not synced for longer loads its copy again (`purged_seq`). */
 export const TOMBSTONE_KEEP_DAYS = 90;
@@ -21,7 +22,7 @@ export async function purgeOldTombstones(dataSource: DataSource, now: Date = new
   const cutoff = new Date(now.getTime() - TOMBSTONE_KEEP_DAYS * 24 * 60 * 60 * 1000);
   // As SQLite's datetime('now') writes it: UTC, «YYYY-MM-DD HH:MM:SS»
   const before = cutoff.toISOString().slice(0, 19).replace('T', ' ');
-  return dataSource.transaction(async manager => {
+  return serialTransaction(dataSource, async manager => {
     const [{ count, highest }] = await manager.query<Array<{ count: number; highest: number | null }>>(
       `SELECT COUNT(*) AS "count", MAX("seq") AS "highest" FROM "sync_tombstones" WHERE "deleted_at" < ?`,
       [before]

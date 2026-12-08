@@ -1,6 +1,7 @@
 import type { DataSource } from 'typeorm';
 import type { MetricsRecorder } from '../../domain/ports/Metrics';
 import { todayDateOnly } from '../../domain/dates/dateOnly';
+import { serialTransaction } from '../database/serialTransaction';
 
 /** How often the counters in memory are added to `metrics_daily`. */
 export const METRICS_FLUSH_MS = 60_000;
@@ -67,7 +68,7 @@ export class DailyMetrics implements MetricsRecorder {
     const rows = [...this.pending.values()];
     this.pending = new Map();
     try {
-      await this.dataSource.transaction(async manager => {
+      await serialTransaction(this.dataSource, async manager => {
         for (const row of rows) {
           await manager.query(
             `INSERT INTO "metrics_daily" ("day", "name", "value") VALUES (?, ?, ?)
@@ -87,7 +88,7 @@ export class DailyMetrics implements MetricsRecorder {
     const keys = [...this.seenPending];
     this.seenPending = new Set();
     try {
-      await this.dataSource.transaction(async manager => {
+      await serialTransaction(this.dataSource, async manager => {
         for (const key of keys) {
           const [day, userId] = key.split('|');
           await manager.query(`INSERT OR IGNORE INTO "activity_days" ("user_id", "day") VALUES (?, ?)`, [userId, day]);
