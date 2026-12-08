@@ -42,7 +42,7 @@ private struct QuickChipButton: View {
             .background(PastelColor.pastel(chip.color).color, in: Capsule())
             .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressable)
         // A pill of the row, not text to read: it grows with the type up to where the row still fits a thumb
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .accessibilityLabel(chip.accessibilityLabel)

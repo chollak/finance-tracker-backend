@@ -1,4 +1,5 @@
 import { NBSP } from '@/shared/lib/money';
+import { useArrivals } from '@/shared/lib/motion';
 import { cn } from '@/shared/lib/utils';
 import { CategoryDot } from '@/shared/ui/pastel';
 import { NOT_IN_BALANCE, type RecordDay, type RecordRow } from '../lib/recordDays';
@@ -119,15 +120,17 @@ interface RecordRowItemProps {
   onOpen: (id: string) => void;
   onCategory?: (id: string) => void;
   flashId?: string | null;
+  /** `animate-row-in` for a record just written (#835). */
+  className?: string;
 }
 
 /**
  * One row of a day's card: an `<li>` with the category circle and the row as one button, or as two when
  * `onCategory` is given. The account screen (FT-118) puts these among its moves, in the same card.
  */
-export function RecordRowItem({ row, onOpen, onCategory, flashId }: RecordRowItemProps) {
+export function RecordRowItem({ row, onOpen, onCategory, flashId, className }: RecordRowItemProps) {
   return (
-    <li className={cn('flex items-center rounded-control', flashId && row.id === flashId && 'ring-2 ring-inset ring-ink')}>
+    <li className={cn('flex items-center rounded-control', flashId && row.id === flashId && 'ring-2 ring-inset ring-ink', className)}>
       {onCategory ? (
         <>
           <button
@@ -188,6 +191,8 @@ export function RecordDayList({ days, variant = 'recent', onOpen, onCategory, fl
   const Heading = history ? 'h2' : 'h3';
   // History's days are its sections (board «История»); Home's are a list inside one
   const Group = history ? 'section' : 'div';
+  // Home only: a record just written slides in (#835); History's next page appears as it is
+  const arrived = useArrivals(variant === 'recent' ? days.flatMap((day) => day.rows.map((row) => row.id)) : []);
   return (
     <div className={cn('flex flex-col', history ? 'gap-4' : 'gap-2.5', className)}>
       {days.map((day) => (
@@ -208,7 +213,14 @@ export function RecordDayList({ days, variant = 'recent', onOpen, onCategory, fl
           </div>
           <ul className="rounded-card bg-card px-2 py-1">
             {day.rows.map((row) => (
-              <RecordRowItem key={row.id} row={row} onOpen={onOpen} onCategory={onCategory} flashId={flashId} />
+              <RecordRowItem
+                key={row.id}
+                row={row}
+                onOpen={onOpen}
+                onCategory={onCategory}
+                flashId={flashId}
+                className={arrived(row.id) ? 'animate-row-in' : undefined}
+              />
             ))}
           </ul>
         </Group>

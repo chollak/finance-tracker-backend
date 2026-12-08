@@ -85,9 +85,9 @@ export function useQuickCapture() {
       }
 
       if (feedback.needsAttention) {
-        haptic.warning();
+        haptic('attention');
       } else {
-        haptic.success();
+        haptic('saved');
       }
 
       for (const queryKey of quickCaptureInvalidationKeys(result, variables.userId)) {
@@ -95,7 +95,7 @@ export function useQuickCapture() {
       }
     },
     onError: () => {
-      haptic.error();
+      haptic('failed');
     },
   });
 }

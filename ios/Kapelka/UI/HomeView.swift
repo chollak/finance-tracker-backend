@@ -69,6 +69,7 @@ struct HomeScreen: View {
     @State private var showsReview = false
     @State private var showsPlan = false
     @State private var checking: BalanceCorrection?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         NavigationStack {
@@ -76,6 +77,9 @@ struct HomeScreen: View {
                 content
                     .padding(.horizontal, 16)
                     .padding(.vertical, 8)
+                    // A new record, a check or the copy loaded: the numbers roll, the bars grow and the cards come
+                    // and go smoothly instead of jumping (#825); with «Уменьшение движения» — at once
+                    .animation(reduceMotion ? nil : HomeMotion.change, value: state)
             }
             .background(PastelColor.background.color.ignoresSafeArea())
             .refreshable { await refresh() }
@@ -99,7 +103,8 @@ struct HomeScreen: View {
     @ViewBuilder private var content: some View {
         switch state {
         case .loading:
-            HomeNote(text: "Считаю остатки…")
+            HomeSkeleton()
+                .transition(.opacity)
         case .noCopy:
             HomeNote(text: "Загружаю ваши счета и записи. Нужна связь с сервером — потяните вниз, чтобы попробовать ещё раз.")
         case let .ready(summary):
@@ -113,6 +118,7 @@ struct HomeScreen: View {
                         review: summary.review, queued: summary.queued, soon: summary.soon,
                         openReview: { showsReview = true }, openQueue: openCapture
                     )
+                    .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
                 }
                 HomeRecent(days: summary.days, openRecords: openRecords, records: records)
             }
@@ -132,6 +138,11 @@ struct HomeScreen: View {
             }
         }
     }
+}
+
+/// How Home moves when its data changes (#825): one soft curve for the numbers, the bars and the cards.
+enum HomeMotion {
+    static let change: Animation = .smooth(duration: 0.35)
 }
 
 /// A plain card of text: Home before the copy, and an empty list.
@@ -179,7 +190,7 @@ struct HomeTiles: View {
     private func tile(_ tile: HomeSummary.Tile, kind: Record.Kind, background: PastelColor, ink: PastelColor) -> some View {
         if let open {
             Button { open(kind) } label: { tileFace(tile, background: background, ink: ink) }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressable)
                 .accessibilityHint("Открыть обзор")
         } else {
             tileFace(tile, background: background, ink: ink)
@@ -192,6 +203,7 @@ struct HomeTiles: View {
                 .font(.footnote.weight(.bold))
             Text(tile.value)
                 .font(.title3.weight(.heavy).monospacedDigit())
+                .contentTransition(.numericText())
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
         }

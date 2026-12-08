@@ -70,7 +70,7 @@ struct AnalyticsNextSection: View {
                 } label: {
                     AnalyticsNextLine(symbol: "repeat", title: "Регулярные платежи", detail: "Что списывается каждый месяц")
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.rowPress)
             }
             if actions.regular != nil, actions.ask != nil {
                 Divider().padding(.leading, 68)
@@ -83,10 +83,12 @@ struct AnalyticsNextSection: View {
                         symbol: "questionmark.bubble", title: "Спросить Kapelka", detail: "Ответ по вашим записям"
                     )
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.rowPress)
             }
         }
         .background(PastelColor.card.color, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        // A pressed row lights up to the card's corners, not past them (#824)
+        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
     }
 }
 

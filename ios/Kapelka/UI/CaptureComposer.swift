@@ -42,7 +42,7 @@ struct CaptureComposer: View {
                     .frame(width: 40, height: 40)
                     .background((canSend ? PastelColor.primary : .track).color, in: Circle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pressable)
             .disabled(!canSend)
             .padding(.vertical, 8)
             .accessibilityLabel("Записать")
@@ -72,7 +72,7 @@ struct MicrophoneButton: View {
                 .background(PastelColor.primary.color, in: Circle())
                 .contentTransition(.symbolEffect(.replace))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressable)
         // The circle does not grow with the type: it is the control, not text to read
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         // Off for VoiceOver only, «недоступно» after the name: the look and the taps stay as they are — they are the

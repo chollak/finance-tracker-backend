@@ -1,57 +1,56 @@
 /**
- * Haptic Feedback utility for Telegram Mini Apps
- * Non-hook version that can be called from anywhere (mutations, event handlers, etc.)
- *
- * Works only on mobile devices in Telegram client.
- * Silently does nothing in browser/desktop.
+ * Haptics of the Mini App (#835): one table, the same events as the iOS app (`ios/Kapelka/UI/Haptics.swift`, FT-251)
+ * and Telegram's own controls. A component names what happened, never a vibration; the table chooses how it feels.
+ * Telegram's `HapticFeedback` (Bot API 6.1+) on a phone; nothing in a browser, on desktop or in an older Telegram.
  */
 
-type ImpactStyle = 'light' | 'medium' | 'heavy' | 'rigid' | 'soft';
-type NotificationType = 'error' | 'success' | 'warning';
+export type HapticKind =
+  /** A record written: phrase, manual entry, chip — and only when it was written. */
+  | 'saved'
+  /** Written, but asks to look: «?» on a guessed category, a total over the usual. */
+  | 'attention'
+  /** Nothing written: the request failed. */
+  | 'failed'
+  /** A record deleted: the toast offers «Отменить». */
+  | 'deleted'
+  /** A choice moved: segment, chip, switch, category, day. */
+  | 'selection'
+  /** The screen's main button or a key of the keypad. */
+  | 'press';
 
-function getHapticFeedback() {
-  return window.Telegram?.WebApp?.HapticFeedback;
+type Play = (feedback: TelegramHaptics) => void;
+
+interface TelegramHaptics {
+  impactOccurred(style: 'light' | 'medium' | 'heavy' | 'rigid' | 'soft'): void;
+  notificationOccurred(type: 'error' | 'success' | 'warning'): void;
+  selectionChanged(): void;
 }
 
-/**
- * Trigger impact haptic feedback
- * Use for button presses, toggles, UI interactions
- */
-export function hapticImpact(style: ImpactStyle = 'light') {
-  getHapticFeedback()?.impactOccurred(style);
-}
-
-/**
- * Trigger notification haptic feedback
- * Use for success/error/warning states after operations
- */
-export function hapticNotification(type: NotificationType) {
-  getHapticFeedback()?.notificationOccurred(type);
-}
-
-/**
- * Trigger selection changed haptic feedback
- * Use for tab switches, picker changes, selection updates
- */
-export function hapticSelection() {
-  getHapticFeedback()?.selectionChanged();
-}
-
-/**
- * Pre-configured haptic patterns for common actions
- */
-export const haptic = {
-  // UI interactions
-  tap: () => hapticImpact('light'),
-  press: () => hapticImpact('medium'),
-  heavyPress: () => hapticImpact('heavy'),
-
-  // State changes
-  success: () => hapticNotification('success'),
-  error: () => hapticNotification('error'),
-  warning: () => hapticNotification('warning'),
-
-  // Navigation
-  selectionChanged: () => hapticSelection(),
-  tabChanged: () => hapticSelection(),
+/** What each event plays. Exported for the test: the table is the contract with iOS. */
+export const HAPTIC_TABLE: Record<HapticKind, Play> = {
+  saved: (feedback) => feedback.notificationOccurred('success'),
+  attention: (feedback) => feedback.notificationOccurred('warning'),
+  failed: (feedback) => feedback.notificationOccurred('error'),
+  deleted: (feedback) => feedback.notificationOccurred('warning'),
+  selection: (feedback) => feedback.selectionChanged(),
+  press: (feedback) => feedback.impactOccurred('light'),
 };
+
+function telegramHaptics(): TelegramHaptics | null {
+  const webApp = typeof window === 'undefined' ? undefined : window.Telegram?.WebApp;
+  if (!webApp?.HapticFeedback) return null;
+  // Below 6.1 the call only writes «not supported» into the console
+  if (webApp.isVersionAtLeast && !webApp.isVersionAtLeast('6.1')) return null;
+  return webApp.HapticFeedback;
+}
+
+/** Plays the haptic of `kind`; silently nothing where there are no haptics. Never throws. */
+export function haptic(kind: HapticKind): void {
+  const feedback = telegramHaptics();
+  if (!feedback) return;
+  try {
+    HAPTIC_TABLE[kind](feedback);
+  } catch {
+    // A haptic is never worth a failed press
+  }
+}

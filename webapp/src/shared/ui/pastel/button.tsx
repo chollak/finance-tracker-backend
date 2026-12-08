@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { cva, type VariantProps } from 'class-variance-authority';
+import { haptic } from '@/shared/lib/haptic';
 import { cn } from '@/shared/lib/utils';
 
 /**
@@ -41,9 +42,21 @@ export interface ButtonProps
   extends React.ButtonHTMLAttributes<HTMLButtonElement>,
     VariantProps<typeof buttonVariants> {}
 
+/** The screen's main action and the send circle answer the finger (#835); «Назад» and text buttons stay quiet. */
+const PRESS_FEEDBACK = new Set(['primary', 'round']);
+
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, inSheet, type = 'button', ...props }, ref) => (
-    <button ref={ref} type={type} className={cn(buttonVariants({ variant, inSheet }), className)} {...props} />
+  ({ className, variant, inSheet, type = 'button', onClick, ...props }, ref) => (
+    <button
+      ref={ref}
+      type={type}
+      className={cn(buttonVariants({ variant, inSheet }), className)}
+      onClick={(event) => {
+        if (PRESS_FEEDBACK.has(variant ?? 'primary')) haptic('press');
+        onClick?.(event);
+      }}
+      {...props}
+    />
   )
 );
 Button.displayName = 'PastelButton';

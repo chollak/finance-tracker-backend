@@ -131,11 +131,29 @@ export function notFoundHandler(req: Request, res: Response): void {
 }
 
 /**
+ * The route a request matched, as its template — `/api/transactions/:id`, never the id or the query (#269, #831): the
+ * journal groups requests by it, and a path holds ids. Read when the answer finishes: Express keeps `req.route` and the
+ * innermost router's `baseUrl` while its handler answers. A request no route matched is `unmatched` (a 404, a refusal of
+ * a middleware before the routes).
+ */
+export function routeTemplateOf(req: Request): string {
+  const routePath = (req.route as { path?: unknown } | undefined)?.path;
+  if (typeof routePath !== 'string') return 'unmatched';
+  const template = `${req.baseUrl ?? ''}${routePath === '/' && req.baseUrl ? '' : routePath}`;
+  return template || '/';
+}
+
+/**
  * Request logging middleware. It writes the path, not the query (#269): the history search sends what the user looks
  * for there (`?q=…`).
+ *
+ * Each answer is one `info` line «Request» with the route's template, the method, the status and the time in ms (#831):
+ * what the SLOs and the Better Stack dashboard count — availability, p95, 5xx. Numbers and the template only, nothing the
+ * user wrote. A 5xx is a `warn` line, so a search by level finds it.
  */
 export function requestLogger(req: Request, res: Response, next: NextFunction): void {
-  const start = Date.now();
+  const start = process.hrtime.bigint();
+  const startedAt = Date.now();
 
   // Log incoming request
   logger.debug(`${req.method} ${req.path}`, {
@@ -145,10 +163,14 @@ export function requestLogger(req: Request, res: Response, next: NextFunction): 
 
   // Log response when finished
   res.on('finish', () => {
-    const duration = Date.now() - start;
+    const duration = Date.now() - startedAt;
+    const durationMs = Math.round(Number(process.hrtime.bigint() - start) / 1e5) / 10;
     // Answers by class for the morning digest (#703)
     getMetrics().count(`http.${Math.floor(res.statusCode / 100)}xx`);
     logger.debug(`${req.method} ${req.path} - ${res.statusCode} (${duration}ms)`);
+    const fields = { method: req.method, route: routeTemplateOf(req), status: res.statusCode, durationMs };
+    if (res.statusCode >= 500) logger.warn('Request', fields);
+    else logger.info('Request', fields);
 
     // Log slow requests
     if (duration > 5000) {

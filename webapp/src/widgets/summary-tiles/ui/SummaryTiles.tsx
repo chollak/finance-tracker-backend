@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { ChangingValue } from '@/shared/lib/motion';
 import { cn } from '@/shared/lib/utils';
 import { ROUTES } from '@/shared/lib/constants/routes';
 import { monthBounds, monthTitle, parseLocalDate, toLocalDate } from '@/shared/lib/dates';
@@ -32,7 +33,7 @@ function Tile({ tile, isError }: { tile: SummaryTile; isError: boolean }) {
         </svg>
       </span>
       {tile.value !== null ? (
-        <span className={cn(tileValueClass(tile.value), 'whitespace-nowrap')}>{tile.value}</span>
+        <ChangingValue value={tile.value} className={cn(tileValueClass(tile.value), 'whitespace-nowrap')} />
       ) : isError ? (
         // The balance card above says the month's totals did not load and reads them again (same query)
         <span className="type-tile-value">—</span>

@@ -51,7 +51,7 @@ struct CaptureAccessoryField: View {
                 .frame(maxHeight: .infinity)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pressable)
             .accessibilityLabel(phase == .idle ? "Записать трату" : CaptureAccessory.caption(phase))
             .accessibilityHint("Открыть запись с клавиатурой")
             Button(action: toggleVoice) {
@@ -62,7 +62,7 @@ struct CaptureAccessoryField: View {
                     .contentShape(Circle())
                     .contentTransition(.symbolEffect(.replace))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pressable)
             .padding(.trailing, 4)
             .accessibilityLabel(MicrophoneButtonState.label(phase))
         }

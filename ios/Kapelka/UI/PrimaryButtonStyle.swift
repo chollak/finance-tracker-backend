@@ -38,6 +38,7 @@ struct PastelColor {
 /// grows the button.
 struct PrimaryButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -50,6 +51,9 @@ struct PrimaryButtonStyle: ButtonStyle {
             .background((isEnabled ? PastelColor.primary : .track).color, in: Capsule())
             .contentShape(Capsule())
             .opacity(configuration.isPressed ? 0.75 : 1)
+            // The press is felt, not only seen (#824)
+            .scaleEffect(PressFeel.scale(pressed: configuration.isPressed, reduceMotion: reduceMotion))
+            .animation(PressFeel.animation, value: configuration.isPressed)
     }
 }
 
@@ -64,6 +68,7 @@ extension ButtonStyle where Self == PrimaryButtonStyle {
 /// black-or-white tint (#488). Larger type wraps the label and grows the button.
 struct SecondaryButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -76,6 +81,9 @@ struct SecondaryButtonStyle: ButtonStyle {
             .background(PastelColor.track.color, in: Capsule())
             .contentShape(Capsule())
             .opacity(configuration.isPressed ? 0.75 : 1)
+            // The press is felt, not only seen (#824)
+            .scaleEffect(PressFeel.scale(pressed: configuration.isPressed, reduceMotion: reduceMotion))
+            .animation(PressFeel.animation, value: configuration.isPressed)
     }
 }
 

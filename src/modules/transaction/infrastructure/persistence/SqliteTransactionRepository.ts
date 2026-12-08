@@ -315,6 +315,30 @@ export class SqliteTransactionRepository implements TransactionRepository {
     return entities.map(entity => this.mapToTransaction(entity));
   }
 
+  async findByAccount(userId: string, accountId: string, range: { from?: string; to?: string } = {}): Promise<Transaction[]> {
+    // By the record's day, as getByUserIdAndDateRange: older records may keep a full moment in `date`
+    const builder = this.query()
+      .andWhere('transaction.userId = :userId', { userId })
+      .andWhere('transaction.accountId = :accountId', { accountId })
+      .andWhere('transaction.isArchived = :isArchived', { isArchived: false });
+    if (range.from !== undefined) builder.andWhere('substr(transaction.date, 1, 10) >= :from', { from: range.from });
+    if (range.to !== undefined) builder.andWhere('substr(transaction.date, 1, 10) <= :to', { to: range.to });
+    const entities = await builder.orderBy('transaction.date', 'DESC').addOrderBy('transaction.createdAt', 'DESC').getMany();
+    return entities.map(entity => this.mapToTransaction(entity));
+  }
+
+  async findLatestAccountDayBefore(userId: string, accountId: string, day: string): Promise<string | null> {
+    const row = await this.repository.createQueryBuilder('transaction')
+      .select('MAX(substr(transaction.date, 1, 10))', 'latest')
+      .where('transaction.deletedAt IS NULL')
+      .andWhere('transaction.userId = :userId', { userId })
+      .andWhere('transaction.accountId = :accountId', { accountId })
+      .andWhere('transaction.isArchived = :isArchived', { isArchived: false })
+      .andWhere('substr(transaction.date, 1, 10) < :day', { day })
+      .getRawOne<{ latest: string | null }>();
+    return row?.latest ?? null;
+  }
+
   async findFirstRecordDate(userId: string): Promise<string | null> {
     const row = await this.repository.createQueryBuilder('transaction')
       .select('MIN(substr(transaction.date, 1, 10))', 'first')
