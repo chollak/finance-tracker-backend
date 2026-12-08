@@ -269,7 +269,7 @@ private struct RecordsRowView: View {
         // The tapped row lights for a second, as a pressed row does
         .listRowBackground(
             (lit ? PastelColor.track : PastelColor.card).color
-                .animation(.easeOut(duration: 0.4), value: lit)
+                .motion(.easeOut(duration: 0.4), value: lit)
         )
         // The highlight is a colour only: VoiceOver comes to the row (#285)
         .accessibilityFocused(focus, equals: row.id)

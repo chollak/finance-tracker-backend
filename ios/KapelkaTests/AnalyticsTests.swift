@@ -110,13 +110,13 @@ struct AnalyticsTests {
             Issue.record("октябрь пуст")
             return
         }
-        #expect(hero.label == "Расходы · 1–14\u{00A0}октября")
+        #expect(hero.label == "Расходы · 1–\u{2060}14\u{00A0}октября")
         #expect(hero.amount == "≈\u{00A0}1\u{00A0}418\u{00A0}500")
-        #expect(hero.compare == "↑ 122% к 1–14\u{00A0}сентября · на 778\u{00A0}500\u{00A0}сум больше")
-        #expect(hero.insight == "Кафе: на 183\u{00A0}500\u{00A0}сум больше, чем за 1–14\u{00A0}сентября")
-        #expect(legend == "было за 1–14\u{00A0}сентября")
+        #expect(hero.compare == "↑ 122% к 1–\u{2060}14\u{00A0}сентября · на 778\u{00A0}500\u{00A0}сум больше")
+        #expect(hero.insight == "Кафе: на 183\u{00A0}500\u{00A0}сум больше, чем за 1–\u{2060}14\u{00A0}сентября")
+        #expect(legend == "было за 1–\u{2060}14\u{00A0}сентября")
         #expect(rows.map(\.meta) == ["↑ 12%", "новое", "↑ 153%", "↑ 175%"])
-        #expect(rows.first?.spoken == "Продукты: 560\u{00A0}000\u{00A0}сум, 40% расходов, на 12% больше, чем за 1–14\u{00A0}сентября")
+        #expect(rows.first?.spoken == "Продукты: 560\u{00A0}000\u{00A0}сум, 40% расходов, на 12% больше, чем за 1–\u{2060}14\u{00A0}сентября")
         #expect(footnote == "Доллары пересчитаны по курсу ЦБ: 1 USD = 12\u{00A0}850\u{00A0}сум. Коснитесь категории, чтобы увидеть операции.")
         #expect(chart.bars.count == 31)
         #expect(chart.title == "По дням")
@@ -177,7 +177,7 @@ struct AnalyticsTests {
         let cafe = try #require(AnalyticsCategoryPage.make(book, report: report, key: "cat-cafe"))
         #expect(cafe.name == "Кафе")
         #expect(cafe.details == "21% расходов · 4 операции · в среднем 75\u{00A0}875\u{00A0}сум")
-        #expect(cafe.compare == "↑ 153% к 1–14\u{00A0}сентября · на 183\u{00A0}500\u{00A0}сум больше")
+        #expect(cafe.compare == "↑ 153% к 1–\u{2060}14\u{00A0}сентября · на 183\u{00A0}500\u{00A0}сум больше")
         #expect(cafe.days.map(\.title) == [
             "Сегодня, 14\u{00A0}октября", "Понедельник, 12\u{00A0}октября", "Пятница, 9\u{00A0}октября",
             "Пятница, 2\u{00A0}октября",

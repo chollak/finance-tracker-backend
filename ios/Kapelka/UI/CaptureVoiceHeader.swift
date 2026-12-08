@@ -43,7 +43,7 @@ struct CaptureVoiceHeader: View {
             }
         }
         .padding(.vertical, 8)
-        .animation(.snappy, value: voice.phase)
+        .motion(.snappy, value: voice.phase)
     }
 
     /// The words while listening; once the phrase is written the card says «„фраза“», and the prompt is back. When
