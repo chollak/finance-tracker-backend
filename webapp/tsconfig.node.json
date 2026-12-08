@@ -22,5 +22,5 @@
     "noFallthroughCasesInSwitch": true,
     "noUncheckedSideEffectImports": true
   },
-  "include": ["vite.config.ts", "pwaManifest.ts"]
+  "include": ["vite.config.ts", "pwaManifest.ts", "precompress.ts", "precompress.test.ts"]
 }

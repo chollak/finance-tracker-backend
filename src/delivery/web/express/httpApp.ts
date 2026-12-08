@@ -1,4 +1,6 @@
+import compression from 'compression';
 import express, { ErrorRequestHandler, Express, RequestHandler, Response } from 'express';
+import fs from 'fs';
 import { ServerResponse, STATUS_CODES } from 'http';
 import path from 'path';
 
@@ -22,6 +24,77 @@ function webAppCacheHeaders(webAppPath: string): (res: ServerResponse, filePath:
     if (filePath.startsWith(assetsDir) && CONTENT_HASH_IN_NAME.test(path.basename(filePath))) {
       res.setHeader('Cache-Control', KEEP_FOR_GOOD);
     }
+  };
+}
+
+/** What the web app's build compresses ahead (webapp/vite.config.ts, `precompress`): text, not fonts or pictures. */
+const PRECOMPRESSED_TYPES = /\.(js|mjs|css|svg|json|webmanifest|html)$/i;
+/** The file next to the original with its compressed copy, in the order the server prefers them. */
+const ENCODINGS = [
+  { name: 'br', suffix: '.br' },
+  { name: 'gzip', suffix: '.gz' },
+] as const;
+
+/**
+ * The compressed copy of a web app file (#828). The build puts `name.js.br` and `name.js.gz` next to `name.js`; the
+ * Mini App opens from Uzbekistan on a server in Germany, and brotli makes its JS about 4 times smaller on the wire. Same
+ * headers as the original — type by the original's extension, its Cache-Control (`immutable` for a hashed file of
+ * `assets/`) — plus `Content-Encoding` and `Vary: Accept-Encoding`. No copy, a client that takes neither, or a copy gone
+ * at the swap (scripts/build-webapp.js): the original, as before, through express.static.
+ */
+function precompressed(webAppPath: string, cacheHeaders: (res: ServerResponse, filePath: string) => void): RequestHandler {
+  const root = path.resolve(webAppPath);
+  return (req, res, next) => {
+    if ((req.method !== 'GET' && req.method !== 'HEAD') || !PRECOMPRESSED_TYPES.test(req.path)) {
+      next();
+      return;
+    }
+    res.vary('Accept-Encoding');
+    let relative: string;
+    try {
+      relative = decodeURIComponent(req.path);
+    } catch {
+      next();
+      return;
+    }
+    const original = path.resolve(root, `.${relative}`);
+    if (!original.startsWith(root + path.sep) || relative.includes('\0')) {
+      next();
+      return;
+    }
+    // Brotli before gzip whatever order the browser lists them in (`gzip, deflate, br`): both are fine to it
+    const taken = ENCODINGS.filter(encoding => req.acceptsEncodings(encoding.name) === encoding.name);
+    const tryNext = (index: number): void => {
+      const encoding = taken[index];
+      if (!encoding) {
+        next();
+        return;
+      }
+      const copy = original + encoding.suffix;
+      fs.stat(copy, (statError, stat) => {
+        if (statError || !stat.isFile()) {
+          tryNext(index + 1);
+          return;
+        }
+        res.type(path.extname(original));
+        res.setHeader('Content-Encoding', encoding.name);
+        cacheHeaders(res, original);
+        // express.static's `public, max-age=0` unless cacheHeaders set `immutable`: send keeps a Cache-Control already set
+        res.sendFile(copy, { dotfiles: 'deny' }, error => {
+          if (!error) return;
+          if (res.headersSent) {
+            next(error);
+            return;
+          }
+          // Gone between stat and open (the swap): the original answers, without the copy's headers
+          for (const header of ['Content-Encoding', 'Content-Type', 'Cache-Control', 'ETag', 'Last-Modified', 'Content-Length']) {
+            res.removeHeader(header);
+          }
+          next();
+        });
+      });
+    };
+    tryNext(0);
   };
 }
 
@@ -77,10 +150,14 @@ export function createHttpApp(api: RequestHandler, webAppPath: string): Express 
   // See: https://expressjs.com/en/guide/behind-proxies.html
   app.set('trust proxy', 1);
 
-  app.use('/api', api);
+  // JSON over 1 KB goes compressed (#828): the history and analytics of a month are tens of KB. No answer of the API
+  // is a stream, so nothing waits on the compressor's buffer
+  app.use('/api', compression({ threshold: 1024 }), api);
 
   // The web app on the root; every other path is one of its pages (client-side routes)
-  app.use('/', express.static(webAppPath, { setHeaders: webAppCacheHeaders(webAppPath) }));
+  const cacheHeaders = webAppCacheHeaders(webAppPath);
+  app.use('/', precompressed(webAppPath, cacheHeaders));
+  app.use('/', express.static(webAppPath, { setHeaders: cacheHeaders }));
   app.use('/assets', assetNotInBuild, assetNotRead);
   app.get('*', (_req, res) => {
     res.sendFile(path.join(webAppPath, 'index.html'));
