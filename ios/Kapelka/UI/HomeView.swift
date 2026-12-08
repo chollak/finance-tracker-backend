@@ -166,43 +166,42 @@ struct HomeTiles: View {
             let layout = typeSize.isAccessibilitySize
                 ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
             layout {
-                tile(income, kind: .income, background: .pastel("mint"), ink: .mintInk)
-                tile(expense, kind: .expense, background: .pastel("peach"), ink: .peachInk)
+                // White, as every card under the hero (#893): one dark spot on Home, the colour only in the sum
+                tile(income, kind: .income, ink: .income)
+                tile(expense, kind: .expense, ink: .ink)
             }
             if let note {
-                Text(note)
-                    .font(.footnote.weight(.medium))
-                    .foregroundStyle(PastelColor.muted.color)
-                    .padding(.horizontal, 4)
+                SectionNote(note)
             }
         }
     }
 
     @ViewBuilder
-    private func tile(_ tile: HomeSummary.Tile, kind: Record.Kind, background: PastelColor, ink: PastelColor) -> some View {
+    private func tile(_ tile: HomeSummary.Tile, kind: Record.Kind, ink: PastelColor) -> some View {
         if let open {
-            Button { open(kind) } label: { tileFace(tile, background: background, ink: ink) }
+            Button { open(kind) } label: { tileFace(tile, ink: ink) }
                 .buttonStyle(.pressable)
                 .accessibilityHint("Открыть обзор")
         } else {
-            tileFace(tile, background: background, ink: ink)
+            tileFace(tile, ink: ink)
         }
     }
 
-    private func tileFace(_ tile: HomeSummary.Tile, background: PastelColor, ink: PastelColor) -> some View {
+    private func tileFace(_ tile: HomeSummary.Tile, ink: PastelColor) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(tile.label)
-                .font(.footnote.weight(.bold))
+                .font(PastelText.caption)
+                .foregroundStyle(PastelColor.muted.color)
             Text(tile.value)
                 .font(.title3.weight(.heavy).monospacedDigit())
+                .foregroundStyle(ink.color)
                 .contentTransition(.numericText())
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
         }
-        .foregroundStyle(ink.color)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(16)
-        .background(background.color, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .padding(PastelSpace.m)
+        .background(PastelColor.card.color, in: RoundedRectangle(cornerRadius: PastelRadius.card, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 }

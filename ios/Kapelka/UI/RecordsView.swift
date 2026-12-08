@@ -24,8 +24,6 @@ struct RecordsView: View {
 
     /// The row VoiceOver reads: the one a tap on «Записал: …» scrolled to (#285).
     @AccessibilityFocusState private var focusedRecord: String?
-    /// «Удерживайте запись…» was closed (UX audit 2026-12-06: nobody finds the long press).
-    @AppStorage("records.longPressHintClosed") private var hintClosed = false
 
     var body: some View {
         @Bindable var list = list
@@ -116,12 +114,6 @@ struct RecordsView: View {
                         RecordsCaptionView(list: list)
                             .id("records-caption")
                             .listRowBackground(Color.clear)
-                    }
-                }
-                if !hintClosed, list.summary == nil {
-                    Section {
-                        RecordsLongPressHint { hintClosed = true }
-                            .listRowBackground(PastelColor.card.color)
                     }
                 }
                 ForEach(list.days) { day in
@@ -273,38 +265,10 @@ private struct RecordsRowView: View {
     }
 }
 
-/// The day over its card (FT-254, board «История»): «Сегодня, 14 октября» on the left, 13 pt bold; the day's net in
+/// The day over its card (FT-254, board «История»): «Сегодня, 14 октября» on the left, 13 pt semibold; the day's net in
 /// сум on the right, 13 pt heavy — above zero `income` with «+», as income is in the rows and in the Mini App's history;
 /// the rest `muted`. With large type the net goes under the day. VoiceOver hears it as one: «Сегодня, 14 октября ·
 /// −210 400 сум».
-/// Once, until closed: the long press on a row is the short way to a category, a repeat or a delete.
-private struct RecordsLongPressHint: View {
-    let close: () -> Void
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: "hand.tap")
-                .font(.body.weight(.medium))
-                .foregroundStyle(PastelColor.ink.color)
-                .accessibilityHidden(true)
-            Text("Удерживайте запись — быстрое меню. Смахните вправо — категория, влево — удалить.")
-                .font(.subheadline)
-                .foregroundStyle(PastelColor.ink.color)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .fixedSize(horizontal: false, vertical: true)
-            Button(action: close) {
-                Image(systemName: "xmark")
-                    .font(.footnote.weight(.bold))
-                    .foregroundStyle(PastelColor.muted.color)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Circle())
-            }
-            .buttonStyle(.borderless)
-            .accessibilityLabel("Закрыть подсказку")
-        }
-    }
-}
-
 private struct DayHeader: View {
     let day: RecordDay
 
