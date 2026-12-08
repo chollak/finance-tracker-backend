@@ -325,6 +325,141 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/audits/{id}/candidates/{candidateId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                candidateId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** «Нужно / Лишнее» (null снимает отметку) или «Вдвое меньше / Отказаться» */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    candidateId: string;
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        decision: components["schemas"]["AuditDecision"] | null;
+                    } | {
+                        goal: components["schemas"]["GoalChoice"];
+                    };
+                };
+            };
+            responses: {
+                /** @description Ревизия после изменения */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Envelope"] & {
+                            data: components["schemas"]["AuditView"];
+                        };
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        trace?: never;
+    };
+    "/api/audits/{id}/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** «Готово» — решения становятся целями */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Ревизия с целями */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Envelope"] & {
+                            data: components["schemas"]["AuditView"];
+                        };
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/audits/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ревизия трат прошлого месяца (FT-131) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Ревизия; `too_early`, пока месяц не записан целиком */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Envelope"] & {
+                            data: components["schemas"]["AuditView"];
+                        };
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/categories": {
         parameters: {
             query?: never;
@@ -508,6 +643,94 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/goals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Цели после ревизии и как они идут сегодня (FT-131) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Цели */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Envelope"] & {
+                            data: components["schemas"]["GoalsView"];
+                        };
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/goals/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Ответ по подписке — «Уже отменено», «Напомнить» или снять ответ (FT-133) */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        subscription: components["schemas"]["SubscriptionAnswer"] | null;
+                    };
+                };
+            };
+            responses: {
+                /** @description Цель после ответа */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Envelope"] & {
+                            data: components["schemas"]["AuditGoal"];
+                        };
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
         trace?: never;
     };
     "/api/me/data": {
@@ -1624,6 +1847,102 @@ export interface components {
             /** @description День */
             asOf: string;
         };
+        /** @description Трата ревизии — что нашли правила и что решено */
+        AuditCandidate: {
+            amountMinor: number;
+            /** @description Месяц ревизии, где осталась без решения (YYYY-MM) */
+            carriedFrom: string | null;
+            categoryId: string;
+            categoryName: string;
+            count: number;
+            decision: components["schemas"]["AuditDecision"] | null;
+            goal: components["schemas"]["GoalKind"] | null;
+            goalChoice: components["schemas"]["GoalChoice"] | null;
+            halfLimitMinor: number | null;
+            id: string;
+            kind: components["schemas"]["AuditCandidateKind"];
+            kindLabel: string;
+            monthlyMinor: number;
+            name: string;
+            /** @description Новые первыми */
+            operations: components["schemas"]["AuditOperation"][];
+            previous: {
+                amountMinor: number;
+                count: number;
+            } | null;
+            reason: string;
+            recurring: boolean;
+            savingMinor: number;
+            serviceKey: string | null;
+            title: string;
+        };
+        /**
+         * @description «Подписка», «Платный тариф», «Часто и понемногу», «Стало чаще», «Крупная покупка»
+         * @enum {string}
+         */
+        AuditCandidateKind: "subscription" | "tariff" | "frequent_small" | "more_often" | "large_purchase";
+        /**
+         * @description «Нужно» или «Лишнее»
+         * @enum {string}
+         */
+        AuditDecision: "need" | "extra";
+        /** @description Цель после ревизии и как она идёт сегодня */
+        AuditGoal: {
+            auditId: string;
+            categoryId: string;
+            categoryName: string;
+            comparison: components["schemas"]["GoalComparison"] | null;
+            count: number;
+            endsOn: string;
+            id: string;
+            kind: components["schemas"]["GoalKind"];
+            limitMinor: number;
+            monthlyMinor: number;
+            name: string;
+            periodLimitMinor: number;
+            savingMinor: number;
+            serviceKey: string | null;
+            serviceKind: ("subscription" | "tariff") | null;
+            spentMinor: number;
+            startsOn: string;
+            subscription: components["schemas"]["GoalSubscription"] | null;
+        };
+        AuditOperation: {
+            amountMinor: number;
+            date: string;
+            id: string;
+        };
+        AuditSummary: {
+            carriedCount: number;
+            carriedTotalMinor: number;
+            carriedWastedMinor: number;
+            count: number;
+            extraCount: number;
+            goalCount: number;
+            left: number;
+            marked: number;
+            needCount: number;
+            planMinor: number;
+            totalMinor: number;
+            wastedMinor: number;
+        };
+        /** @description `GET /api/audits/current` и ответ на каждое изменение ревизии */
+        AuditView: {
+            candidates: components["schemas"]["AuditCandidate"][];
+            comparison: components["schemas"]["CombinedComparison"];
+            doneOn: string | null;
+            firstAuditOn: string | null;
+            firstRecordDate: string | null;
+            goals: components["schemas"]["AuditGoal"][];
+            id: string | null;
+            /** @description YYYY-MM */
+            month: string;
+            nextAuditOn: string;
+            /** @enum {string} */
+            state: "too_early" | "open" | "done";
+            summary: components["schemas"]["AuditSummary"];
+            today: string;
+        };
         CaptureAck: {
             actions: ("edit" | "delete" | "review")[];
             details?: string;
@@ -1733,6 +2052,11 @@ export interface components {
             name?: string;
             parentId?: string | null;
         };
+        CombinedComparison: {
+            amountMinor: number;
+            percent: number;
+            previousMinor: number;
+        } | null;
         CreateTransactionRequest: {
             accountId?: string;
             amount?: number;
@@ -1791,6 +2115,42 @@ export interface components {
             count: number;
             currency: components["schemas"]["Currency"];
             note: string;
+        };
+        /**
+         * @description «Вдвое меньше» или «Отказаться»
+         * @enum {string}
+         */
+        GoalChoice: "half" | "drop";
+        GoalComparison: {
+            amountMinor: number;
+            from: string;
+            /** @description Целые проценты */
+            percent: number;
+            previousFrom: string;
+            previousMinor: number;
+            previousTo: string;
+        };
+        /**
+         * @description Цель решения — «Вдвое меньше», «Отказаться» или «Отменить» подписку/тариф
+         * @enum {string}
+         */
+        GoalKind: "half" | "drop" | "cancel";
+        GoalSubscription: {
+            /** @description Сколько возьмёт следующее списание; null до первого */
+            chargeMinor: number | null;
+            lastChargeOn: string | null;
+            nextChargeOn: string | null;
+            remindOn: string | null;
+            state: components["schemas"]["SubscriptionAnswer"] | null;
+        };
+        /** @description `GET /api/goals` — цели, которые идут сегодня */
+        GoalsView: {
+            comparison: components["schemas"]["CombinedComparison"];
+            endsOn: string | null;
+            goals: components["schemas"]["AuditGoal"][];
+            planMinor: number;
+            startsOn: string | null;
+            today: string;
         };
         HistoryPage: {
             items: components["schemas"]["Transaction"][];
@@ -2016,6 +2376,11 @@ export interface components {
             type: components["schemas"]["RecordType"];
             userId: string;
         };
+        /**
+         * @description «Уже отменено» или «Напомнить»
+         * @enum {string}
+         */
+        SubscriptionAnswer: "cancelled" | "remind";
         SyncAnswer: {
             accounts: ({
                 seq: number;

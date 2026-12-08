@@ -31,6 +31,7 @@ tags:
   - name: me
   - name: savings-goals
   - name: merchant-rules
+  - name: audit
 
 paths:
   /api/quick-capture:
@@ -608,6 +609,126 @@ paths:
                         required: [merchantKey]
                         properties:
                           merchantKey: { type: string }
+        default: { $ref: '#/components/responses/Error' }
+
+  /api/audits/current:
+    get:
+      tags: [audit]
+      summary: Ревизия трат прошлого месяца (FT-131)
+      responses:
+        '200':
+          description: Ревизия; `too_early`, пока месяц не записан целиком
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - required: [data]
+                    properties:
+                      data: { $ref: '#/components/schemas/AuditView' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/audits/{id}/candidates/{candidateId}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+      - { name: candidateId, in: path, required: true, schema: { type: string } }
+    patch:
+      tags: [audit]
+      summary: «Нужно / Лишнее» (null снимает отметку) или «Вдвое меньше / Отказаться»
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  required: [decision]
+                  properties:
+                    decision:
+                      oneOf:
+                        - $ref: '#/components/schemas/AuditDecision'
+                        - type: 'null'
+                - type: object
+                  additionalProperties: false
+                  required: [goal]
+                  properties:
+                    goal: { $ref: '#/components/schemas/GoalChoice' }
+      responses:
+        '200':
+          description: Ревизия после изменения
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - required: [data]
+                    properties:
+                      data: { $ref: '#/components/schemas/AuditView' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/audits/{id}/finish:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [audit]
+      summary: «Готово» — решения становятся целями
+      responses:
+        '200':
+          description: Ревизия с целями
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - required: [data]
+                    properties:
+                      data: { $ref: '#/components/schemas/AuditView' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/goals:
+    get:
+      tags: [audit]
+      summary: Цели после ревизии и как они идут сегодня (FT-131)
+      responses:
+        '200':
+          description: Цели
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - required: [data]
+                    properties:
+                      data: { $ref: '#/components/schemas/GoalsView' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/goals/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    patch:
+      tags: [audit]
+      summary: Ответ по подписке — «Уже отменено», «Напомнить» или снять ответ (FT-133)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [subscription]
+              properties:
+                subscription:
+                  oneOf:
+                    - $ref: '#/components/schemas/SubscriptionAnswer'
+                    - type: 'null'
+      responses:
+        '200':
+          description: Цель после ответа
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - required: [data]
+                    properties:
+                      data: { $ref: '#/components/schemas/AuditGoal' }
         default: { $ref: '#/components/responses/Error' }
 
   /api/categories:
@@ -1589,6 +1710,202 @@ components:
         auditInviteSnoozedUntil: { type: [string, 'null'] }
         displayCurrency: { $ref: '#/components/schemas/Currency' }
         monthPlanMinor: { type: [integer, 'null'] }
+    AuditCandidateKind:
+      type: string
+      description: «Подписка», «Платный тариф», «Часто и понемногу», «Стало чаще», «Крупная покупка»
+      enum: [subscription, tariff, frequent_small, more_often, large_purchase]
+    AuditDecision:
+      type: string
+      description: «Нужно» или «Лишнее»
+      enum: [need, extra]
+    GoalChoice:
+      type: string
+      description: «Вдвое меньше» или «Отказаться»
+      enum: [half, drop]
+    GoalKind:
+      type: string
+      description: Цель решения — «Вдвое меньше», «Отказаться» или «Отменить» подписку/тариф
+      enum: [half, drop, cancel]
+    SubscriptionAnswer:
+      type: string
+      description: «Уже отменено» или «Напомнить»
+      enum: [cancelled, remind]
+    AuditOperation:
+      type: object
+      additionalProperties: false
+      required: [id, date, amountMinor]
+      properties:
+        id: { type: string }
+        date: { type: string }
+        amountMinor: { type: integer }
+    AuditCandidate:
+      description: Трата ревизии — что нашли правила и что решено
+      type: object
+      additionalProperties: false
+      required: [id, kind, kindLabel, categoryId, categoryName, name, title, amountMinor, count, recurring, monthlyMinor, operations, previous, reason, serviceKey, carriedFrom, decision, goalChoice, goal, halfLimitMinor, savingMinor]
+      properties:
+        id: { type: string }
+        kind: { $ref: '#/components/schemas/AuditCandidateKind' }
+        kindLabel: { type: string }
+        categoryId: { type: string }
+        categoryName: { type: string }
+        name: { type: string }
+        title: { type: string }
+        amountMinor: { type: integer }
+        count: { type: integer }
+        recurring: { type: boolean }
+        monthlyMinor: { type: integer }
+        operations:
+          type: array
+          description: Новые первыми
+          items: { $ref: '#/components/schemas/AuditOperation' }
+        previous:
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [count, amountMinor]
+              properties:
+                count: { type: integer }
+                amountMinor: { type: integer }
+            - type: 'null'
+        reason: { type: string }
+        serviceKey: { type: [string, 'null'] }
+        carriedFrom: { type: [string, 'null'], description: 'Месяц ревизии, где осталась без решения (YYYY-MM)' }
+        decision:
+          oneOf:
+            - $ref: '#/components/schemas/AuditDecision'
+            - type: 'null'
+        goalChoice:
+          oneOf:
+            - $ref: '#/components/schemas/GoalChoice'
+            - type: 'null'
+        goal:
+          oneOf:
+            - $ref: '#/components/schemas/GoalKind'
+            - type: 'null'
+        halfLimitMinor: { type: [integer, 'null'] }
+        savingMinor: { type: integer }
+    AuditSummary:
+      type: object
+      additionalProperties: false
+      required: [count, marked, left, extraCount, needCount, goalCount, totalMinor, planMinor, wastedMinor, carriedCount, carriedTotalMinor, carriedWastedMinor]
+      properties:
+        count: { type: integer }
+        marked: { type: integer }
+        left: { type: integer }
+        extraCount: { type: integer }
+        needCount: { type: integer }
+        goalCount: { type: integer }
+        totalMinor: { type: integer }
+        planMinor: { type: integer }
+        wastedMinor: { type: integer }
+        carriedCount: { type: integer }
+        carriedTotalMinor: { type: integer }
+        carriedWastedMinor: { type: integer }
+    GoalComparison:
+      type: object
+      additionalProperties: false
+      required: [from, amountMinor, previousFrom, previousTo, previousMinor, percent]
+      properties:
+        from: { type: string }
+        amountMinor: { type: integer }
+        previousFrom: { type: string }
+        previousTo: { type: string }
+        previousMinor: { type: integer }
+        percent: { type: integer, description: Целые проценты, меньше нуля — когда меньше }
+    CombinedComparison:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [amountMinor, previousMinor, percent]
+          properties:
+            amountMinor: { type: integer }
+            previousMinor: { type: integer }
+            percent: { type: integer }
+        - type: 'null'
+    GoalSubscription:
+      type: object
+      additionalProperties: false
+      required: [state, lastChargeOn, nextChargeOn, remindOn, chargeMinor]
+      properties:
+        state:
+          oneOf:
+            - $ref: '#/components/schemas/SubscriptionAnswer'
+            - type: 'null'
+        lastChargeOn: { type: [string, 'null'] }
+        nextChargeOn: { type: [string, 'null'] }
+        remindOn: { type: [string, 'null'] }
+        chargeMinor: { type: [integer, 'null'], description: Сколько возьмёт следующее списание; null до первого }
+    AuditGoal:
+      description: Цель после ревизии и как она идёт сегодня
+      type: object
+      additionalProperties: false
+      required: [id, auditId, kind, name, categoryId, categoryName, serviceKey, serviceKind, monthlyMinor, limitMinor, savingMinor, startsOn, endsOn, periodLimitMinor, spentMinor, count, comparison, subscription]
+      properties:
+        id: { type: string }
+        auditId: { type: string }
+        kind: { $ref: '#/components/schemas/GoalKind' }
+        name: { type: string }
+        categoryId: { type: string }
+        categoryName: { type: string }
+        serviceKey: { type: [string, 'null'] }
+        serviceKind:
+          oneOf:
+            - type: string
+              enum: [subscription, tariff]
+            - type: 'null'
+        monthlyMinor: { type: integer }
+        limitMinor: { type: integer }
+        savingMinor: { type: integer }
+        startsOn: { type: string }
+        endsOn: { type: string }
+        periodLimitMinor: { type: integer }
+        spentMinor: { type: integer }
+        count: { type: integer }
+        comparison:
+          oneOf:
+            - $ref: '#/components/schemas/GoalComparison'
+            - type: 'null'
+        subscription:
+          oneOf:
+            - $ref: '#/components/schemas/GoalSubscription'
+            - type: 'null'
+    AuditView:
+      description: '`GET /api/audits/current` и ответ на каждое изменение ревизии'
+      type: object
+      additionalProperties: false
+      required: [id, month, today, state, firstRecordDate, firstAuditOn, nextAuditOn, doneOn, candidates, summary, goals, comparison]
+      properties:
+        id: { type: [string, 'null'] }
+        month: { type: string, description: YYYY-MM }
+        today: { type: string }
+        state: { type: string, enum: [too_early, open, done] }
+        firstRecordDate: { type: [string, 'null'] }
+        firstAuditOn: { type: [string, 'null'] }
+        nextAuditOn: { type: string }
+        doneOn: { type: [string, 'null'] }
+        candidates:
+          type: array
+          items: { $ref: '#/components/schemas/AuditCandidate' }
+        summary: { $ref: '#/components/schemas/AuditSummary' }
+        goals:
+          type: array
+          items: { $ref: '#/components/schemas/AuditGoal' }
+        comparison: { $ref: '#/components/schemas/CombinedComparison' }
+    GoalsView:
+      description: '`GET /api/goals` — цели, которые идут сегодня'
+      type: object
+      additionalProperties: false
+      required: [today, startsOn, endsOn, goals, planMinor, comparison]
+      properties:
+        today: { type: string }
+        startsOn: { type: [string, 'null'] }
+        endsOn: { type: [string, 'null'] }
+        goals:
+          type: array
+          items: { $ref: '#/components/schemas/AuditGoal' }
+        planMinor: { type: integer }
+        comparison: { $ref: '#/components/schemas/CombinedComparison' }
     SavingsGoal:
       description: Копилка (roadmap №10)
       type: object
