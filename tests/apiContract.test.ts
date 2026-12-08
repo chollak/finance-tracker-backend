@@ -38,6 +38,6 @@ describe('the API contract checker (#785)', () => {
   });
 
   it('leaves a route the schema does not describe yet alone', () => {
-    expect(() => checkApiContract('GET', '/api/settings', 200, { anything: true })).not.toThrow();
+    expect(() => checkApiContract('GET', '/api/savings-goals', 200, { anything: true })).not.toThrow();
   });
 });

@@ -22,6 +22,9 @@ tags:
   - name: accounts
   - name: categories
   - name: analytics
+  - name: settings
+  - name: rates
+  - name: moves
 
 paths:
   /api/quick-capture:
@@ -313,6 +316,67 @@ paths:
                       data: { $ref: '#/components/schemas/AccountOperations' }
         default: { $ref: '#/components/responses/Error' }
 
+  /api/moves:
+    post:
+      tags: [moves]
+      summary: Перевод, обмен или поправка остатка (FT-104)
+      responses:
+        '201': { $ref: '#/components/responses/StoredMove' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/moves/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    delete:
+      tags: [moves]
+      summary: Удалить перемещение мягко (FT-104)
+      responses:
+        '200': { $ref: '#/components/responses/StoredMove' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/moves/{id}/restore:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [moves]
+      summary: Вернуть удалённое перемещение («Отменить»)
+      responses:
+        '200': { $ref: '#/components/responses/StoredMove' }
+        default: { $ref: '#/components/responses/Error' }
+
+  /api/settings:
+    get:
+      tags: [settings]
+      summary: Настройки пользователя (FT-098)
+      responses:
+        '200': { $ref: '#/components/responses/Settings' }
+        default: { $ref: '#/components/responses/Error' }
+    patch:
+      tags: [settings]
+      summary: Изменить часть настроек; остальные остаются (FT-141)
+      responses:
+        '200': { $ref: '#/components/responses/Settings' }
+        default: { $ref: '#/components/responses/Error' }
+
+  /api/rates/usd:
+    get:
+      tags: [rates]
+      summary: Курс доллара — свой или ЦБ (FT-102)
+      responses:
+        '200': { $ref: '#/components/responses/UsdRates' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/rates/usd/own:
+    put:
+      tags: [rates]
+      summary: Свой курс с сегодня или с `since` («Отменить», FT-119)
+      responses:
+        '200': { $ref: '#/components/responses/UsdRates' }
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [rates]
+      summary: Вернуться к курсу ЦБ
+      responses:
+        '200': { $ref: '#/components/responses/UsdRates' }
+        default: { $ref: '#/components/responses/Error' }
+
   /api/categories:
     get:
       tags: [categories]
@@ -467,6 +531,36 @@ components:
               - required: [data]
                 properties:
                   data: { $ref: '#/components/schemas/StoredCategory' }
+    StoredMove:
+      description: Перемещение, как оно записано
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Envelope'
+              - required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/AccountMove' }
+    Settings:
+      description: Настройки
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Envelope'
+              - required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/UserSettings' }
+    UsdRates:
+      description: Курс доллара
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Envelope'
+              - required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/UsdRates' }
     DeletedId:
       description: Удалено
       content:

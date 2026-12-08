@@ -54,6 +54,8 @@ const SETTINGS: UserSettings = {
   onboardedAt: '2026-12-01T10:00:00.000Z',
   receiptTipsSeen: 0,
   auditInviteSnoozedUntil: null,
+  displayCurrency: 'UZS',
+  monthPlanMinor: null,
 };
 
 const heading = (html: string) =>

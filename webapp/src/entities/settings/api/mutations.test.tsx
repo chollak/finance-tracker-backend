@@ -25,6 +25,7 @@ const SERVER: UserSettings = {
   userId: 'u1', theme: 'telegram', dailySummaryEnabled: true, dailySummaryTime: '21:00', auditEnabled: true, auditTime: '10:00',
   goalAlertsEnabled: true, fxOwnRateMinor: null, fxOwnSince: null, defaultAccountId: null, onboardedAt: '2026-10-01T09:00:00.000Z',
   receiptTipsSeen: 0, auditInviteSnoozedUntil: null, displayCurrency: 'UZS',
+  monthPlanMinor: null,
 };
 
 interface Call {
