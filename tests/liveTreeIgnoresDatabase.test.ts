@@ -16,3 +16,10 @@ it.each([
   const root = path.join(__dirname, '..');
   expect(() => execFileSync('git', ['check-ignore', '-q', '--no-index', file], { cwd: root })).not.toThrow();
 });
+
+// #864 committed the stand's -wal and -shm by mistake: on the server a pull would put them beside the live database
+it('no file SQLite writes beside the database is in git', () => {
+  const root = path.join(__dirname, '..');
+  const tracked = execFileSync('git', ['ls-files', 'data'], { cwd: root, encoding: 'utf8' }).split('\n').filter(Boolean);
+  expect(tracked.filter(file => /\.sqlite/.test(file))).toEqual([]);
+});
