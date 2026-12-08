@@ -15,7 +15,9 @@ final class AccessibilityAuditTests: XCTestCase {
         XCTAssertTrue(tabs.waitForExistence(timeout: 15), "Нет панели вкладок: демо не запустилось")
 
         // «Главная»: the demo's records come a moment after the first frame
-        XCTAssertTrue(app.staticTexts["Супермаркет"].firstMatch.waitForExistence(timeout: 10), "Демо-записей нет на главной")
+        // The row's caption is «Супермаркет · Карта» since #888, as in «Записи»
+        let homeRow = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Супермаркет")).firstMatch
+        XCTAssertTrue(homeRow.waitForExistence(timeout: 10), "Демо-записей нет на главной")
         try audit(app, "Главная")
 
         tabs.buttons["Записи"].tap()
