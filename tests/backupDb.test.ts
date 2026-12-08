@@ -240,6 +240,45 @@ describe('a backup', () => {
     expect(fs.readdirSync(out).sort()).toEqual([`${base}.learning-data.json`, `${base}.sqlite`]);
   });
 
+  it("archives each user's own learning in data/learning/ beside the copy (#758, #823)", () => {
+    for (const user of ['111', 'abc']) {
+      fs.mkdirSync(path.join(app, 'data', 'learning', user), { recursive: true });
+      fs.writeFileSync(path.join(app, 'data', 'learning', user, 'patterns.json'), `{"user":"${user}"}`);
+      fs.writeFileSync(path.join(app, 'data', 'learning', user, 'learning-data.json'), '[]');
+    }
+
+    const { code, stdout } = backup({ BACKUP_DIR: out });
+
+    expect(code).toBe(0);
+    const base = backups()[0].replace(/\.sqlite$/, '');
+    const archive = path.join(out, `${base}.learning.tar.gz`);
+    expect(fs.existsSync(archive)).toBe(true);
+    const listed = execFileSync('tar', ['-tzf', archive], { encoding: 'utf8' }).split('\n').filter((l) => l.endsWith('.json')).sort();
+    expect(listed).toEqual([
+      'learning/111/learning-data.json', 'learning/111/patterns.json', 'learning/abc/learning-data.json', 'learning/abc/patterns.json',
+    ]);
+    const unpacked = path.join(root, 'unpacked');
+    fs.mkdirSync(unpacked);
+    execFileSync('tar', ['-xzf', archive, '-C', unpacked]);
+    expect(fs.readFileSync(path.join(unpacked, 'learning', 'abc', 'patterns.json'), 'utf8')).toBe('{"user":"abc"}');
+    expect(stdout).toContain('learning: 2 user folder(s) archived');
+  });
+
+  it('leaves a learning file that never reads as whole JSON out of the archive and fails, keeping the rest', () => {
+    fs.mkdirSync(path.join(app, 'data', 'learning', '111'), { recursive: true });
+    fs.writeFileSync(path.join(app, 'data', 'learning', '111', 'patterns.json'), '{"merchants":');
+    fs.writeFileSync(path.join(app, 'data', 'learning', '111', 'learning-data.json'), '[]');
+
+    const { code, stderr } = backup({ BACKUP_DIR: out });
+
+    expect(code).toBe(1);
+    expect(stderr).toContain('data/learning/111/patterns.json never read as whole JSON');
+    const base = backups()[0].replace(/\.sqlite$/, '');
+    const listed = execFileSync('tar', ['-tzf', path.join(out, `${base}.learning.tar.gz`)], { encoding: 'utf8' });
+    expect(listed).toContain('learning/111/learning-data.json');
+    expect(listed).not.toContain('patterns.json');
+  });
+
   it('writes nothing when the copy fails PRAGMA integrity_check', () => {
     sql(databaseFile(), 'CREATE INDEX records_note ON records(note);');
     const pageSize = Number(sql(databaseFile(), 'PRAGMA page_size;'));
@@ -278,7 +317,7 @@ describe('keeping 30', () => {
 
   it('deletes the copies older than the newest 30 and nothing that is not its own', () => {
     for (let day = 1; day <= 35; day += 1) {
-      for (const suffix of ['.sqlite', '.patterns.json', '.learning-data.json']) {
+      for (const suffix of ['.sqlite', '.patterns.json', '.learning-data.json', '.learning.tar.gz']) {
         fs.writeFileSync(path.join(out, `kapelka-${stamp(day)}${suffix}`), 'old');
       }
     }
@@ -305,7 +344,7 @@ describe('keeping 30', () => {
     foreign.forEach((name) => expect(fs.existsSync(path.join(out, name))).toBe(true));
     expect(fs.existsSync(stalePartial)).toBe(false);
     expect(fs.existsSync(freshPartial)).toBe(true);
-    expect(stdout).toContain('copies kept: 30, old files removed: 18');
+    expect(stdout).toContain('copies kept: 30, old files removed: 24');
   });
 });
 

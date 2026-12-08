@@ -78,3 +78,81 @@ describe('the HTTP log keeps the path, not the query (#269)', () => {
     expect(res.status).toHaveBeenCalledWith(500);
   });
 });
+
+/**
+ * #831: one «Request» line per answer with the route's template, the method, the status and the time — what the SLOs
+ * and the dashboard count — never the id in the path or the query.
+ */
+describe('the «Request» line of each answer (#831)', () => {
+  let capture: LogCapture;
+  let server: import('http').Server;
+  let base: string;
+
+  beforeEach(async () => {
+    capture = captureLogLines();
+     
+    const express = require('express') as typeof import('express');
+    const records = express.Router();
+    records.get('/', (_req, res) => { res.json([]); });
+    records.get('/:id', (_req, res) => { res.json({}); });
+    records.post('/:id/fail', (_req, res) => { res.status(503).json({}); });
+    const api = express.Router();
+    api.use(requestLogger);
+    api.use('/transactions', records);
+    api.use('*', (_req, res) => { res.status(404).json({}); });
+    const app = express();
+    app.use('/api', api);
+    await new Promise<void>(resolve => {
+      server = app.listen(0, '127.0.0.1', () => resolve());
+    });
+    const address = server.address() as import('net').AddressInfo;
+    base = `http://127.0.0.1:${address.port}`;
+  });
+
+  afterEach(async () => {
+    capture.restore();
+    await new Promise(resolve => server.close(resolve));
+  });
+
+  async function linesAfter(method: string, path: string): Promise<string[]> {
+    await fetch(`${base}${path}`, { method });
+    // The line is written on «finish», a moment after the answer reaches the client
+    await new Promise(resolve => setTimeout(resolve, 20));
+    return (await capture.lines()).filter(line => line.includes('Request'));
+  }
+
+  it('names the template, not the id or the query', async () => {
+    const lines = await linesAfter('GET', `/api/transactions/3f2b9c1e-1111-4222-8333-444455556666?q=${encodeURIComponent(SEARCH)}`);
+
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(/^\S*info\S* \[HTTP\] Request/);
+    expect(lines[0]).toContain('"route":"/api/transactions/:id"');
+    expect(lines[0]).toContain('"method":"GET"');
+    expect(lines[0]).toContain('"status":200');
+    expect(lines[0]).toMatch(/"durationMs":\d+(\.\d)?/);
+    expect(lines[0]).not.toContain('3f2b9c1e');
+    expect(lines[0]).not.toContain(SEARCH);
+  });
+
+  it('the root of a router is its mount path', async () => {
+    const lines = await linesAfter('GET', '/api/transactions');
+
+    expect(lines[0]).toContain('"route":"/api/transactions"');
+  });
+
+  it('a 5xx is a warn line', async () => {
+    const lines = await linesAfter('POST', '/api/transactions/abc/fail');
+
+    expect(lines[0]).toMatch(/^\S*warn\S* \[HTTP\] Request/);
+    expect(lines[0]).toContain('"route":"/api/transactions/:id/fail"');
+    expect(lines[0]).toContain('"status":503');
+  });
+
+  it('a path no route matched is «unmatched», not the path', async () => {
+    const lines = await linesAfter('GET', '/api/nothing/here');
+
+    expect(lines[0]).toContain('"route":"unmatched"');
+    expect(lines[0]).toContain('"status":404');
+    expect(lines[0]).not.toContain('nothing/here');
+  });
+});

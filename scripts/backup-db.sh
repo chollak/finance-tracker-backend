@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Backs up the live instance's database (FT-157): an online copy of data/database.sqlite checked with
-# PRAGMA integrity_check, plus data/patterns.json and data/learning-data.json, into BACKUP_DIR — a plain folder on
+# PRAGMA integrity_check, plus data/patterns.json, data/learning-data.json and each user's learning in data/learning/
+# (#758, archived as one .learning.tar.gz; #823), into BACKUP_DIR — a plain folder on
 # drive C: that Google Drive for desktop uploads. Keeps the newest 30 copies. kapelka-backup.timer runs it once a day;
 # by hand, in the live copy on the PC (~/dev/projects/kapelka-live):
 #
@@ -8,7 +9,8 @@
 #
 # BACKUP_DIR comes from the environment, else from .env.local of this copy, and must already exist: the script never
 # creates it, so a missing /mnt/c fails loudly instead of quietly filling a folder on WSL's own disk.
-# Names: kapelka-YYYYMMDD-HHMMSS.sqlite, with .patterns.json and .learning-data.json of the same run beside it; the
+# Names: kapelka-YYYYMMDD-HHMMSS.sqlite, with .patterns.json, .learning-data.json and .learning.tar.gz of the same
+# run beside it; the
 # time is in TZ from .env.local. Each file is written under a temporary name in BACKUP_DIR and renamed once complete,
 # so Google Drive never uploads half a file. Only files named like that are ever deleted, and never this run's.
 # One run at a time (flock). Warns, without failing, when the clock is behind the newest copy or the new copy has far
@@ -159,6 +161,35 @@ copy_json() {
   return 1
 }
 
+# Archives data/learning/ — each user's own learning-data.json and patterns.json (#758) — as one .tar.gz. Every JSON
+# file is checked as whole JSON and read again when the app was in the middle of writing it; a file that never reads
+# whole is left out and named in LEARNING_BROKEN. LEARNING_USERS: how many user folders went in
+LEARNING_USERS=0
+LEARNING_BROKEN=""
+archive_learning() {
+  local archive="$1" tree="$STAGING/learning" file rel attempt valid
+  cp -R data/learning "$tree"
+  while IFS= read -r file; do
+    rel="${file#"$tree"/}"
+    valid=""
+    for attempt in $(seq 1 "$JSON_ATTEMPTS"); do
+      valid="$(sqlite :memory: "SELECT json_valid(CAST(readfile('$file') AS TEXT));" 2>/dev/null || true)"
+      if [ "$valid" = "1" ] || [ "$attempt" = "$JSON_ATTEMPTS" ]; then
+        break
+      fi
+      sleep "$JSON_PAUSE"
+      cp "data/learning/$rel" "$file" 2>/dev/null || true
+    done
+    if [ "$valid" != "1" ]; then
+      rm -f "$file"
+      LEARNING_BROKEN="$LEARNING_BROKEN data/learning/$rel"
+    fi
+  done < <(find "$tree" -type f -name '*.json')
+  LEARNING_USERS="$(find "$tree" -mindepth 1 -maxdepth 1 -type d | wc -l | tr -d ' ')"
+  tar -C "$STAGING" -czf "$archive" learning || fail "cannot archive data/learning (above); nothing was written"
+  rm -rf "$tree"
+}
+
 # Moves a finished temporary file to its name, retrying while Windows holds it
 rename_into_place() {
   local from="$1" to="$2" attempt
@@ -200,7 +231,7 @@ prune() {
   if [ -n "$cutoff" ]; then
     while IFS= read -r file; do
       stamp="$(printf '%s' "$file" |
-        sed -n -E "s#^.*/$PREFIX($STAMP_RE)\\.(sqlite|patterns\\.json|learning-data\\.json)\$#\\1#p")"
+        sed -n -E "s#^.*/$PREFIX($STAMP_RE)\\.(sqlite|patterns\\.json|learning-data\\.json|learning\\.tar\\.gz)\$#\\1#p")"
       if [ -n "$stamp" ] && [ "$stamp" != "$current" ] && [[ "$stamp" < "$cutoff" ]]; then
         rm -f -- "$file" || fail "cannot delete the old copy $file (above); the new copy is in place"
         REMOVED=$((REMOVED + 1))
@@ -278,6 +309,10 @@ main() {
       broken="$broken data/$name.json"
     fi
   done
+  if [ -d data/learning ]; then
+    archive_learning "$STAGING/$base.learning.tar.gz"
+    files+=("$base.learning.tar.gz")
+  fi
   files+=("$base.sqlite")
   publish "${files[@]}"
 
@@ -285,6 +320,10 @@ main() {
   kept="$(find "$BACKUP_FOLDER" -maxdepth 1 -type f -name "$PREFIX*.sqlite" | grep -c -E "/$PREFIX$STAMP_RE\\.sqlite\$" || true)"
   size="$(wc -c <"$BACKUP_FOLDER/$base.sqlite" | tr -d ' ')"
   say "done: ${files[*]} in $BACKUP_FOLDER (database $size bytes, integrity ok); copies kept: $kept, old files removed: $REMOVED"
+  if [ -d data/learning ]; then
+    say "learning: $LEARNING_USERS user folder(s) archived"
+  fi
+  broken="$broken$LEARNING_BROKEN"
   if [ -n "$skipped" ]; then
     say "not there yet, skipped:$skipped"
   fi

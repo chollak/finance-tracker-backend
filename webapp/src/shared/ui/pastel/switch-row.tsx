@@ -1,3 +1,4 @@
+import { haptic } from '@/shared/lib/haptic';
 import { cn } from '@/shared/lib/utils';
 
 interface SwitchRowProps {
@@ -19,7 +20,10 @@ export function SwitchRow({ label, checked, onChange, className }: SwitchRowProp
       type="button"
       role="switch"
       aria-checked={checked}
-      onClick={() => onChange(!checked)}
+      onClick={() => {
+        haptic('selection');
+        onChange(!checked);
+      }}
       className={cn(
         'flex min-h-row w-full items-center justify-between gap-4 text-left text-[15px] font-bold text-ink',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink rounded-card',

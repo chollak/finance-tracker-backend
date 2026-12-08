@@ -97,8 +97,16 @@ export class GetAccountOperationsUseCase {
       };
       const names = new Map(summary.accounts.map(candidate => [candidate.id, candidate]));
 
-      const records = this.records ? await this.records.recordsOf(input.userId, account.id) : [];
+      // Only the window's records are read when the source can say the day before it (#840): a long history is not
+      // read whole for a month of it
+      const source = this.records;
+      const narrow = source?.latestDayBefore !== undefined;
+      const records = source ? await source.recordsOf(input.userId, account.id, narrow ? { from, to } : undefined) : [];
       records.forEach(record => noteEarlier(record.date));
+      if (narrow && from !== undefined) {
+        const before = await source.latestDayBefore!(input.userId, account.id, from);
+        if (before !== null) noteEarlier(before);
+      }
       const recordOperations: AccountOperation[] = records.filter(record => inRange(record.date)).map(record => {
         const amountMinor = record.amountMinor ?? 0;
         const createdAt = record.createdAt ?? null;

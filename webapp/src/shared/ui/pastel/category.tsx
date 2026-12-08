@@ -50,7 +50,8 @@ export function CategoryTile({ name, color, selected = false, guessed = false, o
       onClick={onSelect}
       className={cn(
         // Labels wrap to two lines instead of being cut: Uzbek names run ~30% longer.
-        'flex min-h-key min-w-0 items-center justify-center rounded-tile px-1 py-1 text-center text-[13px] font-bold leading-[1.15] text-pastel-ink transition-shadow duration-150',
+        'flex min-h-key min-w-0 items-center justify-center rounded-tile px-1 py-1 text-center text-[13px] font-bold leading-[1.15] text-pastel-ink',
+        'transition-[transform,box-shadow] duration-150 active:scale-[0.96]',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 focus-visible:ring-offset-bg',
         pastelBgClass[color],
         // An unconfirmed AI guess is dashed even when it is the current choice; the ring means confirmed.

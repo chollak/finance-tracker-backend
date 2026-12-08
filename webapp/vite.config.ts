@@ -4,6 +4,7 @@ import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 import path from 'path'
 import { pwaManifest } from './pwaManifest'
+import { precompress } from './precompress'
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -44,6 +45,8 @@ export default defineConfig({
         enabled: false, // Disable PWA in dev mode
       },
     }),
+    // `.br` and `.gz` next to the built files, served by httpApp.ts (#828). Last: the service worker is written by then
+    precompress(),
   ],
   resolve: {
     alias: {

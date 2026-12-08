@@ -1,5 +1,6 @@
 import { useId, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { ChangingValue } from '@/shared/lib/motion';
 import { cn } from '@/shared/lib/utils';
 import { ROUTES } from '@/shared/lib/constants/routes';
 import { monthBounds, parseLocalDate, toLocalDate } from '@/shared/lib/dates';
@@ -75,7 +76,7 @@ export function BalanceCardView({
         <h1 className="flex min-w-0 flex-col gap-1.5">
           <span className="h-5 truncate text-[14px] font-semibold leading-5 text-on-primary-muted">{model.title}</span>
           <span className="flex h-12 min-w-0 items-baseline gap-2">
-            <span className={cn(balanceAmountClass(model.amount), 'whitespace-nowrap')}>{model.amount}</span>
+            <ChangingValue value={model.amount} className={cn(balanceAmountClass(model.amount), 'whitespace-nowrap')} />
             <span className="text-[18px] font-semibold text-on-primary-muted">{model.unit}</span>
           </span>
         </h1>
@@ -110,7 +111,7 @@ export function BalanceCardView({
         >
           <span className="min-w-0 leading-5 text-on-primary-muted">{model.total.label}</span>
           <span className="flex shrink-0 items-center gap-1">
-            <span className="whitespace-nowrap font-bold tabular-nums">{model.total.value}</span>
+            <ChangingValue value={model.total.value} className="whitespace-nowrap font-bold tabular-nums" />
             <Chevron className={cn('text-on-primary-muted transition-transform duration-150', expanded && 'rotate-180')} />
           </span>
         </button>

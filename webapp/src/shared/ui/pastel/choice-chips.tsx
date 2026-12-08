@@ -1,4 +1,5 @@
 import type { KeyboardEvent } from 'react';
+import { haptic } from '@/shared/lib/haptic';
 import { cn } from '@/shared/lib/utils';
 
 interface ChoiceChipsProps<T extends string> {
@@ -17,6 +18,7 @@ export function ChoiceChips<T extends string>({ options, value, onChange, ariaLa
     if (step === 0) return;
     event.preventDefault();
     const next = (index + step + options.length) % options.length;
+    haptic('selection');
     onChange(options[next].value);
     const buttons = event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="radio"]');
     buttons?.[next]?.focus();
@@ -35,9 +37,13 @@ export function ChoiceChips<T extends string>({ options, value, onChange, ariaLa
             aria-checked={checked}
             tabIndex={option.value === focusable ? 0 : -1}
             onKeyDown={(event) => move(event, index)}
-            onClick={() => onChange(option.value)}
+            onClick={() => {
+              if (!checked) haptic('selection');
+              onChange(option.value);
+            }}
             className={cn(
-              'h-touch rounded-pill px-4 text-[15px] font-extrabold tabular-nums transition-colors duration-150',
+              'h-touch rounded-pill px-4 text-[15px] font-extrabold tabular-nums',
+              'transition-[transform,background-color,color] duration-150 active:scale-[0.97]',
               'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink',
               checked ? 'bg-primary text-on-primary' : 'bg-sheet-track text-ink'
             )}

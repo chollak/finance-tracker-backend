@@ -73,7 +73,7 @@ async function startApplication() {
     if (purgedLeftovers > 0) logger.info('Old capture leftovers removed', { count: purgedLeftovers });
     // The API under /api and the web app on the root (#272: no X-Powered-By, no /webapp redirect)
     const app = createHttpApp(
-      buildServer(transactionModule, userModule, subscriptionModule, quickCaptureModule, { categoryModule, accountModule, fxModule, exportModule, authModule, auditModule, syncModule, statementImportModule }),
+      buildServer(transactionModule, userModule, subscriptionModule, quickCaptureModule, { categoryModule, accountModule, fxModule, exportModule, authModule, auditModule, syncModule, statementImportModule, checkDatabase: () => AppDataSource.query('SELECT 1') }),
       path.join(__dirname, '../public/webapp')
     );
 

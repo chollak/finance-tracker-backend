@@ -197,7 +197,7 @@ struct ParentChips: View {
                             if chosen { Capsule().strokeBorder(PastelColor.ink.color, lineWidth: 2) }
                         }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressable)
                 .accessibilityAddTraits(chosen ? .isSelected : [])
             }
         }

@@ -84,10 +84,13 @@ tailnet как эфемерный узел `tag:ci` через **workload identi
 
 ## Бэкап и восстановление
 
-`backup-offsite.sh` ночью: `scripts/backup-db.sh` (онлайн-копия, `PRAGMA integrity_check`, JSON рядом) в
-`~/backups/local`, затем `restic backup` новой копии и `restic forget --prune`. Метка времени последнего успеха —
-`~/.local/state/kapelka/last-offsite-backup`; `check` считает бэкап старше 26 ч проблемой. Пока в `ops.env` нет
-`RESTIC_REPOSITORY` (бэкап вне сервера отложен до публичного запуска), `check` пишет `offsite_backup_age_hours=off` и
+`backup-offsite.sh` ночью: `scripts/backup-db.sh` (онлайн-копия, `PRAGMA integrity_check`, JSON рядом, обучение
+пользователей `data/learning/` архивом `.learning.tar.gz`) в `~/backups/local` (30 копий) — каждую ночь, есть B2 или
+нет (#823). Метка — `~/.local/state/kapelka/last-local-backup`, `check` пишет `local_backup_age_hours` и считает
+`never` или старше 26 ч проблемой. Затем, если настроен restic, `restic backup` новой копии и `restic forget --prune`;
+метка — `last-offsite-backup`, тоже 26 ч. Пока в `ops.env` нет
+`RESTIC_REPOSITORY` (бэкап вне сервера отложен до публичного запуска), запуск успешен после локальной копии, `check`
+пишет `offsite_backup_age_hours=off` и
 не считает это проблемой, `restore-test` пропускается. Пульс (`HC_PING_URL`) и пинг бэкапа (`HC_BACKUP_PING_URL`, период
 1 день) принимает любой сервис с адресом «живой» и `<адрес>/fail` — сейчас heartbeat Better Stack.
 
@@ -99,8 +102,25 @@ sqlite3 /tmp/restore/home/kapelka/backups/local/kapelka-*.sqlite 'PRAGMA integri
 ```
 
 Подмена живой базы — по разделу «Восстановление» в [`live-instance.md`](live-instance.md) (остановить службу, копия
-текущей, замена, `sync:new-epoch`, старт) и только с «да» Шукура. Еженедельный `restore-test` проверяет, что бэкап
+текущей, замена, `sync:new-epoch`, старт) и только с «да» Шукура. Обучение пользователей — из архива той же ночи:
+`tar -xzf kapelka-<время>.learning.tar.gz -C data/` (служба остановлена). Еженедельный `restore-test` проверяет, что бэкап
 вообще восстанавливается.
+
+## Мониторы и что делать при тревоге (#830)
+
+Снаружи, как пользователь, Better Stack Uptime проверяет публичный адрес Funnel (адрес — только в Better Stack, не в
+issues и журналах Actions): `Kapelka API` — `/api/health` раз в 3 минуты, ждёт `"status":"healthy"`; `Kapelka Mini App`
+— `/webapp/` раз в 5 минут. Тревога — письмо, если не отвечает 2 минуты подряд. `/api/health` — 503, когда бот упал
+насовсем или база не отвечает на `SELECT 1` за 2 с (`database: ok | failed`). Изнутри — пульс сервера (heartbeat,
+5 мин) и `health.yml` каждый час. Цели и пороги — [`slo.md`](slo.md).
+
+Порядок при тревоге:
+1. Пульс жив, а мониторы красные — сервер работает, не доходит снаружи: Funnel или Tailscale. `ops.yml → status`
+   (`funnel=`), при `off` — `ops.yml → funnel-on`.
+2. Пульс и мониторы красные — служба: `ops.yml → status`, затем `restart`. Только что был деплой — `rollback`.
+3. `database: failed` — `ops.yml → disk` (место), затем `restart`; не помогло — копия базы в `~/backups/local`, подмена
+   только с «да» Шукура.
+4. Ошибки и журнал — коннектор Better Stack (`errors`, `query` по `requestId`).
 
 ## Первая установка
 

@@ -189,7 +189,7 @@ struct CaptureScreen<Bar: View>: View {
         .scrollContentBackground(.hidden)
         .background(PastelColor.background.color.ignoresSafeArea())
         .scrollDismissesKeyboard(.interactively)
-        .animation(.smooth, value: rows.map(\.id))
+        .motion(.smooth, value: rows.map(\.id))
     }
 
     /// Waiting, sending, refused, «не нашёл операцию»: what is not in «Записи», the card's phrase left out.

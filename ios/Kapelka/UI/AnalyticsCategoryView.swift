@@ -110,7 +110,7 @@ struct AnalyticsCategoryContent: View {
                                     RecordLineView(line: line.line)
                                         .padding(.horizontal, 8)
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(.rowPress(cornerRadius: 16))
                                 .accessibilityHint("Изменить запись")
                                 .contextMenu {
                                     if let records {

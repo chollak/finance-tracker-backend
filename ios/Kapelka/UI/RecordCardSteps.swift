@@ -34,6 +34,8 @@ private struct RecordAmountStep: View {
 
     @State private var typed = ""
     @FocusState private var focused: Bool
+    /// The amount grows with «Размер текста» (#833): a fixed 48 stayed small with large type
+    @ScaledMetric(relativeTo: .largeTitle) private var amountSize: CGFloat = 48
 
     private var minor: Int? { AmountEntry.minor(typed, currency: card.draft.currency) }
     /// Nothing typed keeps the amount: «Готово» goes back as it is.
@@ -60,7 +62,7 @@ private struct RecordAmountStep: View {
                     .font(.title2.weight(.semibold))
                     .foregroundStyle(PastelColor.muted.color)
             }
-            .font(.system(size: 48, weight: .heavy).monospacedDigit())
+            .font(.system(size: amountSize, weight: .heavy).monospacedDigit())
             .lineLimit(1)
             .minimumScaleFactor(0.5)
             .padding(.top, 32)

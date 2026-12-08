@@ -62,6 +62,10 @@
   --animate-pastel-pulse: pastelPulse 1.6s ease-in-out infinite;
   /* The icon while the login waits for «Подтвердить»: opacity 1 → 0.25, 1.6s (board «Вход · ждём подтверждения») */
   --animate-waiting-pulse: waitingPulse 1.6s ease-in-out infinite;
+  /* A changed amount slides into place, as iOS's numeric content transition (#835, `ChangingValue`) */
+  --animate-value-in: valueIn 250ms var(--ease-out);
+  /* A record just written appears in «Последние операции» (#835, `useArrivals`) */
+  --animate-row-in: rowIn var(--duration-normal) var(--ease-out);
 }
 
 
@@ -95,6 +99,28 @@
   from {
     opacity: 0;
     transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes valueIn {
+  from {
+    opacity: 0.2;
+    transform: translateY(0.3em);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes rowIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
   }
   to {
     opacity: 1;

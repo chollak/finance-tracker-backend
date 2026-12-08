@@ -102,7 +102,7 @@ struct AnalyticsWords: Equatable, Sendable {
             return "\(start.day)\u{00A0}\(monthGenitive[start.month - 1])\(endYear)"
         }
         if start.year == end.year && start.month == end.month {
-            return "\(start.day)–\(end.day)\u{00A0}\(monthGenitive[end.month - 1])\(endYear)"
+            return "\(start.day)–\u{2060}\(end.day)\u{00A0}\(monthGenitive[end.month - 1])\(endYear)"
         }
         let startYear = start.year == end.year ? "" : " \(start.year)"
         return "\(start.day)\u{00A0}\(monthGenitive[start.month - 1])\(startYear) – "

@@ -65,6 +65,7 @@ struct HomeBalanceCard: View {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(card.amount)
                     .font(.system(size: amountSize, weight: .bold).monospacedDigit())
+                    .contentTransition(.numericText())
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
                 Text(card.unit)
@@ -75,7 +76,7 @@ struct HomeBalanceCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         if let main = card.main, let check {
             Button { check(main) } label: { face.contentShape(Rectangle()) }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressable)
                 .accessibilityElement(children: .combine)
                 .accessibilityHint("Сверить остаток с банком")
         } else {
@@ -102,6 +103,7 @@ struct HomeBalanceCard: View {
                     Text(total.value)
                         .fontWeight(.bold)
                         .monospacedDigit()
+                        .contentTransition(.numericText())
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
                     chevron
@@ -111,7 +113,7 @@ struct HomeBalanceCard: View {
             .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressable)
         .accessibilityLabel("\(total.label): \(total.value)")
         .accessibilityValue(expanded ? "открыто" : "закрыто")
         .accessibilityHint("Показать остатки по счетам")
@@ -155,13 +157,14 @@ struct HomeBalanceCard: View {
             Text(account.value)
                 .fontWeight(.bold)
                 .monospacedDigit()
+                .contentTransition(.numericText())
                 .lineLimit(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .font(.subheadline)
         if let check {
             Button { check(account) } label: { face.frame(minHeight: 44).contentShape(Rectangle()) }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressable)
                 .accessibilityElement(children: .combine)
                 .accessibilityHint("Сверить остаток с банком")
         } else {
@@ -211,6 +214,7 @@ struct HomeBalanceCard: View {
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(PastelColor.onPrimaryMuted.color)
                 .monospacedDigit()
+                .contentTransition(.numericText())
             GeometryReader { geometry in
                 ZStack(alignment: .leading) {
                     Capsule().fill(PastelColor.heroTrack.color)
@@ -225,11 +229,12 @@ struct HomeBalanceCard: View {
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(PastelColor.onPrimaryMuted.color)
                 .monospacedDigit()
+                .contentTransition(.numericText())
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         if let openPlan {
             Button(action: openPlan) { face.contentShape(Rectangle()) }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressable)
                 .accessibilityElement(children: .combine)
                 .accessibilityHint("Изменить план месяца")
         } else {

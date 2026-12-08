@@ -318,7 +318,7 @@ struct AnalyticsPeriodPill: View {
             arrow("chevron.right", "Следующий период", enabled: stepper.canGoForward) { actions.step(1) }
         }
         .background(PastelColor.card.color, in: Capsule())
-        .animation(.snappy, value: stepper)
+        .motion(.snappy, value: stepper)
     }
 
     private func arrow(_ symbol: String, _ label: String, enabled: Bool, action: @escaping () -> Void) -> some View {
@@ -329,7 +329,7 @@ struct AnalyticsPeriodPill: View {
                 .frame(width: 44, height: 44)
                 .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressable)
         .disabled(!enabled)
         .opacity(enabled ? 1 : 0.35)
         .accessibilityLabel(label)
@@ -378,7 +378,7 @@ struct AnalyticsHeroCard: View {
         .padding(20)
         .background(PastelColor.primary.color, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
         .accessibilityElement(children: .combine)
-        .animation(.smooth, value: hero)
+        .motion(.smooth, value: hero)
     }
 }
 
@@ -439,7 +439,7 @@ struct AnalyticsCategories: View {
                     NavigationLink(value: AnalyticsRoute(key: row.id)) {
                         AnalyticsRowView(row: row)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.rowPress(cornerRadius: 16))
                     .accessibilityLabel(row.spoken)
                     .accessibilityHint("Открыть операции")
                 }
@@ -458,7 +458,7 @@ struct AnalyticsCategories: View {
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.pressable)
                     .padding(.vertical, 4)
                 }
             }
