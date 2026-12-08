@@ -103,7 +103,8 @@ struct HomeScreen: View {
     @ViewBuilder private var content: some View {
         switch state {
         case .loading:
-            HomeNote(text: "Считаю остатки…")
+            HomeSkeleton()
+                .transition(.opacity)
         case .noCopy:
             HomeNote(text: "Загружаю ваши счета и записи. Нужна связь с сервером — потяните вниз, чтобы попробовать ещё раз.")
         case let .ready(summary):
