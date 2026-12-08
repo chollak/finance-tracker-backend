@@ -3,6 +3,7 @@ import express, { ErrorRequestHandler, Express, RequestHandler, Response } from 
 import fs from 'fs';
 import { ServerResponse, STATUS_CODES } from 'http';
 import path from 'path';
+import { webAppSecurityHeaders } from './webAppSecurityHeaders';
 
 /** A file named by its content never changes under that name: the browser keeps it for good (#380). */
 const KEEP_FOR_GOOD = 'public, max-age=31536000, immutable';
@@ -153,6 +154,8 @@ export function createHttpApp(api: RequestHandler, webAppPath: string): Express 
   // JSON over 1 KB goes compressed (#828): the history and analytics of a month are tens of KB. No answer of the API
   // is a stream, so nothing waits on the compressor's buffer
   app.use('/api', compression({ threshold: 1024 }), api);
+  // Everything outside the API — index.html, the build's files — with the web app's security headers (#832)
+  app.use(webAppSecurityHeaders(webAppPath, process.env.NODE_ENV === 'production'));
 
   // The web app on the root; every other path is one of its pages (client-side routes)
   const cacheHeaders = webAppCacheHeaders(webAppPath);

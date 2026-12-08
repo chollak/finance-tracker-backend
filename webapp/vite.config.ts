@@ -4,12 +4,15 @@ import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 import path from 'path'
 import { pwaManifest } from './pwaManifest'
+import { preloadFonts } from './fontPreload'
 import { precompress } from './precompress'
 
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [
     react(),
+    // Manrope found from index.html, not after the CSS (fontPreload.ts)
+    preloadFonts(),
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['icons/*.png', 'icons/*.svg'],
