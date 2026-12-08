@@ -66,13 +66,63 @@ function buildInPlaceOf(target, build) {
   }
 }
 
+/** Text files the server sends compressed (#828), as `PRECOMPRESSED_EXTENSIONS` in src/delivery/web/express/precompressed.ts. */
+const COMPRESSIBLE = new Set(['.js', '.mjs', '.css', '.html', '.svg', '.json', '.webmanifest', '.txt']);
+/** Smaller files gain nothing worth a second request header. */
+const MIN_BYTES = 1024;
+
+/**
+ * Writes `<file>.br` (Brotli, best quality) and `<file>.gz` (gzip 9) next to every text file of the build over 1 KB
+ * (#828): the server sends them as they are, nothing is compressed per request. A copy that comes out no smaller is not
+ * kept. Returns the sizes, for the build's report.
+ */
+function precompressFolder(folder) {
+  const zlib = require('zlib');
+  const totals = { files: 0, raw: 0, br: 0, gz: 0 };
+  const walk = dir => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const file = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(file);
+        continue;
+      }
+      if (!COMPRESSIBLE.has(path.extname(entry.name).toLowerCase())) continue;
+      const raw = fs.readFileSync(file);
+      if (raw.length < MIN_BYTES) continue;
+      const br = zlib.brotliCompressSync(raw, {
+        params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: raw.length },
+      });
+      const gz = zlib.gzipSync(raw, { level: 9 });
+      totals.files += 1;
+      totals.raw += raw.length;
+      if (br.length < raw.length) {
+        fs.writeFileSync(`${file}.br`, br);
+        totals.br += br.length;
+      }
+      if (gz.length < raw.length) {
+        fs.writeFileSync(`${file}.gz`, gz);
+        totals.gz += gz.length;
+      }
+    }
+  };
+  walk(folder);
+  return totals;
+}
+
+function viteBuildAndCompress(outDir) {
+  viteBuildInto(outDir);
+  const { files, raw, br, gz } = precompressFolder(outDir);
+  const kb = bytes => `${Math.round(bytes / 1024)} KB`;
+  console.log(`precompressed ${files} files: ${kb(raw)} → br ${kb(br)}, gzip ${kb(gz)}`);
+}
+
 if (require.main === module) {
   try {
-    buildInPlaceOf(WEB_APP_BUILD, viteBuildInto);
+    buildInPlaceOf(WEB_APP_BUILD, viteBuildAndCompress);
   } catch (error) {
     console.error(`✗ ${error.message}; ${path.relative(process.cwd(), WEB_APP_BUILD)} is as it was`);
     process.exit(1);
   }
 }
 
-module.exports = { buildInPlaceOf };
+module.exports = { buildInPlaceOf, precompressFolder };

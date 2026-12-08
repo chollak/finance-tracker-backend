@@ -1,6 +1,7 @@
 import fs from 'fs';
 import http from 'http';
 import path from 'path';
+import zlib from 'zlib';
 import Ajv2020, { ErrorObject, ValidateFunction } from 'ajv/dist/2020';
 import { parse } from 'yaml';
 
@@ -144,7 +145,11 @@ export function watchAnswer(req: http.IncomingMessage, res: http.ServerResponse)
   res.on('finish', () => {
     if (!String(res.getHeader('content-type') ?? '').includes('application/json')) return;
     try {
-      const text = Buffer.concat(chunks).toString('utf8');
+      // The app compresses an answer over 1 KB (#828): what goes out is read back as the client reads it
+      const sent = Buffer.concat(chunks);
+      const encoding = String(res.getHeader('content-encoding') ?? '');
+      const body = encoding === 'br' ? zlib.brotliDecompressSync(sent) : encoding === 'gzip' ? zlib.gunzipSync(sent) : sent;
+      const text = body.toString('utf8');
       checkApiContract(method, url, res.statusCode, text ? JSON.parse(text) : null);
     } catch (error) {
       violations.push(error instanceof Error ? error.message : String(error));

@@ -1,6 +1,8 @@
+import compression from 'compression';
 import express, { ErrorRequestHandler, Express, RequestHandler, Response } from 'express';
 import { ServerResponse, STATUS_CODES } from 'http';
 import path from 'path';
+import { precompressedFiles } from './precompressed';
 
 /** A file named by its content never changes under that name: the browser keeps it for good (#380). */
 const KEEP_FOR_GOOD = 'public, max-age=31536000, immutable';
@@ -77,10 +79,15 @@ export function createHttpApp(api: RequestHandler, webAppPath: string): Express 
   // See: https://expressjs.com/en/guide/behind-proxies.html
   app.set('trust proxy', 1);
 
+  // Answers over 1 KB go compressed when the client takes it (#828): JSON of the API, index.html. A file of the build
+  // that has its compressed copy goes as that copy (precompressedFiles) — already encoded, compression leaves it
+  app.use(compression({ threshold: 1024 }));
   app.use('/api', api);
 
   // The web app on the root; every other path is one of its pages (client-side routes)
-  app.use('/', express.static(webAppPath, { setHeaders: webAppCacheHeaders(webAppPath) }));
+  const cacheHeaders = webAppCacheHeaders(webAppPath);
+  app.use('/', precompressedFiles(webAppPath, cacheHeaders));
+  app.use('/', express.static(webAppPath, { setHeaders: cacheHeaders }));
   app.use('/assets', assetNotInBuild, assetNotRead);
   app.get('*', (_req, res) => {
     res.sendFile(path.join(webAppPath, 'index.html'));

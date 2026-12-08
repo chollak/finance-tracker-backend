@@ -55,6 +55,9 @@ Each module follows Clean Architecture with 4 layers:
 The application has two main delivery mechanisms:
 
 1. **Express HTTP Server** (`src/delivery/web/express/`) - REST API под `/api` prefix
+   и файлы Mini App из `public/webapp`. Сжатие (#828): ответы больше 1 КБ — пакетом `compression` (Brotli/gzip по
+   `Accept-Encoding`); текстовые файлы сборки `npm run build:webapp` кладёт рядом сжатыми (`.br`, `.gz`), и
+   `precompressed.ts` отдаёт готовую копию с типом и кэшем исходного файла и `Vary: Accept-Encoding`.
 2. **Telegram Bot** (`src/delivery/messaging/telegram/`) - Bot commands и voice processing
 
 ### Data Flow
