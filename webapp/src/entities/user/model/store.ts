@@ -1,3 +1,4 @@
+import type { ApiSchema } from '@/shared/api';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
@@ -8,11 +9,7 @@ import { persist } from 'zustand/middleware';
 export type UserType = 'telegram' | null;
 
 /** Who a browser session belongs to (`GET /api/auth/session`). */
-export interface SessionUser {
-  telegramId: string;
-  firstName: string | null;
-  username: string | null;
-}
+export type SessionUser = ApiSchema<'SignedIn'>['user'];
 
 interface UserState {
   // Identity

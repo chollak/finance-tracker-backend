@@ -325,6 +325,317 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/audits/{id}/candidates/{candidateId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                candidateId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** «Нужно / Лишнее» (null снимает отметку) или «Вдвое меньше / Отказаться» */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    candidateId: string;
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        decision: components["schemas"]["AuditDecision"] | null;
+                    } | {
+                        goal: components["schemas"]["GoalChoice"];
+                    };
+                };
+            };
+            responses: {
+                /** @description Ревизия после изменения */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Envelope"] & {
+                            data: components["schemas"]["AuditView"];
+                        };
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        trace?: never;
+    };
+    "/api/audits/{id}/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** «Готово» — решения становятся целями */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Ревизия с целями */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Envelope"] & {
+                            data: components["schemas"]["AuditView"];
+                        };
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/audits/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ревизия трат прошлого месяца (FT-131) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Ревизия; `too_early`, пока месяц не записан целиком */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Envelope"] & {
+                            data: components["schemas"]["AuditView"];
+                        };
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Кто вошёл в этом браузере; 401 — никто */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Пользователь сессии */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Envelope"] & {
+                            data: components["schemas"]["SignedIn"];
+                        };
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        /** Подтверждённый вход становится сессией этого браузера (cookie) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Сессия открыта */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Envelope"] & {
+                            data: components["schemas"]["SignedIn"];
+                        };
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        /** «Выйти» — только в этом браузере */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Сессия закрыта */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Envelope"] & {
+                            data: {
+                                /** @constant */
+                                signedOut: true;
+                            };
+                        };
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/web-login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Как идёт вход этого браузера — страница спрашивает, пока ждёт */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Состояние входа */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Envelope"] & {
+                            data: components["schemas"]["WebLoginStatus"];
+                        };
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        /** «Войти через Telegram» — одноразовая ссылка на бота (FT-128); секрет браузера — в httpOnly cookie */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Вход ждёт подтверждения в боте */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Envelope"] & {
+                            data: components["schemas"]["PendingLogin"];
+                        };
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        /** «Отменить вход» — ссылка перестаёт работать */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Вход отменён */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Envelope"] & {
+                            data: {
+                                /** @constant */
+                                status: "none";
+                            };
+                        };
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/categories": {
         parameters: {
             query?: never;
@@ -433,6 +744,46 @@ export interface paths {
         };
         trace?: never;
     };
+    "/api/client-errors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Сбой клиента (Mini App, iOS) — в журнал ошибок; без текста пользователя */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Принято */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @constant */
+                            success: true;
+                        };
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/export": {
         parameters: {
             query?: never;
@@ -510,6 +861,94 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/goals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Цели после ревизии и как они идут сегодня (FT-131) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Цели */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Envelope"] & {
+                            data: components["schemas"]["GoalsView"];
+                        };
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/goals/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Ответ по подписке — «Уже отменено», «Напомнить» или снять ответ (FT-133) */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        subscription: components["schemas"]["SubscriptionAnswer"] | null;
+                    };
+                };
+            };
+            responses: {
+                /** @description Цель после ответа */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Envelope"] & {
+                            data: components["schemas"]["AuditGoal"];
+                        };
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        trace?: never;
+    };
     "/api/me/data": {
         parameters: {
             query?: never;
@@ -539,6 +978,122 @@ export interface paths {
                         "application/json": components["schemas"]["Envelope"] & {
                             data: {
                                 deletedRows: number;
+                            };
+                        };
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/merchant-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Правила «магазин → категория» (roadmap №4) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Правила пользователя */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Envelope"] & {
+                            data: components["schemas"]["MerchantRule"][];
+                        };
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        /** Правило для магазина — новое или взамен старого */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description Видимая категория расходов пользователя */
+                        categoryId: string;
+                        /** @description До 100 символов; правило узнаёт магазин по словам названия */
+                        merchant: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Правило, как оно записано */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Envelope"] & {
+                            data: components["schemas"]["MerchantRule"];
+                        };
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/merchant-rules/{merchantKey}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                merchantKey: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Удалить правило */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    merchantKey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Удалено */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Envelope"] & {
+                            data: {
+                                merchantKey: string;
                             };
                         };
                     };
@@ -889,6 +1444,134 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/savings-goals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Копилки пользователя (roadmap №10) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Копилки по порядку */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Envelope"] & {
+                            data: components["schemas"]["SavingsGoal"][];
+                        };
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        /** Новая копилка */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SavingsGoalFields"];
+                };
+            };
+            responses: {
+                /** @description Копилка, как она записана */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Envelope"] & {
+                            data: components["schemas"]["SavingsGoal"];
+                        };
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/savings-goals/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Удалить копилку */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: components["responses"]["DeletedId"];
+                default: components["responses"]["Error"];
+            };
+        };
+        options?: never;
+        head?: never;
+        /** Изменить часть полей копилки */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SavingsGoalFields"];
+                };
+            };
+            responses: {
+                /** @description Копилка после изменения */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Envelope"] & {
+                            data: components["schemas"]["SavingsGoal"];
+                        };
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        trace?: never;
+    };
     "/api/settings": {
         parameters: {
             query?: never;
@@ -929,6 +1612,173 @@ export interface paths {
                 default: components["responses"]["Error"];
             };
         };
+        trace?: never;
+    };
+    "/api/statements/commit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Записать принятое одним действием и один раз (#626) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Что записано и остатки счетов */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Envelope"] & {
+                            data: components["schemas"]["StatementCommit"];
+                        };
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/statements/parse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Разобрать файл выписки TBC или Payme (.xlsx, до 5 МБ); база не меняется (#624) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+            responses: {
+                /** @description Операции выписки и строки, которые не прочитаны */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Envelope"] & {
+                            data: components["schemas"]["ParsedStatement"];
+                        };
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/statements/receipt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Разобрать текст чека банка (#629) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        fileName?: string;
+                        text: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Операции чека */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Envelope"] & {
+                            data: components["schemas"]["ParsedStatement"];
+                        };
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/statements/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Сверка — что уже записано, что новое, переводы, вопросы, пропуски (#625) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Группы сверки */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Envelope"] & {
+                            data: components["schemas"]["StatementReview"];
+                        };
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/sync": {
@@ -1380,6 +2230,102 @@ export interface components {
             /** @description День */
             asOf: string;
         };
+        /** @description Трата ревизии — что нашли правила и что решено */
+        AuditCandidate: {
+            amountMinor: number;
+            /** @description Месяц ревизии, где осталась без решения (YYYY-MM) */
+            carriedFrom: string | null;
+            categoryId: string;
+            categoryName: string;
+            count: number;
+            decision: components["schemas"]["AuditDecision"] | null;
+            goal: components["schemas"]["GoalKind"] | null;
+            goalChoice: components["schemas"]["GoalChoice"] | null;
+            halfLimitMinor: number | null;
+            id: string;
+            kind: components["schemas"]["AuditCandidateKind"];
+            kindLabel: string;
+            monthlyMinor: number;
+            name: string;
+            /** @description Новые первыми */
+            operations: components["schemas"]["AuditOperation"][];
+            previous: {
+                amountMinor: number;
+                count: number;
+            } | null;
+            reason: string;
+            recurring: boolean;
+            savingMinor: number;
+            serviceKey: string | null;
+            title: string;
+        };
+        /**
+         * @description «Подписка», «Платный тариф», «Часто и понемногу», «Стало чаще», «Крупная покупка»
+         * @enum {string}
+         */
+        AuditCandidateKind: "subscription" | "tariff" | "frequent_small" | "more_often" | "large_purchase";
+        /**
+         * @description «Нужно» или «Лишнее»
+         * @enum {string}
+         */
+        AuditDecision: "need" | "extra";
+        /** @description Цель после ревизии и как она идёт сегодня */
+        AuditGoal: {
+            auditId: string;
+            categoryId: string;
+            categoryName: string;
+            comparison: components["schemas"]["GoalComparison"] | null;
+            count: number;
+            endsOn: string;
+            id: string;
+            kind: components["schemas"]["GoalKind"];
+            limitMinor: number;
+            monthlyMinor: number;
+            name: string;
+            periodLimitMinor: number;
+            savingMinor: number;
+            serviceKey: string | null;
+            serviceKind: ("subscription" | "tariff") | null;
+            spentMinor: number;
+            startsOn: string;
+            subscription: components["schemas"]["GoalSubscription"] | null;
+        };
+        AuditOperation: {
+            amountMinor: number;
+            date: string;
+            id: string;
+        };
+        AuditSummary: {
+            carriedCount: number;
+            carriedTotalMinor: number;
+            carriedWastedMinor: number;
+            count: number;
+            extraCount: number;
+            goalCount: number;
+            left: number;
+            marked: number;
+            needCount: number;
+            planMinor: number;
+            totalMinor: number;
+            wastedMinor: number;
+        };
+        /** @description `GET /api/audits/current` и ответ на каждое изменение ревизии */
+        AuditView: {
+            candidates: components["schemas"]["AuditCandidate"][];
+            comparison: components["schemas"]["CombinedComparison"];
+            doneOn: string | null;
+            firstAuditOn: string | null;
+            firstRecordDate: string | null;
+            goals: components["schemas"]["AuditGoal"][];
+            id: string | null;
+            /** @description YYYY-MM */
+            month: string;
+            nextAuditOn: string;
+            /** @enum {string} */
+            state: "too_early" | "open" | "done";
+            summary: components["schemas"]["AuditSummary"];
+            today: string;
+        };
         CaptureAck: {
             actions: ("edit" | "delete" | "review")[];
             details?: string;
@@ -1483,12 +2429,25 @@ export interface components {
          * @enum {string}
          */
         CategoryColor: "peach" | "rose" | "sky" | "sand" | "lilac" | "mint" | "butter" | "mist";
+        CategoryGuess: {
+            /** @enum {string} */
+            by: "lesson" | "history" | "kind";
+            color: string;
+            id: string;
+            name: string;
+            sure: boolean;
+        };
         CategoryPatch: {
             color?: components["schemas"]["CategoryColor"];
             isHidden?: boolean;
             name?: string;
             parentId?: string | null;
         };
+        CombinedComparison: {
+            amountMinor: number;
+            percent: number;
+            previousMinor: number;
+        } | null;
         CreateTransactionRequest: {
             accountId?: string;
             amount?: number;
@@ -1548,6 +2507,42 @@ export interface components {
             currency: components["schemas"]["Currency"];
             note: string;
         };
+        /**
+         * @description «Вдвое меньше» или «Отказаться»
+         * @enum {string}
+         */
+        GoalChoice: "half" | "drop";
+        GoalComparison: {
+            amountMinor: number;
+            from: string;
+            /** @description Целые проценты */
+            percent: number;
+            previousFrom: string;
+            previousMinor: number;
+            previousTo: string;
+        };
+        /**
+         * @description Цель решения — «Вдвое меньше», «Отказаться» или «Отменить» подписку/тариф
+         * @enum {string}
+         */
+        GoalKind: "half" | "drop" | "cancel";
+        GoalSubscription: {
+            /** @description Сколько возьмёт следующее списание; null до первого */
+            chargeMinor: number | null;
+            lastChargeOn: string | null;
+            nextChargeOn: string | null;
+            remindOn: string | null;
+            state: components["schemas"]["SubscriptionAnswer"] | null;
+        };
+        /** @description `GET /api/goals` — цели, которые идут сегодня */
+        GoalsView: {
+            comparison: components["schemas"]["CombinedComparison"];
+            endsOn: string | null;
+            goals: components["schemas"]["AuditGoal"][];
+            planMinor: number;
+            startsOn: string | null;
+            today: string;
+        };
         HistoryPage: {
             items: components["schemas"]["Transaction"][];
             nextCursor: string | null;
@@ -1560,6 +2555,15 @@ export interface components {
                 missingRate: boolean;
                 present: boolean;
             };
+        };
+        /** @description Правило «магазин → категория» */
+        MerchantRule: {
+            categoryId: string;
+            merchant: string;
+            /** @description Свёрнутое название — по нему правило находит магазин */
+            merchantKey: string;
+            /** @description ISO 8601 */
+            updatedAt: string;
         };
         MonthAnalytics: {
             categories: components["schemas"]["AnalyticsCategoryRow"][];
@@ -1613,6 +2617,27 @@ export interface components {
             needsReviewAtWrite?: boolean;
             semanticType?: components["schemas"]["SemanticType"];
             type: components["schemas"]["RecordType"];
+        };
+        /** @description Выписка (`source` tbc/payme) или чек (`source` receipt и `bank`) */
+        ParsedStatement: {
+            /** @enum {string} */
+            bank?: "payme" | "uzum" | "alif" | "tbc";
+            operations: components["schemas"]["StatementOperation"][];
+            /** @enum {string} */
+            source: "tbc" | "payme" | "receipt";
+            warnings: {
+                /** @enum {string} */
+                code: "no_date" | "no_amount" | "no_direction";
+                row: number;
+            }[];
+        };
+        PendingLogin: {
+            /** @description ISO 8601 — через 5 минут после ссылки */
+            expiresAt: string;
+            /** @description https://t.me/<бот>?start=login_<токен> */
+            link: string;
+            /** @constant */
+            status: "pending";
         };
         PeriodTotals: {
             excludedMovementsMinor: number;
@@ -1679,11 +2704,40 @@ export interface components {
         RecordSource: "telegram" | "miniapp" | "ios_shortcut" | "apple_pay" | "receipt" | "manual" | "statement";
         /** @enum {string} */
         RecordType: "expense" | "income";
+        /** @description Копилка (roadmap №10) */
+        SavingsGoal: {
+            /** @description Счёт */
+            accountId: string | null;
+            currency: components["schemas"]["Currency"];
+            /** @description Срок, YYYY-MM-DD */
+            dueOn: string | null;
+            id: string;
+            name: string;
+            savedMinor: number;
+            sortOrder: number;
+            targetMinor: number;
+        };
+        /** @description Поля копилки; при создании `name` и `targetMinor` обязательны */
+        SavingsGoalFields: {
+            accountId?: string | null;
+            currency?: components["schemas"]["Currency"];
+            dueOn?: string | null;
+            name?: string;
+            savedMinor?: number;
+            targetMinor?: number;
+        };
         /** @enum {string} */
         SemanticType: "expense" | "income" | "own_transfer" | "saving_deposit" | "debt" | "reimbursement" | "cash_withdrawal" | "group_payment";
         SentRecordsFile: {
             count: number;
             fileName: string;
+        };
+        SignedIn: {
+            user: {
+                firstName: string | null;
+                telegramId: string;
+                username: string | null;
+            };
         };
         /** @description Регулярный платёж, ожидаемый скоро (правило iOS RegularPayments.find, */
         SoonPayment: {
@@ -1706,6 +2760,129 @@ export interface components {
             /** @description Сегодня в поясе пользователя */
             asOf: string;
             items: components["schemas"]["SoonPayment"][];
+        };
+        /** @description Ответ записи выписки — всё, что показывает экран «Выписка · готово» */
+        StatementCommit: {
+            accounts: {
+                balanceMinor: number;
+                currency: components["schemas"]["Currency"];
+                id: string;
+                name: string;
+            }[];
+            moves: {
+                externalIds: string[];
+                id: string;
+                /** @enum {string} */
+                kind: "record" | "move";
+                repeat: boolean;
+            }[];
+            records: {
+                externalId: string;
+                id: string;
+                /** @enum {string} */
+                kind: "record" | "move";
+                repeat: boolean;
+            }[];
+            summary: {
+                expense: components["schemas"]["StatementTotal"];
+                income: components["schemas"]["StatementTotal"];
+                moves: components["schemas"]["StatementTotal"];
+            };
+            written: {
+                moves: number;
+                records: number;
+            };
+        };
+        StatementGroupSummary: {
+            count: number;
+            creditMinor: number;
+            debitMinor: number;
+        };
+        /** @description Операция выписки или чека, из какого бы файла она ни пришла (#624) */
+        StatementOperation: {
+            /** @description Всегда больше нуля; знак — direction */
+            amountMinor: number;
+            cardLast4: string | null;
+            currency: string;
+            /** @enum {string} */
+            direction: "debit" | "credit";
+            /** @description Та же строка файла даёт тот же id */
+            externalId: string;
+            /** @enum {string} */
+            kind: "purchase" | "own_transfer" | "deposit_transfer" | "card_transfer" | "cash_withdrawal" | "cashback" | "interest" | "other";
+            merchant: string;
+            /** @description Момент по Ташкенту со смещением: 2026-11-08T08:02:00+05:00 */
+            occurredAt: string;
+            originalAmount?: number;
+            originalCurrency?: string;
+            pending: boolean;
+            /** @enum {string} */
+            source: "tbc" | "payme" | "receipt";
+            /** @enum {string} */
+            status: "completed" | "pending" | "other";
+            statusLabel: string;
+        };
+        StatementReview: {
+            already: {
+                accountId: string | null;
+                match: {
+                    /** @enum {string} */
+                    by: "time" | "day" | "external_id";
+                    id: string;
+                    /** @enum {string} */
+                    kind: "record" | "move";
+                    source: components["schemas"]["RecordSource"] | null;
+                };
+                operation: components["schemas"]["StatementOperation"];
+            }[];
+            ask: {
+                accountId: string | null;
+                category: components["schemas"]["CategoryGuess"] | null;
+                operation: components["schemas"]["StatementOperation"];
+                /** @enum {string} */
+                reason: "card_transfer" | "no_category" | "no_account" | "no_counterpart" | "currency" | "unknown_kind" | "maybe_bank_copy";
+            }[];
+            new: {
+                accountId: string;
+                category: components["schemas"]["CategoryGuess"];
+                operation: components["schemas"]["StatementOperation"];
+                type: components["schemas"]["RecordType"];
+            }[];
+            skip: {
+                operation: components["schemas"]["StatementOperation"];
+                /** @enum {string} */
+                reason: "pending" | "not_completed" | "bank_statement_copy" | "duplicate";
+            }[];
+            summary: {
+                already: {
+                    count: number;
+                    creditMinor: number;
+                    debitMinor: number;
+                    rows: number;
+                    sources: components["schemas"]["RecordSource"][];
+                };
+                ask: components["schemas"]["StatementGroupSummary"];
+                from: string | null;
+                new: components["schemas"]["StatementGroupSummary"];
+                operations: number;
+                skip: components["schemas"]["StatementGroupSummary"];
+                to: string | null;
+                transfer: components["schemas"]["StatementGroupSummary"];
+            };
+            transfer: {
+                amountMinor: number;
+                currency: string;
+                fromAccountId: string;
+                occurredAt: string;
+                operations: components["schemas"]["StatementOperation"][];
+                /** @enum {string} */
+                reason: "pair" | "cash_withdrawal" | "deposit";
+                toAccountId: string;
+            }[];
+        };
+        StatementTotal: {
+            amountMinor: number;
+            count: number;
         };
         /** @description Счёт, как записан в базе. */
         StoredAccount: components["schemas"]["StoredAccountFields"];
@@ -1741,6 +2918,11 @@ export interface components {
             type: components["schemas"]["RecordType"];
             userId: string;
         };
+        /**
+         * @description «Уже отменено» или «Напомнить»
+         * @enum {string}
+         */
+        SubscriptionAnswer: "cancelled" | "remind";
         SyncAnswer: {
             accounts: ({
                 seq: number;
@@ -1896,6 +3078,10 @@ export interface components {
             /** @enum {string} */
             theme: "telegram" | "light" | "dark";
             userId: string;
+        };
+        WebLoginStatus: components["schemas"]["PendingLogin"] | {
+            /** @enum {string} */
+            status: "none" | "confirmed" | "rejected" | "expired";
         };
     };
     responses: {

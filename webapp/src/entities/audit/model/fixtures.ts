@@ -117,7 +117,7 @@ const GOALS: Goal[] = [
   goal({
     id: 'goal-kinopoisk', kind: 'cancel', name: 'Кинопоиск', categoryId: 'cat-telecom', categoryName: 'Связь', serviceKey: 'kinopoisk',
     serviceKind: 'subscription', monthlyMinor: sum(50000), savingMinor: sum(50000),
-    subscription: { state: null, lastChargeOn: '2026-10-03', nextChargeOn: '2026-11-03', remindOn: '2026-11-02' },
+    subscription: { state: null, lastChargeOn: '2026-10-03', nextChargeOn: '2026-11-03', remindOn: '2026-11-02', chargeMinor: sum(50000) },
   }),
 ];
 

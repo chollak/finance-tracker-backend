@@ -3,18 +3,14 @@
 export type {
   Audit,
   AuditCandidate,
-  AuditCandidateKind,
   AuditDecision,
   AuditOperation,
   AuditSummary,
   CandidateChange,
-  CombinedComparison,
   Goal,
   GoalChoice,
-  GoalComparison,
   GoalKind,
   Goals,
-  GoalSubscription,
   SubscriptionAnswer,
 } from './model/types';
 export { applyCandidateChange, applyGoalAnswer } from './model/applyChange';
