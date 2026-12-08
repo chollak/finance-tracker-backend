@@ -1,4 +1,4 @@
-import type { ApiError } from '@/shared/api';
+import type { ApiError, ApiSchema } from '@/shared/api';
 import { groupDigits } from '@/shared/lib/money';
 import { pluralRu } from '@/shared/lib/plural';
 import { UNDO_WINDOW_MS, type UndoKind } from '@/shared/lib/undo';
@@ -14,10 +14,7 @@ export type ExportWay = 'chat' | 'download';
 export type ExportPhase = 'idle' | 'pending' | 'done';
 
 /** What the server says it sent: «kapelka-2026-10-14.csv», 205 records and moves. */
-export interface ExportedFile {
-  fileName: string;
-  count: number;
-}
+export type ExportedFile = ApiSchema<'SentRecordsFile'>;
 
 export interface ExportToast {
   kind: UndoKind;

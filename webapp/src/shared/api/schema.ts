@@ -280,6 +280,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/ask": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** «Спросить Kapelka» — ответ ИИ по итогам последних шести месяцев */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        question: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Ответ */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Envelope"] & {
+                            data: components["schemas"]["AskAnswer"];
+                        };
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/categories": {
         parameters: {
             query?: never;
@@ -386,6 +431,124 @@ export interface paths {
                 default: components["responses"]["Error"];
             };
         };
+        trace?: never;
+    };
+    "/api/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Все записи файлом CSV (FT-126) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Файл; имя — в `Content-Disposition`, число записей — в `X-Export-Count` */
+                200: {
+                    headers: {
+                        "X-Export-Count"?: number;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/csv": string;
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/export/chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Тот же файл — в чат с ботом; при пустой истории файл не шлётся */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Что отправлено */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Envelope"] & {
+                            data: components["schemas"]["SentRecordsFile"];
+                        };
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/data": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Удалить всё, что сервер хранит о пользователе (#773) */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Удалено строк */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Envelope"] & {
+                            data: {
+                                deletedRows: number;
+                            };
+                        };
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/moves": {
@@ -682,6 +845,45 @@ export interface paths {
                 default: components["responses"]["Error"];
             };
         };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/regular-payments/soon": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** «Скоро» — регулярные платежи ближайших дней (#789) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Платежи, ближайший первым */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Envelope"] & {
+                            data: components["schemas"]["SoonPayments"];
+                        };
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1173,6 +1375,11 @@ export interface components {
             rateMinor: number | null;
             source: components["schemas"]["RateSource"] | null;
         };
+        AskAnswer: {
+            answer: string;
+            /** @description День */
+            asOf: string;
+        };
         CaptureAck: {
             actions: ("edit" | "delete" | "review")[];
             details?: string;
@@ -1474,6 +1681,32 @@ export interface components {
         RecordType: "expense" | "income";
         /** @enum {string} */
         SemanticType: "expense" | "income" | "own_transfer" | "saving_deposit" | "debt" | "reimbursement" | "cash_withdrawal" | "group_payment";
+        SentRecordsFile: {
+            count: number;
+            fileName: string;
+        };
+        /** @description Регулярный платёж, ожидаемый скоро (правило iOS RegularPayments.find, */
+        SoonPayment: {
+            /** @description Обычная сумма — медиана */
+            amountMinor: number;
+            category?: string;
+            categoryColor?: string;
+            categoryId?: string;
+            currency: components["schemas"]["Currency"];
+            /** @description 0 — сегодня */
+            daysAhead: number;
+            /** @description Магазин или заметка в свёрнутом виде */
+            id: string;
+            lastDay: string;
+            months: number;
+            name: string;
+            nextDay: string;
+        };
+        SoonPayments: {
+            /** @description Сегодня в поясе пользователя */
+            asOf: string;
+            items: components["schemas"]["SoonPayment"][];
+        };
         /** @description Счёт, как записан в базе. */
         StoredAccount: components["schemas"]["StoredAccountFields"];
         /** @description Поля «StoredAccount» без закрытия — для расширения через allOf. */

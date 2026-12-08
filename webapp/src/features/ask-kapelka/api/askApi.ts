@@ -1,11 +1,8 @@
-import { apiClient } from '@/shared/api';
+import { apiClient, type ApiSchema } from '@/shared/api';
 import { API_ENDPOINTS } from '@/shared/lib/constants/routes';
 
 /** The server's answer to «Спросить Kapelka» (#788, as iOS roadmap №9): plain text and the day the facts were counted to. */
-export interface AskAnswer {
-  answer: string;
-  asOf: string;
-}
+export type AskAnswer = ApiSchema<'AskAnswer'>;
 
 /** POST /api/ask {question}: the AI answers from the server's totals of the person's last six months. */
 export async function askKapelka(question: string): Promise<AskAnswer> {
