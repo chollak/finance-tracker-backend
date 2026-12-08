@@ -73,7 +73,6 @@ describe('a failing database answers 500, not 422 (#270)', () => {
     db = await migrated.open();
     // Wired the way createModules() wires them, on the test database
     records = recordsOn(db.dataSource);
-    transactionModule = new TransactionModule(records.repository);
     categoryRepository = new SqliteCategoryRepository(db.dataSource);
     const categoryModule = new CategoryModule(categoryRepository);
     const accountModule = new AccountModule(records.accountRepository, {
@@ -82,8 +81,10 @@ describe('a failing database answers 500, not 422 (#270)', () => {
     }, records.moveRepository);
     settingsRepository = new SqliteUserSettingsRepository(db.dataSource);
     userModule = new UserModule(new SqliteUserRepository(db.dataSource), settingsRepository);
-    transactionModule.setCategoryResolver(categoryModule.getCatalog());
-    transactionModule.setAccountResolver(accountModule.getBook());
+    transactionModule = new TransactionModule(records.repository, {
+      categoryResolver: categoryModule.getCatalog(),
+      accountResolver: accountModule.getBook(),
+    });
     const fxModule = new FxModule(new SqliteFxRateRepository(db.dataSource), { fetchUsdRate: async () => null }, {
       get: userId => userModule.ownUsdRate(userId),
       set: (userId, rate) => userModule.setOwnUsdRate(userId, rate),

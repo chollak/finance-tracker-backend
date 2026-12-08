@@ -37,8 +37,7 @@ describe('CreateTransactionUseCase usage counting', () => {
   it('counts each created transaction exactly once', async () => {
     const { increment, module } = subscriptionMock();
     const repo = { createMany: jest.fn().mockResolvedValue(['tx-1']) } as any;
-    const useCase = new CreateTransactionUseCase(repo);
-    useCase.setSubscriptionDependencies(module, userModule);
+    const useCase = new CreateTransactionUseCase(repo, undefined, undefined, { subscriptionModule: module, userModule });
 
     await useCase.execute({
       amount: 25000,

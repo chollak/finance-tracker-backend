@@ -570,11 +570,11 @@ export class BudgetModule {
 
 ```typescript
 // ✅ ПРАВИЛЬНО
-const transactionModule = TransactionModule.create(subscriptionModule, userModule);
+const transactionModule = TransactionModule.create({ subscriptions: { subscriptionModule, userModule }, ... });
 
 // ❌ НЕПРАВИЛЬНО - отложенная инъекция
 const transactionModule = TransactionModule.create();
-transactionModule.setSubscriptionDependencies(subscriptionModule, userModule);
+transactionModule.setSubscriptionDependencies(subscriptionModule, userModule); // сеттеров больше нет (#867)
 ```
 
 ---
@@ -831,7 +831,7 @@ if (errors.length > 0) {
 2. **Repository Methods** - переименовать save→create, getById→findById
 3. **Use Case Signatures** - разбить multiple methods на отдельные классы
 4. **Controller Responses** - заменить прямые res.json на helpers
-5. **Module System** - убрать `setSubscriptionDependencies`
+5. **Module System** - ~~убрать `setSubscriptionDependencies`~~ — сделано (#867): порты модулей и use case передаются при создании
 6. **Telegram** - унифицировать handlers
 
 ---

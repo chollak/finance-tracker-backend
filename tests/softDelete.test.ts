@@ -97,10 +97,8 @@ describe('soft delete and restore of records (FT-105)', () => {
       getDecrementUsageUseCase: () => ({ execute: decrement }),
     } as never;
     const users = { getGetOrCreateUserUseCase: () => ({ execute: jest.fn().mockResolvedValue({ id: 'uuid-1' }) }) } as never;
-    const remove = new DeleteTransactionUseCase(records.repository);
-    const restore = new RestoreTransactionUseCase(records.repository);
-    remove.setSubscriptionDependencies(subscriptions, users);
-    restore.setSubscriptionDependencies(subscriptions, users);
+    const remove = new DeleteTransactionUseCase(records.repository, { subscriptionModule: subscriptions, userModule: users });
+    const restore = new RestoreTransactionUseCase(records.repository, { subscriptionModule: subscriptions, userModule: users });
 
     expect((await remove.execute({ id })).success).toBe(true);
     expect(decrement).toHaveBeenCalledWith({ userId: 'uuid-1', limitType: 'transactions' });
@@ -122,8 +120,7 @@ describe('soft delete and restore of records (FT-105)', () => {
       getDecrementUsageUseCase: () => ({ execute: decrement }),
     } as never;
     const users = { getGetOrCreateUserUseCase: () => ({ execute: jest.fn().mockResolvedValue({ id: 'uuid-1' }) }) } as never;
-    const remove = new DeleteTransactionUseCase(records.repository);
-    remove.setSubscriptionDependencies(subscriptions, users);
+    const remove = new DeleteTransactionUseCase(records.repository, { subscriptionModule: subscriptions, userModule: users });
     const softDelete = jest.spyOn(records.repository, 'delete');
 
     expect((await remove.execute({ id })).success).toBe(true);

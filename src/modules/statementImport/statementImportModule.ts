@@ -37,12 +37,15 @@ export function commitSourcesFrom(createTransaction: CreateTransactionUseCase, b
 export class StatementImportModule {
   private parseStatement: ParseStatementUseCase;
   private parseReceipt = new ParseReceiptUseCase();
-  private reviewSources?: StatementReviewSources;
   private commitStatement?: CommitStatementUseCase;
   private commitStore?: SqliteStatementCommitStore;
   private ledger: StatementImportLedger;
 
-  constructor(reader: WorkbookReader, commit?: { sources: StatementCommitSources; dataSource: DataSource }) {
+  constructor(
+    reader: WorkbookReader,
+    commit?: { sources: StatementCommitSources; dataSource: DataSource },
+    private reviewSources?: StatementReviewSources
+  ) {
     this.parseStatement = new ParseStatementUseCase(reader);
     const dataSource = commit?.dataSource ?? AppDataSource;
     this.ledger = new SqliteStatementImportLedger(dataSource);
@@ -54,8 +57,14 @@ export class StatementImportModule {
   }
 
   /** Without `sources` the module only reads files: `POST /api/statements/commit` is not mounted. */
-  static create(sources?: StatementCommitSources, dataSource: DataSource = AppDataSource): StatementImportModule {
-    return new StatementImportModule(new XlsxWorkbookReader(), sources && { sources, dataSource });
+  /** `commit` and `review` are given in createModules(); a test may leave out what it does not use. */
+  static create(
+    sources: { commit?: StatementCommitSources; review?: StatementReviewSources } = {},
+    dataSource: DataSource = AppDataSource
+  ): StatementImportModule {
+    return new StatementImportModule(
+      new XlsxWorkbookReader(), sources.commit && { sources: sources.commit, dataSource }, sources.review
+    );
   }
 
   getParseStatementUseCase(): ParseStatementUseCase {
@@ -68,10 +77,6 @@ export class StatementImportModule {
   }
 
   /** The review (#625) reads accounts, records, moves, categories and learned merchants; wired by createModules(). */
-  setReviewSources(sources: StatementReviewSources): void {
-    this.reviewSources = sources;
-  }
-
   /** The review of a statement (#625), with the ledger of earlier commits (#626); undefined until its sources are wired. */
   getReviewStatementUseCase(): ReviewStatementUseCase | undefined {
     return this.reviewSources ? new ReviewStatementUseCase(this.reviewSources, this.ledger) : undefined;

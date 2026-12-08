@@ -130,15 +130,16 @@ describe('the app token opens only the capture and its own check (#464)', () => 
 
     // Wired the way createModules() wires them, on the test database
     const records = recordsOn(db.dataSource);
-    transactionModule = new TransactionModule(records.repository);
     const categoryModule = new CategoryModule(new SqliteCategoryRepository(db.dataSource));
     const accountModule = new AccountModule(records.accountRepository, {
       defaultAccount: userId => userModule.defaultAccountId(userId),
       records: { recordsOf: (userId, accountId) => transactionModule.recordsOfAccount(userId, accountId) },
     }, records.moveRepository);
     userModule = new UserModule(new SqliteUserRepository(db.dataSource), new SqliteUserSettingsRepository(db.dataSource));
-    transactionModule.setCategoryResolver(categoryModule.getCatalog());
-    transactionModule.setAccountResolver(accountModule.getBook());
+    transactionModule = new TransactionModule(records.repository, {
+      categoryResolver: categoryModule.getCatalog(),
+      accountResolver: accountModule.getBook(),
+    });
 
     router = buildServer(
       transactionModule, userModule, unusedModule, unusedModule,

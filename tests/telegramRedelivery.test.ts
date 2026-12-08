@@ -119,9 +119,10 @@ describe('a message Telegram sends again after a restart (FT-167)', () => {
 
     const categoryModule = new CategoryModule(new SqliteCategoryRepository(ds));
     const accountModule = new AccountModule(new SqliteAccountRepository(ds), undefined, new SqliteAccountMoveRepository(ds));
-    const transactionModule = new TransactionModule(new SqliteTransactionRepository(ds));
-    transactionModule.setCategoryResolver(categoryModule.getCatalog());
-    transactionModule.setAccountResolver(accountModule.getBook());
+    const transactionModule = new TransactionModule(new SqliteTransactionRepository(ds), {
+      categoryResolver: categoryModule.getCatalog(),
+      accountResolver: accountModule.getBook(),
+    });
     const userModule = new UserModule(new SqliteUserRepository(ds), new SqliteUserSettingsRepository(ds));
     const botMessageModule = new BotMessageModule(new SqliteBotMessageRepository(ds));
     const service = parser as unknown as TranscriptionService;

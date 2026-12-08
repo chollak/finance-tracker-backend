@@ -33,7 +33,7 @@ describe('statement commit (#626)', () => {
     db = await migrated.open();
     records = recordsOn(db.dataSource);
     accounts = new AccountModule(records.accountRepository, undefined, records.moveRepository);
-    module = StatementImportModule.create(commitSourcesFrom(records.create, accounts.getBook()), db.dataSource);
+    module = StatementImportModule.create({ commit: commitSourcesFrom(records.create, accounts.getBook()) }, db.dataSource);
     commit = module.getCommitStatementUseCase()!;
   });
 
@@ -165,7 +165,7 @@ describe('statement commit (#626)', () => {
 
   it('two connections at once, as two processes would, still write once', async () => {
     const { body } = await statement();
-    const other = StatementImportModule.create(commitSourcesFrom(records.create, accounts.getBook()), db.dataSource);
+    const other = StatementImportModule.create({ commit: commitSourcesFrom(records.create, accounts.getBook()) }, db.dataSource);
     try {
       const results = await Promise.all([commit.execute({ userId: 'user-1', body }), other.getCommitStatementUseCase()!.execute({ userId: 'user-1', body })]);
       expect(results.every(result => result.success)).toBe(true);

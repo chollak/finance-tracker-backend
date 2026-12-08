@@ -87,15 +87,16 @@ describe('GET /api/sync (#480)', () => {
     await read.initialize();
 
     const records = recordsOn(app);
-    transactionModule = new TransactionModule(records.repository);
     categoryModule = new CategoryModule(new SqliteCategoryRepository(app));
     accountModule = new AccountModule(records.accountRepository, {
       defaultAccount: userId => userModule.defaultAccountId(userId),
       records: { recordsOf: (userId, accountId) => transactionModule.recordsOfAccount(userId, accountId) },
     }, records.moveRepository);
     userModule = new UserModule(new SqliteUserRepository(app), new SqliteUserSettingsRepository(app));
-    transactionModule.setCategoryResolver(categoryModule.getCatalog());
-    transactionModule.setAccountResolver(accountModule.getBook());
+    transactionModule = new TransactionModule(records.repository, {
+      categoryResolver: categoryModule.getCatalog(),
+      accountResolver: accountModule.getBook(),
+    });
     const syncModule = new SyncModule(
       new SqliteSyncStore(read),
       SyncModule.preparation({ accounts: accountModule.getBook(), categories: categoryModule.getCatalog() }),

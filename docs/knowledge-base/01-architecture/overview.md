@@ -92,7 +92,7 @@
 
 | Модуль | Назначение | Зависимости |
 |--------|------------|-------------|
-| **TransactionModule** | CRUD операций транзакций + analytics | Независимый при создании; Subscription + User доинжектируются через `setSubscriptionDependencies()` |
+| **TransactionModule** | CRUD операций транзакций + analytics | Порты в `create()`: категории, счета, уроки, курс USD, подписки (`TransactionModulePorts`) |
 | **VoiceProcessingModule** | Обработка голоса/текста | TransactionModule (CreateTransactionUseCase) |
 | **UserModule** | Пользователи (telegramId → UUID) и их настройки (FT-098) | Независимый |
 | **CategoryModule** | Категории пользователя (FT-099); разрешает категорию записи | Независимый; TransactionModule получает его как `CategoryResolver` |

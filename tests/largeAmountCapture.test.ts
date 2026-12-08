@@ -41,9 +41,10 @@ describe('a suspiciously large amount of a phrase or a voice is written to be ch
     db = await migrated.open();
     const categoryModule = new CategoryModule(new SqliteCategoryRepository(db.dataSource));
     accountModule = new AccountModule(new SqliteAccountRepository(db.dataSource), undefined, new SqliteAccountMoveRepository(db.dataSource));
-    transactionModule = new TransactionModule(new SqliteTransactionRepository(db.dataSource));
-    transactionModule.setCategoryResolver(categoryModule.getCatalog());
-    transactionModule.setAccountResolver(accountModule.getBook());
+    transactionModule = new TransactionModule(new SqliteTransactionRepository(db.dataSource), {
+      categoryResolver: categoryModule.getCatalog(),
+      accountResolver: accountModule.getBook(),
+    });
     parsed = [];
     parser = {
       analyzeInput: jest.fn(async () => ({ transactions: parsed, debts: [] })),

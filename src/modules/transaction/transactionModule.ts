@@ -16,9 +16,23 @@ import { AskKapelkaUseCase, QuestionAnswerer } from './application/askKapelka';
 import { GetSoonPaymentsUseCase } from './application/getSoonPayments';
 import { Transaction } from './domain/transactionEntity';
 import { RepositoryFactory } from '../../shared/infrastructure/database/repositoryFactory';
-import { SubscriptionModule } from '../subscription/subscriptionModule';
-import { UserModule } from '../user/userModule';
+import { UsageCounting } from './application/usageCounting';
 import { KeyedQueue } from '../../shared/application/concurrency/keyedQueue';
+
+/**
+ * What records read from other modules, given in createModules(): the user's categories (FT-099) and accounts (FT-101),
+ * the lessons a category correction teaches (FT-184), the USD rate of totals (FT-103), the usage counters of
+ * subscriptions, the AI that answers «Спросить Kapelka» (roadmap №9). Tests that build the module themselves may
+ * leave any of them out.
+ */
+export interface TransactionModulePorts {
+  categoryResolver?: CategoryResolver;
+  accountResolver?: AccountResolver;
+  categoryLessons?: CategoryLessons;
+  usdRates?: UsdRateSource;
+  subscriptions?: UsageCounting;
+  questionAnswerer?: QuestionAnswerer;
+}
 
 export class TransactionModule {
   private deleteTransactionUseCase: DeleteTransactionUseCase;
@@ -27,67 +41,32 @@ export class TransactionModule {
   private accountResolver?: AccountResolver;
   private categoryLessons?: CategoryLessons;
   private questionAnswerer?: QuestionAnswerer;
-  private periodTotals = new PeriodTotalsService();
+  private periodTotals: PeriodTotalsService;
   /** One queue for every edit of a record, whichever use case makes it (#491). */
   private recordEdits = new KeyedQueue();
 
   private restoreTransactionUseCase: RestoreTransactionUseCase;
 
-  constructor(private repository: TransactionRepository) {
-    this.deleteTransactionUseCase = new DeleteTransactionUseCase(repository);
-    this.restoreTransactionUseCase = new RestoreTransactionUseCase(repository);
-    this.createTransactionUseCase = new CreateTransactionUseCase(repository);
-  }
-
-  static create(): TransactionModule {
-    const repository = RepositoryFactory.createTransactionRepository();
-    return new TransactionModule(repository);
-  }
-
-  /**
-   * Set subscription dependencies for usage tracking
-   * Called after all modules are created to avoid circular dependencies
-   */
-  setSubscriptionDependencies(
-    subscriptionModule: SubscriptionModule,
-    userModule: UserModule
-  ): void {
-    this.deleteTransactionUseCase.setSubscriptionDependencies(
-      subscriptionModule,
-      userModule
-    );
-    this.restoreTransactionUseCase.setSubscriptionDependencies(subscriptionModule, userModule);
-    this.createTransactionUseCase.setSubscriptionDependencies(
-      subscriptionModule,
-      userModule
+  constructor(private repository: TransactionRepository, ports: TransactionModulePorts = {}) {
+    this.categoryResolver = ports.categoryResolver;
+    this.accountResolver = ports.accountResolver;
+    this.categoryLessons = ports.categoryLessons;
+    this.questionAnswerer = ports.questionAnswerer;
+    this.periodTotals = new PeriodTotalsService(ports.usdRates);
+    this.deleteTransactionUseCase = new DeleteTransactionUseCase(repository, ports.subscriptions);
+    this.restoreTransactionUseCase = new RestoreTransactionUseCase(repository, ports.subscriptions);
+    this.createTransactionUseCase = new CreateTransactionUseCase(
+      repository, ports.categoryResolver, ports.accountResolver, ports.subscriptions
     );
   }
 
-  /** Categories live in the category module (FT-099); wired by createModules(). */
-  setCategoryResolver(categoryResolver: CategoryResolver): void {
-    this.categoryResolver = categoryResolver;
-    this.createTransactionUseCase.setCategoryResolver(categoryResolver);
-  }
-
-  /** A category correction teaches the parser (FT-184); wired by createModules(). */
-  setCategoryLessons(categoryLessons: CategoryLessons): void {
-    this.categoryLessons = categoryLessons;
-  }
-
-  /** Dollars in totals convert at the user's effective rate (FT-103); wired by createModules(). */
-  setUsdRateSource(rates: UsdRateSource): void {
-    this.periodTotals.setRateSource(rates);
+  static create(ports: Required<TransactionModulePorts>): TransactionModule {
+    return new TransactionModule(RepositoryFactory.createTransactionRepository(), ports);
   }
 
   /** The one place period totals are computed (FT-103). */
   getPeriodTotalsService(): PeriodTotalsService {
     return this.periodTotals;
-  }
-
-  /** Accounts live in the account module (FT-101); wired by createModules(). */
-  setAccountResolver(accountResolver: AccountResolver): void {
-    this.accountResolver = accountResolver;
-    this.createTransactionUseCase.setAccountResolver(accountResolver);
   }
 
   getCreateTransactionUseCase(): CreateTransactionUseCase {
@@ -126,11 +105,6 @@ export class TransactionModule {
   /** One category of a month: by day and its operations (FT-120). Needs the category resolver. */
   getCategoryAnalyticsUseCase(): GetCategoryAnalyticsUseCase | undefined {
     return this.categoryResolver ? new GetCategoryAnalyticsUseCase(this.repository, this.periodTotals, this.categoryResolver) : undefined;
-  }
-
-  /** «Спросить Kapelka» (roadmap №9): the AI answers from the facts; wired by createModules(). */
-  setQuestionAnswerer(answerer: QuestionAnswerer): void {
-    this.questionAnswerer = answerer;
   }
 
   /** A question about the user's own money (roadmap №9). Needs the answerer. */

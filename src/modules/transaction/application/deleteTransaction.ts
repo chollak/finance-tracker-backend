@@ -2,8 +2,7 @@ import { TransactionRepository } from '../domain/transactionRepository';
 import { Transaction } from '../domain/transactionEntity';
 import { Result, ResultHelper } from '../../../shared/domain/types/Result';
 import { ValidationError, NotFoundError, StorageError } from '../../../shared/domain/errors/AppError';
-import { SubscriptionModule } from '../../subscription/subscriptionModule';
-import { UserModule } from '../../user/userModule';
+import { UsageCounting } from './usageCounting';
 import { resolveUserIdToUUID } from '../../../shared/application/helpers/userIdResolver';
 import { getLogger, LogCategory } from '../../../shared/application/logging';
 
@@ -18,22 +17,17 @@ export interface DeleteTransactionRequest {
  * restored one takes it again. Never fails the main operation.
  */
 class TransactionCounter {
-  private subscriptionModule?: SubscriptionModule;
-  private userModule?: UserModule;
-
-  set(subscriptionModule: SubscriptionModule, userModule: UserModule): void {
-    this.subscriptionModule = subscriptionModule;
-    this.userModule = userModule;
-  }
+  constructor(private usage?: UsageCounting) {}
 
   async change(recordUserId: string, direction: 'increment' | 'decrement'): Promise<void> {
-    if (!this.subscriptionModule || !this.userModule) return;
+    if (!this.usage) return;
+    const { subscriptionModule, userModule } = this.usage;
     try {
       // A record's userId is already a UUID; only an old Telegram id is resolved (FT-171)
-      const ownerId = await resolveUserIdToUUID(recordUserId, this.userModule);
+      const ownerId = await resolveUserIdToUUID(recordUserId, userModule);
       const useCase = direction === 'increment'
-        ? this.subscriptionModule.getIncrementUsageUseCase()
-        : this.subscriptionModule.getDecrementUsageUseCase();
+        ? subscriptionModule.getIncrementUsageUseCase()
+        : subscriptionModule.getDecrementUsageUseCase();
       await useCase.execute({ userId: ownerId, limitType: 'transactions' });
     } catch (error) {
       logger.error(`Error ${direction === 'increment' ? 'incrementing' : 'decrementing'} transaction count`, error as Error);
@@ -43,16 +37,10 @@ class TransactionCounter {
 
 /** Deletes a record softly (FT-105): it leaves every list and total, and `restore` brings it back. */
 export class DeleteTransactionUseCase {
-  private counter = new TransactionCounter();
+  private counter: TransactionCounter;
 
-  constructor(private repository: TransactionRepository) {}
-
-  /**
-   * Set subscription dependencies for usage tracking
-   * Called after module initialization to avoid circular dependencies
-   */
-  setSubscriptionDependencies(subscriptionModule: SubscriptionModule, userModule: UserModule): void {
-    this.counter.set(subscriptionModule, userModule);
+  constructor(private repository: TransactionRepository, usage?: UsageCounting) {
+    this.counter = new TransactionCounter(usage);
   }
 
   /**
@@ -103,12 +91,10 @@ export class DeleteTransactionUseCase {
  * slot back; both answer the record as it is now.
  */
 export class RestoreTransactionUseCase {
-  private counter = new TransactionCounter();
+  private counter: TransactionCounter;
 
-  constructor(private repository: TransactionRepository) {}
-
-  setSubscriptionDependencies(subscriptionModule: SubscriptionModule, userModule: UserModule): void {
-    this.counter.set(subscriptionModule, userModule);
+  constructor(private repository: TransactionRepository, usage?: UsageCounting) {
+    this.counter = new TransactionCounter(usage);
   }
 
   async execute(request: { id: string }): Promise<Result<Transaction>> {

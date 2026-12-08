@@ -48,9 +48,10 @@ describe('notification settings from «Ещё» drive the scheduler (FT-125)', (
     const ds = db.dataSource;
     const categoryModule = new CategoryModule(new SqliteCategoryRepository(ds));
     const accountModule = new AccountModule(new SqliteAccountRepository(ds), undefined, new SqliteAccountMoveRepository(ds));
-    transactionModule = new TransactionModule(new SqliteTransactionRepository(ds));
-    transactionModule.setCategoryResolver(categoryModule.getCatalog());
-    transactionModule.setAccountResolver(accountModule.getBook());
+    transactionModule = new TransactionModule(new SqliteTransactionRepository(ds), {
+      categoryResolver: categoryModule.getCatalog(),
+      accountResolver: accountModule.getBook(),
+    });
     userModule = new UserModule(new SqliteUserRepository(ds), new SqliteUserSettingsRepository(ds));
     notifications = new NotificationModule(new SqliteNotificationLogRepository(ds), { transactionModule, userModule }, () => clock);
     server = await startTestServer({ '/settings': createSettingsRoutes(userModule) });
