@@ -26,7 +26,7 @@ struct HomeAttentionCard: View {
                 if !review.isEmpty {
                     Button(action: openReview) {
                         HomeAttentionLine(
-                            icon: .symbol("checklist", background: .pastel("butter"), ink: .pastelInk),
+                            icon: .symbol("checklist", background: .track, ink: .ink),
                             title: review.line, caption: review.caption, chevron: true
                         )
                     }
