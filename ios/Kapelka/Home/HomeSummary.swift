@@ -86,7 +86,7 @@ struct HomeSummary: Equatable, Sendable {
     }
 
     struct Day: Equatable, Sendable, Identifiable {
-        /// «Сегодня», «Вчера», «27 октября».
+        /// «Сегодня, 14 октября», «Понедельник, 12 октября» — as «Записи» (#888).
         let title: String
         let rows: [Row]
         var id: String { title }
@@ -96,7 +96,7 @@ struct HomeSummary: Equatable, Sendable {
         let id: String
         /// The category's name.
         let title: String
-        /// The note or the merchant; empty without them.
+        /// «Такси · Карта»: the note or the merchant and the account, as «Записи» (#888); empty without them.
         let caption: String
         /// The first letter of the category, in its circle.
         let letter: String
@@ -179,7 +179,7 @@ extension HomeSummary {
             expense: Tile(label: "Расход за \(monthName)", value: number(-totals.expenseMinor, sign: true, unit: true)),
             monthNote: totals.missingRate ? "Доллары не вошли в итоги месяца: курса пока нет" : nil,
             queued: input.queued > 0 ? "\(input.queued) в очереди" : nil,
-            days: days(input.records, categories: input.categories, now: now),
+            days: days(input.records, categories: input.categories, accounts: input.accounts, now: now),
             review: HomeReview.make(
                 input.records, categories: input.categories, accounts: input.accounts,
                 seen: input.reviewSeen ?? ReviewSeen(owner: "", since: 0, ids: []), now: now, calendar: tashkent
@@ -315,16 +315,22 @@ extension HomeSummary {
 
     // MARK: - The records
 
-    private static func days(_ records: [CopyRecord], categories: [CopyCategory], now: Date) -> [Day] {
+    /// The days as «Записи» names them, the rows as «Записи» writes them (#888): one look for one record.
+    private static func days(
+        _ records: [CopyRecord], categories: [CopyCategory], accounts: [CopyAccount], now: Date
+    ) -> [Day] {
         let byId = Dictionary(categories.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let accountNames = Dictionary(accounts.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
         let recent = newest(records)
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = MonthRange.serverZone
-        let titles = HomeDayTitles(now: now, calendar: calendar)
         var days: [Day] = []
         for record in recent {
-            let row = row(record, category: record.categoryId.flatMap { byId[$0] })
-            let title = titles.title(of: String(record.date.prefix(10)))
+            let row = row(
+                record, category: record.categoryId.flatMap { byId[$0] },
+                account: record.accountId.flatMap { accountNames[$0] }
+            )
+            let title = RecordDays.title(ofDay: String(record.date.prefix(10)), now: now, calendar: calendar)
             if let last = days.last, last.title == title {
                 days[days.count - 1] = Day(title: title, rows: last.rows + [row])
             } else {
@@ -353,14 +359,15 @@ extension HomeSummary {
         (record.date.prefix(10), record.createdAt ?? "") > (other.date.prefix(10), other.createdAt ?? "")
     }
 
-    private static func row(_ record: CopyRecord, category: CopyCategory?) -> Row {
+    private static func row(_ record: CopyRecord, category: CopyCategory?, account: String?) -> Row {
         let note = [record.description, record.merchant ?? ""]
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .first { !$0.isEmpty } ?? ""
         let name = category?.name ?? (record.type == .income ? "Доход" : "Расход")
         let signed = record.type == .income ? record.amountMinor : -record.amountMinor
         return Row(
-            id: record.id, title: name, caption: note, letter: String(name.prefix(1)).uppercased(),
+            id: record.id, title: name,
+            caption: [note.isEmpty ? nil : note, account].compactMap { $0 }.joined(separator: " · "), letter: String(name.prefix(1)).uppercased(),
             color: category?.color ?? "mist",
             amount: number(signed, currency: record.currency, sign: true, unit: true),
             isIncome: record.type == .income, needsReview: record.needsReview
@@ -396,31 +403,3 @@ enum HomeWords {
     }
 }
 
-/// «Сегодня», «Вчера», «27 октября»; another year — «29 октября 2025», on Tashkent's calendar.
-private struct HomeDayTitles {
-    let today: String
-    let yesterday: String
-    let calendar: Calendar
-
-    init(now: Date, calendar: Calendar) {
-        self.calendar = calendar
-        today = Self.key(now, calendar)
-        yesterday = calendar.date(byAdding: .day, value: -1, to: now).map { Self.key($0, calendar) } ?? ""
-    }
-
-    func title(of day: String) -> String {
-        if day == today { return "Сегодня" }
-        if day == yesterday { return "Вчера" }
-        let numbers = day.split(separator: "-").compactMap { Int($0) }
-        guard numbers.count == 3,
-              let date = calendar.date(from: DateComponents(year: numbers[0], month: numbers[1], day: numbers[2], hour: 12))
-        else { return day }
-        let sameYear = numbers[0] == Int(today.prefix(4))
-        return RussianDate.formatter(sameYear ? "d MMMM" : "d MMMM y", calendar).string(from: date)
-    }
-
-    private static func key(_ date: Date, _ calendar: Calendar) -> String {
-        let parts = calendar.dateComponents([.year, .month, .day], from: date)
-        return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
-    }
-}
