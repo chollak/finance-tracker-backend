@@ -65,6 +65,7 @@ struct HomeBalanceCard: View {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(card.amount)
                     .font(.system(size: amountSize, weight: .bold).monospacedDigit())
+                    .contentTransition(.numericText())
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
                 Text(card.unit)
@@ -102,6 +103,7 @@ struct HomeBalanceCard: View {
                     Text(total.value)
                         .fontWeight(.bold)
                         .monospacedDigit()
+                        .contentTransition(.numericText())
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
                     chevron
@@ -155,6 +157,7 @@ struct HomeBalanceCard: View {
             Text(account.value)
                 .fontWeight(.bold)
                 .monospacedDigit()
+                .contentTransition(.numericText())
                 .lineLimit(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -211,6 +214,7 @@ struct HomeBalanceCard: View {
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(PastelColor.onPrimaryMuted.color)
                 .monospacedDigit()
+                .contentTransition(.numericText())
             GeometryReader { geometry in
                 ZStack(alignment: .leading) {
                     Capsule().fill(PastelColor.heroTrack.color)
@@ -225,6 +229,7 @@ struct HomeBalanceCard: View {
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(PastelColor.onPrimaryMuted.color)
                 .monospacedDigit()
+                .contentTransition(.numericText())
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         if let openPlan {
