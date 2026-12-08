@@ -79,8 +79,9 @@ describe('a record that could not be written (#299)', () => {
       return createMany(transactions);
     });
   }
-  /** What the free limit was told in this test. */
+  /** What the free limit is told from now on in this test. */
   function countUsage(): string[] {
+    counted.length = 0;
     return counted;
   }
 
