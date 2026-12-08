@@ -224,9 +224,11 @@ describe('accounts and balances (FT-101)', () => {
 
       beforeEach(async () => {
         const accountModule = new AccountModule(new SqliteAccountRepository(db.dataSource), undefined, records.moveRepository);
-        const userModule = new UserModule(new SqliteUserRepository(db.dataSource), new SqliteUserSettingsRepository(db.dataSource));
+        const userModule = new UserModule(
+          new SqliteUserRepository(db.dataSource), new SqliteUserSettingsRepository(db.dataSource), undefined, undefined,
+          { accountCheck: (userId, accountId) => accountModule.getBook().canBeDefaultAccount(userId, accountId) }
+        );
         accountModule.getBook().setDefaultAccountSource(userId => userModule.defaultAccountId(userId));
-        userModule.setAccountCheck((userId, accountId) => accountModule.getBook().canBeDefaultAccount(userId, accountId));
         server = await startTestServer({
           '/accounts': createAccountRoutes(accountModule, userModule),
           '/settings': createSettingsRoutes(userModule),
