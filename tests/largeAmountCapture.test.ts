@@ -26,7 +26,7 @@ const USER_ID = '7d0a5f0e-3a55-4d5a-9d0b-3050000000a1';
 const DAY = '2026-11-18';
 
 function item(fields: Partial<ParsedTransaction> & Pick<ParsedTransaction, 'amount' | 'category'>): ParsedTransaction {
-  return { intent: 'transaction', type: 'expense', description: 'кофе', date: DAY, ...fields } as ParsedTransaction;
+  return { intent: 'transaction', type: 'expense', description: 'кофе', date: DAY, ...fields };
 }
 
 describe('a suspiciously large amount of a phrase or a voice is written to be checked (#305)', () => {

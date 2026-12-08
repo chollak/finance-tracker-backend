@@ -65,7 +65,7 @@ function listensBeyondLoopback(source: string): number[] {
   const asHostOption = new RegExp(`\\bhost\\s*:\\s*${loopback}`);
   return [...source.matchAll(/\.listen\s*\(/g)]
     .filter(match => {
-      const args = callArguments(source, match.index! + match[0].length - 1);
+      const args = callArguments(source, match.index + match[0].length - 1);
       return !asSecondArgument.test(args) && !asHostOption.test(args);
     })
     .map(match => source.slice(0, match.index).split('\n').length);

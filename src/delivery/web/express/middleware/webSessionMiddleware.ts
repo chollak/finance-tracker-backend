@@ -7,6 +7,7 @@
 import { CookieOptions, NextFunction, Request, RequestHandler, Response } from 'express';
 import { createLogger, LogCategory } from '../../../../shared/infrastructure/logging';
 import { Result } from '../../../../shared/domain/types/Result';
+import { asyncHandler } from '../../../../shared/infrastructure/utils/asyncHandler';
 
 const logger = createLogger(LogCategory.AUTH);
 
@@ -66,7 +67,7 @@ export function clearCookieOptions(req: Request, path: string): CookieOptions {
 export type WebSessionResolver = (sessionSecret: string) => Promise<Result<{ telegramId: string } | null>>;
 
 export function createWebSessionMiddleware(resolve: WebSessionResolver): RequestHandler {
-  return async (req: Request, _res: Response, next: NextFunction): Promise<void> => {
+  return asyncHandler(async (req: Request, _res: Response, next: NextFunction): Promise<void> => {
     const secret = readCookie(req, SESSION_COOKIE);
     if (!secret) return next();
     try {
@@ -80,5 +81,5 @@ export function createWebSessionMiddleware(resolve: WebSessionResolver): Request
       logger.error('Could not read the web session', error as Error);
     }
     next();
-  };
+  });
 }

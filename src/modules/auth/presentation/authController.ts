@@ -17,6 +17,7 @@ import { UserModule } from '../../user/userModule';
 import { AuthModule } from '../authModule';
 import { LOGIN_LINK_TTL_MS, SESSION_TTL_MS } from '../domain/webLogin';
 import { NotSignedInError } from '../domain/authPorts';
+import { asyncHandler } from '../../../shared/infrastructure/utils/asyncHandler';
 
 /** The login routes read the waiting cookie; it lives the 5 minutes of the link and the 5 to take the session. */
 const LOGIN_COOKIE_PATH = '/api/auth';
@@ -129,12 +130,12 @@ export function createAuthRoutes(authModule: AuthModule, userModule: UserModule)
   const controller = new AuthController(authModule, userModule);
   const router = Router();
   // Starting a login is the sensitive part: 10 an address per 15 minutes
-  router.post('/web-login', strictRateLimiter, controller.startLogin);
+  router.post('/web-login', strictRateLimiter, asyncHandler(controller.startLogin));
   // The page asks every few seconds while it waits: its own, generous counter
-  router.get('/web-login', readOnlyRateLimiter, controller.loginStatus);
-  router.delete('/web-login', standardRateLimiter, controller.cancelLogin);
-  router.post('/session', standardRateLimiter, controller.openSession);
-  router.get('/session', standardRateLimiter, ...createCurrentUserMiddleware(userModule), controller.readSession);
-  router.delete('/session', standardRateLimiter, controller.closeSession);
+  router.get('/web-login', readOnlyRateLimiter, asyncHandler(controller.loginStatus));
+  router.delete('/web-login', standardRateLimiter, asyncHandler(controller.cancelLogin));
+  router.post('/session', standardRateLimiter, asyncHandler(controller.openSession));
+  router.get('/session', standardRateLimiter, ...createCurrentUserMiddleware(userModule), asyncHandler(controller.readSession));
+  router.delete('/session', standardRateLimiter, asyncHandler(controller.closeSession));
   return router;
 }

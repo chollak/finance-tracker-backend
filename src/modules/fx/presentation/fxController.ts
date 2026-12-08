@@ -4,6 +4,7 @@ import { createCurrentUserMiddleware, currentUserId } from '../../../delivery/we
 import { standardRateLimiter } from '../../../delivery/web/express/middleware/rateLimitMiddleware';
 import { UserModule } from '../../user/userModule';
 import { FxRateService } from '../application/fxRateService';
+import { asyncHandler } from '../../../shared/infrastructure/utils/asyncHandler';
 
 /** GET /api/rates/usd, PUT and DELETE /api/rates/usd/own (FT-102). */
 export class FxController {
@@ -43,8 +44,8 @@ export function createFxRoutes(service: FxRateService, userModule: UserModule): 
   const router = Router();
   router.use(standardRateLimiter);
   router.use(...createCurrentUserMiddleware(userModule));
-  router.get('/usd', controller.getUsd);
-  router.put('/usd/own', controller.putOwn);
-  router.delete('/usd/own', controller.deleteOwn);
+  router.get('/usd', asyncHandler(controller.getUsd));
+  router.put('/usd/own', asyncHandler(controller.putOwn));
+  router.delete('/usd/own', asyncHandler(controller.deleteOwn));
   return router;
 }

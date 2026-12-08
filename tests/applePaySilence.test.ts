@@ -229,7 +229,7 @@ describe('Apple Pay silence note in the bot (#451)', () => {
     await payEveryDay(owner, '2026-11-01', '2026-11-14');
     const changed = await running.userModule.getUpdateUserSettingsUseCase().execute({
       userId: owner, patch: { dailySummaryTime: '20:00', dailySummaryEnabled: false },
-    } as any);
+    });
     if (!changed.success) throw changed.error;
 
     at('2026-11-17', '19:59');

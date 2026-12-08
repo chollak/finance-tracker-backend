@@ -8,6 +8,7 @@ import {
   currentUserId,
 } from '../../../../delivery/web/express/middleware/currentUserMiddleware';
 import { standardRateLimiter } from '../../../../delivery/web/express/middleware/rateLimitMiddleware';
+import { asyncHandler } from '../../../../shared/infrastructure/utils/asyncHandler';
 
 /**
  * DELETE /api/me/data (#773): the signed-in person deletes everything the app keeps of them. The Mini App asks first;
@@ -17,7 +18,7 @@ export function createMyDataRoutes(userModule: UserModule, deleteMyData: DeleteM
   const router = Router();
   router.use(standardRateLimiter);
   router.use(...createCurrentUserMiddleware(userModule));
-  router.delete('/data', async (req: Request, res: Response) => {
+  router.delete('/data', asyncHandler(async (req: Request, res: Response) => {
     try {
       const result = await deleteMyData.execute({ userId: currentUserId(req), telegramId: currentTelegramId(req) });
       if (!result.success) return handleControllerError(result.error, res);
@@ -25,6 +26,6 @@ export function createMyDataRoutes(userModule: UserModule, deleteMyData: DeleteM
     } catch (error) {
       handleControllerError(error, res);
     }
-  });
+  }));
   return router;
 }

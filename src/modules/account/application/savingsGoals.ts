@@ -164,7 +164,7 @@ export class SavingsGoalBook {
       } else {
         const account = typeof body.accountId === 'string' ? await this.accounts.findById(body.accountId) : null;
         if (!account || account.userId !== userId) {
-          return ResultHelper.failure(new NotFoundError('Account', String(body.accountId)));
+          return ResultHelper.failure(new NotFoundError('Account', typeof body.accountId === 'string' ? body.accountId : ''));
         }
         fields.accountId = account.id;
         // The account's money is what is saved: its currency is the goal's

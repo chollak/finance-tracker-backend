@@ -30,35 +30,28 @@ export async function downloadFile(url: string, dest: string): Promise<string> {
     const file = fs.createWriteStream(dest);
 
     return new Promise((resolve, reject) => {
-      const handleError = async (err: Error) => {
+      // Never throws: the half-written file goes, then the download is refused (#839: no promise left unhandled)
+      const handleError = (err: Error): void => {
         logger.error('Download error', err, { dest });
-
-        try {
-          if (!file.destroyed) {
-            file.destroy();
-          }
-          await fs.promises.unlink(dest).catch(() => {});
-        } catch {
-          // Ignore cleanup errors
+        if (!file.destroyed) {
+          file.destroy();
         }
-        reject(ErrorFactory.externalService('File Download', err));
+        void fs.promises.unlink(dest)
+          .catch(() => undefined)
+          .finally(() => reject(ErrorFactory.externalService('File Download', err)));
       };
 
       file.on('error', handleError);
 
       const client = url.startsWith('https:') ? https : http;
 
-      const request = client.get(url, async response => {
-        try {
-          if (response.statusCode !== 200) {
-            throw new Error(`HTTP ${response.statusCode}: ${response.statusMessage}`);
-          }
-
-          await pipeline(response, file);
-          resolve(dest);
-        } catch (err) {
-          handleError(err as Error);
+      const request = client.get(url, response => {
+        if (response.statusCode !== 200) {
+          response.resume();
+          handleError(new Error(`HTTP ${response.statusCode}: ${response.statusMessage}`));
+          return;
         }
+        pipeline(response, file).then(() => resolve(dest), (err: unknown) => handleError(err as Error));
       }).on('error', handleError);
 
       request.setTimeout(DOWNLOAD_TIMEOUT, () => {

@@ -8,7 +8,6 @@ import { AccountModule } from '../src/modules/account/accountModule';
 import { UserModule } from '../src/modules/user/userModule';
 import { SqliteUserRepository } from '../src/modules/user/infrastructure/persistence/SqliteUserRepository';
 import { SqliteUserSettingsRepository } from '../src/modules/user/infrastructure/persistence/SqliteUserSettingsRepository';
-import { CategoryLessons } from '../src/modules/transaction/domain/categoryLessons';
 import { todayDateOnly } from '../src/shared/domain/dates/dateOnly';
 import { prepareDatabaseOnce, TestDatabase } from './helpers/testDatabase';
 import { recordsOn } from './helpers/records';
@@ -42,7 +41,7 @@ describe('PUT /api/transactions/:id with expected (#480)', () => {
     transactionModule.setCategoryResolver(categoryModule.getCatalog());
     transactionModule.setAccountResolver(accountModule.getBook());
     lessons = { learnCategory: jest.fn(async () => undefined), unlearnRecord: jest.fn(async () => undefined) };
-    transactionModule.setCategoryLessons(lessons as CategoryLessons);
+    transactionModule.setCategoryLessons(lessons);
     accountModule.getBook().setDefaultAccountSource(userId => userModule.defaultAccountId(userId));
     accountModule.setRecordSource({ recordsOf: (userId, accountId) => transactionModule.recordsOfAccount(userId, accountId) });
 

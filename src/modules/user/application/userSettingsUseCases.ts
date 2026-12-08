@@ -94,7 +94,7 @@ export function validateSettingsPatch(body: unknown): Result<UserSettingsPatch, 
   if (problems.length > 0) {
     return ResultHelper.failure(new ValidationError(problems.join('; ')));
   }
-  return ResultHelper.success(patch as UserSettingsPatch);
+  return ResultHelper.success(patch);
 }
 
 export class GetUserSettingsUseCase {

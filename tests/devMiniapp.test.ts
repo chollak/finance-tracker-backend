@@ -11,7 +11,7 @@ import path from 'path';
 const {
   envFileFor, findCloudflared, isPortListening, isTunnelGone, retryDelayMs, createTunnelSupervisor, tunnelUrlFrom, openTunnel,
   telegramCall, menuUrl,
-// eslint-disable-next-line @typescript-eslint/no-var-requires
+ 
 } = require('../scripts/dev-miniapp.js');
 
 const SCRIPT = path.resolve(__dirname, '..', 'scripts', 'dev-miniapp.js');

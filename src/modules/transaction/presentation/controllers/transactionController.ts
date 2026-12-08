@@ -26,6 +26,7 @@ import {
 import { verifyResourceOwnership } from '../../../../shared/infrastructure/utils/ownershipVerification';
 // Import for type extensions on Express.Request
 import '../../../../delivery/web/express/middleware/authMiddleware';
+import { asyncHandler } from '../../../../shared/infrastructure/utils/asyncHandler';
 
 
 /**
@@ -91,7 +92,7 @@ export function createTransactionRouter(
   // still sends one; it must be the signed-in user's Telegram id (verifyOwnership: someone else's is 403, checked
   // before anything is resolved), and the owner is then taken from authentication.
   if (userModule) {
-    router.post('/', requireAuth, verifyOwnership, createResolveCurrentUserMiddleware(userModule), async (req, res) => {
+    router.post('/', requireAuth, verifyOwnership, createResolveCurrentUserMiddleware(userModule), asyncHandler(async (req, res) => {
       try {
         // Validate input using our new validation system
         const validationResult = TransactionValidator.validate({ ...req.body, userId: currentUserId(req) });
@@ -125,41 +126,41 @@ export function createTransactionRouter(
       } catch (error) {
         handleControllerError(error, res);
       }
-    });
+    }));
   }
 
   // History with search and filters (FT-107): the user from authentication, never from the query.
   // Replaces the admin list of everyone's records. The iOS app reads it with its session (#454).
   if (userModule) {
-    router.get('/', ...createCurrentUserMiddleware(userModule), async (req, res) => {
+    router.get('/', ...createCurrentUserMiddleware(userModule), asyncHandler(async (req, res) => {
       try {
-        const result = await historyUseCase.execute({ userId: currentUserId(req), query: req.query as Record<string, unknown> });
+        const result = await historyUseCase.execute({ userId: currentUserId(req), query: req.query });
         if (!result.success) return handleControllerError(result.error, res);
         handleControllerSuccess(result.data, res);
       } catch (error) {
         handleControllerError(error, res);
       }
-    });
+    }));
   }
 
   // Income and expenses of a period through the one totals service (FT-111: the month tiles on Home).
   // The user from authentication; registered before /:id so «totals» is not read as a record id.
   if (userModule && periodTotalsUseCase) {
-    router.get('/totals', ...createCurrentUserMiddleware(userModule), async (req, res) => {
+    router.get('/totals', ...createCurrentUserMiddleware(userModule), asyncHandler(async (req, res) => {
       try {
-        const result = await periodTotalsUseCase.execute({ userId: currentUserId(req), query: req.query as Record<string, unknown> });
+        const result = await periodTotalsUseCase.execute({ userId: currentUserId(req), query: req.query });
         if (!result.success) return handleControllerError(result.error, res);
         handleControllerSuccess(result.data, res);
       } catch (error) {
         handleControllerError(error, res);
       }
-    });
+    }));
   }
 
   // The user's frequent expenses for the quick chips over the composer (FT-114). The user from
   // authentication; registered before /:id so «frequent» is not read as a record id.
   if (userModule && frequentRecordsUseCase) {
-    router.get('/frequent', ...createCurrentUserMiddleware(userModule), async (req, res) => {
+    router.get('/frequent', ...createCurrentUserMiddleware(userModule), asyncHandler(async (req, res) => {
       try {
         const result = await frequentRecordsUseCase.execute({ userId: currentUserId(req) });
         if (!result.success) return handleControllerError(result.error, res);
@@ -167,12 +168,12 @@ export function createTransactionRouter(
       } catch (error) {
         handleControllerError(error, res);
       }
-    });
+    }));
   }
 
   // The routes on one record sign in first, as every route does (#271): without a user 401 before the record is read,
   // so the answer does not tell which ids exist. Then the record must be the signed-in user's: 403, unknown 404
-  router.get('/:id', requireAuth, async (req, res) => {
+  router.get('/:id', requireAuth, asyncHandler(async (req, res) => {
     try {
       const transactionId = getStringParam(req, 'id');
 
@@ -191,10 +192,10 @@ export function createTransactionRouter(
     } catch (error) {
       handleControllerError(error, res);
     }
-  });
+  }));
 
   // The iOS app deletes, restores and changes the category of its user's records with its session (#454)
-  router.delete('/:id', requireAuth, async (req, res) => {
+  router.delete('/:id', requireAuth, asyncHandler(async (req, res) => {
     try {
       const transactionId = getStringParam(req, 'id');
 
@@ -224,11 +225,11 @@ export function createTransactionRouter(
     } catch (error) {
       handleControllerError(error, res);
     }
-  });
+  }));
 
   if (restoreUseCase) {
     /** «Отменить» after a delete (FT-105): the record comes back to lists, balances and totals. */
-    router.post('/:id/restore', requireAuth, async (req, res) => {
+    router.post('/:id/restore', requireAuth, asyncHandler(async (req, res) => {
       try {
         const transactionId = getStringParam(req, 'id');
         if (!transactionId) {
@@ -248,10 +249,10 @@ export function createTransactionRouter(
       } catch (error) {
         handleControllerError(error, res);
       }
-    });
+    }));
   }
 
-  router.put('/:id', requireAuth, async (req, res) => {
+  router.put('/:id', requireAuth, asyncHandler(async (req, res) => {
     try {
       const transactionId = getStringParam(req, 'id');
 
@@ -312,7 +313,7 @@ export function createTransactionRouter(
     } catch (error) {
       handleControllerError(error, res);
     }
-  });
+  }));
 
   return router;
 }

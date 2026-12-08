@@ -68,7 +68,7 @@ function input(overrides: Partial<RecordMessageInput> = {}): RecordMessageInput 
 interface Button { text: string; callback_data?: string; web_app?: { url: string } }
 
 function rows(value: RecordMessageInput): Button[][] {
-  return recordKeyboard(value) as Button[][];
+  return recordKeyboard(value);
 }
 
 function labels(value: RecordMessageInput): string[][] {

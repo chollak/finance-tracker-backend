@@ -24,8 +24,8 @@ function request(): Request {
 function response(): Response & EventEmitter {
   const res = new EventEmitter() as Response & EventEmitter;
   res.statusCode = 200;
-  res.status = jest.fn(() => res) as unknown as Response['status'];
-  res.json = jest.fn(() => res) as unknown as Response['json'];
+  res.status = jest.fn(() => res);
+  res.json = jest.fn(() => res);
   return res;
 }
 

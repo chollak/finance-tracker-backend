@@ -5,6 +5,7 @@ import { standardRateLimiter } from '../../../delivery/web/express/middleware/ra
 import { Result } from '../../../shared/domain/types/Result';
 import { UserModule } from '../../user/userModule';
 import { AuditModule } from '../auditModule';
+import { asyncHandler } from '../../../shared/infrastructure/utils/asyncHandler';
 
 async function answer<T>(res: Response, run: () => Promise<Result<T>>): Promise<void> {
   try {
@@ -50,9 +51,9 @@ export function createAuditRoutes(auditModule: AuditModule, userModule: UserModu
   const router = Router();
   router.use(standardRateLimiter);
   router.use(...createCurrentUserMiddleware(userModule));
-  router.get('/current', controller.current);
-  router.patch('/:id/candidates/:candidateId', controller.decide);
-  router.post('/:id/finish', controller.finish);
+  router.get('/current', asyncHandler(controller.current));
+  router.patch('/:id/candidates/:candidateId', asyncHandler(controller.decide));
+  router.post('/:id/finish', asyncHandler(controller.finish));
   return router;
 }
 
@@ -62,7 +63,7 @@ export function createGoalRoutes(auditModule: AuditModule, userModule: UserModul
   const router = Router();
   router.use(standardRateLimiter);
   router.use(...createCurrentUserMiddleware(userModule));
-  router.get('/', controller.goals);
-  router.patch('/:id', controller.updateGoal);
+  router.get('/', asyncHandler(controller.goals));
+  router.patch('/:id', asyncHandler(controller.updateGoal));
   return router;
 }

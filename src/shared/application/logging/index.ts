@@ -23,7 +23,7 @@ export { LogCategory, type LogCategoryType, type ILogger };
 /**
  * Logger factory function type
  */
-type LoggerFactory = (category: LogCategoryType | string) => ILogger;
+type LoggerFactory = (category: string) => ILogger;
 
 /**
  * Logger registry - holds the concrete logger factory
@@ -42,7 +42,7 @@ const SILENT_IN_TESTS = process.env.NODE_ENV === 'test' && process.env.TEST_LOGS
  * Fallback console logger for when no factory is registered
  * This ensures the application doesn't crash if logging isn't configured
  */
-function createConsoleLogger(category: LogCategoryType | string): ILogger {
+function createConsoleLogger(category: string): ILogger {
   if (SILENT_IN_TESTS) {
     return {
       debug: () => undefined,
@@ -87,7 +87,7 @@ export function registerLoggerFactory(factory: LoggerFactory): void {
  * const logger = getLogger(LogCategory.TRANSACTION);
  * logger.info('Transaction created', { transactionId: '123' });
  */
-export function getLogger(category: LogCategoryType | string): ILogger {
+export function getLogger(category: string): ILogger {
   const current = (): ILogger => (loggerFactory ? loggerFactory(category) : createConsoleLogger(category));
   return {
     debug: (message, context) => current().debug(message, context),

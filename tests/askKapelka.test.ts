@@ -13,7 +13,7 @@ function record(fields: Partial<Transaction> & Pick<Transaction, 'date' | 'amoun
   return {
     category: 'Еда', description: '', amount: fields.amountMinor! / 100, type: 'expense', semanticType: 'expense',
     userId: 'u1', currency: 'UZS', ...fields,
-  } as Transaction;
+  };
 }
 
 /** Only the date range is read; records outside it are left out as the repository does. */

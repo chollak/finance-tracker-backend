@@ -9,6 +9,7 @@ import { standardRateLimiter } from '../../../delivery/web/express/middleware/ra
 import { UserModule } from '../../user/userModule';
 import { ExportModule } from '../exportModule';
 import { BuildRecordsFileUseCase, SendRecordsToChatUseCase } from '../application/exportRecords';
+import { asyncHandler } from '../../../shared/infrastructure/utils/asyncHandler';
 
 /**
  * «Скачать все записи» (FT-126): GET /api/export — the CSV as a download (a browser); POST /api/export/chat — the
@@ -57,7 +58,7 @@ export function createExportRoutes(exportModule: ExportModule, userModule: UserM
   const router = Router();
   router.use(standardRateLimiter);
   router.use(...createCurrentUserMiddleware(userModule));
-  router.get('/', controller.download);
-  router.post('/chat', controller.chat);
+  router.get('/', asyncHandler(controller.download));
+  router.post('/chat', asyncHandler(controller.chat));
   return router;
 }

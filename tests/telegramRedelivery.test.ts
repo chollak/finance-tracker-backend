@@ -391,7 +391,7 @@ describe('a message Telegram sends again after a restart (FT-167)', () => {
     });
 
     /** The bot message log of the running process; a step that never returns stands for the process being killed there. */
-    const runningLog = () => (running.modules.botMessageModule as BotMessageModule).getLog();
+    const runningLog = () => (running.modules.botMessageModule).getLog();
 
     it('/undo killed right after it was marked: the repeat does it on that message, and takes no other', async () => {
       await deliver({ message_id: 10, text: 'кофе 25 тысяч' });
@@ -412,7 +412,7 @@ describe('a message Telegram sends again after a restart (FT-167)', () => {
       await deliver({ message_id: 10, text: 'кофе 25 тысяч' });
       await deliver({ message_id: 11, text: 'такси 30 тысяч' });
       const killed = stopPoint();
-      jest.spyOn(running.modules.transactionModule as TransactionModule, 'getDeleteTransactionUseCase')
+      jest.spyOn(running.modules.transactionModule, 'getDeleteTransactionUseCase')
         .mockReturnValue({ execute: killed.stop } as never);
       await deliverUntilKilled(killed, { message_id: 12, text: '/undo' });
 

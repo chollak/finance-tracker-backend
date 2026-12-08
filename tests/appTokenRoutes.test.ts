@@ -465,7 +465,7 @@ describe('the app token opens only the capture and its own check (#464)', () => 
       jest.spyOn(winstonLogger, level).mockImplementation(((...args: unknown[]) => {
         lines.push(util.inspect(args, { depth: 10 }));
         return winstonLogger;
-      }) as never);
+      }));
     }
     const routes = await recordsRoutes();
 

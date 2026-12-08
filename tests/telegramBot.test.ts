@@ -74,7 +74,7 @@ describe('startTelegramBot', () => {
       TelegramPaymentService: jest.fn(),
     }));
 
-    const processOnce = jest.spyOn(process, 'once').mockImplementation(() => process as any);
+    const processOnce = jest.spyOn(process, 'once').mockImplementation(() => process);
     const { startTelegramBot } = await import('../src/delivery/messaging/telegram/telegramBot');
 
     const userModule = {

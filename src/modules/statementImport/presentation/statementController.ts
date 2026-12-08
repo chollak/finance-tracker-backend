@@ -10,6 +10,7 @@ import { ParseReceiptUseCase } from '../application/parseReceipt';
 import { ParseStatementUseCase } from '../application/parseStatement';
 import { StatementImportModule } from '../statementImportModule';
 import { createReviewHandlers } from './statementReviewController';
+import { asyncHandler } from '../../../shared/infrastructure/utils/asyncHandler';
 
 /**
  * The largest statement file the server reads (#624): a year of a card is well under a megabyte. Only this route reads
@@ -106,7 +107,7 @@ export function createStatementRoutes(module: StatementImportModule, userModule?
       requireAuth,
       express.json({ limit: STATEMENT_COMMIT_BODY_LIMIT_BYTES }),
       createResolveCurrentUserMiddleware(userModule),
-      controller.commit,
+      asyncHandler(controller.commit),
     );
   }
   // The review (#625) resolves the user: it reads their accounts and records

@@ -244,7 +244,7 @@ export class SqliteTransactionRepository implements TransactionRepository {
       .addSelect('transaction.amountMinor', 'amountMinor')
       .getRawMany();
     return rows.map(row => ({
-      type: row.type === TransactionType.INCOME ? 'income' : 'expense',
+      type: row.type === 'income' ? 'income' : 'expense',
       currency: isRecordCurrency(row.currency) ? row.currency : 'UZS',
       amountMinor: Number(row.amountMinor),
     }));
@@ -363,8 +363,8 @@ export function transactionFromEntity(entity: TransactionEntity): Transaction {
     id: entity.id,
     amountMinor: Number(entity.amountMinor),
     amount: fromMinor(Number(entity.amountMinor)),
-    type: entity.type === TransactionType.INCOME ? 'income' : 'expense',
-    semanticType: normalizeSemanticType(entity.semanticType, entity.type === TransactionType.INCOME ? 'income' : 'expense'),
+    type: entity.type === 'income' ? 'income' : 'expense',
+    semanticType: normalizeSemanticType(entity.semanticType, entity.type === 'income' ? 'income' : 'expense'),
     needsReview: entity.needsReview ?? false,
     description: entity.description,
     date: entity.date,

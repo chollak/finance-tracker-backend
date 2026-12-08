@@ -25,14 +25,21 @@ export { LogCategory, type LogCategoryType, type ILogger };
 /**
  * Development format - colorized, human-readable
  */
+/** A field of a log line as the console shows it: a string as it is, anything else as JSON — never «[object Object]». */
+function text(value: unknown): string {
+  if (typeof value === 'string') return value;
+  if (value instanceof Error) return value.stack ?? value.message;
+  return JSON.stringify(value) ?? String(value);
+}
+
 const devFormat = winston.format.combine(
   winston.format.timestamp({ format: 'HH:mm:ss' }),
   winston.format.colorize(),
   winston.format.printf(({ level, message, timestamp, category, error, stack, ...meta }) => {
-    const cat = category ? `[${category}]` : '';
+    const cat = category ? `[${text(category)}]` : '';
     const metaStr = Object.keys(meta).length ? ` ${JSON.stringify(meta)}` : '';
-    const errorStr = stack ? `\n${stack}` : error ? `\n${error}` : '';
-    return `${timestamp} ${level} ${cat} ${message}${metaStr}${errorStr}`;
+    const errorStr = stack ? `\n${text(stack)}` : error ? `\n${text(error)}` : '';
+    return `${text(timestamp)} ${level} ${cat} ${text(message)}${metaStr}${errorStr}`;
   })
 );
 
@@ -146,7 +153,7 @@ function toSinks(entry: ErrorLogEntry): void {
  * logger.info('User authenticated', { userId: '123' });
  * logger.error('Authentication failed', error, { attemptedUser: 'test' });
  */
-export function createLogger(category: LogCategoryType | string): ILogger {
+export function createLogger(category: string): ILogger {
   return {
     debug(message: string, context?: Record<string, unknown>): void {
       if (!winstonLogger.isLevelEnabled('debug')) return;

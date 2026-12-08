@@ -69,7 +69,7 @@ describe('UpdateTransactionUseCase - an update that changes nothing (FT-248)', (
   it('writes nothing, teaches nothing and answers the stored record', async () => {
     const repo = buildRepo(existing);
     const categoryLessons = lessons();
-    const useCase = new UpdateTransactionUseCase(repo, resolver, undefined, categoryLessons as any);
+    const useCase = new UpdateTransactionUseCase(repo, resolver, undefined, categoryLessons);
 
     const result = await useCase.execute({
       id: 'tx-1', categoryId: 'cat-cafe', amount: 25000, date: '2026-10-30', description: 'кофе', needsReview: true,
