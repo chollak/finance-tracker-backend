@@ -26,15 +26,18 @@ function lower(text: string): string {
 
 /**
  * How the model's turn differs from the expected one: field names, empty when it reads right. Words are alternatives:
- * one expected word found in one of the model's is enough. A category or a note is compared by its stem.
+ * one expected word found in one of the model's is enough. A category or a note is compared by its stem. A period
+ * ending after `today` counts as ending today.
  */
-export function turnDifferences(expected: AssistantPhrase['expect'], got: AssistantTurn): string[] {
+export function turnDifferences(expected: AssistantPhrase['expect'], got: AssistantTurn, today?: string): string[] {
   if (expected.kind !== got.kind) return [`kind ${got.kind}`];
   if (expected.kind === 'answer' || got.kind === 'answer') return [];
   const out: string[] = [];
   const target = got.target;
   if ((expected.target.from ?? null) !== (target.from ?? null)) out.push('from');
-  if ((expected.target.to ?? null) !== (target.to ?? null)) out.push('to');
+  // A period to its end («за декабрь» to 31.12) finds what one to today does: no record is dated after today
+  const to = today && target.to && target.to > today ? today : target.to;
+  if ((expected.target.to ?? null) !== (to ?? null)) out.push('to');
   if ((expected.target.amount ?? null) !== (target.amount ?? null)) out.push('amount');
   if ((expected.target.all ?? false) !== (target.all ?? false)) out.push('all');
   if (expected.target.words) {

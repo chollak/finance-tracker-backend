@@ -30,7 +30,7 @@ async function main(): Promise<number> {
   for (const item of phrases) {
     try {
       const turn = await service.assist({ question: item.phrase, facts: FACTS, today: set.today });
-      const diff = turnDifferences(item.expect, turn);
+      const diff = turnDifferences(item.expect, turn, set.today);
       if (diff.length === 0) passed += 1;
       else console.log(`✗ ${item.phrase}\n    ${diff.join(', ')}\n    ${JSON.stringify(turn.kind === 'answer' ? { kind: 'answer' } : turn)}`);
     } catch (error) {

@@ -31,5 +31,10 @@ describe('assistant phrase set (#896)', () => {
       { kind: 'delete', target: { words: ['korzinka', 'корзин'] } },
       { kind: 'delete', target: { words: ['Корзинка'] } },
     )).toEqual([]);
+    expect(turnDifferences(
+      { kind: 'delete', target: { from: '2026-12-01', to: '2026-12-08' } },
+      { kind: 'delete', target: { from: '2026-12-01', to: '2026-12-31' } },
+      '2026-12-08',
+    )).toEqual([]);
   });
 });
