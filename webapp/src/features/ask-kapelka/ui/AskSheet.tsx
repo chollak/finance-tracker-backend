@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { AssistantButtons, type AssistantAction } from '@/entities/assistant';
 import { Button, Sheet } from '@/shared/ui/pastel';
 import { cn } from '@/shared/lib/utils';
 import { ASK, ASK_SUGGESTIONS, QUESTION_LIMIT } from '../model/askKapelka';
@@ -17,7 +18,7 @@ interface AskSheetProps {
  * What was asked stays while the app is open.
  */
 export function AskSheet({ open, onOpenChange }: AskSheetProps) {
-  const { question, setQuestion, exchanges, asking, canAsk, ask } = useAskKapelka();
+  const { question, setQuestion, exchanges, asking, canAsk, ask, act } = useAskKapelka();
   const endRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -80,15 +81,20 @@ export function AskSheet({ open, onOpenChange }: AskSheetProps) {
         </div>
       )}
       {exchanges.map((exchange) => (
-        <ExchangeView key={exchange.id} exchange={exchange} />
+        <ExchangeView key={exchange.id} exchange={exchange} onAction={(action, undoing) => act(exchange.id, action, undoing)} />
       ))}
       <div ref={endRef} />
     </Sheet>
   );
 }
 
-/** A question as asked, its answer in a card under it: the answer, the reason there is none, or «Считаю…». */
-function ExchangeView({ exchange }: { exchange: AskExchange }) {
+/**
+ * A question as asked, its answer in a card under it: the answer, the reason there is none, or «Считаю…». A command
+ * over past records (#896) adds its buttons under the answer: the records to choose from, the confirmation, or
+ * «Отменить» after a change.
+ */
+function ExchangeView({ exchange, onAction }: { exchange: AskExchange; onAction: (action: AssistantAction, undoing?: boolean) => Promise<void> }) {
+  const reply = exchange.reply;
   return (
     <div className="flex flex-col gap-2">
       <p className="mx-1 text-[14px] font-extrabold leading-snug text-ink">{exchange.question}</p>
@@ -102,6 +108,12 @@ function ExchangeView({ exchange }: { exchange: AskExchange }) {
       >
         {exchange.answer ?? exchange.problem ?? ASK.answering}
       </div>
+      {reply && (reply.choices?.length || reply.confirm) ? <AssistantButtons reply={reply} onAction={(action) => onAction(action)} /> : null}
+      {reply?.done && (
+        <Button variant="text" className="self-start" disabled={exchange.acting} onClick={() => void onAction(reply.done!.undo, true)}>
+          {ASK.undo}
+        </Button>
+      )}
     </div>
   );
 }

@@ -51,7 +51,7 @@ struct AnalyticsView: View {
                 regular: { [copy = model.services.copy] in
                     await RegularPaymentsSource.read(copy, choices: StoredRegularChoices.shared.read())
                 },
-                ask: AskService.live(model.services.accounts)
+                ask: AskService.live(model.services.accounts, copy: model.services.copy)
             ),
             next: next,
             records: model.records

@@ -27,6 +27,7 @@ import { registerLoginHandlers } from './handlers/loginHandlers';
 import { closeAmountQuestionOnCommand, registerRecordHandlers } from './handlers/recordHandlers';
 import { registerPaymentHandlers } from './handlers/paymentHandlers';
 import { registerTransferHandlers } from './handlers/transferHandlers';
+import { registerAssistantHandlers } from './handlers/assistantHandlers';
 import { allowedUsersOnly } from './middleware/allowedUsersOnly';
 import { chatQueue, UPDATE_LIMIT_MS } from './middleware/chatQueue';
 import { isChatClosed } from './utils/chatClosed';
@@ -292,6 +293,8 @@ export function startTelegramBot(
 
     // «Отменить» under a transfer a phrase made (#763)
     registerTransferHandlers(bot);
+    // The buttons of the assistant's replies to commands over past records (#896)
+    registerAssistantHandlers(bot);
 
     // Message handlers: text and voice (LAST - catches remaining messages)
     // Pass subscription module for limit checking

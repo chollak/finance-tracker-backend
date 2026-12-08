@@ -2,9 +2,10 @@ import { useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { deleteMove, useAccounts } from '@/entities/account';
+import { showAssistantDone, useApplyAssistant, useAssistantSheet, type AssistantReply } from '@/entities/assistant';
 import { useCategories } from '@/entities/category';
 import { useSettings } from '@/entities/settings';
-import { writeOnDevice } from '@/entities/transaction';
+import { refreshAfterRecordsChanged, writeOnDevice } from '@/entities/transaction';
 import { useUserStore } from '@/entities/user';
 import { REQUEST_TIMEOUT_CODE } from '@/shared/api';
 import { ROUTES } from '@/shared/lib/constants/routes';
@@ -39,10 +40,10 @@ function notify(notice: CaptureNotice, showMs?: number): void {
 /**
  * How a send ended: the review opened, the records were written on the device, a transfer between own accounts was
  * made (#763), the text stayed in the field (nothing
- * understood, or a send that failed), the wait ran out (FT-146: the composer gives the field its focus back), or
- * nothing was sent at all.
+ * understood, or a send that failed), the wait ran out (FT-146: the composer gives the field its focus back), the
+ * phrase was a command over past records that the assistant answered (#896), or nothing was sent at all.
  */
-export type SendOutcome = 'review' | 'on-device' | 'transferred' | 'kept' | 'timed-out' | 'skipped';
+export type SendOutcome = 'review' | 'on-device' | 'transferred' | 'assistant' | 'kept' | 'timed-out' | 'skipped';
 
 const timedOut = (error: unknown): boolean =>
   typeof error === 'object' && error !== null && (error as { code?: unknown }).code === REQUEST_TIMEOUT_CODE;
@@ -67,6 +68,7 @@ export function useSendCapture() {
   const categories = useCategories();
   const navigate = useNavigate();
   const { pathname } = useLocation();
+  const applyAssistant = useApplyAssistant();
   // One client id per phrase as sent (FT-106): a press again after a lost answer gets the records the server
   // already wrote instead of writing them twice. A written phrase is done: the next send is a new capture.
   const attempt = useRef<{ text: string; clientId: string } | null>(null);
@@ -92,6 +94,9 @@ export function useSendCapture() {
       return 'timed-out';
     }
     attempt.current = null;
+
+    // «удали вчерашнее такси» (#896): a command over past records — nothing written, the assistant answered
+    if (result.assistant) return answerCommand(result.assistant, userId);
 
     const session = reviewSessionFrom(result, categories.data ?? []);
     const transfers = result.transfers ?? [];
@@ -122,6 +127,24 @@ export function useSendCapture() {
     const state: OpenedFromState = { from: pathname };
     navigate(ROUTES.CAPTURE_REVIEW, { state });
     return 'review';
+  };
+
+  /**
+   * The assistant's reply to a command (#896): a change made says so with «Отменить»; a delete to confirm, or records
+   * to choose from, open the sheet; nothing found keeps the phrase in the field to correct.
+   */
+  const answerCommand = (reply: AssistantReply, userId: string): SendOutcome => {
+    if (reply.done) {
+      refreshAfterRecordsChanged(queryClient, userId);
+      showAssistantDone(reply, applyAssistant);
+    } else if (reply.confirm || reply.choices?.length) {
+      useAssistantSheet.getState().open(reply);
+    } else {
+      notify({ title: reply.answer, detail: '' });
+      return 'kept';
+    }
+    useCaptureStore.getState().setDraft('');
+    return 'assistant';
   };
 
   /** A simple phrase read on the device and written into the outbox (board «Главная без связи»). */

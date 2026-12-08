@@ -103,6 +103,8 @@ export const API_ENDPOINTS = {
 
   // «Спросить Kapelka» on Home (#788): a question about one's own money, answered by the AI
   ASK: '/ask',
+  // Confirm, choose or undo an action of the assistant (#896)
+  ASK_APPLY: '/ask/apply',
 
   // «Скоро» on Home (#789): the regular payments of the next days
   REGULAR_SOON: '/regular-payments/soon',

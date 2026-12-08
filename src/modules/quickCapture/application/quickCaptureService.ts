@@ -12,6 +12,8 @@ import { Transaction } from '../../transaction/domain/transactionEntity';
 import {
   AmountAnswerRequest,
   CaptureLeftovers,
+  CaptureAssistantReply,
+  CaptureCommands,
   CaptureLeftoversStore,
   CapturedNotWritten,
   CapturedTransfer,
@@ -51,7 +53,9 @@ export class QuickCaptureService {
     /** Writes a ready record of the iOS app — a quick chip, «Повторить» (#655). */
     private createRecord?: CreateTransactionUseCase,
     /** What a phrase did not write, for its repeat (#440). */
-    private leftovers?: CaptureLeftoversStore
+    private leftovers?: CaptureLeftoversStore,
+    /** The assistant: a phrase that is a command over past records is its, not a record (#896). */
+    private commands?: CaptureCommands
   ) {}
 
   async capture(request: QuickCaptureRequest): Promise<QuickCaptureResult> {
@@ -202,6 +206,19 @@ export class QuickCaptureService {
     const earlier = await this.earlierRecords(request.userId, request.clientId);
     const kept = await this.keptLeftovers(request.userId, request.clientId);
     if (earlier || kept) return repeatResult(text, request.source, earlier ?? [], kept);
+
+    // «удали вчерашнее такси» (#896): a command over past records goes to the assistant; one the AI does not take as a
+    // command comes back null and is written as a phrase
+    if (this.commands) {
+      const reply = await this.commands.command({ userId: request.userId, text });
+      if (!reply.success) throw reply.error;
+      if (reply.data) {
+        const { answer, done, confirm, choices } = reply.data;
+        const assistant: CaptureAssistantReply = { answer, ...(done ? { done } : {}), ...(confirm ? { confirm } : {}), ...(choices ? { choices } : {}) };
+        logger.info('Quick capture answered as a command', { source: request.source ?? 'unspecified', done: Boolean(assistant.done) });
+        return { ...buildResult(text, request.source, []), ack: { title: assistant.answer, summary: '', actions: [] }, assistant };
+      }
+    }
 
     // Checked after the repeat: a capture written once is answered, whatever time its retry carries (FT-175). The bot
     // counts its day by Telegram's clock, which needs no check (FT-182)

@@ -146,6 +146,11 @@ struct RecordsClient: Sendable {
         try await call(.ask(question), answer: AskAnswer.self)
     }
 
+    /// An action of the assistant (#896) — confirmed, chosen or undone: `POST /api/ask/apply` with it as it came.
+    func applyAssistant(_ action: JSONValue) async throws(RecordsFailure) -> AskAnswer {
+        try await call(.applyAssistant(action), answer: AskAnswer.self)
+    }
+
     /// «План месяца» (roadmap №7): `PATCH /api/settings` with `monthPlanMinor`; `nil` takes the plan away.
     func setMonthPlan(_ minor: Int?) async throws(RecordsFailure) {
         _ = try await call(.monthPlan(minor), answer: SettingsAnswer.self)
@@ -240,6 +245,7 @@ private enum Route {
     case changeSavingsGoal(String, SavingsGoalFields)
     case deleteSavingsGoal(String)
     case ask(String)
+    case applyAssistant(JSONValue)
 
     /// For the log: never ids, amounts or names.
     var name: String {
@@ -258,6 +264,7 @@ private enum Route {
         case .changeSavingsGoal: "change savings goal"
         case .deleteSavingsGoal: "delete savings goal"
         case .ask: "ask"
+        case .applyAssistant: "apply assistant"
         }
     }
 
@@ -336,6 +343,11 @@ private enum Route {
             request.httpMethod = "POST"
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try? JSONSerialization.data(withJSONObject: ["question": question])
+        case let .applyAssistant(action):
+            request = URLRequest(url: api.appending(path: "ask").appending(path: "apply"))
+            request.httpMethod = "POST"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try? JSONEncoder().encode(["action": action])
         }
         request.timeoutInterval = timeout
         request.setValue("application/json", forHTTPHeaderField: "Accept")

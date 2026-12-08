@@ -2280,21 +2280,9 @@ export interface components {
             /** @description День */
             asOf: string;
             /** @description Подходят несколько записей — человек выбирает одну, выбор и есть действие */
-            choices?: {
-                action: components["schemas"]["AssistantAction"];
-                /** @description «Такси · 24 000 сум · вчера» */
-                label: string;
-            }[];
-            /** @description Ничего не изменено, пока человек не подтвердит */
-            confirm?: {
-                action: components["schemas"]["AssistantAction"];
-                /** @description Надпись кнопки — «Удалить» */
-                label: string;
-            };
-            /** @description Записи изменены — клиент перечитывает их; `undo` возвращает как было («Отменить») */
-            done?: {
-                undo: components["schemas"]["AssistantAction"];
-            };
+            choices?: components["schemas"]["AssistantChoice"][];
+            confirm?: components["schemas"]["AssistantConfirm"];
+            done?: components["schemas"]["AssistantDone"];
         };
         /** @description Действие ассистента (#896). Клиент не разбирает его, а отправляет как есть в `POST /api/ask/apply`. */
         AssistantAction: {
@@ -2313,6 +2301,21 @@ export interface components {
             ids?: string[];
             /** @enum {string} */
             kind: "update" | "delete" | "restore";
+        };
+        AssistantChoice: {
+            action: components["schemas"]["AssistantAction"];
+            /** @description «Такси · 24 000 сум · вчера» */
+            label: string;
+        };
+        /** @description Ничего не изменено, пока человек не подтвердит */
+        AssistantConfirm: {
+            action: components["schemas"]["AssistantAction"];
+            /** @description Надпись кнопки — «Удалить» */
+            label: string;
+        };
+        /** @description Записи изменены — клиент перечитывает их; `undo` возвращает как было («Отменить») */
+        AssistantDone: {
+            undo: components["schemas"]["AssistantAction"];
         };
         /** @description Трата ревизии — что нашли правила и что решено */
         AuditCandidate: {
@@ -2415,6 +2418,13 @@ export interface components {
             details?: string;
             summary: string;
             title: string;
+        };
+        /** @description Фраза ввода оказалась командой над записями (#896) — ничего не записано, ответил ассистент */
+        CaptureAssistantReply: {
+            answer: string;
+            choices?: components["schemas"]["AssistantChoice"][];
+            confirm?: components["schemas"]["AssistantConfirm"];
+            done?: components["schemas"]["AssistantDone"];
         };
         CaptureAssumption: {
             amount: number;
@@ -2755,6 +2765,7 @@ export interface components {
         };
         QuickCaptureResult: {
             ack: components["schemas"]["CaptureAck"];
+            assistant?: components["schemas"]["CaptureAssistantReply"];
             /** @description Всегда пуст (#266); оставлен для старых сборок Mini App. */
             debts: unknown[];
             notWritten?: components["schemas"]["CapturedNotWritten"][];

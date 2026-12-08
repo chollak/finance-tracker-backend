@@ -13,6 +13,7 @@ import { ExternalServiceError, StorageError } from '../../../../shared/domain/er
 import { AiDailyLimitError } from '../../../../shared/domain/ai/aiDailyLimit';
 import { notWrittenText } from '../utils/notWrittenText';
 import { sendTransferMessages } from './transferHandlers';
+import { sendAssistantReply } from './assistantHandlers';
 import { isChatClosed } from '../utils/chatClosed';
 import { COMMAND } from '../utils/command';
 import { SubscriptionModule } from '../../../../modules/subscription/subscriptionModule';
@@ -337,6 +338,20 @@ export function registerMessageHandlers(
 }
 
 /**
+ * A voice heard as a command over past records (#896): the assistant answers it with its buttons, and nothing is
+ * written. False — a record to write — when it is not a command, or the assistant could not answer: the voice goes on
+ * as a phrase, whose own failure is then said.
+ */
+async function answerVoiceCommand(ctx: BotContext, heard: string, userId: string): Promise<boolean> {
+  const ask = ctx.modules.transactionModule.getAskKapelkaUseCase();
+  if (!ask) return false;
+  const reply = await ask.command({ userId, text: heard });
+  if (!reply.success || !reply.data) return false;
+  await sendAssistantReply(ctx, userId, reply.data);
+  return true;
+}
+
+/**
  * Create text message handler with userModule for userId resolution
  */
 // Text capture no longer counts usage itself (CreateTransactionUseCase does); the second parameter is
@@ -437,6 +452,12 @@ async function capturePhrase(ctx: BotContext, phrase: PhraseCapture): Promise<vo
       ...(phrase.clientId ? { clientId: phrase.clientId } : {}),
       ...(phrase.inputDay ? { inputDay: phrase.inputDay } : {}),
     });
+
+    // «удали вчерашнее такси» (#896): a command over past records, answered by the assistant with its buttons
+    if (result.assistant) {
+      await sendAssistantReply(ctx, userId, result.assistant);
+      return;
+    }
 
     const recordIds = result.transactions.map(tx => tx.id);
     if (phrase.confirmOnce && result.repeated && recordIds.length > 0 && await alreadyShown(ctx, recordIds)) {
@@ -609,7 +630,8 @@ export function createVoiceMessageHandler(userModule?: UserModule, subscriptionM
       const today = messageDay(ctx);
       const result = await voiceModule.getProcessVoiceInputUseCase().execute(
         { filePath, userId, source: 'telegram', ...withMessageClientId(ctx), ...(today ? { today } : {}) },
-        { takeHeardText: async heard => (answered = await answerAmountQuestion(ctx, heard, userId)) }
+        // A spoken command over past records (#896) — «удали вчерашнее такси» — is the assistant's, as a typed one
+        { takeHeardText: async heard => (answered = await answerAmountQuestion(ctx, heard, userId) || await answerVoiceCommand(ctx, heard, userId)) }
       );
 
       if (answered) {

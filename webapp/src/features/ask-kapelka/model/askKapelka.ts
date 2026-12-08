@@ -7,11 +7,12 @@ export const QUESTION_LIMIT = 300;
 export const ASK = {
   row: 'Спросить Kapelka',
   rowDetail: 'Ответ по вашим записям за полгода',
-  intro: 'Спросите о своих деньгах — Kapelka ответит по записям за полгода.',
+  intro: 'Спросите о своих деньгах или попросите поправить запись: «вчерашнее такси было 22 тысячи».',
   placeholder: 'Ваш вопрос',
   send: 'Спросить',
   answering: 'Считаю…',
   busyLabel: 'Kapelka отвечает',
+  undo: 'Отменить',
 } as const;
 
 /** Questions to start from, as pills over the field. */

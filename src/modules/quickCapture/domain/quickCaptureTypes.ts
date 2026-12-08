@@ -2,6 +2,8 @@ import { TransactionSemanticType } from '../../transaction/domain/transactionSem
 import { Transaction } from '../../transaction/domain/transactionEntity';
 import { CaptureAssumption, CapturedTransfer, ItemWithoutAmount, NotWrittenItem } from '../../voiceProcessing/domain/processedTransaction';
 import { RecordCurrency, RecordSource } from '../../transaction/domain/recordSource';
+import { AssistantOutcome } from '../../transaction/domain/assistantCommand';
+import { Result } from '../../../shared/domain/types/Result';
 
 /**
  * Quick Capture is the shared application boundary every client (Telegram, Mini App,
@@ -198,6 +200,19 @@ export interface CaptureReview {
   reasons: CaptureReviewReason[];
 }
 
+/** The assistant's reply to a phrase that is a command over past records (#896): its text and what it offers. */
+export interface CaptureAssistantReply extends AssistantOutcome {
+  answer: string;
+}
+
+/**
+ * The assistant, as capture asks it (#896): the reply when the phrase is a command over past records, null when it
+ * is a record to write.
+ */
+export interface CaptureCommands {
+  command(input: { userId: string; text: string }): Promise<Result<CaptureAssistantReply | null>>;
+}
+
 export interface QuickCaptureResult {
   status: QuickCaptureStatus;
   /** The trimmed phrase; for a payment its merchant, '' without one. */
@@ -231,6 +246,11 @@ export interface QuickCaptureResult {
    * the same transfer with `repeated`.
    */
   transfers?: CapturedTransfer[];
+  /**
+   * The phrase was a command over past records (#896) — «удали вчерашнее такси», «поправь на 35»: nothing was written,
+   * the assistant answered. Its `ack.title` is the same answer, for a client that does not read this field yet.
+   */
+  assistant?: CaptureAssistantReply;
 }
 
 export type { CapturedTransfer };

@@ -736,6 +736,24 @@
     {
       "answer": "За ноябрь больше всего ушло на продукты.",
       "asOf": "2026-12-07"
+    },
+    {
+      "answer": "Удалить «Такси · 18 000 сум · вчера»?",
+      "asOf": "2026-12-08",
+      "confirm": { "label": "Удалить", "action": { "kind": "delete", "ids": ["record-taxi"] } }
+    },
+    {
+      "answer": "Какую запись поправить?",
+      "asOf": "2026-12-08",
+      "choices": [
+        { "label": "Такси · 18 000 сум · вчера", "action": { "kind": "update", "edits": [{ "id": "record-taxi", "fields": { "amountMinor": 2200000 } }] } },
+        { "label": "Такси · 20 000 сум · вчера", "action": { "kind": "update", "edits": [{ "id": "record-taxi-2", "fields": { "amountMinor": 2200000 } }] } }
+      ]
+    },
+    {
+      "answer": "Поправил. Такси: 24 000 сум → 35 000 сум.",
+      "asOf": "2026-12-08",
+      "done": { "undo": { "kind": "update", "edits": [{ "id": "record-taxi", "fields": { "amountMinor": 2400000, "description": null } }] } }
     }
   ],
   "SavingsGoal": [
