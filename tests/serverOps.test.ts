@@ -278,6 +278,29 @@ describe('env-set', () => {
 });
 
 describe('check', () => {
+  /** The nightly copy on the server's own disk ran `hours` ago (#823) */
+  function localBackup(hours: number): void {
+    const state = path.join(root, '.local', 'state', 'kapelka');
+    fs.mkdirSync(state, { recursive: true });
+    fs.writeFileSync(path.join(state, 'last-local-backup'), `${Math.floor(Date.now() / 1000) - hours * 3600}\n`);
+  }
+
+  it('reports a server with no local copy of the database yet (#823)', async () => {
+    const result = await run(['check']);
+
+    expect(result.code).toBe(1);
+    expect(result.out).toContain('local_backup_age_hours=never');
+    expect(result.out).toContain('копия базы на сервере: последняя never');
+  });
+
+  it('reports a local copy older than a day and a bit (#823)', async () => {
+    localBackup(30);
+    const result = await run(['check']);
+
+    expect(result.code).toBe(1);
+    expect(result.out).toContain('local_backup_age_hours=30');
+  });
+
   it('lists the problems and fails when the health route does not answer 200', async () => {
     healthStatus = 503;
     const result = await run(['check']);
@@ -289,6 +312,7 @@ describe('check', () => {
   });
 
   it('does not count an offsite backup that is not set up yet as a problem', async () => {
+    localBackup(2);
     const result = await run(['check']);
 
     expect(result.out).toContain('offsite_backup_age_hours=off');
@@ -308,6 +332,7 @@ describe('check', () => {
   });
 
   it('passes on a healthy server with a fresh offsite backup', async () => {
+    localBackup(1);
     const state = path.join(root, '.local', 'state', 'kapelka');
     fs.mkdirSync(state, { recursive: true });
     fs.writeFileSync(path.join(state, 'last-offsite-backup'), `${Math.floor(Date.now() / 1000) - 3600}\n`);

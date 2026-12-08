@@ -263,7 +263,7 @@ action_rollback() {
 }
 
 action_status() {
-  local active commit branch disk avail backup_age updates reboot
+  local active commit branch disk avail backup_age local_age updates reboot
   active="$(is_active)"
   commit="$(short_head)"
   branch="$(git symbolic-ref --quiet --short HEAD || echo detached)"
@@ -277,6 +277,12 @@ action_status() {
     # The offsite backup is not set up yet (Shukur put it off until the public launch): not a problem of the check
     backup_age="off"
   fi
+  # The nightly copy on the server's own disk (#823): every night, offsite or not
+  if [ -f "$STATE_DIR/last-local-backup" ]; then
+    local_age=$((($(date +%s) - $(cat "$STATE_DIR/last-local-backup")) / 3600))
+  else
+    local_age="never"
+  fi
   updates="$(apt-get -s upgrade 2>/dev/null | grep -c '^Inst' || true)"
   reboot="no"
   [ -f /var/run/reboot-required ] && reboot="yes"
@@ -289,6 +295,7 @@ action_status() {
   echo "migrations=$(migration_count)"
   echo "disk_used_percent=$disk"
   echo "memory_available_mb=$avail"
+  echo "local_backup_age_hours=$local_age"
   echo "offsite_backup_age_hours=$backup_age"
   echo "updates_pending=$updates"
   echo "reboot_required=$reboot"
@@ -310,6 +317,10 @@ action_check() {
   age="$(value offsite_backup_age_hours)"
   if [ "$age" = "never" ] || [ "$age" -gt "$BACKUP_MAX_AGE_HOURS" ] 2>/dev/null; then
     problems="$problems\n- бэкап вне сервера: последний $age ч назад"
+  fi
+  age="$(value local_backup_age_hours)"
+  if [ "$age" = "never" ] || [ "$age" -gt "$BACKUP_MAX_AGE_HOURS" ] 2>/dev/null; then
+    problems="$problems\n- копия базы на сервере: последняя $age ч назад"
   fi
   if [ -n "$problems" ]; then
     printf 'problems:%b\n' "$problems"

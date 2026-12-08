@@ -84,10 +84,13 @@ tailnet как эфемерный узел `tag:ci` через **workload identi
 
 ## Бэкап и восстановление
 
-`backup-offsite.sh` ночью: `scripts/backup-db.sh` (онлайн-копия, `PRAGMA integrity_check`, JSON рядом) в
-`~/backups/local`, затем `restic backup` новой копии и `restic forget --prune`. Метка времени последнего успеха —
-`~/.local/state/kapelka/last-offsite-backup`; `check` считает бэкап старше 26 ч проблемой. Пока в `ops.env` нет
-`RESTIC_REPOSITORY` (бэкап вне сервера отложен до публичного запуска), `check` пишет `offsite_backup_age_hours=off` и
+`backup-offsite.sh` ночью: `scripts/backup-db.sh` (онлайн-копия, `PRAGMA integrity_check`, JSON рядом, обучение
+пользователей `data/learning/` архивом `.learning.tar.gz`) в `~/backups/local` (30 копий) — каждую ночь, есть B2 или
+нет (#823). Метка — `~/.local/state/kapelka/last-local-backup`, `check` пишет `local_backup_age_hours` и считает
+`never` или старше 26 ч проблемой. Затем, если настроен restic, `restic backup` новой копии и `restic forget --prune`;
+метка — `last-offsite-backup`, тоже 26 ч. Пока в `ops.env` нет
+`RESTIC_REPOSITORY` (бэкап вне сервера отложен до публичного запуска), запуск успешен после локальной копии, `check`
+пишет `offsite_backup_age_hours=off` и
 не считает это проблемой, `restore-test` пропускается. Пульс (`HC_PING_URL`) и пинг бэкапа (`HC_BACKUP_PING_URL`, период
 1 день) принимает любой сервис с адресом «живой» и `<адрес>/fail` — сейчас heartbeat Better Stack.
 
@@ -99,7 +102,8 @@ sqlite3 /tmp/restore/home/kapelka/backups/local/kapelka-*.sqlite 'PRAGMA integri
 ```
 
 Подмена живой базы — по разделу «Восстановление» в [`live-instance.md`](live-instance.md) (остановить службу, копия
-текущей, замена, `sync:new-epoch`, старт) и только с «да» Шукура. Еженедельный `restore-test` проверяет, что бэкап
+текущей, замена, `sync:new-epoch`, старт) и только с «да» Шукура. Обучение пользователей — из архива той же ночи:
+`tar -xzf kapelka-<время>.learning.tar.gz -C data/` (служба остановлена). Еженедельный `restore-test` проверяет, что бэкап
 вообще восстанавливается.
 
 ## Первая установка
