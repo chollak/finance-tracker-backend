@@ -107,6 +107,20 @@ struct HomeScreenshotTests {
         }
     }
 
+    @Test("скелет при загрузке (#826): светлая и тёмная, обычный и крупный шрифт")
+    func loadingScreens() async throws {
+        let folder = try #require(Self.folder)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            let theme = style == .dark ? "Dark" : ""
+            let screen = HomeScreen(state: .loading, refresh: {}, openSettings: {}, openRecords: {}, openCapture: {})
+            try await render(screen, style: style, type: .large, height: 844,
+                             to: folder.appending(path: "HomeLoading\(theme).png"))
+            try await render(screen, style: style, type: .accessibility2, height: 1_900,
+                             to: folder.appending(path: "HomeLoading\(theme)Large.png"))
+        }
+    }
+
     @Test("«Проверить» (#657): список и «Всё проверено», светлая и тёмная, обычный и крупный шрифт")
     func reviewScreens() async throws {
         let folder = try #require(Self.folder)
