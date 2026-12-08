@@ -26,6 +26,10 @@ const MARK = 'ВЛАДЕЛЕЦ773';
 /** Columns that name a person. */
 const USER_COLUMN = /^(user_?id|telegram_id|chat_id)$/i;
 
+// Two people's data written through the whole HTTP app and erased: ~0.6 s alone, past Jest's 5 s on CI's runner
+// shared by half its cores (PR 870, 2026-12-08)
+jest.setTimeout(20_000);
+
 describe('a person deletes their data (#773)', () => {
   let dir: string;
   let api: LoopbackServer;
