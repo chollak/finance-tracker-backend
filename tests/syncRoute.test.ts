@@ -413,7 +413,9 @@ describe('GET /api/sync (#480)', () => {
     const b = sync({ since: first.cursor, epoch: first.epoch }).then(answer => { bAnswered = true; return answer; });
     await pause(100);
     const write = transactionModule.getUpdateTransactionUseCase().execute({ id, description: 'какао' });
-    await pause(100);
+    // The write itself, not a fixed 100 ms: on a busy runner it took longer and «b» missed it (#899). A write the gate
+    // held would wait — the pause keeps the test's bound then
+    await Promise.race([write, pause(2_000)]);
 
     const answeredInside = bAnswered;
     release();
