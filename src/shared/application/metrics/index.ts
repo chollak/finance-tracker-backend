@@ -6,7 +6,7 @@ import type { MetricsRecorder } from '../../domain/ports/Metrics';
 
 export type { MetricsRecorder };
 
-const NOWHERE: MetricsRecorder = { count: () => undefined };
+const NOWHERE: MetricsRecorder = { count: () => undefined, seen: () => undefined };
 let recorder: MetricsRecorder = NOWHERE;
 
 export function registerMetrics(next: MetricsRecorder | null): void {

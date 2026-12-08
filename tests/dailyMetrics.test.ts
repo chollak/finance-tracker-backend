@@ -70,6 +70,7 @@ describe('daily metrics', () => {
     expect(sent).toHaveLength(1);
     expect(sent[0]).toContain('сводка за 2026-12-05');
     expect(sent[0]).toContain('Записи: 2');
+    expect(sent[0]).toContain('Люди: активны 0, за неделю 0, новых 0, всего 0');
     expect(sent[0]).toContain('apple_pay 1 · telegram 1');
     expect(sent[0]).toContain('5xx 3');
     expect(sent[0]).toContain('OpenAI разбор: 4, ошибок 0, в среднем 1,5 с');

@@ -1,6 +1,7 @@
 import type { DataSource } from 'typeorm';
 import { addDaysToDateOnly, DEFAULT_TIME_ZONE, todayDateOnly } from '../../domain/dates/dateOnly';
 import type { DailyMetrics, MetricRow } from './dailyMetrics';
+import { ProductMetrics } from './productMetrics';
 
 /** The digest goes from this time on (Tashkent), once a day. */
 export const DIGEST_TIME = '09:00';
@@ -35,30 +36,10 @@ export class DailyDigest {
     await this.metrics.set(today, SENT, 1);
 
     const yesterday = addDaysToDateOnly(today, -1);
-    await this.countRecords(yesterday);
+    await new ProductMetrics(this.metrics, this.dataSource).compute(yesterday);
     const rows = await this.metrics.read(addDaysToDateOnly(yesterday, -WEEK), yesterday);
     await this.send(digestText(yesterday, rows));
     return 'sent';
-  }
-
-  /** Records written on the day by source, and the phrases that left something out — from the tables, as counts. */
-  private async countRecords(day: string): Promise<void> {
-    const bySource: Array<{ source: string; n: number | string }> = await this.dataSource.query(
-      `SELECT COALESCE("source", 'unknown') AS "source", COUNT(*) AS "n" FROM "transactions"
-       WHERE date("createdAt", '+5 hours') = ? GROUP BY 1`,
-      [day]
-    );
-    let total = 0;
-    for (const row of bySource) {
-      total += Number(row.n);
-      await this.metrics.set(day, `records.${row.source}`, Number(row.n));
-    }
-    await this.metrics.set(day, 'records.total', total);
-    const [leftovers] = await this.dataSource.query<Array<{ n: number } | undefined>>(
-      `SELECT COUNT(*) AS "n" FROM "capture_leftovers" WHERE date("created_at", '+5 hours') = ?`,
-      [day]
-    );
-    await this.metrics.set(day, 'capture.leftovers', Number(leftovers?.n ?? 0));
   }
 }
 
@@ -88,6 +69,7 @@ export function digestText(day: string, rows: readonly MetricRow[]): string {
   const voiceCalls = of('openai.transcribe.calls');
   const lines = [
     `Kapelka: сводка за ${day}`,
+    `Люди: активны ${number(of('product.active.day'))}, за неделю ${number(of('product.active.week'))}, новых ${number(of('product.users.new'))}, всего ${number(of('product.users.total'))}`,
     `Записи: ${withWeek('records.total')}`,
     prefixed('records.') ? `  ${prefixed('records.')}` : undefined,
     `Не записано из фраз: ${number(of('capture.leftovers'))}`,

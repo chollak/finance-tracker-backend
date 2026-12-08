@@ -5,6 +5,8 @@ import { registerMetrics } from '../../application/metrics';
 import { createLogger, LogCategory, setErrorSink } from '../logging';
 import { DailyDigest } from './dailyDigest';
 import { DailyMetrics } from './dailyMetrics';
+import { betterStackSender, MetricsShipping, SHIP_DAYS, SHIP_DAYS_ON_START, SHIP_EVERY_MS } from './metricsShipping';
+import { ProductMetrics } from './productMetrics';
 
 const logger = createLogger(LogCategory.SYSTEM);
 
@@ -55,10 +57,24 @@ export function startMetrics(dataSource: DataSource, env: NodeJS.ProcessEnv = pr
     timer.unref?.();
   }
 
+  // The owner's dashboard (#895): the month once the app has settled after a start, then today and yesterday hourly
+  const sender = betterStackSender(env);
+  const shipTimers: NodeJS.Timeout[] = [];
+  if (sender) {
+    const shipping = new MetricsShipping(metrics, new ProductMetrics(metrics, dataSource), sender);
+    const ship = (days: number) =>
+      shipping
+        .ship(days)
+        .catch(error => logger.warn('Product metrics not shipped', { reason: error instanceof Error ? error.message : String(error) }));
+    shipTimers.push(setTimeout(() => void ship(SHIP_DAYS_ON_START), 60_000), setInterval(() => void ship(SHIP_DAYS), SHIP_EVERY_MS));
+    for (const shipTimer of shipTimers) shipTimer.unref?.();
+  }
+
   return {
     metrics,
     stop: async () => {
       if (timer) clearInterval(timer);
+      for (const shipTimer of shipTimers) clearTimeout(shipTimer);
       setErrorSink(METRICS_SINK, null);
       await metrics.stop();
       registerMetrics(null);

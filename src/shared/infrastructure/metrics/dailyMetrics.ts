@@ -17,6 +17,10 @@ export interface MetricRow {
  */
 export class DailyMetrics implements MetricsRecorder {
   private pending = new Map<string, MetricRow>();
+  /** `day|userId` of the marks not yet written; `written` keeps the day's marks already in the table. */
+  private seenPending = new Set<string>();
+  private written = new Set<string>();
+  private writtenDay = '';
   private timer?: NodeJS.Timeout;
 
   constructor(
@@ -33,6 +37,17 @@ export class DailyMetrics implements MetricsRecorder {
     else this.pending.set(key, { day, name, value: by });
   }
 
+  seen(userId: string): void {
+    if (!userId) return;
+    const day = todayDateOnly(this.now());
+    if (day !== this.writtenDay) {
+      this.writtenDay = day;
+      this.written = new Set();
+    }
+    const key = `${day}|${userId}`;
+    if (!this.written.has(key)) this.seenPending.add(key);
+  }
+
   start(everyMs = METRICS_FLUSH_MS): void {
     if (this.timer) return;
     this.timer = setInterval(() => void this.flush().catch(() => undefined), everyMs);
@@ -47,6 +62,7 @@ export class DailyMetrics implements MetricsRecorder {
 
   /** Adds what is in memory to the table; a failed write keeps it for the next try. */
   async flush(): Promise<void> {
+    await this.flushSeen();
     if (this.pending.size === 0 || !this.dataSource.isInitialized) return;
     const rows = [...this.pending.values()];
     this.pending = new Map();
@@ -62,6 +78,24 @@ export class DailyMetrics implements MetricsRecorder {
       });
     } catch (error) {
       for (const row of rows) this.count(row.name, row.value);
+      throw error;
+    }
+  }
+
+  private async flushSeen(): Promise<void> {
+    if (this.seenPending.size === 0 || !this.dataSource.isInitialized) return;
+    const keys = [...this.seenPending];
+    this.seenPending = new Set();
+    try {
+      await this.dataSource.transaction(async manager => {
+        for (const key of keys) {
+          const [day, userId] = key.split('|');
+          await manager.query(`INSERT OR IGNORE INTO "activity_days" ("user_id", "day") VALUES (?, ?)`, [userId, day]);
+        }
+      });
+      for (const key of keys) if (key.startsWith(`${this.writtenDay}|`)) this.written.add(key);
+    } catch (error) {
+      for (const key of keys) this.seenPending.add(key);
       throw error;
     }
   }
