@@ -8,6 +8,9 @@ enum KapelkaMain {
         if TestRun.isActive {
             TestHostApp.main()
         } else {
+            #if DEBUG && targetEnvironment(simulator)
+            if UITestingDemo.isActive { UITestingDemo.prepare() }
+            #endif
             KapelkaApp.main()
         }
     }

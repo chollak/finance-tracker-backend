@@ -25,6 +25,13 @@
 			remoteGlobalIDString = AA0000000000000000000060;
 			remoteInfo = KapelkaWidgets;
 		};
+		AA0000000000000000000085 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = AA0000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = AA0000000000000000000010;
+			remoteInfo = Kapelka;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -49,6 +56,7 @@
 		AA0000000000000000000009 /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Base.xcconfig; sourceTree = "<group>"; };
 		AA000000000000000000000A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		AA000000000000000000000B /* Signing.local.xcconfig.example */ = {isa = PBXFileReference; lastKnownFileType = text; path = Signing.local.xcconfig.example; sourceTree = "<group>"; };
+		AA0000000000000000000080 /* KapelkaUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = KapelkaUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -65,6 +73,11 @@
 		AA0000000000000000000062 /* KapelkaWidgets */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = KapelkaWidgets;
+			sourceTree = "<group>";
+		};
+		AA0000000000000000000081 /* KapelkaUITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = KapelkaUITests;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -91,6 +104,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		AA0000000000000000000082 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -100,6 +120,7 @@
 				AA0000000000000000000008 /* Config */,
 				AA0000000000000000000006 /* Kapelka */,
 				AA0000000000000000000007 /* KapelkaTests */,
+				AA0000000000000000000081 /* KapelkaUITests */,
 				AA0000000000000000000062 /* KapelkaWidgets */,
 				AA0000000000000000000003 /* Products */,
 			);
@@ -111,6 +132,7 @@
 				AA0000000000000000000004 /* Kapelka.app */,
 				AA0000000000000000000005 /* KapelkaTests.xctest */,
 				AA0000000000000000000061 /* KapelkaWidgets.appex */,
+				AA0000000000000000000080 /* KapelkaUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -198,6 +220,29 @@
 			productReference = AA0000000000000000000061 /* KapelkaWidgets.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		AA0000000000000000000087 /* KapelkaUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AA0000000000000000000088 /* Build configuration list for PBXNativeTarget "KapelkaUITests" */;
+			buildPhases = (
+				AA0000000000000000000083 /* Sources */,
+				AA0000000000000000000082 /* Frameworks */,
+				AA0000000000000000000084 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				AA0000000000000000000086 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				AA0000000000000000000081 /* KapelkaUITests */,
+			);
+			name = KapelkaUITests;
+			packageProductDependencies = (
+			);
+			productName = KapelkaUITests;
+			productReference = AA0000000000000000000080 /* KapelkaUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -218,6 +263,10 @@
 					AA0000000000000000000060 = {
 						CreatedOnToolsVersion = 27.1;
 					};
+					AA0000000000000000000087 = {
+						CreatedOnToolsVersion = 27.1;
+						TestTargetID = AA0000000000000000000010;
+					};
 				};
 			};
 			buildConfigurationList = AA0000000000000000000030 /* Build configuration list for PBXProject "Kapelka" */;
@@ -237,6 +286,7 @@
 				AA0000000000000000000010 /* Kapelka */,
 				AA0000000000000000000020 /* KapelkaTests */,
 				AA0000000000000000000060 /* KapelkaWidgets */,
+				AA0000000000000000000087 /* KapelkaUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -257,6 +307,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		AA0000000000000000000065 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AA0000000000000000000084 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -287,6 +344,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		AA0000000000000000000083 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -299,6 +363,11 @@
 			isa = PBXTargetDependency;
 			target = AA0000000000000000000060 /* KapelkaWidgets */;
 			targetProxy = AA0000000000000000000068 /* PBXContainerItemProxy */;
+		};
+		AA0000000000000000000086 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = AA0000000000000000000010 /* Kapelka */;
+			targetProxy = AA0000000000000000000085 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -467,6 +536,34 @@
 			};
 			name = Release;
 		};
+		AA0000000000000000000089 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(KAPELKA_BUNDLE_ID).uitests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = Kapelka;
+			};
+			name = Debug;
+		};
+		AA000000000000000000008A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(KAPELKA_BUNDLE_ID).uitests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = Kapelka;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -502,6 +599,15 @@
 			buildConfigurations = (
 				AA0000000000000000000071 /* Debug */,
 				AA0000000000000000000072 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		AA0000000000000000000088 /* Build configuration list for PBXNativeTarget "KapelkaUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AA0000000000000000000089 /* Debug */,
+				AA000000000000000000008A /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
