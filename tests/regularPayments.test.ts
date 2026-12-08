@@ -123,6 +123,12 @@ describe('Regular payments and «Скоро» (#789, the rule of iOS #719)', () 
       expect(asked).toEqual([['2025-11-02', TODAY]]);
     });
 
+    it('is behind the general rate limit, as every route of the signed-in user (#831)', async () => {
+      const res = await fetch(`${server.baseUrl}/api/regular-payments/soon`, { headers: { 'X-Dev-User-Id': '777' } });
+      await res.arrayBuffer();
+      expect(res.headers.get('ratelimit-limit')).toBe('600');
+    });
+
     it('refuses an unknown user', async () => {
       expect((await server.request('GET', '/api/regular-payments/soon')).status).toBe(401);
     });
