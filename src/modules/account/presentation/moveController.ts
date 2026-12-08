@@ -1,5 +1,5 @@
 import { Request, Response, Router } from 'express';
-import { handleControllerError, handleControllerSuccess } from '../../../shared/infrastructure/utils/controllerHelpers';
+import { handleControllerError, handleControllerSuccess, requestBody } from '../../../shared/infrastructure/utils/controllerHelpers';
 import { createCurrentUserMiddleware, currentUserId } from '../../../delivery/web/express/middleware/currentUserMiddleware';
 import { standardRateLimiter } from '../../../delivery/web/express/middleware/rateLimitMiddleware';
 import { UserModule } from '../../user/userModule';
@@ -13,7 +13,7 @@ export class MoveController {
 
   post = async (req: Request, res: Response): Promise<void> => {
     try {
-      const result = await this.create.execute({ userId: currentUserId(req), body: req.body ?? {} });
+      const result = await this.create.execute({ userId: currentUserId(req), body: requestBody(req) });
       if (!result.success) return handleControllerError(result.error, res);
       handleControllerSuccess(result.data, res, 201);
     } catch (error) {

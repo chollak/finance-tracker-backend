@@ -122,8 +122,8 @@ export class SqliteBotMessageRepository implements BotMessageRepository {
 
 function parseIds(value: string): string[] {
   try {
-    const parsed = JSON.parse(value);
-    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : [];
+    const parsed: unknown = JSON.parse(value);
+    return Array.isArray(parsed) ? (parsed as unknown[]).filter((id): id is string => typeof id === 'string') : [];
   } catch {
     return [];
   }
@@ -133,8 +133,8 @@ function parseIds(value: string): string[] {
 function parseDraft(value: string): RecordMessageDraft {
   let raw: Record<string, unknown> = {};
   try {
-    const parsed = JSON.parse(value);
-    if (parsed && typeof parsed === 'object') raw = parsed;
+    const parsed: unknown = JSON.parse(value);
+    if (parsed && typeof parsed === 'object') raw = parsed as Record<string, unknown>;
   } catch {
     // an empty confirmation
   }

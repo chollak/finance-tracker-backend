@@ -6,7 +6,7 @@ export abstract class AppError extends Error {
   abstract readonly statusCode: number;
   readonly timestamp: string;
 
-  constructor(message: string, public readonly context?: Record<string, any>) {
+  constructor(message: string, public readonly context?: Record<string, unknown>) {
     super(message);
     this.name = this.constructor.name;
     this.timestamp = new Date().toISOString();
@@ -34,7 +34,7 @@ export class ValidationError extends AppError {
   readonly code = 'VALIDATION_ERROR';
   readonly statusCode = 400;
 
-  constructor(message: string, public readonly field?: string, context?: Record<string, any>) {
+  constructor(message: string, public readonly field?: string, context?: Record<string, unknown>) {
     super(message, { ...context, field });
   }
 }
@@ -94,7 +94,7 @@ export class BusinessLogicError extends AppError {
   readonly code = 'BUSINESS_LOGIC_ERROR';
   readonly statusCode = 422;
 
-  constructor(message: string, context?: Record<string, any>) {
+  constructor(message: string, context?: Record<string, unknown>) {
     super(message, context);
   }
 }
@@ -118,7 +118,7 @@ export class AuthorizationError extends AppError {
   readonly code = 'AUTHORIZATION_ERROR';
   readonly statusCode = 403;
 
-  constructor(message: string, context?: Record<string, any>) {
+  constructor(message: string, context?: Record<string, unknown>) {
     super(message, context);
   }
 }
@@ -128,7 +128,7 @@ export class ConflictError extends AppError {
   readonly code = 'CONFLICT';
   readonly statusCode = 409;
 
-  constructor(message: string, context?: Record<string, any>) {
+  constructor(message: string, context?: Record<string, unknown>) {
     super(message, context);
   }
 }
@@ -151,11 +151,11 @@ export class ErrorFactory {
     return new ConfigurationError(message);
   }
 
-  static businessLogic(message: string, context?: Record<string, any>): BusinessLogicError {
+  static businessLogic(message: string, context?: Record<string, unknown>): BusinessLogicError {
     return new BusinessLogicError(message, context);
   }
 
-  static authorization(message: string, context?: Record<string, any>): AuthorizationError {
+  static authorization(message: string, context?: Record<string, unknown>): AuthorizationError {
     return new AuthorizationError(message, context);
   }
 }

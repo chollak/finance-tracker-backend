@@ -104,3 +104,11 @@ export function getStringParam(req: Request, paramName: string): string | null {
   const value = req.params[paramName];
   return typeof value === 'string' && value.trim().length > 0 ? value.trim() : null;
 }
+
+/**
+ * The JSON body as the use cases read it, `{}` when there is none: Express types it `any`, the use case checks every
+ * field itself (#854).
+ */
+export function requestBody(req: Request): Record<string, unknown> {
+  return (req.body ?? {}) as Record<string, unknown>;
+}

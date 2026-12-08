@@ -12,6 +12,7 @@ export class NoticeNotSentError extends ExternalServiceError {
 
   /** What went wrong underneath («getaddrinfo ENOTFOUND api.telegram.org»), for the log. */
   get reason(): string {
-    return String(this.context?.originalError ?? this.message);
+    const cause = this.context?.originalError;
+    return typeof cause === 'string' && cause ? cause : this.message;
   }
 }

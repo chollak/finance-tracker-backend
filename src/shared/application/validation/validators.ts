@@ -28,21 +28,21 @@ export function noteWithinLimit(note: string): string {
  * Common validation utilities
  */
 export class Validators {
-  static required(value: any, fieldName: string): Result<any, ValidationError> {
+  static required(value: unknown, fieldName: string): Result<unknown, ValidationError> {
     if (value === null || value === undefined || value === '') {
       return ResultHelper.failure(new ValidationError(`${fieldName} is required`, fieldName));
     }
     return ResultHelper.success(value);
   }
 
-  static string(value: any, fieldName: string): Result<string, ValidationError> {
+  static string(value: unknown, fieldName: string): Result<string, ValidationError> {
     if (typeof value !== 'string') {
       return ResultHelper.failure(new ValidationError(`${fieldName} must be a string`, fieldName));
     }
     return ResultHelper.success(value);
   }
 
-  static number(value: any, fieldName: string): Result<number, ValidationError> {
+  static number(value: unknown, fieldName: string): Result<number, ValidationError> {
     const num = Number(value);
     if (isNaN(num)) {
       return ResultHelper.failure(new ValidationError(`${fieldName} must be a number`, fieldName));
@@ -50,7 +50,7 @@ export class Validators {
     return ResultHelper.success(num);
   }
 
-  static positiveNumber(value: any, fieldName: string): Result<number, ValidationError> {
+  static positiveNumber(value: unknown, fieldName: string): Result<number, ValidationError> {
     const numberResult = this.number(value, fieldName);
     if (!numberResult.success) return numberResult;
 
@@ -78,8 +78,8 @@ export class Validators {
     return ResultHelper.success(value);
   }
 
-  static oneOf<T>(value: T, allowedValues: T[], fieldName: string): Result<T, ValidationError> {
-    if (!allowedValues.includes(value)) {
+  static oneOf<T>(value: unknown, allowedValues: readonly T[], fieldName: string): Result<T, ValidationError> {
+    if (!allowedValues.includes(value as T)) {
       return ResultHelper.failure(
         new ValidationError(
           `${fieldName} must be one of: ${allowedValues.join(', ')}`, 
@@ -87,10 +87,10 @@ export class Validators {
         )
       );
     }
-    return ResultHelper.success(value);
+    return ResultHelper.success(value as T);
   }
 
-  static dateString(value: any, fieldName: string): Result<string, ValidationError> {
+  static dateString(value: unknown, fieldName: string): Result<string, ValidationError> {
     const stringResult = this.string(value, fieldName);
     if (!stringResult.success) return stringResult;
 
@@ -101,7 +101,7 @@ export class Validators {
     return stringResult;
   }
 
-  static amount(value: any): Result<number, ValidationError> {
+  static amount(value: unknown): Result<number, ValidationError> {
     const numberResult = this.number(value, 'amount');
     if (!numberResult.success) return numberResult;
 
@@ -138,32 +138,32 @@ export class Validators {
     return ResultHelper.success(resolved.amountMinor);
   }
 
-  static category(value: any): Result<string, ValidationError> {
+  static category(value: unknown): Result<string, ValidationError> {
     const stringResult = this.string(value, 'category');
     if (!stringResult.success) return stringResult;
 
     return this.maxLength(stringResult.data, 50, 'category');
   }
 
-  static description(value: any): Result<string, ValidationError> {
+  static description(value: unknown): Result<string, ValidationError> {
     const stringResult = this.string(value, 'description');
     if (!stringResult.success) return stringResult;
 
     return this.maxLength(stringResult.data, MAX_NOTE_LENGTH, 'description');
   }
 
-  static transactionType(value: any): Result<'income' | 'expense', ValidationError> {
+  static transactionType(value: unknown): Result<'income' | 'expense', ValidationError> {
     return this.oneOf(value, ['income', 'expense'] as const, 'type');
   }
 
-  static boolean(value: any, fieldName: string): Result<boolean, ValidationError> {
+  static boolean(value: unknown, fieldName: string): Result<boolean, ValidationError> {
     if (typeof value !== 'boolean') {
       return ResultHelper.failure(new ValidationError(`${fieldName} must be a boolean`, fieldName));
     }
     return ResultHelper.success(value);
   }
 
-  static transactionSemanticType(value: any): Result<TransactionSemanticType, ValidationError> {
+  static transactionSemanticType(value: unknown): Result<TransactionSemanticType, ValidationError> {
     if (!isTransactionSemanticType(value)) {
       return ResultHelper.failure(
         new ValidationError(

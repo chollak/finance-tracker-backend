@@ -6,9 +6,10 @@ import { normalizeSemanticType } from '../../../modules/transaction/domain/trans
 import { fromMinor } from '../../domain/money/money';
 import { isClientId } from '../../../modules/transaction/domain/clientId';
 import { todayDateOnly } from '../../domain/dates/dateOnly';
+import { scalarText } from '../../domain/text/scalarText';
 
 export class TransactionValidator {
-  static validate(data: any): Result<Transaction, ValidationError[]> {
+  static validate(data: Record<string, unknown>): Result<Transaction, ValidationError[]> {
     const chain = new ValidationChain();
 
     // Amount: new writers send amountMinor (integer minor units), old ones amount in сум (FT-097)
@@ -93,19 +94,19 @@ export class TransactionValidator {
     const transaction: Transaction = {
       amountMinor: amountMinor.data,
       amount: fromMinor(amountMinor.data),
-      category: hasCategoryId ? '' : String(data.category).trim(),
-      categoryId: hasCategoryId ? String(data.categoryId).trim() : undefined,
-      accountId: data.accountId ? String(data.accountId).trim() : undefined,
+      category: hasCategoryId ? '' : scalarText(data.category).trim(),
+      categoryId: hasCategoryId ? scalarText(data.categoryId).trim() : undefined,
+      accountId: data.accountId ? scalarText(data.accountId).trim() : undefined,
       currency: data.currency === 'USD' || data.currency === 'UZS' ? data.currency : undefined,
       // Records written through the API by hand; capture paths set their own source
       source: 'manual',
-      description: hasDescription ? String(data.description).trim() : '',
+      description: hasDescription ? scalarText(data.description).trim() : '',
       type: data.type as 'income' | 'expense',
       semanticType: normalizeSemanticType(data.semanticType, data.type as 'income' | 'expense'),
       needsReview: data.needsReview === true,
-      userId: String(data.userId).trim(),
-      userName: data.userName ? String(data.userName).trim() : undefined,
-      date: data.date ? String(data.date).trim() : defaultDate,
+      userId: scalarText(data.userId).trim(),
+      userName: data.userName ? scalarText(data.userName).trim() : undefined,
+      date: data.date ? scalarText(data.date).trim() : defaultDate,
       // Trimmed; empty or blank is none — stored NULL, as `PUT` clears one (#229, #210)
       merchant: typeof data.merchant === 'string' ? data.merchant.trim() || undefined : undefined,
       ...(isClientId(data.clientId) ? { clientId: data.clientId } : {}),
@@ -114,7 +115,7 @@ export class TransactionValidator {
     return ResultHelper.success(transaction);
   }
 
-  static validatePartial(data: any): Result<Partial<Transaction>, ValidationError[]> {
+  static validatePartial(data: Record<string, unknown>): Result<Partial<Transaction>, ValidationError[]> {
     const chain = new ValidationChain();
 
     // Only validate fields that are present
@@ -172,16 +173,17 @@ export class TransactionValidator {
       partialTransaction.amountMinor = amountMinor.data;
       partialTransaction.amount = fromMinor(amountMinor.data);
     }
-    if (data.category !== undefined) partialTransaction.category = String(data.category).trim();
-    if (data.categoryId !== undefined) partialTransaction.categoryId = String(data.categoryId).trim();
-    if (data.description !== undefined) partialTransaction.description = String(data.description).trim();
-    if (data.type !== undefined) partialTransaction.type = data.type;
-    if (data.semanticType !== undefined) partialTransaction.semanticType = data.semanticType;
-    if (data.needsReview !== undefined) partialTransaction.needsReview = data.needsReview;
-    if (data.userId !== undefined) partialTransaction.userId = String(data.userId).trim();
-    if (data.date !== undefined) partialTransaction.date = String(data.date).trim();
-    if (data.userName !== undefined) partialTransaction.userName = String(data.userName).trim();
-    if (data.merchant !== undefined) partialTransaction.merchant = String(data.merchant).trim();
+    if (data.category !== undefined) partialTransaction.category = scalarText(data.category).trim();
+    if (data.categoryId !== undefined) partialTransaction.categoryId = scalarText(data.categoryId).trim();
+    if (data.description !== undefined) partialTransaction.description = scalarText(data.description).trim();
+    // Checked above: the type, the semantic type and the flag are of their own values
+    if (data.type !== undefined) partialTransaction.type = data.type as Transaction['type'];
+    if (data.semanticType !== undefined) partialTransaction.semanticType = data.semanticType as Transaction['semanticType'];
+    if (data.needsReview !== undefined) partialTransaction.needsReview = data.needsReview as boolean;
+    if (data.userId !== undefined) partialTransaction.userId = scalarText(data.userId).trim();
+    if (data.date !== undefined) partialTransaction.date = scalarText(data.date).trim();
+    if (data.userName !== undefined) partialTransaction.userName = scalarText(data.userName).trim();
+    if (data.merchant !== undefined) partialTransaction.merchant = scalarText(data.merchant).trim();
 
     return ResultHelper.success(partialTransaction);
   }

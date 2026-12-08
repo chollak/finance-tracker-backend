@@ -43,7 +43,7 @@ export class SqliteUserDataEraser implements UserDataEraser {
       // A debt's payments name the debt, not the person
       const run = async (sql: string, parameters: string[]): Promise<void> => {
         await manager.query(sql, parameters);
-        const [{ n }] = await manager.query('SELECT changes() AS n');
+        const [{ n }] = await manager.query<Array<{ n: number }>>('SELECT changes() AS n');
         deleted += Number(n);
       };
       await run(`DELETE FROM "debt_payments" WHERE "debtId" IN (SELECT "id" FROM "debts" WHERE "userId" IN (${marks}))`, [...ids]);

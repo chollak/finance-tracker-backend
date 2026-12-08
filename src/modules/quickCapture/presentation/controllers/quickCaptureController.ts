@@ -6,7 +6,7 @@ import { readPayment } from './paymentRequest';
 import { readReadyRecord } from './readyRecordRequest';
 import { MAX_CAPTURE_TEXT_LENGTH } from '../../../voiceProcessing/domain/captureTextLimit';
 import { isClientId } from '../../../transaction/domain/clientId';
-import { handleControllerError, handleControllerSuccess } from '../../../../shared/infrastructure/utils/controllerHelpers';
+import { handleControllerError, handleControllerSuccess, requestBody } from '../../../../shared/infrastructure/utils/controllerHelpers';
 import { ErrorFactory } from '../../../../shared/domain/errors/AppError';
 import { UserModule } from '../../../user/userModule';
 import { resolveUserIdToUUID } from '../../../../shared/application/helpers/userIdResolver';
@@ -40,7 +40,7 @@ export function createQuickCaptureRouter(
   // signs in and body.userId becomes the signed-in user (writeAsSignedInUser), so a capture is never for someone else.
   router.post('/', allowShortcutCapture, asyncHandler(async (req: Request, res: Response) => {
     try {
-      const { text, source, userId, clientId, capturedAt } = req.body ?? {};
+      const { text, source, userId, clientId, capturedAt } = requestBody(req);
 
       if (!text || typeof text !== 'string' || text.trim().length === 0) {
         const error = ErrorFactory.validation('Text is required and cannot be empty', 'text');
@@ -98,7 +98,8 @@ export function createQuickCaptureRouter(
   // `source` is ignored — the records are `apple_pay`, set by the service
   router.post('/payment', allowShortcutCapture, asyncHandler(async (req: Request, res: Response) => {
     try {
-      const body = req.body && typeof req.body === 'object' ? req.body : {};
+      const raw: unknown = req.body;
+      const body = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
       const payment = readPayment(body);
       if (!payment.success) return handleControllerError(payment.error, res);
 
@@ -123,7 +124,8 @@ export function createQuickCaptureRouter(
   // the record is `ios_shortcut`, set by the service
   router.post('/record', allowShortcutCapture, asyncHandler(async (req: Request, res: Response) => {
     try {
-      const body = req.body && typeof req.body === 'object' ? req.body : {};
+      const raw: unknown = req.body;
+      const body = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
       const record = readReadyRecord(body);
       if (!record.success) return handleControllerError(record.error, res);
 

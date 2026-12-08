@@ -1,5 +1,5 @@
 import { Request, Response, Router } from 'express';
-import { handleControllerError, handleControllerSuccess } from '../../../../shared/infrastructure/utils/controllerHelpers';
+import { handleControllerError, handleControllerSuccess, requestBody } from '../../../../shared/infrastructure/utils/controllerHelpers';
 import { createCurrentUserMiddleware, currentUserId } from '../../../../delivery/web/express/middleware/currentUserMiddleware';
 import { aiRateLimiter } from '../../../../delivery/web/express/middleware/rateLimitMiddleware';
 import { UserModule } from '../../../user/userModule';
@@ -13,7 +13,7 @@ export function createAskRoutes(ask: AskKapelkaUseCase, userModule: UserModule):
   router.use(...createCurrentUserMiddleware(userModule));
   router.post('/', asyncHandler(async (req: Request, res: Response): Promise<void> => {
     try {
-      const result = await ask.execute({ userId: currentUserId(req), question: req.body?.question });
+      const result = await ask.execute({ userId: currentUserId(req), question: requestBody(req).question });
       if (!result.success) return handleControllerError(result.error, res);
       handleControllerSuccess(result.data, res);
     } catch (error) {
