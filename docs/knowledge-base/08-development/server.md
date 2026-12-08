@@ -102,6 +102,22 @@ sqlite3 /tmp/restore/home/kapelka/backups/local/kapelka-*.sqlite 'PRAGMA integri
 текущей, замена, `sync:new-epoch`, старт) и только с «да» Шукура. Еженедельный `restore-test` проверяет, что бэкап
 вообще восстанавливается.
 
+## Мониторы и что делать при тревоге (#830)
+
+Снаружи, как пользователь, Better Stack Uptime проверяет публичный адрес Funnel (адрес — только в Better Stack, не в
+issues и журналах Actions): `Kapelka API` — `/api/health` раз в 3 минуты, ждёт `"status":"healthy"`; `Kapelka Mini App`
+— `/webapp/` раз в 5 минут. Тревога — письмо, если не отвечает 2 минуты подряд. `/api/health` — 503, когда бот упал
+насовсем или база не отвечает на `SELECT 1` за 2 с (`database: ok | failed`). Изнутри — пульс сервера (heartbeat,
+5 мин) и `health.yml` каждый час. Цели и пороги — [`slo.md`](slo.md).
+
+Порядок при тревоге:
+1. Пульс жив, а мониторы красные — сервер работает, не доходит снаружи: Funnel или Tailscale. `ops.yml → status`
+   (`funnel=`), при `off` — `ops.yml → funnel-on`.
+2. Пульс и мониторы красные — служба: `ops.yml → status`, затем `restart`. Только что был деплой — `rollback`.
+3. `database: failed` — `ops.yml → disk` (место), затем `restart`; не помогло — копия базы в `~/backups/local`, подмена
+   только с «да» Шукура.
+4. Ошибки и журнал — коннектор Better Stack (`errors`, `query` по `requestId`).
+
 ## Первая установка
 
 Ручные шаги Шукура — в #452 (аккаунты, ключи, секреты). Дальше:

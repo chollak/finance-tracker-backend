@@ -10,9 +10,9 @@ import { TelegramBotRuntimeState } from '../src/delivery/messaging/telegram/tele
  * switched off is 200.
  */
 
-async function healthWithBot(state: TelegramBotRuntimeState) {
+async function healthWithBot(state: TelegramBotRuntimeState, checkDatabase?: () => Promise<unknown>, timeoutMs?: number) {
   const app = express();
-  app.get('/api/health', createHealthHandler(() => ({ state, attempts: 1, lastError: state === 'failed' ? '401: Unauthorized' : undefined })));
+  app.get('/api/health', createHealthHandler(() => ({ state, attempts: 1, lastError: state === 'failed' ? '401: Unauthorized' : undefined }), checkDatabase, timeoutMs));
   const server = http.createServer(app);
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
   try {
@@ -41,5 +41,38 @@ describe('GET /api/health', () => {
     expect(body.telegramBot.state).toBe(state);
     expect(typeof body.timestamp).toBe('string');
     expect(typeof body.uptime).toBe('number');
+  });
+});
+
+describe('GET /api/health and the database (#830)', () => {
+  it('is 200 with database ok when SELECT 1 answers', async () => {
+    const { status, body } = await healthWithBot('running', async () => [{ 1: 1 }]);
+
+    expect(status).toBe(200);
+    expect(body.database).toBe('ok');
+  });
+
+  it('is 503 when the database refuses, and says nothing of the error', async () => {
+    const { status, body } = await healthWithBot('running', async () => {
+      throw new Error('SQLITE_CANTOPEN: /home/kapelka/data/database.sqlite');
+    });
+
+    expect(status).toBe(503);
+    expect(body.status).toBe('unhealthy');
+    expect(body.database).toBe('failed');
+    expect(JSON.stringify(body)).not.toContain('SQLITE');
+  });
+
+  it('is 503 when the database does not answer in time', async () => {
+    const { status, body } = await healthWithBot('running', () => new Promise(() => undefined), 50);
+
+    expect(status).toBe(503);
+    expect(body.database).toBe('failed');
+  });
+
+  it('leaves the database out when the server was built without a check', async () => {
+    const { body } = await healthWithBot('running');
+
+    expect(body).not.toHaveProperty('database');
   });
 });

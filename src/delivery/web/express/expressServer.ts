@@ -50,6 +50,8 @@ export interface MoneyModules {
   syncModule?: SyncModule;
   /** Bank statements: `POST /api/statements/parse` (#624), `/review` (#625) and `/commit` (#626). */
   statementImportModule?: StatementImportModule;
+  /** `SELECT 1` on the app's database for `/api/health` (#830); without it the health answer leaves the database out. */
+  checkDatabase?: () => Promise<unknown>;
 }
 import { createSubscriptionRoutes } from './routes/subscriptionRoutes';
 import {
@@ -116,7 +118,7 @@ export function buildServer(
   // Each router receives userModule and applies middleware to routes with :userId param.
 
   // Health check: monitoring and the webapp's offline mode; 503 when the bot failed for good (FT-154)
-  router.get('/health', createHealthHandler(getTelegramBotStatus));
+  router.get('/health', createHealthHandler(getTelegramBotStatus, moneyModules.checkDatabase));
 
   // Errors the Mini App caught, into the same journal, alerts and tracker as the server's own (#704)
   router.use('/client-errors', createClientErrorRoutes());
