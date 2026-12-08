@@ -35,6 +35,8 @@ struct KapelkaApp: App {
         // On screen a haptic answers, off it a notification (FT-251): the phase from the start, before any change
         .onChange(of: scenePhase, initial: true) { _, phase in
             services.feedback.screenChanged(isActive: phase == .active)
+            // The cover without money and «Вход по Face ID» (#834)
+            AppLock.shared.sceneChanged(phase)
         }
         .onChange(of: scenePhase) { _, phase in
             switch phase {

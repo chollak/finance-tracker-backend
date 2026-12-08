@@ -51,6 +51,8 @@ struct RootView: View {
             SettingsView(model: model)
         }
         .onAppear {
+            // The window of the cover and the lock over everything, sheets included (#834)
+            PrivacyShield.shared.install(lock: AppLock.shared)
             navigation.appeared(isConfigured: model.isConfigured, isSignedIn: model.auth.isSignedIn)
             screenChanged()
         }
