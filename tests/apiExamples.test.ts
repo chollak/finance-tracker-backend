@@ -16,7 +16,8 @@ const cases = Object.entries(examples)
 
 describe('the shared examples of answers (#785)', () => {
   it('has the answers iOS decodes', () => {
-    expect(Object.keys(examples)).toEqual(expect.arrayContaining(['QuickCaptureResult', 'SyncAnswer']));
+    const ios = ['QuickCaptureResult', 'SyncAnswer', 'AccountMove', 'ParsedStatement', 'StatementReview', 'StatementCommit'];
+    expect(Object.keys(examples)).toEqual(expect.arrayContaining([...ios, 'AskAnswer', 'SavingsGoal', 'MerchantRule']));
   });
 
   it.each(cases)('%s #%i is what the schema allows', (name, _index, example) => {

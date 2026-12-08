@@ -57,6 +57,13 @@ struct BalanceAdjustment: Equatable, Sendable {
     var isWritten: Bool { !moveId.isEmpty }
 }
 
+/// What the app reads of a move `POST /api/moves` wrote (`AccountMove` of `docs/api/openapi.yaml`): its id for
+/// «Вернуть» and the difference written.
+struct SavedMove: Decodable, Equatable, Sendable {
+    let id: String
+    let toAmountMinor: Int
+}
+
 /// `POST /api/moves` with `kind: adjustment` and `DELETE /api/moves/:id` (`docs/pastel/api.md`, «Перемещения»), with
 /// the session of the sign-in through the bot (#454), as the statement goes (`StatementClient`). Logs carry the route
 /// and the status only — never an amount or an account (#269).
@@ -110,13 +117,8 @@ struct BalanceClient: Sendable {
     }
 
     private struct Envelope: Decodable {
-        struct Move: Decodable {
-            let id: String
-            let toAmountMinor: Int
-        }
-
         let success: Bool
-        let data: Move
+        let data: SavedMove
     }
 
     /// The status, the body and the moment of the server's `Date` header.

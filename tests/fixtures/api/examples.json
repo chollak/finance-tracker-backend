@@ -297,5 +297,475 @@
       "usdRate": { "effective": null, "cbu": null, "own": null },
       "checks": null
     }
+  ],
+  "AccountMove": [
+    {
+      "id": "move-adjust",
+      "userId": "user-1",
+      "kind": "adjustment",
+      "fromAccountId": null,
+      "toAccountId": "acc-card",
+      "fromAmountMinor": null,
+      "toAmountMinor": -1500000,
+      "dealRateMinor": null,
+      "cbuRateMinor": null,
+      "date": "2026-12-07",
+      "note": null,
+      "clientId": null,
+      "createdAt": "2026-12-07T09:00:00.000Z",
+      "deletedAt": null
+    },
+    {
+      "id": "move-exchange",
+      "userId": "user-1",
+      "kind": "exchange",
+      "fromAccountId": "acc-card",
+      "toAccountId": "acc-usd",
+      "fromAmountMinor": 128000000,
+      "toAmountMinor": 10000,
+      "dealRateMinor": 1280000,
+      "cbuRateMinor": 1275000,
+      "date": "2026-12-06",
+      "note": "обмен",
+      "createdAt": "2026-12-06T12:00:00.000Z",
+      "deletedAt": null
+    }
+  ],
+  "ParsedStatement": [
+    {
+      "source": "tbc",
+      "operations": [
+        {
+          "source": "tbc",
+          "externalId": "tbc:1001",
+          "cardLast4": "1234",
+          "occurredAt": "2026-12-05T18:20:00+05:00",
+          "amountMinor": 4500000,
+          "currency": "UZS",
+          "direction": "debit",
+          "kind": "purchase",
+          "merchant": "Korzinka",
+          "pending": false,
+          "status": "completed",
+          "statusLabel": ""
+        },
+        {
+          "source": "tbc",
+          "externalId": "tbc:1002",
+          "cardLast4": null,
+          "occurredAt": "2026-12-04T09:00:00+05:00",
+          "amountMinor": 100000000,
+          "currency": "UZS",
+          "direction": "credit",
+          "kind": "own_transfer",
+          "merchant": "",
+          "pending": false,
+          "status": "completed",
+          "statusLabel": ""
+        },
+        {
+          "source": "tbc",
+          "externalId": "tbc:1003",
+          "cardLast4": "1234",
+          "occurredAt": "2026-12-05T18:20:00+05:00",
+          "amountMinor": 2000000,
+          "currency": "UZS",
+          "direction": "debit",
+          "kind": "purchase",
+          "merchant": "Korzinka",
+          "pending": false,
+          "status": "other",
+          "statusLabel": "Отклонено"
+        }
+      ],
+      "warnings": [
+        {
+          "row": 14,
+          "code": "no_amount"
+        }
+      ]
+    },
+    {
+      "source": "payme",
+      "operations": [
+        {
+          "source": "payme",
+          "externalId": "payme:ab12:0",
+          "cardLast4": "1234",
+          "occurredAt": "2026-12-05T18:20:00+05:00",
+          "amountMinor": 3500000,
+          "currency": "UZS",
+          "direction": "debit",
+          "kind": "purchase",
+          "merchant": "Yandex Go",
+          "pending": false,
+          "status": "completed",
+          "statusLabel": "",
+          "originalAmount": 35000,
+          "originalCurrency": "UZS"
+        }
+      ],
+      "warnings": []
+    },
+    {
+      "source": "receipt",
+      "bank": "uzum",
+      "operations": [
+        {
+          "source": "receipt",
+          "externalId": "receipt:uzum:77",
+          "cardLast4": null,
+          "occurredAt": "2026-12-05T18:20:00+05:00",
+          "amountMinor": 1200000,
+          "currency": "UZS",
+          "direction": "debit",
+          "kind": "purchase",
+          "merchant": "Makro",
+          "pending": false,
+          "status": "completed",
+          "statusLabel": ""
+        }
+      ],
+      "warnings": []
+    }
+  ],
+  "StatementReview": [
+    {
+      "already": [
+        {
+          "operation": {
+            "source": "tbc",
+            "externalId": "tbc:2001",
+            "cardLast4": "1234",
+            "occurredAt": "2026-12-05T18:20:00+05:00",
+            "amountMinor": 2500000,
+            "currency": "UZS",
+            "direction": "debit",
+            "kind": "purchase",
+            "merchant": "Bon",
+            "pending": false,
+            "status": "completed",
+            "statusLabel": ""
+          },
+          "accountId": "acc-card",
+          "match": {
+            "kind": "record",
+            "id": "rec-coffee",
+            "source": "apple_pay",
+            "by": "time"
+          }
+        },
+        {
+          "operation": {
+            "source": "tbc",
+            "externalId": "tbc:2002",
+            "cardLast4": "1234",
+            "occurredAt": "2026-12-05T18:20:00+05:00",
+            "amountMinor": 900000,
+            "currency": "UZS",
+            "direction": "debit",
+            "kind": "purchase",
+            "merchant": "Evos",
+            "pending": false,
+            "status": "completed",
+            "statusLabel": ""
+          },
+          "accountId": "acc-card",
+          "match": {
+            "kind": "record",
+            "id": "rec-gone",
+            "source": null,
+            "by": "external_id"
+          }
+        }
+      ],
+      "new": [
+        {
+          "operation": {
+            "source": "tbc",
+            "externalId": "tbc:2003",
+            "cardLast4": "1234",
+            "occurredAt": "2026-12-05T18:20:00+05:00",
+            "amountMinor": 4500000,
+            "currency": "UZS",
+            "direction": "debit",
+            "kind": "purchase",
+            "merchant": "Korzinka",
+            "pending": false,
+            "status": "completed",
+            "statusLabel": ""
+          },
+          "accountId": "acc-card",
+          "type": "expense",
+          "category": {
+            "id": "cat-food",
+            "name": "Продукты",
+            "color": "mint",
+            "by": "history",
+            "sure": true
+          }
+        }
+      ],
+      "transfer": [
+        {
+          "operations": [
+            {
+              "source": "tbc",
+              "externalId": "tbc:2004",
+              "cardLast4": "1234",
+              "occurredAt": "2026-12-05T18:20:00+05:00",
+              "amountMinor": 50000000,
+              "currency": "UZS",
+              "direction": "debit",
+              "kind": "cash_withdrawal",
+              "merchant": "ATM",
+              "pending": false,
+              "status": "completed",
+              "statusLabel": ""
+            }
+          ],
+          "fromAccountId": "acc-card",
+          "toAccountId": "acc-cash",
+          "amountMinor": 50000000,
+          "currency": "UZS",
+          "occurredAt": "2026-12-05T18:20:00+05:00",
+          "reason": "cash_withdrawal"
+        }
+      ],
+      "ask": [
+        {
+          "operation": {
+            "source": "tbc",
+            "externalId": "tbc:2005",
+            "cardLast4": "1234",
+            "occurredAt": "2026-12-05T18:20:00+05:00",
+            "amountMinor": 30000000,
+            "currency": "UZS",
+            "direction": "debit",
+            "kind": "card_transfer",
+            "merchant": "P2P",
+            "pending": false,
+            "status": "completed",
+            "statusLabel": ""
+          },
+          "accountId": "acc-card",
+          "reason": "card_transfer",
+          "category": null
+        },
+        {
+          "operation": {
+            "source": "tbc",
+            "externalId": "tbc:2006",
+            "cardLast4": "1234",
+            "occurredAt": "2026-12-05T18:20:00+05:00",
+            "amountMinor": 700000,
+            "currency": "UZS",
+            "direction": "debit",
+            "kind": "purchase",
+            "merchant": "Shop",
+            "pending": false,
+            "status": "completed",
+            "statusLabel": ""
+          },
+          "accountId": null,
+          "reason": "no_category",
+          "category": {
+            "id": "cat-other",
+            "name": "Другое",
+            "color": "mist",
+            "by": "kind",
+            "sure": false
+          }
+        }
+      ],
+      "skip": [
+        {
+          "operation": {
+            "source": "tbc",
+            "externalId": "tbc:2007",
+            "cardLast4": "1234",
+            "occurredAt": "2026-12-05T18:20:00+05:00",
+            "amountMinor": 1000000,
+            "currency": "UZS",
+            "direction": "debit",
+            "kind": "purchase",
+            "merchant": "Korzinka",
+            "pending": true,
+            "status": "pending",
+            "statusLabel": ""
+          },
+          "reason": "pending"
+        }
+      ],
+      "summary": {
+        "operations": 7,
+        "from": "2026-12-01",
+        "to": "2026-12-05",
+        "already": {
+          "count": 2,
+          "debitMinor": 3400000,
+          "creditMinor": 0,
+          "rows": 2,
+          "sources": [
+            "apple_pay"
+          ]
+        },
+        "new": {
+          "count": 1,
+          "debitMinor": 4500000,
+          "creditMinor": 0
+        },
+        "transfer": {
+          "count": 1,
+          "debitMinor": 50000000,
+          "creditMinor": 0
+        },
+        "ask": {
+          "count": 2,
+          "debitMinor": 30700000,
+          "creditMinor": 0
+        },
+        "skip": {
+          "count": 1,
+          "debitMinor": 1000000,
+          "creditMinor": 0
+        }
+      }
+    },
+    {
+      "already": [],
+      "new": [],
+      "transfer": [],
+      "ask": [],
+      "skip": [],
+      "summary": {
+        "operations": 0,
+        "from": null,
+        "to": null,
+        "already": {
+          "count": 0,
+          "debitMinor": 0,
+          "creditMinor": 0,
+          "rows": 0,
+          "sources": []
+        },
+        "new": {
+          "count": 0,
+          "debitMinor": 0,
+          "creditMinor": 0
+        },
+        "transfer": {
+          "count": 0,
+          "debitMinor": 0,
+          "creditMinor": 0
+        },
+        "ask": {
+          "count": 0,
+          "debitMinor": 0,
+          "creditMinor": 0
+        },
+        "skip": {
+          "count": 0,
+          "debitMinor": 0,
+          "creditMinor": 0
+        }
+      }
+    }
+  ],
+  "StatementCommit": [
+    {
+      "records": [
+        {
+          "externalId": "tbc:2003",
+          "kind": "record",
+          "id": "rec-new",
+          "repeat": false
+        },
+        {
+          "externalId": "tbc:2005",
+          "kind": "record",
+          "id": "rec-p2p",
+          "repeat": true
+        }
+      ],
+      "moves": [
+        {
+          "externalIds": [
+            "tbc:2004"
+          ],
+          "kind": "move",
+          "id": "move-atm",
+          "repeat": false
+        }
+      ],
+      "written": {
+        "records": 1,
+        "moves": 1
+      },
+      "summary": {
+        "expense": {
+          "count": 2,
+          "amountMinor": 34500000
+        },
+        "income": {
+          "count": 0,
+          "amountMinor": 0
+        },
+        "moves": {
+          "count": 1,
+          "amountMinor": 50000000
+        }
+      },
+      "accounts": [
+        {
+          "id": "acc-card",
+          "name": "Карта",
+          "currency": "UZS",
+          "balanceMinor": 120000000
+        },
+        {
+          "id": "acc-cash",
+          "name": "Наличные",
+          "currency": "UZS",
+          "balanceMinor": 50000000
+        }
+      ]
+    }
+  ],
+  "AskAnswer": [
+    {
+      "answer": "За ноябрь больше всего ушло на продукты.",
+      "asOf": "2026-12-07"
+    }
+  ],
+  "SavingsGoal": [
+    {
+      "id": "goal-trip",
+      "name": "Поездка",
+      "targetMinor": 1000000000,
+      "currency": "UZS",
+      "accountId": null,
+      "savedMinor": 250000000,
+      "dueOn": "2027-06-01",
+      "sortOrder": 0
+    },
+    {
+      "id": "goal-usd",
+      "name": "Запас",
+      "targetMinor": 100000,
+      "currency": "USD",
+      "accountId": "acc-usd",
+      "savedMinor": 0,
+      "dueOn": null,
+      "sortOrder": 1
+    }
+  ],
+  "MerchantRule": [
+    {
+      "merchant": "KORZINKA 12",
+      "merchantKey": "korzinka",
+      "categoryId": "cat-food",
+      "updatedAt": "2026-12-07T09:00:00.000Z"
+    }
   ]
 }
