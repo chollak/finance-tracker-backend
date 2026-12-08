@@ -58,9 +58,10 @@ describe('app signature reminder in the bot (#450)', () => {
     const ds = await db.open();
     const categoryModule = new CategoryModule(new SqliteCategoryRepository(ds));
     const accountModule = new AccountModule(new SqliteAccountRepository(ds), undefined, new SqliteAccountMoveRepository(ds));
-    const transactionModule = new TransactionModule(new SqliteTransactionRepository(ds));
-    transactionModule.setCategoryResolver(categoryModule.getCatalog());
-    transactionModule.setAccountResolver(accountModule.getBook());
+    const transactionModule = new TransactionModule(new SqliteTransactionRepository(ds), {
+      categoryResolver: categoryModule.getCatalog(),
+      accountResolver: accountModule.getBook(),
+    });
     const userModule = new UserModule(new SqliteUserRepository(ds), new SqliteUserSettingsRepository(ds), new SqliteAppSignatureRepository(ds));
     const notificationModule = new NotificationModule(
       new SqliteNotificationLogRepository(ds),

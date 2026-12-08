@@ -570,7 +570,7 @@ export class BudgetModule {
 
 ```typescript
 // ✅ ПРАВИЛЬНО
-const transactionModule = TransactionModule.create(subscriptionModule, userModule);
+const transactionModule = TransactionModule.create({ subscriptions: { subscriptionModule, userModule }, ... });
 
 // ❌ НЕПРАВИЛЬНО - отложенная инъекция
 const transactionModule = TransactionModule.create();

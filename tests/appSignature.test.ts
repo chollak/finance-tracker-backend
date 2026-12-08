@@ -190,9 +190,8 @@ describe('the signature date the iOS app sends (#450)', () => {
       db = migrated.newFile();
       const ds = await db.open();
       const records = recordsOn(ds);
-      const transactionModule = new TransactionModule(records.repository);
       const categoryModule = new CategoryModule(new SqliteCategoryRepository(ds));
-      transactionModule.setCategoryResolver(categoryModule.getCatalog());
+      const transactionModule = new TransactionModule(records.repository, { categoryResolver: categoryModule.getCatalog() });
       userModule = new UserModule(new SqliteUserRepository(ds), new SqliteUserSettingsRepository(ds), new SqliteAppSignatureRepository(ds));
       remember = jest.spyOn(userModule, 'rememberAppSignature');
       const quickCapture = { getQuickCaptureService: () => unusedModule } as unknown as QuickCaptureModule;

@@ -90,9 +90,9 @@ graph TD
     VM -->|depends on| TM
     VM -.->|frozen capture path, until #266| DeM
     DeM -->|linked record| TM
-    TM -.->|setSubscriptionDependencies| SM
-    TM -.->|setCategoryResolver| CM
-    TM -.->|setAccountResolver| AM
+    TM -.->|subscriptions: TransactionModulePorts| SM
+    TM -.->|categoryResolver: TransactionModulePorts| CM
+    TM -.->|accountResolver: TransactionModulePorts| AM
     AM -.->|default account| UM
     AM -.->|first launch done: onboardedAt| UM
     AM -.->|rates: AccountModulePorts| FM
@@ -127,7 +127,7 @@ graph TD
 
 | Модуль | Роль | Зависимости | Ключевые файлы |
 |--------|------|-------------|----------------|
-| **TransactionModule** | Core: транзакции и аналитика | Независимый при создании; позже получает Subscription + User через `setSubscriptionDependencies()` | `transactionModule.ts` |
+| **TransactionModule** | Core: транзакции и аналитика | Порты в `create()`: категории, счета, уроки, курс USD, подписки, ИИ | `transactionModule.ts` |
 | **VoiceProcessingModule** | AI обработка голоса/текста | TransactionModule, категории пользователя для промпта, выученные слова для правила догадки о категории (FT-138) | `voiceProcessingModule.ts` |
 | **QuickCaptureModule** | `POST /api/quick-capture` поверх текстового разбора; `POST /api/quick-capture/payment` — оплата Apple Pay готовой суммой (FT-176, `RecordPaymentUseCase`); `POST /api/quick-capture/record` — готовая запись iOS-приложения: чип частой траты, как есть (#655); что фраза не записала (`notWritten`, `withoutAmount`) хранится по `clientId` в `capture_leftovers` для ответа на повтор (#440, порт `CaptureLeftoversStore`) | VoiceProcessingModule | `quickCaptureModule.ts` |
 | **AccountModule** | Счета (FT-101): остатки на чтении, итог в сумах, счёт новой записи | Независимый; TransactionModule получает его как `AccountResolver`; счёт по умолчанию — из настроек UserModule | `accountModule.ts` |
@@ -755,40 +755,20 @@ iOS, ни бот: удаление мягкое с FT-105, экран анали
 
 ```typescript
 export function createModules() {
-  // 1. Core модули без зависимости от subscription
+  // 1. Модули получают связи при создании: порты обязательны в create() (#867), сеттеров нет
   const categoryModule = CategoryModule.create();
-  const transactionModule = TransactionModule.create();
-  transactionModule.setCategoryResolver(categoryModule.getCatalog()); // FT-099
-  transactionModule.setCategoryLessons(transactionLearning); // FT-184
-  const userModule = UserModule.create();
-
-  // 2. SubscriptionModule с repositories; выдача premium — только существующему пользователю (#230)
-  const grantTargets = { exists: (userId: string) => userModule.exists(userId) };
-  const subscriptionModule = new SubscriptionModule(subscriptionRepository, usageLimitRepository, grantTargets, {
-    freeLimitsEnabled: AppConfig.FREE_LIMITS_ENABLED,
+  const userModule = UserModule.create({ learningForgetter, accountCheck: (u, a) => accountModule.getBook()... });
+  const fxModule = FxModule.create({ get: userId => userModule.ownUsdRate(userId), set: ... });
+  const accountModule = AccountModule.create({ defaultAccount, rates, cbuRates, records: { recordsOf: ... transactionModule ... } });
+  const subscriptionModule = new SubscriptionModule(subscriptionRepository, usageLimitRepository, grantTargets, { ... });
+  const openAIService = new DailyLimitedAi(new OpenAITranscriptionService(...), new AiDailyAllowance(...));
+  const transactionModule = TransactionModule.create({
+    categoryResolver, accountResolver, categoryLessons, usdRates, subscriptions: { subscriptionModule, userModule }, questionAnswerer,
   });
 
-  // 3. Обратная связь: транзакциям нужен subscription для декремента при удалении
-  transactionModule.setSubscriptionDependencies(subscriptionModule, userModule);
-
-  // 4. Модули, которым нужны категории
-  const voiceModule = new VoiceProcessingModule(openAIService, transactionModule, categoryModule.getCatalog(), transactionLearning);
-  const quickCaptureModule = QuickCaptureModule.create(voiceModule);
-
-  // 5. Сообщения бота о записях (FT-122)
-  const botMessageModule = BotMessageModule.create();
-
-  // 6. Итоги дня, /today и /month (FT-124), напоминания после ревизии (FT-133) — после auditModule
-  const notificationModule = NotificationModule.create(transactionModule, userModule, auditModule);
-
-  // 7. Копия iOS (#480): до снимка — списки, которые создают «Карту» и стартовые категории
-  const syncModule = SyncModule.create({ accounts: accountModule.getBook(), categories: categoryModule.getCatalog() });
-
-  // 8. Выписки банка (#624): только разбор файла, без зависимостей
-  const statementImportModule = StatementImportModule.create();
-
-  return { categoryModule, transactionModule, voiceModule, quickCaptureModule,
-    userModule, subscriptionModule, botMessageModule, notificationModule, syncModule, statementImportModule };
+  // 2. Модули, которым нужны уже готовые: голос, quick capture, экспорт, ревизия, уведомления, синхронизация, выписки
+  const voiceModule = new VoiceProcessingModule(openAIService, transactionModule, categoryModule.getCatalog(), ...);
+  // ...
 }
 ```
 
@@ -796,9 +776,10 @@ export function createModules() {
 проверкой триггеров, затем соединение синхронизации только для чтения; после — `syncModule.purgeOldTombstones()`.
 
 **Порядок важен:**
-1. Сначала создаются модули без зависимости от subscription; категории подключаются к транзакциям сразу
-2. Затем `SubscriptionModule`, после чего `transactionModule.setSubscriptionDependencies()` замыкает обратную связь
-3. Затем модули, которым нужны уже готовые модули (`VoiceProcessingModule`)
+1. Модуль создаётся после тех, чьи объекты он получает сразу (записи — после категорий, счетов, курсов, подписок и ИИ)
+2. Круговые связи (пользователь ↔ счета ↔ записи) — ленивые замыкания над модулем, созданным ниже: они вызываются
+   только во время запроса, когда все модули уже есть
+3. Тесты, собирающие модуль сами, передают только нужные порты в конструктор (`new AccountModule(repo, { rates })`)
 
 ---
 

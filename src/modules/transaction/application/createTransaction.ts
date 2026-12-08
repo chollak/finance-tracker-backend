@@ -77,11 +77,6 @@ export class CreateTransactionUseCase {
     this.accountResolver = accountResolver;
   }
 
-  /** Wired after modules are created; see createModules(). */
-  setAccountResolver(accountResolver: AccountResolver): void {
-    this.accountResolver = accountResolver;
-  }
-
   /**
    * The account the words name, as a record would get it — for a writer that must know an account before it writes
    * (own money moved between two accounts, QA 2026-12-07). Null without a resolver or when it fails.
@@ -90,11 +85,6 @@ export class CreateTransactionUseCase {
     if (!this.accountResolver) return null;
     const resolved = await this.accountResolver.resolveForRecord(input);
     return resolved.success ? resolved.data : null;
-  }
-
-  /** Wired after modules are created; see createModules(). */
-  setCategoryResolver(categoryResolver: CategoryResolver): void {
-    this.categoryResolver = categoryResolver;
   }
 
   /**

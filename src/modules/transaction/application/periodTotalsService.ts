@@ -19,10 +19,6 @@ export interface UsdRateSource {
 export class PeriodTotalsService {
   constructor(private rates?: UsdRateSource) {}
 
-  setRateSource(rates: UsdRateSource): void {
-    this.rates = rates;
-  }
-
   /** The rate dollars in these records convert at, or null (no dollars, or no rate yet). */
   async usdRateFor(userId: string, records: ReadonlyArray<Pick<Transaction, 'currency'>>): Promise<number | null> {
     return (await this.usdRateInfoFor(userId, records))?.rateMinor ?? null;

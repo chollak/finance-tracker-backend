@@ -118,9 +118,10 @@ describe('Apple Pay silence note in the bot (#451)', () => {
   function modulesOn(ds: DataSource, shortcutOwner: string | null) {
     const categoryModule = new CategoryModule(new SqliteCategoryRepository(ds));
     const accountModule = new AccountModule(new SqliteAccountRepository(ds), undefined, new SqliteAccountMoveRepository(ds));
-    const transactionModule = new TransactionModule(new SqliteTransactionRepository(ds));
-    transactionModule.setCategoryResolver(categoryModule.getCatalog());
-    transactionModule.setAccountResolver(accountModule.getBook());
+    const transactionModule = new TransactionModule(new SqliteTransactionRepository(ds), {
+      categoryResolver: categoryModule.getCatalog(),
+      accountResolver: accountModule.getBook(),
+    });
     const userModule = new UserModule(new SqliteUserRepository(ds), new SqliteUserSettingsRepository(ds));
     const notificationModule = new NotificationModule(
       new SqliteNotificationLogRepository(ds),

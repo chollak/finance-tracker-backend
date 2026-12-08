@@ -305,9 +305,10 @@ describe('the bot on the real Telegraf: one batch of getUpdates (#317)', () => {
     const ds = db.dataSource;
     const categoryModule = new CategoryModule(new SqliteCategoryRepository(ds));
     const accountModule = new AccountModule(new SqliteAccountRepository(ds), undefined, new SqliteAccountMoveRepository(ds));
-    const transactionModule = new TransactionModule(new SqliteTransactionRepository(ds));
-    transactionModule.setCategoryResolver(categoryModule.getCatalog());
-    transactionModule.setAccountResolver(accountModule.getBook());
+    const transactionModule = new TransactionModule(new SqliteTransactionRepository(ds), {
+      categoryResolver: categoryModule.getCatalog(),
+      accountResolver: accountModule.getBook(),
+    });
     userModule = new UserModule(new SqliteUserRepository(ds), new SqliteUserSettingsRepository(ds));
 
     capture.mockReset().mockResolvedValue({ transactions: [], debts: [] });

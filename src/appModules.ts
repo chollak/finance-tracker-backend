@@ -21,13 +21,7 @@ import { SyncModule } from './modules/sync/syncModule';
 import { transactionLearning } from './shared/application/learning/transactionLearning';
 
 export function createModules() {
-  // Core modules (no dependencies on subscription)
   const categoryModule = CategoryModule.create();
-  const transactionModule = TransactionModule.create();
-  // Records point at the user's categories (FT-099)
-  transactionModule.setCategoryResolver(categoryModule.getCatalog());
-  // A category correction in the Mini App or the bot teaches the parser (FT-184)
-  transactionModule.setCategoryLessons(transactionLearning);
   const userModule = UserModule.create({
     // «Удалить мои данные» forgets what the person's corrections taught too (#773)
     learningForgetter: transactionLearning,
@@ -46,14 +40,12 @@ export function createModules() {
     defaultAccount: userId => userModule.defaultAccountId(userId),
     rates: fxModule.getService(),
     cbuRates: fxModule.getService(),
-    // The account screen lists the account's records next to its moves (FT-104)
+    // The account screen lists the account's records next to its moves (FT-104); transactionModule is created below
     records: {
       recordsOf: (userId, accountId, range) => transactionModule.recordsOfAccount(userId, accountId, range),
       latestDayBefore: (userId, accountId, day) => transactionModule.latestAccountDayBefore(userId, accountId, day),
     },
   });
-  transactionModule.setAccountResolver(accountModule.getBook());
-  transactionModule.setUsdRateSource(fxModule.getService());
 
   // Create SubscriptionModule with repositories
   const subscriptionRepository = RepositoryFactory.createSubscriptionRepository();
@@ -64,15 +56,25 @@ export function createModules() {
     freeLimitsEnabled: AppConfig.FREE_LIMITS_ENABLED,
   });
 
-  // Set subscription dependencies for TransactionModule (for decrementing on delete)
-  transactionModule.setSubscriptionDependencies(subscriptionModule, userModule);
-
   // Each person's AI readings a day are limited (#770): one person cannot spend the OpenAI key
   const openAIService = new DailyLimitedAi(
     new OpenAITranscriptionService(AppConfig.OPENAI_API_KEY), new AiDailyAllowance(AppConfig.AI_DAILY_LIMIT)
   );
-  // «Спросить Kapelka» (roadmap №9): the AI answers a question from the facts the server counts
-  transactionModule.setQuestionAnswerer(openAIService);
+
+  const transactionModule = TransactionModule.create({
+    // Records point at the user's categories (FT-099) and accounts (FT-101)
+    categoryResolver: categoryModule.getCatalog(),
+    accountResolver: accountModule.getBook(),
+    // A category correction in the Mini App or the bot teaches the parser (FT-184)
+    categoryLessons: transactionLearning,
+    // Dollars in totals convert at the user's effective rate (FT-103)
+    usdRates: fxModule.getService(),
+    // Usage counters go down when a record is deleted
+    subscriptions: { subscriptionModule, userModule },
+    // «Спросить Kapelka» (roadmap №9): the AI answers a question from the facts the server counts
+    questionAnswerer: openAIService,
+  });
+
   // Learned patterns: a category they give is not the AI's guess (FT-138)
   const voiceModule = new VoiceProcessingModule(
     openAIService, transactionModule, categoryModule.getCatalog(), transactionLearning, categoryModule.getMerchantRules()

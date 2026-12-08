@@ -141,10 +141,11 @@ describe('bot record messages (FT-122)', () => {
 
     const categoryModule = new CategoryModule(new SqliteCategoryRepository(ds));
     const accountModule = new AccountModule(new SqliteAccountRepository(ds), undefined, new SqliteAccountMoveRepository(ds));
-    const transactionModule = new TransactionModule(new SqliteTransactionRepository(ds));
-    transactionModule.setCategoryResolver(categoryModule.getCatalog());
-    transactionModule.setAccountResolver(accountModule.getBook());
-    transactionModule.setCategoryLessons(new TransactionLearningService(db.dir));
+    const transactionModule = new TransactionModule(new SqliteTransactionRepository(ds), {
+      categoryResolver: categoryModule.getCatalog(),
+      accountResolver: accountModule.getBook(),
+      categoryLessons: new TransactionLearningService(db.dir),
+    });
     const userModule = new UserModule(new SqliteUserRepository(ds), new SqliteUserSettingsRepository(ds));
     const botMessageModule = new BotMessageModule(new SqliteBotMessageRepository(ds));
 

@@ -85,11 +85,12 @@ describe('bot commands (FT-124)', () => {
     const ds = db.dataSource;
     const categoryModule = new CategoryModule(new SqliteCategoryRepository(ds));
     accountModule = new AccountModule(new SqliteAccountRepository(ds), undefined, new SqliteAccountMoveRepository(ds));
-    transactionModule = new TransactionModule(new SqliteTransactionRepository(ds));
-    transactionModule.setCategoryResolver(categoryModule.getCatalog());
-    transactionModule.setAccountResolver(accountModule.getBook());
     rateMinor = 1_280_000;
-    transactionModule.setUsdRateSource({ effectiveUsdRate: async () => (rateMinor === null ? null : { rateMinor, source: 'cbu' }) });
+    transactionModule = new TransactionModule(new SqliteTransactionRepository(ds), {
+      categoryResolver: categoryModule.getCatalog(),
+      accountResolver: accountModule.getBook(),
+      usdRates: { effectiveUsdRate: async () => (rateMinor === null ? null : { rateMinor, source: 'cbu' }) },
+    });
     userModule = new UserModule(new SqliteUserRepository(ds), new SqliteUserSettingsRepository(ds), undefined, new SqliteUserDataEraser(ds));
     notificationModule = new NotificationModule(new SqliteNotificationLogRepository(ds), { transactionModule, userModule });
     owner = (await userModule.getGetOrCreateUserUseCase().execute({ telegramId: String(TELEGRAM_ID) })).id;
