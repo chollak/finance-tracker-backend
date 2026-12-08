@@ -19,12 +19,9 @@ struct HomeAttentionCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Нужно внимание")
-                .font(.headline.weight(.bold))
-                .foregroundStyle(PastelColor.ink.color)
-                .accessibilityAddTraits(.isHeader)
-                .padding(.horizontal, 4)
+        TabSection {
+            SectionHeader("Нужно внимание")
+        } content: {
             VStack(spacing: 0) {
                 if !review.isEmpty {
                     Button(action: openReview) {
@@ -59,9 +56,9 @@ struct HomeAttentionCard: View {
                     )
                 }
             }
-            .background(PastelColor.card.color, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .background(PastelColor.card.color, in: RoundedRectangle(cornerRadius: PastelRadius.card, style: .continuous))
             // A pressed row lights up to the card's corners, not past them (#824)
-            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: PastelRadius.card, style: .continuous))
         }
     }
 

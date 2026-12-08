@@ -15,15 +15,12 @@ struct AnalyticsBarChart: View {
     var body: some View {
         let picked = selected.flatMap(data.bar(near:))
         VStack(alignment: .leading, spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(picked?.label ?? data.title)
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(PastelColor.ink.color)
-                Text(picked?.value ?? data.average)
-                    .font(.footnote.weight(.medium).monospacedDigit())
-                    .foregroundStyle(PastelColor.muted.color)
-            }
-            .accessibilityElement(children: .combine)
+            // The title is the section's heading (#886); here one line: the average, or the finger's bar
+            Text(picked.map { "\($0.label) · \($0.value)" } ?? data.average)
+                .font(PastelText.caption.monospacedDigit())
+                .foregroundStyle((picked == nil ? PastelColor.muted : .ink).color)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
             Chart(data.bars) { bar in
                 BarMark(
                     x: .value(data.byMonth ? "Месяц" : "День", bar.date, unit: data.byMonth ? .month : .day),

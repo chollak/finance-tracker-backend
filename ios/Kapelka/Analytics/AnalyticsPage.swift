@@ -131,6 +131,9 @@ extension AnalyticsPage {
 
     // MARK: - The hero
 
+    /// From this change on the hero gives the difference in сум instead of the percent.
+    static let hugePercent = 1000
+
     /// The line under the total.
     private static func compareText(_ report: AnalyticsReport, _ words: AnalyticsWords) -> String? {
         if report.comparable, let previous = words.previous, let change = report.change,
@@ -140,6 +143,10 @@ extension AnalyticsPage {
                 return "За \(previous.whole) — \(AnalyticsWords.som(previousTotal))"
             }
             if change.diffMinor == 0 { return "Столько же, \(previous.like)" }
+            // «↑ 25143%» says nothing when the period before was nearly empty: the sum alone (#886)
+            if (change.percent ?? 0) >= hugePercent {
+                return "\(AnalyticsWords.diff(change.diffMinor)), \(previous.than)"
+            }
             let head = switch change.kind {
             case .up: "\(AnalyticsWords.arrow(up: true, change.percent ?? 0)) \(previous.to)"
             case .down: "\(AnalyticsWords.arrow(up: false, change.percent ?? 0)) \(previous.to)"
@@ -183,12 +190,13 @@ extension AnalyticsPage {
         }
     }
 
+    /// Only what the numbers cannot say: how dollars were counted. Empty without dollars — the rows open their
+    /// category as every list's rows do, no line needs to say so (#886: less text).
     private static func footnote(_ usd: AnalyticsReport.Usd) -> String {
-        let tap = "Коснитесь категории, чтобы увидеть операции."
-        guard usd.present else { return tap }
-        guard !usd.missingRate, let rate = usd.rateMinor else { return "Доллары не вошли: курса пока нет. \(tap)" }
+        guard usd.present else { return "" }
+        guard !usd.missingRate, let rate = usd.rateMinor else { return "Доллары не вошли: курса пока нет." }
         let by = usd.source == "own" ? "по вашему курсу" : "по курсу ЦБ"
-        return "Доллары пересчитаны \(by): 1 USD = \(AnalyticsWords.som(rate)). \(tap)"
+        return "Доллары пересчитаны \(by): 1 USD = \(AnalyticsWords.som(rate))."
     }
 
     // MARK: - The rows

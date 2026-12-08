@@ -122,27 +122,16 @@ struct AnalyticsScreen: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
+            TabScroll {
+                VStack(alignment: .leading, spacing: PastelSpace.s) {
                     AnalyticsControls(stepper: stepper, span: span, kind: kind, actions: actions)
-                    content
-                    AnalyticsNextSection(next: next, actions: actions, records: records)
-                        .padding(.top, 12)
+                    top
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
+                sections
+                AnalyticsNextSection(next: next, actions: actions, records: records)
             }
-            // The last lines clear «Записать…» and the tabs over the bottom (UX audit 2026-12-06)
-            .contentMargins(.bottom, 72, for: .scrollContent)
-            .background(PastelColor.background.color.ignoresSafeArea())
             .refreshable { await actions.refresh() }
-            .navigationTitle("Обзор")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    SettingsButton(action: actions.openSettings)
-                }
-            }
+            .tabFrame("Обзор", openSettings: actions.openSettings)
             .navigationDestination(for: AnalyticsRoute.self) { route in
                 AnalyticsCategoryView(key: route.key, state: state, load: actions.category, records: records)
             }
@@ -155,7 +144,8 @@ struct AnalyticsScreen: View {
         return AnalyticsPage.Stepper(title: span.title, canGoBack: false, canGoForward: false)
     }
 
-    @ViewBuilder private var content: some View {
+    /// Under the period: the total, or why there is none yet.
+    @ViewBuilder private var top: some View {
         switch state {
         case .loading:
             HomeNote(text: "Считаю…")
@@ -175,15 +165,25 @@ struct AnalyticsScreen: View {
                             .frame(maxWidth: 260)
                     }
                 }
-                .padding(.top, 24)
-            case let .data(hero, chart, legend, rows, footnote):
+                .padding(.top, PastelSpace.xl)
+            case let .data(hero, _, _, _, _):
                 AnalyticsHeroCard(hero: hero)
                     .simultaneousGesture(swipe)
                     .accessibilityAction(named: "Предыдущий период") { actions.step(-1) }
                     .accessibilityAction(named: "Следующий период") { actions.step(1) }
-                AnalyticsCategories(legend: legend, rows: rows, footnote: footnote)
-                    // A new period folds the rows back to the first three
-                    .id(page.period)
+            }
+        }
+    }
+
+    /// The sections of a counted period: the categories, then the days.
+    @ViewBuilder private var sections: some View {
+        if case let .ready(page) = state, case let .data(_, chart, legend, rows, footnote) = page.content {
+            AnalyticsCategories(legend: legend, rows: rows, footnote: footnote)
+                // A new period folds the rows back to the first three
+                .id(page.period)
+            TabSection {
+                SectionHeader(chart.title)
+            } content: {
                 AnalyticsCard {
                     AnalyticsBarChart(data: chart)
                         // A new period is a new chart: the finger's bar of the old one goes
@@ -389,8 +389,8 @@ struct AnalyticsCard<Content: View>: View {
     var body: some View {
         content
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(16)
-            .background(PastelColor.card.color, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .padding(PastelSpace.m)
+            .background(PastelColor.card.color, in: RoundedRectangle(cornerRadius: PastelRadius.card, style: .continuous))
     }
 }
 
@@ -408,32 +408,22 @@ struct AnalyticsCategories: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            // With accessibility type the legend goes under the title: beside it both broke in two
-            let layout = typeSize.isAccessibilitySize
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
-                : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
-            layout {
-                Text("По категориям")
-                    .font(.title3.weight(.bold))
-                    .foregroundStyle(PastelColor.ink.color)
-                    .accessibilityAddTraits(.isHeader)
-                if !typeSize.isAccessibilitySize {
-                    Spacer(minLength: 0)
-                }
-                if let legend {
+        TabSection {
+            SectionHeader("По категориям") {
+                // With accessibility type the legend would break the title in two: VoiceOver hears it in every row
+                if let legend, !typeSize.isAccessibilitySize {
                     HStack(spacing: 6) {
                         RoundedRectangle(cornerRadius: 1).fill(PastelColor.muted.color).frame(width: 2, height: 12)
                         Text(legend)
                     }
-                    .font(.footnote.weight(.semibold))
+                    .font(PastelText.caption)
                     .foregroundStyle(PastelColor.muted.color)
-                    // VoiceOver hears the comparison in every row instead
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                     .accessibilityHidden(true)
                 }
             }
-            .padding(.horizontal, 4)
-            .padding(.top, 4)
+        } content: {
             VStack(spacing: 0) {
                 ForEach(shown) { row in
                     NavigationLink(value: AnalyticsRoute(key: row.id)) {
@@ -464,11 +454,10 @@ struct AnalyticsCategories: View {
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
-            .background(PastelColor.card.color, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-            Text(footnote)
-                .font(.footnote.weight(.medium))
-                .foregroundStyle(PastelColor.muted.color)
-                .padding(.horizontal, 4)
+            .background(PastelColor.card.color, in: RoundedRectangle(cornerRadius: PastelRadius.card, style: .continuous))
+            if !footnote.isEmpty {
+                SectionNote(footnote)
+            }
         }
     }
 

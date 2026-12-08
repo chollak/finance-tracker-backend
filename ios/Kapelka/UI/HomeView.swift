@@ -72,18 +72,14 @@ struct HomeScreen: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
+            TabScroll {
                 content
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 8)
                     // A new record, a check or the copy loaded: the numbers roll, the bars grow and the cards come
                     // and go smoothly instead of jumping (#825); with «Уменьшение движения» — at once
                     .motion(HomeMotion.change, value: state)
             }
-            .background(PastelColor.background.color.ignoresSafeArea())
             .refreshable { await refresh() }
-            .navigationTitle("Главная")
-            .navigationBarTitleDisplayMode(.inline)
+            .tabFrame("Главная", openSettings: openSettings)
             .sheet(item: $checking) { correction in
                 BalanceCorrectionSheet(correction: correction) { adjustment in
                     balanceChecks?.saved(adjustment, for: correction.target.id)
@@ -91,11 +87,6 @@ struct HomeScreen: View {
             }
             .sensoryFeedback(.success, trigger: balanceChecks?.savedCount ?? 0)
             .sensoryFeedback(.warning, trigger: balanceChecks?.warningCount ?? 0)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    SettingsButton(action: openSettings)
-                }
-            }
         }
     }
 
@@ -107,11 +98,13 @@ struct HomeScreen: View {
         case .noCopy:
             HomeNote(text: "Загружаю ваши счета и записи. Нужна связь с сервером — потяните вниз, чтобы попробовать ещё раз.")
         case let .ready(summary):
-            VStack(alignment: .leading, spacing: 12) {
-                HomeBalanceCard(card: summary.card, check: balanceChecks.map { checks in
-                    { account in checking = checks.correction(for: account.target) }
-                }, checks: balanceChecks, openPlan: setPlan == nil ? nil : { showsPlan = true })
-                HomeTiles(income: summary.income, expense: summary.expense, note: summary.monthNote, open: openAnalytics)
+            VStack(alignment: .leading, spacing: PastelSpace.section) {
+                VStack(alignment: .leading, spacing: PastelSpace.s) {
+                    HomeBalanceCard(card: summary.card, check: balanceChecks.map { checks in
+                        { account in checking = checks.correction(for: account.target) }
+                    }, checks: balanceChecks, openPlan: setPlan == nil ? nil : { showsPlan = true })
+                    HomeTiles(income: summary.income, expense: summary.expense, note: summary.monthNote, open: openAnalytics)
+                }
                 if HomeAttentionCard.shows(review: summary.review, queued: summary.queued, soon: summary.soon) {
                     HomeAttentionCard(
                         review: summary.review, queued: summary.queued, soon: summary.soon,
