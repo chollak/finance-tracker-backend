@@ -119,14 +119,14 @@ export class SqliteSyncStore implements SyncStore {
    */
   private async changes(userId: string, since: number, upTo: number, limit: number): Promise<SyncChangesPage> {
     const range = `"sync_seq" > ? AND "sync_seq" <= ?`;
-    const rows: ChangeRow[] = (await this.dataSource.query(
+    const rows: ChangeRow[] = (await this.dataSource.query<ChangeRow[]>(
       `SELECT 'row' AS "kind", 'transaction' AS "entity", "id", "sync_seq" AS "seq" FROM "transactions" WHERE "userId" = ? AND ${range}
        UNION ALL SELECT 'row', 'account', "id", "sync_seq" FROM "accounts" WHERE "user_id" = ? AND ${range}
        UNION ALL SELECT 'row', 'move', "id", "sync_seq" FROM "account_moves" WHERE "user_id" = ? AND ${range}
        UNION ALL SELECT 'row', 'category', "id", "sync_seq" FROM "categories" WHERE "user_id" = ? AND ${range}
        UNION ALL SELECT 'deleted', "entity", "row_id", "seq" FROM "sync_tombstones" WHERE "user_id" = ? AND "seq" > ? AND "seq" <= ?
        ORDER BY "seq" LIMIT ?`,
-      [...Array(5).fill([userId, since, upTo]).flat(), limit + 1]
+      [...Array<Array<string | number>>(5).fill([userId, since, upTo]).flat(), limit + 1]
     )).map((row: ChangeRow) => ({ ...row, seq: Number(row.seq) }));
 
     const page = rows.slice(0, limit);

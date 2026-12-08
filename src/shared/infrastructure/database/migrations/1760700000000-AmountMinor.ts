@@ -23,9 +23,9 @@ export class AmountMinor1760700000000 implements MigrationInterface {
   name = 'AmountMinor1760700000000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
-    const before: OldRow[] = await queryRunner.query(
+    const before = (await queryRunner.query(
       `SELECT "id", "userId", "amount", typeof("amount") AS "kind" FROM "transactions"`
-    );
+    )) as OldRow[];
     const invalid = before.filter(row => row.kind !== 'integer' && row.kind !== 'real');
     if (invalid.length > 0) {
       throw new Error(
@@ -40,7 +40,7 @@ export class AmountMinor1760700000000 implements MigrationInterface {
       `SELECT "id", CAST(ROUND("amount" * 100) AS INTEGER), ${REST} FROM "transactions"`
     );
 
-    const after: NewRow[] = await queryRunner.query(`SELECT "id", "amount_minor" FROM "temporary_transactions"`);
+    const after = (await queryRunner.query(`SELECT "id", "amount_minor" FROM "temporary_transactions"`)) as NewRow[];
     verifyConversion(before, after);
 
     await queryRunner.query(`DROP TABLE "transactions"`);

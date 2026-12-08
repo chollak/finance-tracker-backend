@@ -93,7 +93,7 @@ export class SqliteAccountRepository implements AccountRepository {
 
   /** Deleted records and moves count too: «Отменить» can bring them back. */
   async hasOperations(accountId: string): Promise<boolean> {
-    const rows = await this.dataSource.query(
+    const rows = await this.dataSource.query<unknown[]>(
       `SELECT 1 FROM "transactions" WHERE "account_id" = ?
        UNION ALL
        SELECT 1 FROM "account_moves" WHERE "from_account_id" = ? OR "to_account_id" = ?

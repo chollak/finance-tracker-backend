@@ -75,14 +75,20 @@ function parseItems(value: string): AuditItem[] {
     return [];
   }
   if (!Array.isArray(parsed)) return [];
-  return parsed
-    .filter((entry): entry is AuditItem => Boolean(entry) && typeof entry === 'object'
-      && typeof entry.id === 'string' && typeof entry.name === 'string' && typeof entry.categoryId === 'string'
-      && Number.isInteger(entry.amountMinor) && Array.isArray(entry.operations))
+  return (parsed as unknown[])
+    .filter(isAuditItem)
     .map(entry => ({
       ...entry,
       carriedFrom: typeof entry.carriedFrom === 'string' ? entry.carriedFrom : null,
       decision: DECISIONS.includes(entry.decision as AuditDecision) ? entry.decision : null,
       goalChoice: GOAL_CHOICES.includes(entry.goalChoice as GoalChoice) ? entry.goalChoice : null,
     }));
+}
+
+/** The fields a kept candidate cannot go without. */
+function isAuditItem(value: unknown): value is AuditItem {
+  if (!value || typeof value !== 'object') return false;
+  const entry = value as Record<string, unknown>;
+  return typeof entry.id === 'string' && typeof entry.name === 'string' && typeof entry.categoryId === 'string'
+    && Number.isInteger(entry.amountMinor) && Array.isArray(entry.operations);
 }

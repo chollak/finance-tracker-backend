@@ -54,7 +54,7 @@ export class DailyDigest {
       await this.metrics.set(day, `records.${row.source}`, Number(row.n));
     }
     await this.metrics.set(day, 'records.total', total);
-    const [leftovers] = await this.dataSource.query(
+    const [leftovers] = await this.dataSource.query<Array<{ n: number } | undefined>>(
       `SELECT COUNT(*) AS "n" FROM "capture_leftovers" WHERE date("created_at", '+5 hours') = ?`,
       [day]
     );

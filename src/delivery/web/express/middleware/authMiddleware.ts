@@ -13,6 +13,7 @@ import { AppConfig } from '../../../../shared/infrastructure/config/appConfig';
 import { parseTelegramIds, telegramIdOf } from '../../../../shared/domain/access/telegramAccess';
 import { ShortcutCaptureAccess, shortcutCaptureAccess } from '../../../../shared/domain/access/shortcutCaptureAccess';
 import { createLogger, createRefusalLog, LogCategory } from '../../../../shared/infrastructure/logging';
+import { requestBody } from '../../../../shared/infrastructure/utils/controllerHelpers';
 
 const logger = createLogger(LogCategory.AUTH);
 
@@ -147,7 +148,7 @@ function validateTelegramWebAppData(initData: string, botToken: string, quiet = 
 
     return {
       query_id: params.get('query_id') || undefined,
-      user: userJson ? JSON.parse(userJson) : undefined,
+      user: userJson ? (JSON.parse(userJson) as TelegramInitData['user']) : undefined,
       auth_date: authDate,
       hash,
     };
@@ -388,9 +389,15 @@ export function requireAuth(req: Request, res: Response, next: NextFunction): vo
   next();
 }
 
+/** The route's pattern (`/api/transactions/:id`), never the ids of the path: a claimed id is whatever the client sent. */
+function routePattern(req: Request): string {
+  const path = (req.route as { path?: unknown } | undefined)?.path;
+  return `${req.baseUrl}${typeof path === 'string' ? path : ''}`;
+}
+
 /** Every userId a request carries — in the path, the query and the body: user resolution reads any of them. */
 function userIdClaims(req: Request): unknown[] {
-  return [req.params?.userId, req.query?.userId, req.body?.userId].filter(claim => claim !== undefined);
+  return [req.params?.userId, req.query?.userId, requestBody(req).userId].filter(claim => claim !== undefined);
 }
 
 /**
@@ -410,7 +417,7 @@ function refusedUserIdClaims(req: Request, res: Response, signedIn: string, refu
   }
   if (claimed.some(id => id !== signedIn)) {
     // The route's pattern, not the ids: a claimed id is whatever the client sent
-    logger.warn('Request naming another user refused', { signedIn, route: `${req.baseUrl}${req.route?.path ?? ''}` });
+    logger.warn('Request naming another user refused', { signedIn, route: routePattern(req) });
     res.status(403).json({ success: false, error: refusal, code: 'ACCESS_DENIED' });
     return true;
   }
@@ -564,7 +571,7 @@ function isShortcutRequest(req: Request): boolean {
  * route's pattern, never the token or a record id.
  */
 function shortcutOwnerOrRefuse(req: Request, res: Response): string | null {
-  const route = `${req.baseUrl}${req.route?.path ?? ''}`;
+  const route = routePattern(req);
   const setting = currentShortcutCapture();
   if (!setting.enabled) {
     logger.warn('Shortcut token request rejected: the path is off', { route, problems: setting.problems.length });
@@ -631,9 +638,9 @@ export function allowShortcutCapture(req: Request, res: Response, next: NextFunc
   req.isAuthenticated = true;
 
   // The owner is the authoritative id for this flow, so it overrides whatever the body said.
-  if (req.body && typeof req.body === 'object') {
-    req.body.userId = owner;
-    req.body.source = 'ios_shortcut';
+  const body: unknown = req.body;
+  if (body && typeof body === 'object') {
+    Object.assign(body, { userId: owner, source: 'ios_shortcut' });
   }
 
   next();
@@ -667,6 +674,7 @@ export function writeAsSignedInUser(req: Request, res: Response, next: NextFunct
   const signedIn = String(req.telegramUser.id);
   if (refusedUserIdClaims(req, res, signedIn, 'You can only write your own records')) return;
 
-  if (req.body && typeof req.body === 'object') req.body.userId = signedIn;
+  const body: unknown = req.body;
+  if (body && typeof body === 'object') Object.assign(body, { userId: signedIn });
   next();
 }

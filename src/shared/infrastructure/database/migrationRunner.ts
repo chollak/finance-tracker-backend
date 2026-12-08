@@ -31,13 +31,13 @@ export function backupDatabaseFile(databaseFile: string, backupDir: string, now:
 
 /** Writes what `-wal` holds into the database file and empties it; a database not in WAL is left as it is. */
 async function checkpoint(dataSource: DataSource): Promise<void> {
-  const [mode] = await dataSource.query('PRAGMA journal_mode');
+  const [mode] = await dataSource.query<Array<{ journal_mode?: string } | undefined>>('PRAGMA journal_mode');
   if (String(mode?.journal_mode).toLowerCase() === 'wal') await dataSource.query('PRAGMA wal_checkpoint(TRUNCATE)');
 }
 
 /** True when the database holds any table besides TypeORM's own bookkeeping — i.e. something to lose. */
 async function hasDataTables(dataSource: DataSource): Promise<boolean> {
-  const rows = await dataSource.query(
+  const rows = await dataSource.query<unknown[]>(
     "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT IN ('migrations', 'sqlite_sequence')"
   );
   return rows.length > 0;

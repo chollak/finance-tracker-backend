@@ -396,7 +396,7 @@ export function transactionFromEntity(entity: TransactionEntity): Transaction {
     merchant: entity.merchant ?? undefined,
     confidence: entity.confidence ? Number(entity.confidence) : undefined,
     originalText: entity.originalText,
-    originalParsing: entity.originalParsing ? JSON.parse(entity.originalParsing) : undefined,
+    originalParsing: entity.originalParsing ? (JSON.parse(entity.originalParsing) as Transaction['originalParsing']) : undefined,
     categoryId: entity.categoryId,
     category: entity.categoryRef?.name ?? entity.legacyCategory ?? 'Другое',
     categoryColor: entity.categoryRef?.color,

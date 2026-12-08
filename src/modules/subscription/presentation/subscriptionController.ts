@@ -6,7 +6,7 @@
 import { NextFunction, Request, Response } from 'express';
 import { SubscriptionModule } from '../subscriptionModule';
 import { GRANT_DURATION_DAYS, isGrantDuration } from '../domain/subscription';
-import { handleControllerSuccess, handleControllerError } from '../../../shared/infrastructure/utils/controllerHelpers';
+import { handleControllerSuccess, handleControllerError, requestBody } from '../../../shared/infrastructure/utils/controllerHelpers';
 import { ErrorFactory } from '../../../shared/domain/errors/AppError';
 import { currentUserId } from '../../../delivery/web/express/middleware/currentUserMiddleware';
 
@@ -41,7 +41,7 @@ export class SubscriptionController {
    * Without `durationDays` the gift lasts 30 days, as before. `grantedBy` of the body is not looked at (#320).
    */
   checkGrantBody(req: Request, res: Response, next: NextFunction): void {
-    const { durationDays } = req.body ?? {};
+    const { durationDays } = requestBody(req);
     if (durationDays !== undefined && durationDays !== null && !isGrantDuration(durationDays)) {
       return handleControllerError(
         ErrorFactory.validation(
@@ -62,7 +62,7 @@ export class SubscriptionController {
   async grantPremium(req: Request, res: Response): Promise<void> {
     try {
       // durationDays is checked by checkGrantBody before this (#256)
-      const { grantNote, isLifetime, durationDays } = req.body;
+      const { grantNote, isLifetime, durationDays } = requestBody(req);
       const admin = req.telegramUser;
       if (!admin) {
         return handleControllerError(ErrorFactory.authorization('Admin access required'), res);
@@ -80,9 +80,9 @@ export class SubscriptionController {
         .execute({
           userId,
           grantedBy: String(admin.id),
-          grantNote,
-          isLifetime: isLifetime || false,
-          durationDays,
+          grantNote: typeof grantNote === 'string' ? grantNote : undefined,
+          isLifetime: Boolean(isLifetime),
+          durationDays: isGrantDuration(durationDays) ? durationDays : undefined,
         });
       if (!result.success) return handleControllerError(result.error, res);
 

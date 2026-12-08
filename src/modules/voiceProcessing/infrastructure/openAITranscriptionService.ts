@@ -17,6 +17,7 @@ import { createLogger, LogCategory } from '../../../shared/infrastructure/loggin
 import { getMetrics, timed } from '../../../shared/application/metrics';
 import { addDaysToDateOnly, todayDateOnly, weekdayOfDateOnly } from '../../../shared/domain/dates/dateOnly';
 import { AiAnswerMoney, aiAnswerMoney, aiAnswerType } from '../domain/aiAnswer';
+import { scalarText } from '../../../shared/domain/text/scalarText';
 
 const logger = createLogger(LogCategory.OPENAI);
 
@@ -29,6 +30,9 @@ function reasoningOf(model: string): Pick<OpenAI.Chat.ChatCompletionCreateParams
 }
 
 /** The amount and currency of an item (#506); one to check is logged by its kind only, never its value (#269). */
+/** One item of the AI's answer, as JSON gave it: every field is checked where it is read. */
+type AiItem = Record<string, unknown>;
+
 function moneyOf(item: { amount?: unknown; currency?: unknown }): AiAnswerMoney {
   const money = aiAnswerMoney(item.amount, item.currency);
   if (money.doubtful) logger.warn('The AI answer gave an amount to check', { amountType: typeof item.amount });
@@ -203,7 +207,7 @@ export class OpenAITranscriptionService implements TranscriptionService {
 
       const content = response.choices[0]?.message?.content;
       if (!content) throw new Error(ERROR_MESSAGES.OPENAI_ERROR);
-      const category = JSON.parse(withoutCodeFence(content))?.category;
+      const category = (JSON.parse(withoutCodeFence(content)) as { category?: unknown } | null)?.category;
       return typeof category === 'string' && category.trim() ? category.trim() : 'Другое';
     } catch (error) {
       if (error instanceof ExternalServiceError) throw error;
@@ -239,18 +243,20 @@ export class OpenAITranscriptionService implements TranscriptionService {
     const cleanContent = withoutCodeFence(content);
 
     try {
-      const parsed = JSON.parse(cleanContent);
+      const parsed: unknown = JSON.parse(cleanContent);
 
       // The prompt and `json_object` give `{ items: [...] }` only (#308): any other shape is no record
-      const hasItems = parsed && typeof parsed === 'object' && Array.isArray(parsed.items);
+      const answered = parsed && typeof parsed === 'object' ? (parsed as { items?: unknown }).items : undefined;
+      const hasItems = Array.isArray(answered);
       if (!hasItems) logger.warn('The AI answer has no items', answerShape(parsed));
-      const items: any[] = hasItems ? parsed.items : [];
+      const items: unknown[] = hasItems ? (answered as unknown[]) : [];
 
       const transactions: ParsedTransaction[] = [];
       const withoutAmount: ItemWithoutAmount[] = [];
 
-      for (const item of items) {
-        if (!item || typeof item !== 'object') continue;
+      for (const entry of items) {
+        if (!entry || typeof entry !== 'object') continue;
+        const item = entry as AiItem;
 
         const intent = item.intent || 'transaction';
 
@@ -278,8 +284,8 @@ export class OpenAITranscriptionService implements TranscriptionService {
    * A debt item («одолжил», «взял в долг», «кредит», «рассрочка») becomes an ordinary expense in «Другое» — decision
    * Д2, #266: with its own day, currency and way of paying, as any record; the person is the merchant.
    */
-  private debtAsExpense(item: any, today: string): ParsedTransaction | null {
-    const personName = item.personName ? String(item.personName).trim() : '';
+  private debtAsExpense(item: AiItem, today: string): ParsedTransaction | null {
+    const personName = item.personName ? scalarText(item.personName).trim() : '';
     const parsed = this.parseTransactionItem({
       ...item,
       category: 'Другое',
@@ -299,35 +305,35 @@ export class OpenAITranscriptionService implements TranscriptionService {
    * would go, so the bot can ask «Сколько?» (FT-123). An item that names nothing is dropped. Without a date of its
    * own it gets the phrase's day, as a record does: the answer may come the next morning (FT-182).
    */
-  private parseItemWithoutAmount(item: any, today: string): ItemWithoutAmount | null {
+  private parseItemWithoutAmount(item: AiItem, today: string): ItemWithoutAmount | null {
     if (aiAnswerMoney(item.amount, item.currency).amount !== 0) return null;
-    const description = String(item.description || item.merchant || '').trim();
+    const description = scalarText(item.description || item.merchant || '').trim();
     if (!description) return null;
     const type = typeOf(item);
     const paymentKind = item.account === 'cash' || item.account === 'card' ? item.account : undefined;
     return {
       description,
-      category: String(item.category || '').trim() || 'Другое',
+      category: scalarText(item.category || '').trim() || 'Другое',
       type,
       semanticType: normalizeSemanticType(item.semanticType, type === 'income' ? 'income' : 'expense'),
-      date: String(item.date || today),
+      date: scalarText(item.date || today),
       ...(paymentKind ? { paymentKind } : {}),
-      ...(item.merchant ? { merchant: String(item.merchant) } : {}),
+      ...(item.merchant ? { merchant: scalarText(item.merchant) } : {}),
     };
   }
 
   /**
    * Parse a transaction item from OpenAI response
    */
-  private parseTransactionItem(item: any, today: string): ParsedTransaction | null {
+  private parseTransactionItem(item: AiItem, today: string): ParsedTransaction | null {
     // A negative amount is kept: the writer takes its modulus, to check (#300)
     const money = moneyOf(item);
     const { amount } = money;
     if (amount === 0) return null;
 
     // The name the model chose; the user's category is resolved on create (FT-099)
-    const category = String(item.category || '').trim() || 'Другое';
-    const merchant = item.merchant ? String(item.merchant) : undefined;
+    const category = scalarText(item.category || '').trim() || 'Другое';
+    const merchant = item.merchant ? scalarText(item.merchant) : undefined;
 
     let confidence = typeof item.confidence === 'number' ? item.confidence : 0.8;
     if (category.toLocaleLowerCase('ru-RU') === 'другое') confidence = Math.min(confidence, 0.5);
@@ -346,10 +352,10 @@ export class OpenAITranscriptionService implements TranscriptionService {
       type,
       semanticType: normalizeSemanticType(item.semanticType, type === 'income' ? 'income' : 'expense'),
       needsReview: item.needsReview === true || money.doubtful,
-      date: String(item.date || today),
+      date: scalarText(item.date || today),
       merchant,
       confidence,
-      description: item.description ? String(item.description) : undefined,
+      description: item.description ? scalarText(item.description) : undefined,
     };
   }
 }

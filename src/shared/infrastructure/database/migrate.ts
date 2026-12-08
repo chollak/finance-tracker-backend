@@ -14,7 +14,7 @@ import { findMissingSyncTriggers } from './syncTriggers';
  * The application also applies pending migrations on start (with the same backup).
  */
 async function show(): Promise<void> {
-  const tableExists = (await AppDataSource.query(
+  const tableExists = (await AppDataSource.query<unknown[]>(
     "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'migrations'"
   )).length > 0;
   const applied: Array<{ name: string }> = tableExists
@@ -52,7 +52,7 @@ async function run(): Promise<void> {
 }
 
 async function revert(): Promise<void> {
-  const tableExists = (await AppDataSource.query(
+  const tableExists = (await AppDataSource.query<unknown[]>(
     "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'migrations'"
   )).length > 0;
   const last: Array<{ name: string }> = tableExists

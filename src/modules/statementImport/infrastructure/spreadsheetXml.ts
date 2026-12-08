@@ -160,7 +160,8 @@ function columnIndex(reference: string): number | null {
 }
 
 function cellValue(type: string | undefined, inner: string, sharedStrings: string[]): CellValue {
-  const raw = eachElement(inner, 'v').next().value?.inner ?? undefined;
+  const first = eachElement(inner, 'v').next();
+  const raw = first.done ? undefined : (first.value.inner ?? undefined);
   switch (type) {
     case 's':
       return raw === undefined ? null : (sharedStrings[Number(raw)] ?? null);

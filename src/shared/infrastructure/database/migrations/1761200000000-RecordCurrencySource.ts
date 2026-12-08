@@ -14,7 +14,7 @@ export class RecordCurrencySource1761200000000 implements MigrationInterface {
 
   /** Before FT-103 every amount was in сум: dollar records cannot go back without becoming сум. */
   public async down(queryRunner: QueryRunner): Promise<void> {
-    const [{ count }] = await queryRunner.query(`SELECT COUNT(*) AS "count" FROM "transactions" WHERE "currency" <> 'UZS'`);
+    const [{ count }] = (await queryRunner.query(`SELECT COUNT(*) AS "count" FROM "transactions" WHERE "currency" <> 'UZS'`)) as Array<{ count: number }>;
     if (Number(count) > 0) {
       throw new Error(
         `FT-103: ${count} record(s) are in dollars; without the currency column they would read as сум. ` +

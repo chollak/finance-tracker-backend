@@ -37,9 +37,9 @@ export class Categories1760900000000 implements MigrationInterface {
     await queryRunner.query(`CREATE UNIQUE INDEX "IDX_categories_user_type_name" ON "categories" ("user_id", "type", "name_key") `);
 
     // Starter categories for every known user
-    const users: Array<{ id: string }> = await queryRunner.query(
+    const users = (await queryRunner.query(
       `SELECT "id" FROM "users" UNION SELECT DISTINCT "userId" AS "id" FROM "transactions"`
-    );
+    )) as Array<{ id: string }>;
     const categoryIds = new Map<string, string>(); // `${userId}|${type}|${presetKey}` → category id
     for (const { id: userId } of users) {
       for (const preset of CATEGORY_PRESETS) {
@@ -53,9 +53,9 @@ export class Categories1760900000000 implements MigrationInterface {
     }
 
     // Old value + record type → the user's new category, one row per distinct combination
-    const groups: Array<{ userId: string; type: string; legacy: string; count: number }> = await queryRunner.query(
+    const groups = (await queryRunner.query(
       `SELECT "userId", "type", COALESCE("category", '') AS "legacy", COUNT(*) AS "count" FROM "transactions" GROUP BY 1, 2, 3`
-    );
+    )) as Array<{ userId: string; type: string; legacy: string; count: number }>;
     await queryRunner.query(`CREATE TABLE "ft099_category_map" ("user_id" varchar NOT NULL, "type" varchar NOT NULL, "legacy" varchar NOT NULL, "category_id" varchar NOT NULL)`);
     const report = new Map<string, CategoryMoveReportRow>();
     for (const group of groups) {
@@ -79,8 +79,8 @@ export class Categories1760900000000 implements MigrationInterface {
       `JOIN "ft099_category_map" m ON m."user_id" = t."userId" AND m."type" = t."type" AND m."legacy" = COALESCE(t."category", '')`
     );
 
-    const [{ before }] = await queryRunner.query(`SELECT COUNT(*) AS "before" FROM "transactions"`);
-    const [{ after }] = await queryRunner.query(`SELECT COUNT(*) AS "after" FROM "temporary_transactions"`);
+    const [{ before }] = (await queryRunner.query(`SELECT COUNT(*) AS "before" FROM "transactions"`)) as Array<{ before: number }>;
+    const [{ after }] = (await queryRunner.query(`SELECT COUNT(*) AS "after" FROM "temporary_transactions"`)) as Array<{ after: number }>;
     if (Number(before) !== Number(after)) {
       throw new Error(`FT-099: ${before} records before moving categories, ${after} after; nothing was changed.`);
     }

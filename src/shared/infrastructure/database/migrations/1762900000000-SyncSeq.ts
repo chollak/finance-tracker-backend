@@ -39,7 +39,7 @@ export class SyncSeq1762900000000 implements MigrationInterface {
          WHERE "${table}".rowid = numbered."r"`,
         [last]
       );
-      const [{ count }] = await queryRunner.query(`SELECT COUNT(*) AS "count" FROM "${table}"`);
+      const [{ count }] = (await queryRunner.query(`SELECT COUNT(*) AS "count" FROM "${table}"`)) as Array<{ count: number }>;
       last += Number(count);
     }
 
