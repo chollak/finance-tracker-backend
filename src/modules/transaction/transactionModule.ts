@@ -99,9 +99,14 @@ export class TransactionModule {
     return this.repository.findByClientId(userId, clientId);
   }
 
-  /** Records written to one of the user's accounts, for the account screen (FT-104). */
-  async recordsOfAccount(userId: string, accountId: string): Promise<Transaction[]> {
-    return (await this.repository.findByUserId(userId)).filter(record => record.accountId === accountId);
+  /** Records written to one of the user's accounts, for the account screen (FT-104): only the account's, in SQL (#840). */
+  recordsOfAccount(userId: string, accountId: string, range?: { from?: string; to?: string }): Promise<Transaction[]> {
+    return this.repository.findByAccount(userId, accountId, range);
+  }
+
+  /** The day of the account's newest record before `day` (FT-118): the account screen's «раньше». */
+  latestAccountDayBefore(userId: string, accountId: string, day: string): Promise<string | null> {
+    return this.repository.findLatestAccountDayBefore(userId, accountId, day);
   }
 
   getTransactionHistoryUseCase(): GetTransactionHistoryUseCase {
