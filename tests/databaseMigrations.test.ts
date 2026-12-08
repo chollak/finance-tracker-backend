@@ -192,6 +192,48 @@ describe('database migrations (FT-090)', () => {
    * #480: change numbers for the iOS app's copy (ios-offline-sync.md, section 2, «Миграция»). A database of the day
    * before has rows in the four tables; the migration numbers them across the tables, then creates the triggers.
    */
+  describe('journal (#827)', () => {
+    it('the app opens the file in WAL with synchronous NORMAL', async () => {
+      const file = path.join(dir, 'wal.sqlite');
+      const ds = createAppDataSource(file);
+      open.push(ds);
+
+      await initializeDatabase(ds, file, path.join(dir, 'backups'));
+
+      expect(await ds.query('PRAGMA journal_mode')).toEqual([{ journal_mode: 'wal' }]);
+      // 1 = NORMAL (2 = FULL, the default)
+      expect(await ds.query('PRAGMA synchronous')).toEqual([{ synchronous: 1 }]);
+      expect(await ds.query('PRAGMA foreign_keys')).toEqual([{ foreign_keys: 1 }]);
+      // The mode is kept in the file: a plain connection opens it in WAL too
+      const plain = new DataSource({ type: 'sqlite', database: file });
+      open.push(plain);
+      await plain.initialize();
+      expect(await plain.query('PRAGMA journal_mode')).toEqual([{ journal_mode: 'wal' }]);
+    });
+
+    it('the copy before a migration has the commits still in -wal', async () => {
+      const file = path.join(dir, 'pending.sqlite');
+      await legacyDatabase(file);
+      const writer = new DataSource({ type: 'sqlite', database: file, enableWAL: true });
+      open.push(writer);
+      await writer.initialize();
+      await writer.query('PRAGMA wal_autocheckpoint = 0');
+      await writer.query(
+        `INSERT INTO transactions (id, amount, type, description, date, userId, category)
+         VALUES ('tx-2', 1000, 'expense', 'Чай', '2026-10-15', 'user-1', 'coffee')`
+      );
+      expect(fs.statSync(`${file}-wal`).size).toBeGreaterThan(0);
+      const ds = await appDataSource(file);
+
+      const result = await runMigrationsWithBackup(ds, file, path.join(dir, 'backups'));
+
+      const backup = new DataSource({ type: 'sqlite', database: result.backupPath! });
+      open.push(backup);
+      await backup.initialize();
+      expect(await backup.query('SELECT id FROM transactions ORDER BY id')).toEqual([{ id: 'tx-1' }, { id: 'tx-2' }]);
+    });
+  });
+
   describe('change numbers (#480)', () => {
     const SYNC_MIGRATION = 'SyncSeq1762900000000';
     const SYNC_TABLES = ['transactions', 'accounts', 'account_moves', 'categories'];

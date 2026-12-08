@@ -12,7 +12,7 @@ const logger = getLogger(LogCategory.DATABASE);
 
 export const SYNC_DEFAULT_LIMIT = 500;
 export const SYNC_MAX_LIMIT = 2000;
-/** A snapshot holds back every write of the app until it ends (`busy_timeout`, 3 s): longer than this is a warning. */
+/** A snapshot this long is a warning: under WAL (#827) it no longer holds back writes, but it keeps `-wal` from shrinking. */
 export const SYNC_SLOW_SNAPSHOT_MS = 1000;
 
 /** On the last page: the numbers the phone checks its own sums of the copy against, from the same snapshot. */
