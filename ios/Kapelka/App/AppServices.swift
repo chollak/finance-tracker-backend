@@ -43,7 +43,13 @@ struct AppServices: Sendable {
 
     /// One per process: the screen, the background refresh and the App Shortcuts share the queue, so two of them
     /// never send at once. «Записать оплату» runs here too, the app not opened.
-    static let shared = live()
+    /// With `-uiTestingDemo` on the simulator — the demo's, apart from the real account (#843).
+    static let shared: AppServices = {
+        #if DEBUG && targetEnvironment(simulator)
+        if UITestingDemo.isActive { return UITestingDemo.services() }
+        #endif
+        return live()
+    }()
 
     private static func live() -> AppServices {
         tidyAfterLaunch()
