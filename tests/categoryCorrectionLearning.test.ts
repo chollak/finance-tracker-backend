@@ -440,4 +440,45 @@ describe('a category correction teaches (FT-184)', () => {
 
     expect(lessonsOf('groceries')).toEqual({ zzqx: 2 });
   });
+
+  /** The AI's reading of a phrase with one item named without an amount: the bot asks «Сколько?» for it (FT-123). */
+  const aiReadsWithoutAmount = (item: { category: string; amount: number; description: string }, named: string) =>
+    openAI.analyzeInput.mockResolvedValueOnce({
+      transactions: [{ intent: 'transaction', type: 'expense', date: '2026-10-30', ...item }],
+      withoutAmount: [{ description: named, type: 'expense', category: 'Покупки' }],
+      debts: [],
+    });
+
+  it('«zzqx 50000 и wwpt»: the item without an amount is not written, the correction of zzqx teaches only «zzqx» (#184)', async () => {
+    for (const amount of [50_000, 70_000]) {
+      aiReadsWithoutAmount({ category: 'Покупки', amount, description: 'ZZQX' }, 'WWPT');
+      const [zzqx] = await say(`zzqx ${amount} и wwpt`);
+      await moveTo(zzqx.id, 'Продукты');
+    }
+
+    expect(lessonsOf('groceries')).toEqual({ zzqx: 2 });
+  });
+
+  it('a phrase of several records sent without a client id — a Shortcut — teaches only the corrected record’s words (#184)', async () => {
+    aiReads(
+      { category: 'Покупки', amount: 50_000, description: 'ZZQX' },
+      { category: 'Покупки', amount: 30_000, description: 'WWPT' }
+    );
+    const [zzqx] = (await phrases.execute('zzqx 50000 и wwpt 30000', USER, { source: 'ios_shortcut' })).transactions;
+
+    await moveTo(zzqx.id, 'Продукты');
+
+    expect(lessonsOf('groceries')).toEqual({ zzqx: 1 });
+  });
+
+  it('a phrase record written before #184, without its item count, teaches as before: the words of its whole capture', async () => {
+    const [zzqx] = await say('zzqx 50000');
+    await db.dataSource.query(
+      `UPDATE transactions SET "originalParsing" = json_remove("originalParsing", '$.itemCount') WHERE id = ?`, [zzqx.id]
+    );
+
+    await moveTo(zzqx.id, 'Продукты');
+
+    expect(lessonsOf('groceries')).toEqual({ zzqx: 1 });
+  });
 });

@@ -458,6 +458,7 @@ export class ParsedRecordWriter {
           needsReview,
           merchant: p.merchant,
           confidence: p.confidence,
+          itemCount: write.itemCount,
         },
       };
 
