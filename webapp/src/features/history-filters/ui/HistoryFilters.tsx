@@ -101,7 +101,7 @@ export function HistoryFilters({ filters, categories, accounts, result }: Histor
         <button
           type="button"
           onClick={() => setPicking('category')}
-          aria-label={category ? `Категория: ${category.name}. Изменить фильтр` : 'Фильтр по категории'}
+          aria-label={category ? `Категория: ${category.name}. Изменить фильтр` : 'Категория: фильтр'}
           className={cn(chipClass(category !== undefined), 'gap-1.5 pl-4 pr-3')}
         >
           {category && <span aria-hidden="true" className={cn('size-3 shrink-0 rounded-pill', pastelBgClass[category.color])} />}
@@ -125,7 +125,7 @@ export function HistoryFilters({ filters, categories, accounts, result }: Histor
         <button
           type="button"
           onClick={() => setPicking('type')}
-          aria-label={type ? `Тип: ${typeChipLabel(type)}. Изменить фильтр` : 'Фильтр по типу'}
+          aria-label={type ? `Тип: ${typeChipLabel(type)}. Изменить фильтр` : 'Тип: фильтр'}
           className={cn(chipClass(type !== null), 'gap-1.5 pl-4 pr-3')}
         >
           <span>{typeChipLabel(type)}</span>

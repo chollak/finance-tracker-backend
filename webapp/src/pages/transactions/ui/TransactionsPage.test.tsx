@@ -188,7 +188,7 @@ describe('History', () => {
 
     expect(document.body.querySelector('h1')?.textContent).toBe('История');
     expect(searchInput().placeholder).toBe('Такси, кафе, 25 000…');
-    expect(button('Фильтр по категории')).toBeTruthy();
+    expect(button('Категория: фильтр')).toBeTruthy();
     expect(['Наличные', 'Карта', 'Доллары'].map((name) => button(name).getAttribute('aria-pressed'))).toEqual(['false', 'false', 'false']);
     expect(text()).toContain(`Сегодня, ${dayMonth(TODAY)}`);
     expect(text()).toContain(`Итог дня: ${MINUS}210${NBSP}400${NBSP}сум`);
@@ -224,7 +224,7 @@ describe('History', () => {
     answer = (params) => (params.get('categoryIds') === 'c-cafe' ? page([T4], { summary: { count: 1, netMinor: -14_500_000, usd: { present: false, missingRate: false } } }) : page([T1, T4]));
     await renderHistory();
 
-    await press('Фильтр по категории');
+    await press('Категория: фильтр');
     expect(text()).toContain('Все категории');
     expect(text()).toContain('Расходы');
     expect(text()).toContain('Доходы');
@@ -238,7 +238,7 @@ describe('History', () => {
 
     await press('Сбросить');
     expect(lastRequest().toString()).toBe('');
-    expect(button('Фильтр по категории')).toBeTruthy();
+    expect(button('Категория: фильтр')).toBeTruthy();
   });
 
   it('nothing found says what was searched, and one press resets the search and the filters', async () => {
@@ -372,7 +372,7 @@ describe('History', () => {
     const chips = [...document.body.querySelectorAll<HTMLButtonElement>('[role="group"][aria-label="Фильтры"] > button')];
     expect(chips.map((chip) => chip.textContent)).toEqual(['Категория', 'Наличные', 'Карта', 'Доллары', 'Тип']);
 
-    await press('Фильтр по типу');
+    await press('Тип: фильтр');
     const options = [...document.body.querySelectorAll<HTMLButtonElement>('[role="radio"]')];
     expect(options.map((option) => [option.textContent, option.getAttribute('aria-checked')])).toEqual([
       ['Все', 'true'],
@@ -390,7 +390,7 @@ describe('History', () => {
 
     await press('Сбросить');
     expect(lastRequest().has('type')).toBe(false);
-    expect(button('Фильтр по типу').textContent).toBe('Тип');
+    expect(button('Тип: фильтр').textContent).toBe('Тип');
   });
 
   it('nothing found among the type chosen says so', async () => {
@@ -398,7 +398,7 @@ describe('History', () => {
       params.has('type') ? page([], { summary: { count: 0, netMinor: 0, usd: { present: false, missingRate: false } } }) : page([T1]);
     await renderHistory();
 
-    await press('Фильтр по типу');
+    await press('Тип: фильтр');
     await act(async () => [...document.body.querySelectorAll<HTMLButtonElement>('[role="radio"]')].find((option) => option.textContent === 'Доходы')!.click());
     await settle();
 
@@ -422,7 +422,7 @@ describe('History', () => {
       server = { t4: T4 };
       answer = (params) => (params.get('categoryIds') === 'c-cafe' ? FOUND(cafe) : page([T1, T4, T5]));
       await renderHistory();
-      await press('Фильтр по категории');
+      await press('Категория: фильтр');
       await act(async () => [...document.body.querySelectorAll<HTMLButtonElement>('[role="radio"]')].find((tile) => tile.textContent === 'Кафе')!.click());
       await settle();
       expect(text()).toContain(`2 операции · ${MINUS}170${NBSP}000${NBSP}сум`);
