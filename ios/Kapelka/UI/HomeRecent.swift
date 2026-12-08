@@ -28,7 +28,7 @@ struct HomeRecent: View {
                     .frame(minHeight: 44)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressable)
                 .accessibilityLabel("Все операции")
             }
             .padding(.top, 4)
@@ -50,7 +50,7 @@ struct HomeRecent: View {
                                 RecordLineView(line: row.line)
                                     .padding(.horizontal, 8)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.rowPress(cornerRadius: 16))
                             .accessibilityHint(
                                 row.needsReview ? "Категория на проверке. Изменить запись" : "Изменить запись"
                             )

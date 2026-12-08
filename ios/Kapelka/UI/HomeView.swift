@@ -179,7 +179,7 @@ struct HomeTiles: View {
     private func tile(_ tile: HomeSummary.Tile, kind: Record.Kind, background: PastelColor, ink: PastelColor) -> some View {
         if let open {
             Button { open(kind) } label: { tileFace(tile, background: background, ink: ink) }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressable)
                 .accessibilityHint("Открыть обзор")
         } else {
             tileFace(tile, background: background, ink: ink)

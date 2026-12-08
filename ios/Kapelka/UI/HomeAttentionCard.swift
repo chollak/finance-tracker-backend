@@ -33,7 +33,7 @@ struct HomeAttentionCard: View {
                             title: review.line, caption: review.caption, chevron: true
                         )
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.rowPress)
                     .accessibilityHint("Открыть список")
                 }
                 if let queued {
@@ -46,7 +46,7 @@ struct HomeAttentionCard: View {
                             caption: "Суммы появятся, когда сервер разберёт записи", chevron: true
                         )
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.rowPress)
                     .accessibilityHint("Открыть запись")
                 }
                 ForEach(Array(soon.prefix(Self.soonLimit).enumerated()), id: \.element.id) { index, payment in
@@ -60,6 +60,8 @@ struct HomeAttentionCard: View {
                 }
             }
             .background(PastelColor.card.color, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            // A pressed row lights up to the card's corners, not past them (#824)
+            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         }
     }
 

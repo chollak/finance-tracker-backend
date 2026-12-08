@@ -75,7 +75,7 @@ struct HomeBalanceCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         if let main = card.main, let check {
             Button { check(main) } label: { face.contentShape(Rectangle()) }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressable)
                 .accessibilityElement(children: .combine)
                 .accessibilityHint("Сверить остаток с банком")
         } else {
@@ -111,7 +111,7 @@ struct HomeBalanceCard: View {
             .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressable)
         .accessibilityLabel("\(total.label): \(total.value)")
         .accessibilityValue(expanded ? "открыто" : "закрыто")
         .accessibilityHint("Показать остатки по счетам")
@@ -161,7 +161,7 @@ struct HomeBalanceCard: View {
         .font(.subheadline)
         if let check {
             Button { check(account) } label: { face.frame(minHeight: 44).contentShape(Rectangle()) }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressable)
                 .accessibilityElement(children: .combine)
                 .accessibilityHint("Сверить остаток с банком")
         } else {
@@ -229,7 +229,7 @@ struct HomeBalanceCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         if let openPlan {
             Button(action: openPlan) { face.contentShape(Rectangle()) }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressable)
                 .accessibilityElement(children: .combine)
                 .accessibilityHint("Изменить план месяца")
         } else {
