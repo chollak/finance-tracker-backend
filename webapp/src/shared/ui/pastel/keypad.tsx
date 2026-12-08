@@ -1,4 +1,5 @@
 import { Delete } from 'lucide-react';
+import { haptic } from '@/shared/lib/haptic';
 import { cn } from '@/shared/lib/utils';
 import { keypadExtraKey, pressKey, type Currency, type KeypadKey, type KeypadState } from '@/shared/lib/money';
 
@@ -28,8 +29,12 @@ export function Keypad(props: KeypadProps) {
   const { currency, inSheet = false, className } = props;
   const extra = keypadExtraKey(currency);
   const rows: KeypadKey[][] = [...DIGIT_ROWS, [extra, '0', 'del']];
-  const press = (key: KeypadKey) =>
-    'onKey' in props ? props.onKey(key) : props.onChange(pressKey(props.state, key, currency));
+  const press = (key: KeypadKey) => {
+    // Every key answers the finger, as the system keyboard does (#835)
+    haptic('press');
+    if ('onKey' in props) props.onKey(key);
+    else props.onChange(pressKey(props.state, key, currency));
+  };
 
   return (
     <div role="group" aria-label="Цифровая клавиатура" className={cn('grid grid-cols-3 gap-2', className)}>

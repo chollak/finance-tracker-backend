@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { haptic } from '@/shared/lib/haptic';
 import { cn } from '@/shared/lib/utils';
 import {
   addDays,
@@ -31,6 +32,7 @@ interface CalendarSheetProps {
  */
 export function CalendarSheet({ open, onOpenChange, value, today, onSelect, title = 'Дата' }: CalendarSheetProps) {
   const choose = (date: LocalDate) => {
+    haptic('selection');
     onSelect(date);
     onOpenChange(false);
   };

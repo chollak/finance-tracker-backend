@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Check, ChevronRight } from 'lucide-react';
+import { haptic } from '@/shared/lib/haptic';
 import { cn } from '@/shared/lib/utils';
 import type { PastelColor } from '@/shared/lib/pastel/categoryColors';
 import { CategoryTile } from './category';
@@ -39,6 +40,7 @@ interface CategoryPickerProps {
  */
 export function CategoryPicker({ open, onOpenChange, title, groups, selectedId, guessedId, onSelect, allOption, context }: CategoryPickerProps) {
   const pick = (category: PickerCategory) => {
+    haptic('selection');
     onSelect(category);
     onOpenChange(false);
   };
@@ -70,6 +72,7 @@ export function CategoryPicker({ open, onOpenChange, title, groups, selectedId, 
           type="button"
           aria-pressed={allOption.selected}
           onClick={() => {
+            haptic('selection');
             allOption.onSelect();
             onOpenChange(false);
           }}
