@@ -46,6 +46,28 @@ final class LastPhraseCard {
         askAccountNamesIfNeeded()
     }
 
+    /// The settled phrase seen on «Записать» before this opening of the sheet: not shown again (#884). The card answers a
+    /// phrase just sent; a record still to check is in «Проверить», what still needs a tap — in «Требует внимания».
+    private var settled: UUID?
+
+    /// The sheet «Записать» opened: what was seen settled before goes; `current` — the card as it is now, seen now.
+    func sheetOpened(current: LastPhrase?) {
+        settled = memory.seen
+        seen(current)
+    }
+
+    /// The card as the sheet shows it now: a settled phrase is seen, and the next opening does not show it.
+    func seen(_ phrase: LastPhrase?) {
+        guard let phrase, phrase.isSettled, let id = phrase.id, memory.seen != id else { return }
+        memory.seen = id
+    }
+
+    /// The card on the sheet: as `shown`, without the phrase seen settled before this opening.
+    func onSheet(_ phrase: LastPhrase?) -> LastPhrase? {
+        guard let phrase, let settled, phrase.id == settled, phrase.isSettled else { return phrase }
+        return nil
+    }
+
     /// The card now; `nil` before the first phrase. `saving`: the microphone writes this phrase to the phone now.
     func shown(configured: Bool, saving: String?, now: Date, calendar: Calendar) -> LastPhrase? {
         LastPhrase.of(state, LastPhrase.Context(
