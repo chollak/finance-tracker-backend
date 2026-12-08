@@ -38,7 +38,7 @@ struct HomeGoalsCard: View {
             .background(PastelColor.card.color, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
             .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressable)
         .accessibilityHint("Открыть цели")
     }
 }

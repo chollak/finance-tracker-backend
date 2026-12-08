@@ -329,7 +329,7 @@ struct AnalyticsPeriodPill: View {
                 .frame(width: 44, height: 44)
                 .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressable)
         .disabled(!enabled)
         .opacity(enabled ? 1 : 0.35)
         .accessibilityLabel(label)
@@ -439,7 +439,7 @@ struct AnalyticsCategories: View {
                     NavigationLink(value: AnalyticsRoute(key: row.id)) {
                         AnalyticsRowView(row: row)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.rowPress(cornerRadius: 16))
                     .accessibilityLabel(row.spoken)
                     .accessibilityHint("Открыть операции")
                 }
@@ -458,7 +458,7 @@ struct AnalyticsCategories: View {
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.pressable)
                     .padding(.vertical, 4)
                 }
             }
