@@ -318,7 +318,7 @@ struct AnalyticsPeriodPill: View {
             arrow("chevron.right", "Следующий период", enabled: stepper.canGoForward) { actions.step(1) }
         }
         .background(PastelColor.card.color, in: Capsule())
-        .animation(.snappy, value: stepper)
+        .motion(.snappy, value: stepper)
     }
 
     private func arrow(_ symbol: String, _ label: String, enabled: Bool, action: @escaping () -> Void) -> some View {
@@ -378,7 +378,7 @@ struct AnalyticsHeroCard: View {
         .padding(20)
         .background(PastelColor.primary.color, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
         .accessibilityElement(children: .combine)
-        .animation(.smooth, value: hero)
+        .motion(.smooth, value: hero)
     }
 }
 

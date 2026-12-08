@@ -69,7 +69,6 @@ struct HomeScreen: View {
     @State private var showsReview = false
     @State private var showsPlan = false
     @State private var checking: BalanceCorrection?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         NavigationStack {
@@ -79,7 +78,7 @@ struct HomeScreen: View {
                     .padding(.vertical, 8)
                     // A new record, a check or the copy loaded: the numbers roll, the bars grow and the cards come
                     // and go smoothly instead of jumping (#825); with «Уменьшение движения» — at once
-                    .animation(reduceMotion ? nil : HomeMotion.change, value: state)
+                    .motion(HomeMotion.change, value: state)
             }
             .background(PastelColor.background.color.ignoresSafeArea())
             .refreshable { await refresh() }

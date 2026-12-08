@@ -94,7 +94,7 @@ struct HomeReviewScreen: View {
                 )
             }
         }
-        .animation(.snappy, value: review)
+        .motion(.snappy, value: review)
         .navigationTitle(HomeReview.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

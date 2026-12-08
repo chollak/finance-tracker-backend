@@ -96,6 +96,6 @@ struct CaptureNoticeBar: View {
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .animation(.default, value: list.notice)
+        .motion(.default, value: list.notice)
     }
 }
