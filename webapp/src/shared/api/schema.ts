@@ -1614,6 +1614,173 @@ export interface paths {
         };
         trace?: never;
     };
+    "/api/statements/commit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Записать принятое одним действием и один раз (#626) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Что записано и остатки счетов */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Envelope"] & {
+                            data: components["schemas"]["StatementCommit"];
+                        };
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/statements/parse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Разобрать файл выписки TBC или Payme (.xlsx, до 5 МБ); база не меняется (#624) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+            responses: {
+                /** @description Операции выписки и строки, которые не прочитаны */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Envelope"] & {
+                            data: components["schemas"]["ParsedStatement"];
+                        };
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/statements/receipt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Разобрать текст чека банка (#629) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        fileName?: string;
+                        text: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Операции чека */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Envelope"] & {
+                            data: components["schemas"]["ParsedStatement"];
+                        };
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/statements/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Сверка — что уже записано, что новое, переводы, вопросы, пропуски (#625) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Группы сверки */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Envelope"] & {
+                            data: components["schemas"]["StatementReview"];
+                        };
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sync": {
         parameters: {
             query?: never;
@@ -2262,6 +2429,14 @@ export interface components {
          * @enum {string}
          */
         CategoryColor: "peach" | "rose" | "sky" | "sand" | "lilac" | "mint" | "butter" | "mist";
+        CategoryGuess: {
+            /** @enum {string} */
+            by: "lesson" | "history" | "kind";
+            color: string;
+            id: string;
+            name: string;
+            sure: boolean;
+        };
         CategoryPatch: {
             color?: components["schemas"]["CategoryColor"];
             isHidden?: boolean;
@@ -2443,6 +2618,19 @@ export interface components {
             semanticType?: components["schemas"]["SemanticType"];
             type: components["schemas"]["RecordType"];
         };
+        /** @description Выписка (`source` tbc/payme) или чек (`source` receipt и `bank`) */
+        ParsedStatement: {
+            /** @enum {string} */
+            bank?: "payme" | "uzum" | "alif" | "tbc";
+            operations: components["schemas"]["StatementOperation"][];
+            /** @enum {string} */
+            source: "tbc" | "payme" | "receipt";
+            warnings: {
+                /** @enum {string} */
+                code: "no_date" | "no_amount" | "no_direction";
+                row: number;
+            }[];
+        };
         PendingLogin: {
             /** @description ISO 8601 — через 5 минут после ссылки */
             expiresAt: string;
@@ -2572,6 +2760,129 @@ export interface components {
             /** @description Сегодня в поясе пользователя */
             asOf: string;
             items: components["schemas"]["SoonPayment"][];
+        };
+        /** @description Ответ записи выписки — всё, что показывает экран «Выписка · готово» */
+        StatementCommit: {
+            accounts: {
+                balanceMinor: number;
+                currency: components["schemas"]["Currency"];
+                id: string;
+                name: string;
+            }[];
+            moves: {
+                externalIds: string[];
+                id: string;
+                /** @enum {string} */
+                kind: "record" | "move";
+                repeat: boolean;
+            }[];
+            records: {
+                externalId: string;
+                id: string;
+                /** @enum {string} */
+                kind: "record" | "move";
+                repeat: boolean;
+            }[];
+            summary: {
+                expense: components["schemas"]["StatementTotal"];
+                income: components["schemas"]["StatementTotal"];
+                moves: components["schemas"]["StatementTotal"];
+            };
+            written: {
+                moves: number;
+                records: number;
+            };
+        };
+        StatementGroupSummary: {
+            count: number;
+            creditMinor: number;
+            debitMinor: number;
+        };
+        /** @description Операция выписки или чека, из какого бы файла она ни пришла (#624) */
+        StatementOperation: {
+            /** @description Всегда больше нуля; знак — direction */
+            amountMinor: number;
+            cardLast4: string | null;
+            currency: string;
+            /** @enum {string} */
+            direction: "debit" | "credit";
+            /** @description Та же строка файла даёт тот же id */
+            externalId: string;
+            /** @enum {string} */
+            kind: "purchase" | "own_transfer" | "deposit_transfer" | "card_transfer" | "cash_withdrawal" | "cashback" | "interest" | "other";
+            merchant: string;
+            /** @description Момент по Ташкенту со смещением: 2026-11-08T08:02:00+05:00 */
+            occurredAt: string;
+            originalAmount?: number;
+            originalCurrency?: string;
+            pending: boolean;
+            /** @enum {string} */
+            source: "tbc" | "payme" | "receipt";
+            /** @enum {string} */
+            status: "completed" | "pending" | "other";
+            statusLabel: string;
+        };
+        StatementReview: {
+            already: {
+                accountId: string | null;
+                match: {
+                    /** @enum {string} */
+                    by: "time" | "day" | "external_id";
+                    id: string;
+                    /** @enum {string} */
+                    kind: "record" | "move";
+                    source: components["schemas"]["RecordSource"] | null;
+                };
+                operation: components["schemas"]["StatementOperation"];
+            }[];
+            ask: {
+                accountId: string | null;
+                category: components["schemas"]["CategoryGuess"] | null;
+                operation: components["schemas"]["StatementOperation"];
+                /** @enum {string} */
+                reason: "card_transfer" | "no_category" | "no_account" | "no_counterpart" | "currency" | "unknown_kind" | "maybe_bank_copy";
+            }[];
+            new: {
+                accountId: string;
+                category: components["schemas"]["CategoryGuess"];
+                operation: components["schemas"]["StatementOperation"];
+                type: components["schemas"]["RecordType"];
+            }[];
+            skip: {
+                operation: components["schemas"]["StatementOperation"];
+                /** @enum {string} */
+                reason: "pending" | "not_completed" | "bank_statement_copy" | "duplicate";
+            }[];
+            summary: {
+                already: {
+                    count: number;
+                    creditMinor: number;
+                    debitMinor: number;
+                    rows: number;
+                    sources: components["schemas"]["RecordSource"][];
+                };
+                ask: components["schemas"]["StatementGroupSummary"];
+                from: string | null;
+                new: components["schemas"]["StatementGroupSummary"];
+                operations: number;
+                skip: components["schemas"]["StatementGroupSummary"];
+                to: string | null;
+                transfer: components["schemas"]["StatementGroupSummary"];
+            };
+            transfer: {
+                amountMinor: number;
+                currency: string;
+                fromAccountId: string;
+                occurredAt: string;
+                operations: components["schemas"]["StatementOperation"][];
+                /** @enum {string} */
+                reason: "pair" | "cash_withdrawal" | "deposit";
+                toAccountId: string;
+            }[];
+        };
+        StatementTotal: {
+            amountMinor: number;
+            count: number;
         };
         /** @description Счёт, как записан в базе. */
         StoredAccount: components["schemas"]["StoredAccountFields"];

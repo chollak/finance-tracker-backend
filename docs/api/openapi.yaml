@@ -34,6 +34,7 @@ tags:
   - name: audit
   - name: auth
   - name: client-errors
+  - name: statements
 
 paths:
   /api/quick-capture:
@@ -841,6 +842,86 @@ paths:
                 required: [success]
                 properties:
                   success: { const: true }
+        default: { $ref: '#/components/responses/Error' }
+
+  /api/statements/parse:
+    post:
+      tags: [statements]
+      summary: Разобрать файл выписки TBC или Payme (.xlsx, до 5 МБ); база не меняется (#624)
+      requestBody:
+        required: true
+        content:
+          application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+            schema: { type: string, format: binary }
+      responses:
+        '200':
+          description: Операции выписки и строки, которые не прочитаны
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - required: [data]
+                    properties:
+                      data: { $ref: '#/components/schemas/ParsedStatement' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/statements/receipt:
+    post:
+      tags: [statements]
+      summary: Разобрать текст чека банка (#629)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text: { type: string }
+                fileName: { type: string }
+      responses:
+        '200':
+          description: Операции чека
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - required: [data]
+                    properties:
+                      data: { $ref: '#/components/schemas/ParsedStatement' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/statements/review:
+    post:
+      tags: [statements]
+      summary: Сверка — что уже записано, что новое, переводы, вопросы, пропуски (#625)
+      responses:
+        '200':
+          description: Группы сверки
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - required: [data]
+                    properties:
+                      data: { $ref: '#/components/schemas/StatementReview' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/statements/commit:
+    post:
+      tags: [statements]
+      summary: Записать принятое одним действием и один раз (#626)
+      responses:
+        '200':
+          description: Что записано и остатки счетов
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - required: [data]
+                    properties:
+                      data: { $ref: '#/components/schemas/StatementCommit' }
         default: { $ref: '#/components/responses/Error' }
 
   /api/categories:
@@ -1822,6 +1903,219 @@ components:
         auditInviteSnoozedUntil: { type: [string, 'null'] }
         displayCurrency: { $ref: '#/components/schemas/Currency' }
         monthPlanMinor: { type: [integer, 'null'] }
+    StatementOperation:
+      description: Операция выписки или чека, из какого бы файла она ни пришла (#624)
+      type: object
+      additionalProperties: false
+      required: [source, externalId, cardLast4, occurredAt, amountMinor, currency, direction, kind, merchant, pending, status, statusLabel]
+      properties:
+        source: { type: string, enum: [tbc, payme, receipt] }
+        externalId: { type: string, description: Та же строка файла даёт тот же id }
+        cardLast4: { type: [string, 'null'] }
+        occurredAt: { type: string, description: 'Момент по Ташкенту со смещением: 2026-11-08T08:02:00+05:00' }
+        amountMinor: { type: integer, description: Всегда больше нуля; знак — direction }
+        currency: { type: string }
+        originalAmount: { type: number }
+        originalCurrency: { type: string }
+        direction: { type: string, enum: [debit, credit] }
+        kind: { type: string, enum: [purchase, own_transfer, deposit_transfer, card_transfer, cash_withdrawal, cashback, interest, other] }
+        merchant: { type: string }
+        pending: { type: boolean }
+        status: { type: string, enum: [completed, pending, other] }
+        statusLabel: { type: string }
+    ParsedStatement:
+      description: Выписка (`source` tbc/payme) или чек (`source` receipt и `bank`)
+      type: object
+      additionalProperties: false
+      required: [source, operations, warnings]
+      properties:
+        source: { type: string, enum: [tbc, payme, receipt] }
+        bank: { type: string, enum: [payme, uzum, alif, tbc] }
+        operations: { type: array, items: { $ref: '#/components/schemas/StatementOperation' } }
+        warnings:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [row, code]
+            properties:
+              row: { type: integer }
+              code: { type: string, enum: [no_date, no_amount, no_direction] }
+    CategoryGuess:
+      type: object
+      additionalProperties: false
+      required: [id, name, color, by, sure]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        color: { type: string }
+        by: { type: string, enum: [lesson, history, kind] }
+        sure: { type: boolean }
+    StatementGroupSummary:
+      type: object
+      additionalProperties: false
+      required: [count, debitMinor, creditMinor]
+      properties:
+        count: { type: integer }
+        debitMinor: { type: integer }
+        creditMinor: { type: integer }
+    StatementReview:
+      type: object
+      additionalProperties: false
+      required: [already, new, transfer, ask, skip, summary]
+      properties:
+        already:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [operation, accountId, match]
+            properties:
+              operation: { $ref: '#/components/schemas/StatementOperation' }
+              accountId: { type: [string, 'null'] }
+              match:
+                type: object
+                additionalProperties: false
+                required: [kind, id, source, by]
+                properties:
+                  kind: { type: string, enum: [record, move] }
+                  id: { type: string }
+                  source:
+                    oneOf:
+                      - $ref: '#/components/schemas/RecordSource'
+                      - type: 'null'
+                  by: { type: string, enum: [time, day, external_id] }
+        new:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [operation, accountId, type, category]
+            properties:
+              operation: { $ref: '#/components/schemas/StatementOperation' }
+              accountId: { type: string }
+              type: { $ref: '#/components/schemas/RecordType' }
+              category: { $ref: '#/components/schemas/CategoryGuess' }
+        transfer:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [operations, fromAccountId, toAccountId, amountMinor, currency, occurredAt, reason]
+            properties:
+              operations: { type: array, items: { $ref: '#/components/schemas/StatementOperation' } }
+              fromAccountId: { type: string }
+              toAccountId: { type: string }
+              amountMinor: { type: integer }
+              currency: { type: string }
+              occurredAt: { type: string }
+              reason: { type: string, enum: [pair, cash_withdrawal, deposit] }
+        ask:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [operation, accountId, reason, category]
+            properties:
+              operation: { $ref: '#/components/schemas/StatementOperation' }
+              accountId: { type: [string, 'null'] }
+              reason: { type: string, enum: [card_transfer, no_category, no_account, no_counterpart, currency, unknown_kind, maybe_bank_copy] }
+              category:
+                oneOf:
+                  - $ref: '#/components/schemas/CategoryGuess'
+                  - type: 'null'
+        skip:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [operation, reason]
+            properties:
+              operation: { $ref: '#/components/schemas/StatementOperation' }
+              reason: { type: string, enum: [pending, not_completed, bank_statement_copy, duplicate] }
+        summary:
+          type: object
+          additionalProperties: false
+          required: [operations, from, to, already, new, transfer, ask, skip]
+          properties:
+            operations: { type: integer }
+            from: { type: [string, 'null'] }
+            to: { type: [string, 'null'] }
+            already:
+              type: object
+              additionalProperties: false
+              required: [count, debitMinor, creditMinor, rows, sources]
+              properties:
+                count: { type: integer }
+                debitMinor: { type: integer }
+                creditMinor: { type: integer }
+                rows: { type: integer }
+                sources: { type: array, items: { $ref: '#/components/schemas/RecordSource' } }
+            new: { $ref: '#/components/schemas/StatementGroupSummary' }
+            transfer: { $ref: '#/components/schemas/StatementGroupSummary' }
+            ask: { $ref: '#/components/schemas/StatementGroupSummary' }
+            skip: { $ref: '#/components/schemas/StatementGroupSummary' }
+    StatementTotal:
+      type: object
+      additionalProperties: false
+      required: [count, amountMinor]
+      properties:
+        count: { type: integer }
+        amountMinor: { type: integer }
+    StatementCommit:
+      description: Ответ записи выписки — всё, что показывает экран «Выписка · готово»
+      type: object
+      additionalProperties: false
+      required: [records, moves, written, summary, accounts]
+      properties:
+        records:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [externalId, kind, id, repeat]
+            properties:
+              externalId: { type: string }
+              kind: { type: string, enum: [record, move] }
+              id: { type: string }
+              repeat: { type: boolean }
+        moves:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [externalIds, kind, id, repeat]
+            properties:
+              externalIds: { type: array, items: { type: string } }
+              kind: { type: string, enum: [record, move] }
+              id: { type: string }
+              repeat: { type: boolean }
+        written:
+          type: object
+          additionalProperties: false
+          required: [records, moves]
+          properties:
+            records: { type: integer }
+            moves: { type: integer }
+        summary:
+          type: object
+          additionalProperties: false
+          required: [expense, income, moves]
+          properties:
+            expense: { $ref: '#/components/schemas/StatementTotal' }
+            income: { $ref: '#/components/schemas/StatementTotal' }
+            moves: { $ref: '#/components/schemas/StatementTotal' }
+        accounts:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, name, currency, balanceMinor]
+            properties:
+              id: { type: string }
+              name: { type: string }
+              currency: { $ref: '#/components/schemas/Currency' }
+              balanceMinor: { type: integer }
     PendingLogin:
       type: object
       additionalProperties: false
