@@ -30,6 +30,7 @@ import { MonthPlan1763400000000 } from './1763400000000-MonthPlan';
 import { MerchantRules1763500000000 } from './1763500000000-MerchantRules';
 import { SavingsGoals1763600000000 } from './1763600000000-SavingsGoals';
 import { AccountMoveClientId1763700000000 } from './1763700000000-AccountMoveClientId';
+import { ActivityDays1763800000000 } from './1763800000000-ActivityDays';
 
 /**
  * Every schema change is a migration listed here, in order. Classes are listed explicitly instead of
@@ -68,4 +69,5 @@ export const MIGRATIONS = [
   MerchantRules1763500000000,
   SavingsGoals1763600000000,
   AccountMoveClientId1763700000000,
+  ActivityDays1763800000000,
 ];

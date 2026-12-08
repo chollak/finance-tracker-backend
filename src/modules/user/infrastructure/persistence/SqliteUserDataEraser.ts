@@ -9,6 +9,7 @@ import { UserDataEraser } from '../../domain/userDataEraser';
  */
 export const USER_DATA_TABLES: ReadonlyArray<{ table: string; columns: readonly string[] }> = [
   { table: 'capture_leftovers', columns: ['user_id'] },
+  { table: 'activity_days', columns: ['user_id'] },
   { table: 'account_moves', columns: ['user_id'] },
   { table: 'transactions', columns: ['userId'] },
   { table: 'savings_goals', columns: ['user_id'] },

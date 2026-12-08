@@ -4,4 +4,9 @@
  */
 export interface MetricsRecorder {
   count(name: string, by?: number): void;
+  /**
+   * The person with this internal id is in the app today (#895): one mark a day, for active users and retention on the
+   * owner's dashboard — counted, never shown by who.
+   */
+  seen(userId: string): void;
 }
