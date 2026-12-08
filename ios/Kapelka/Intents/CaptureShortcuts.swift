@@ -98,6 +98,15 @@ struct KapelkaShortcuts: AppShortcutsProvider {
             systemImageName: "creditcard"
         )
         AppShortcut(
+            intent: AskAfterBankIntent(),
+            phrases: [
+                "Спросить про перевод в \(.applicationName)",
+                "\(.applicationName), спросить про перевод",
+            ],
+            shortTitle: "Спросить про перевод",
+            systemImageName: "arrow.left.arrow.right"
+        )
+        AppShortcut(
             intent: SendQueueIntent(),
             phrases: [
                 "Отправить очередь \(.applicationName)",

@@ -37,6 +37,17 @@ final class StatementCardMemory: @unchecked Sendable {
         }
     }
 
+    private static let reviewKey = "statementLastReview"
+
+    /// The last «Проверить» that went through (#897): the weekly reminder waits a week after it.
+    var lastReview: Date? {
+        defaults.object(forKey: Self.reviewKey) as? Date
+    }
+
+    func reviewed(at date: Date) {
+        defaults.set(date, forKey: Self.reviewKey)
+    }
+
     private func load() -> [String: String] {
         defaults.dictionary(forKey: Self.key)?.compactMapValues { $0 as? String } ?? [:]
     }

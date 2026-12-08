@@ -1,12 +1,14 @@
 import Foundation
 
-/// Where a tap on a notification opens the app (FT-253): a tab or the settings.
+/// Where a tap on a notification opens the app (FT-253): a tab, the settings or «Сверка по выписке».
 enum AppPlace: String, Equatable, Sendable {
     /// «Записать»: what in the queue needs attention.
     case capture
     /// «Записи»: the server's records.
     case records
     case settings
+    /// «Сверка по выписке» (#897): the weekly reminder.
+    case statement
 
     /// The key of `userInfo` the place travels under.
     static let userInfoKey = "opens"

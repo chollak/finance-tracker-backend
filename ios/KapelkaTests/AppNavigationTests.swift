@@ -191,6 +191,25 @@ struct AppNavigationTests {
         #expect(navigation.showsSettings == false)
     }
 
+    @Test("напоминание о сверке открывает «Сверку по выписке» один раз и убирает лист записи")
+    func openStatementFromReminder() {
+        let open = OpenRequest()
+        let navigation = AppNavigation(listenRequest: request, openRequest: open)
+        navigation.openCapture(.keyboard)
+        #expect(navigation.takeStatementRequest() == false)
+
+        open.ask(OpenTarget(.statement))
+        #expect(navigation.takeOpenRequest() == nil)
+        #expect(navigation.showsCapture == false)
+        #expect(navigation.takeStatementRequest())
+        #expect(navigation.takeStatementRequest() == false)
+    }
+
+    @Test("место «Сверка по выписке» доходит через userInfo уведомления")
+    func statementPlaceTravels() {
+        #expect(OpenTarget(userInfo: AppPlace.statement.userInfo) == OpenTarget(.statement))
+    }
+
     @Test("последнее нажатие важнее прежнего, пока экран его не взял")
     func lastTapWins() {
         let open = OpenRequest()

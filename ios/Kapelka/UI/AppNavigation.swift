@@ -40,6 +40,8 @@ final class AppNavigation {
     private var settingsAfterCapture = false
     /// The capture sheet asked for while the settings are up: it opens once they close.
     private var captureAfterSettings: CaptureStart?
+    /// The weekly reminder's tap (#897), until the root opens «Сверка по выписке».
+    private var statementAsked = false
 
     private let listenRequest: ListenRequest
     private let openRequest: OpenRequest
@@ -64,8 +66,19 @@ final class AppNavigation {
             showsCapture = false
         case .settings:
             openSettings()
+        case .statement:
+            // «Сверка по выписке» is a cover over the tabs, opened by the root (`takeStatementRequest`)
+            showsCapture = false
+            statementAsked = true
         }
         return target.place == .records ? target.record : nil
+    }
+
+    /// A tap on the weekly reminder asked for «Сверка по выписке» (#897): `true` once per tap.
+    func takeStatementRequest() -> Bool {
+        guard statementAsked else { return false }
+        statementAsked = false
+        return true
     }
 
     /// Observed by the screen: a tap on a notification while the app is open or opening.

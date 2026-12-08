@@ -50,4 +50,29 @@ struct RegularSoonTests {
             id: "regular-Аренда", body: "Завтра — Аренда, обычно 120\u{00A0}000\u{00A0}сум", day: "2026-12-09"
         )])
     }
+
+    @Test("сверка по выписке — в воскресенье в 20:00 по Ташкенту, через неделю после недавней «Проверить»")
+    func statement() throws {
+        // Monday 2026-12-07 12:00 in Tashkent
+        let monday = Date(timeIntervalSince1970: 1_796_626_800)
+        let reminder = try #require(RegularReminder.statement(lastReview: nil, now: monday))
+        #expect(reminder.id == "regular-statement")
+        #expect(reminder.day == "2026-12-13")
+        #expect(reminder.atHour == 20)
+        #expect(reminder.opens == .statement)
+        #expect(reminder.title == "Сверка по выписке")
+
+        // Sunday before 20:00 — today; after it — the next Sunday
+        let sundayEvening = Date(timeIntervalSince1970: 1_797_170_400)
+        #expect(RegularReminder.statement(lastReview: nil, now: sundayEvening)?.day == "2026-12-13")
+        let sundayLate = sundayEvening.addingTimeInterval(2 * 3600)
+        #expect(RegularReminder.statement(lastReview: nil, now: sundayLate)?.day == "2026-12-20")
+
+        // Reviewed on Saturday: this Sunday is skipped
+        let saturday = monday.addingTimeInterval(5 * 86400)
+        #expect(RegularReminder.statement(lastReview: saturday, now: saturday)?.day == "2026-12-20")
+        // Reviewed on Monday morning: a week is up by Sunday evening
+        let mondayMorning = monday.addingTimeInterval(-2 * 3600)
+        #expect(RegularReminder.statement(lastReview: mondayMorning, now: monday)?.day == "2026-12-13")
+    }
 }
