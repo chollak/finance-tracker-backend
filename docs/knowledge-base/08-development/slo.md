@@ -18,10 +18,17 @@ API строка `Request` с `route` (шаблон маршрута), `method`,
 
 - Монитор `/api/health` (ключевое слово `"status":"healthy"`) и `/webapp/` — письмо Шукуру, если не отвечает 2 минуты подряд.
 - Пульс сервера (heartbeat, 5 мин) — `ops/server/kapelka-ops.sh pulse`.
-- 5xx > 2 % за 10 минут, p95 разбора > 8 с за 15 минут — тревоги по журналу в Better Stack (настраиваются по данным `Request`).
+- Ответов 5xx — 3 и больше за 10 минут (при малом трафике доля скачет от одного ответа, поэтому счёт, а не процент) —
+  тревога «Kapelka: ответы 5xx» на дашборде, письмо.
+- p95 разбора фразы (`/api/quick-capture*`) выше 8 с за 15 минут — тревога «Kapelka: разбор фразы p95 > 8 с», письмо.
 - Ошибки приложения — Better Stack Errors (`ERROR_TRACKING_DSN`) и тревога админу в Telegram (#702).
 
 ## Где смотреть
+
+Дашборд Better Stack «Kapelka здоровье» (Telemetry → Dashboards): ответы по классам, доля 5xx с линией SLO, p50/p95
+API, таблица маршрутов (запросы, p95, максимум), p95 разбора фразы. Графики читают метрики, извлечённые из строк
+`Request` источника `kapelka-logs` (Logs to metrics): метки `api_route`, `api_status_class` и метрика `api_duration_ms`
+(avg, max, count, histogram). Новое поле в строке `Request` попадёт на график только после такого правила.
 
 Better Stack, команда Kapelka: Uptime → мониторы `Kapelka API` и `Kapelka Mini App`; Telemetry → `kapelka-logs`; Errors →
 `kapelka`. Claude читает их коннектором Better Stack (`query`, `errors`, `monitors`).
