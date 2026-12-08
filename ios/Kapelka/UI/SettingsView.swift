@@ -199,9 +199,10 @@ struct SettingsScreen<Account: View>: View {
             }
             .accessibilityLabel(setup.spoken)
         } footer: {
-            Text(setup.needsSetup
-                ? "Без адреса и токена записи ждут на телефоне и не уходят на сервер."
-                : "Адрес сервера, токен, «Проверить связь», Apple Pay, кнопка действия и журнал команд.")
+            // Set up — the row's own subtitle says enough (#890)
+            if setup.needsSetup {
+                Text("Без адреса и токена записи не уходят на сервер.")
+            }
         }
         .pastelCard()
     }
