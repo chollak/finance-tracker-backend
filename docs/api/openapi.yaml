@@ -29,6 +29,8 @@ tags:
   - name: ask
   - name: export
   - name: me
+  - name: savings-goals
+  - name: merchant-rules
 
 paths:
   /api/quick-capture:
@@ -474,6 +476,138 @@ paths:
                         required: [deletedRows]
                         properties:
                           deletedRows: { type: integer }
+        default: { $ref: '#/components/responses/Error' }
+
+  /api/savings-goals:
+    get:
+      tags: [savings-goals]
+      summary: Копилки пользователя (roadmap №10)
+      responses:
+        '200':
+          description: Копилки по порядку
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - required: [data]
+                    properties:
+                      data: { type: array, items: { $ref: '#/components/schemas/SavingsGoal' } }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      tags: [savings-goals]
+      summary: Новая копилка
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SavingsGoalFields' }
+      responses:
+        '201':
+          description: Копилка, как она записана
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - required: [data]
+                    properties:
+                      data: { $ref: '#/components/schemas/SavingsGoal' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/savings-goals/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    patch:
+      tags: [savings-goals]
+      summary: Изменить часть полей копилки
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SavingsGoalFields' }
+      responses:
+        '200':
+          description: Копилка после изменения
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - required: [data]
+                    properties:
+                      data: { $ref: '#/components/schemas/SavingsGoal' }
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [savings-goals]
+      summary: Удалить копилку
+      responses:
+        '200': { $ref: '#/components/responses/DeletedId' }
+        default: { $ref: '#/components/responses/Error' }
+
+  /api/merchant-rules:
+    get:
+      tags: [merchant-rules]
+      summary: Правила «магазин → категория» (roadmap №4)
+      responses:
+        '200':
+          description: Правила пользователя
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - required: [data]
+                    properties:
+                      data: { type: array, items: { $ref: '#/components/schemas/MerchantRule' } }
+        default: { $ref: '#/components/responses/Error' }
+    put:
+      tags: [merchant-rules]
+      summary: Правило для магазина — новое или взамен старого
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [merchant, categoryId]
+              properties:
+                merchant: { type: string, description: 'До 100 символов; правило узнаёт магазин по словам названия' }
+                categoryId: { type: string, description: Видимая категория расходов пользователя }
+      responses:
+        '200':
+          description: Правило, как оно записано
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - required: [data]
+                    properties:
+                      data: { $ref: '#/components/schemas/MerchantRule' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/merchant-rules/{merchantKey}:
+    parameters:
+      - { name: merchantKey, in: path, required: true, schema: { type: string } }
+    delete:
+      tags: [merchant-rules]
+      summary: Удалить правило
+      responses:
+        '200':
+          description: Удалено
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - required: [data]
+                    properties:
+                      data:
+                        type: object
+                        additionalProperties: false
+                        required: [merchantKey]
+                        properties:
+                          merchantKey: { type: string }
         default: { $ref: '#/components/responses/Error' }
 
   /api/categories:
@@ -1455,6 +1589,41 @@ components:
         auditInviteSnoozedUntil: { type: [string, 'null'] }
         displayCurrency: { $ref: '#/components/schemas/Currency' }
         monthPlanMinor: { type: [integer, 'null'] }
+    SavingsGoal:
+      description: Копилка (roadmap №10)
+      type: object
+      additionalProperties: false
+      required: [id, name, targetMinor, currency, accountId, savedMinor, dueOn, sortOrder]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        targetMinor: { type: integer }
+        currency: { $ref: '#/components/schemas/Currency' }
+        accountId: { type: [string, 'null'], description: Счёт, на котором копится; null — без счёта }
+        savedMinor: { type: integer }
+        dueOn: { type: [string, 'null'], description: 'Срок, YYYY-MM-DD' }
+        sortOrder: { type: integer }
+    SavingsGoalFields:
+      description: Поля копилки; при создании `name` и `targetMinor` обязательны
+      type: object
+      additionalProperties: false
+      properties:
+        name: { type: string }
+        targetMinor: { type: integer }
+        currency: { $ref: '#/components/schemas/Currency' }
+        accountId: { type: [string, 'null'] }
+        savedMinor: { type: integer }
+        dueOn: { type: [string, 'null'] }
+    MerchantRule:
+      description: Правило «магазин → категория»
+      type: object
+      additionalProperties: false
+      required: [merchant, merchantKey, categoryId, updatedAt]
+      properties:
+        merchant: { type: string }
+        merchantKey: { type: string, description: Свёрнутое название — по нему правило находит магазин }
+        categoryId: { type: string }
+        updatedAt: { type: string, description: ISO 8601 }
     SoonPayment:
       description: Регулярный платёж, ожидаемый скоро (правило iOS RegularPayments.find, #719)
       type: object

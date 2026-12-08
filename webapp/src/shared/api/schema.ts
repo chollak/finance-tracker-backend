@@ -551,6 +551,122 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/merchant-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Правила «магазин → категория» (roadmap №4) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Правила пользователя */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Envelope"] & {
+                            data: components["schemas"]["MerchantRule"][];
+                        };
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        /** Правило для магазина — новое или взамен старого */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description Видимая категория расходов пользователя */
+                        categoryId: string;
+                        /** @description До 100 символов; правило узнаёт магазин по словам названия */
+                        merchant: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Правило, как оно записано */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Envelope"] & {
+                            data: components["schemas"]["MerchantRule"];
+                        };
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/merchant-rules/{merchantKey}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                merchantKey: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Удалить правило */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    merchantKey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Удалено */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Envelope"] & {
+                            data: {
+                                merchantKey: string;
+                            };
+                        };
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/moves": {
         parameters: {
             query?: never;
@@ -887,6 +1003,134 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/savings-goals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Копилки пользователя (roadmap №10) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Копилки по порядку */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Envelope"] & {
+                            data: components["schemas"]["SavingsGoal"][];
+                        };
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        put?: never;
+        /** Новая копилка */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SavingsGoalFields"];
+                };
+            };
+            responses: {
+                /** @description Копилка, как она записана */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Envelope"] & {
+                            data: components["schemas"]["SavingsGoal"];
+                        };
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/savings-goals/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Удалить копилку */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                200: components["responses"]["DeletedId"];
+                default: components["responses"]["Error"];
+            };
+        };
+        options?: never;
+        head?: never;
+        /** Изменить часть полей копилки */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SavingsGoalFields"];
+                };
+            };
+            responses: {
+                /** @description Копилка после изменения */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Envelope"] & {
+                            data: components["schemas"]["SavingsGoal"];
+                        };
+                    };
+                };
+                default: components["responses"]["Error"];
+            };
+        };
         trace?: never;
     };
     "/api/settings": {
@@ -1561,6 +1805,15 @@ export interface components {
                 present: boolean;
             };
         };
+        /** @description Правило «магазин → категория» */
+        MerchantRule: {
+            categoryId: string;
+            merchant: string;
+            /** @description Свёрнутое название — по нему правило находит магазин */
+            merchantKey: string;
+            /** @description ISO 8601 */
+            updatedAt: string;
+        };
         MonthAnalytics: {
             categories: components["schemas"]["AnalyticsCategoryRow"][];
             change: components["schemas"]["AnalyticsChange"] | null;
@@ -1679,6 +1932,28 @@ export interface components {
         RecordSource: "telegram" | "miniapp" | "ios_shortcut" | "apple_pay" | "receipt" | "manual" | "statement";
         /** @enum {string} */
         RecordType: "expense" | "income";
+        /** @description Копилка (roadmap №10) */
+        SavingsGoal: {
+            /** @description Счёт */
+            accountId: string | null;
+            currency: components["schemas"]["Currency"];
+            /** @description Срок, YYYY-MM-DD */
+            dueOn: string | null;
+            id: string;
+            name: string;
+            savedMinor: number;
+            sortOrder: number;
+            targetMinor: number;
+        };
+        /** @description Поля копилки; при создании `name` и `targetMinor` обязательны */
+        SavingsGoalFields: {
+            accountId?: string | null;
+            currency?: components["schemas"]["Currency"];
+            dueOn?: string | null;
+            name?: string;
+            savedMinor?: number;
+            targetMinor?: number;
+        };
         /** @enum {string} */
         SemanticType: "expense" | "income" | "own_transfer" | "saving_deposit" | "debt" | "reimbursement" | "cash_withdrawal" | "group_payment";
         SentRecordsFile: {
