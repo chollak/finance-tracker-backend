@@ -1,6 +1,7 @@
 import fs from 'fs';
 import http from 'http';
 import path from 'path';
+import zlib from 'zlib';
 import Ajv2020, { ErrorObject, ValidateFunction } from 'ajv/dist/2020';
 import { parse } from 'yaml';
 
@@ -118,6 +119,20 @@ export function takeContractViolations(): string[] {
   return ignored ? [] : seen;
 }
 
+/** The body as the app wrote it: the API compresses an answer over 1 KB (#828). */
+function decoded(body: Buffer, encoding: unknown): Buffer {
+  switch (String(encoding ?? '')) {
+    case 'gzip':
+      return zlib.gunzipSync(body);
+    case 'br':
+      return zlib.brotliDecompressSync(body);
+    case 'deflate':
+      return zlib.inflateSync(body);
+    default:
+      return body;
+  }
+}
+
 /**
  * Watches one answer of a test server: its JSON body, once sent, is checked against the schema; a broken one is kept
  * for `takeContractViolations` — a throw inside the server would reach no test.
@@ -144,7 +159,7 @@ export function watchAnswer(req: http.IncomingMessage, res: http.ServerResponse)
   res.on('finish', () => {
     if (!String(res.getHeader('content-type') ?? '').includes('application/json')) return;
     try {
-      const text = Buffer.concat(chunks).toString('utf8');
+      const text = decoded(Buffer.concat(chunks), res.getHeader('content-encoding')).toString('utf8');
       checkApiContract(method, url, res.statusCode, text ? JSON.parse(text) : null);
     } catch (error) {
       violations.push(error instanceof Error ? error.message : String(error));

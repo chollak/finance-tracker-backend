@@ -109,6 +109,13 @@ API (`buildServer` из [`expressServer.ts`](../../../src/delivery/web/express/e
 `Content-Length`, при `Range` — `Content-Range`), и обработчик ошибок `/assets` их снимает. С длиной старого файла ответ
 висел бы или ломал следующий ответ на том же keep-alive соединении.
 
+Сжатие (#828): сборка webapp кладёт рядом с каждым текстовым файлом от 1 КБ (`js`, `css`, `svg`, `json`, `webmanifest`,
+`html`) копии `.br` (brotli, лучший уровень) и `.gz` — плагин `webapp/precompress.ts`, последним, после service worker.
+Сервер (`precompressed` в `httpApp.ts`) отдаёт копию, которую принимает браузер (brotli раньше gzip), с типом и
+`Cache-Control` оригинала, `Content-Encoding` и `Vary: Accept-Encoding`; нет копии или она пропала при подмене —
+оригинал, как раньше. Стартовая загрузка Mini App — около 160 КБ вместо 580 КБ. JSON `/api` больше 1 КБ сжимает на лету
+`compression` (потоков и SSE в API нет); тестовый `watchAnswer` распаковывает ответ перед сверкой со схемой.
+
 Server слушает на порту из `process.env.PORT` (default: 3000).
 
 ---
