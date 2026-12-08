@@ -32,6 +32,7 @@ struct LastPhraseMarks: Codable, Equatable, Sendable {
 /// The marks in the app's `UserDefaults`, one phrase at a time. Used on the main actor only.
 final class LastPhraseMemory {
     private static let key = "lastPhrase.marks"
+    private static let seenKey = "lastPhrase.seen"
 
     private let defaults: UserDefaults
 
@@ -51,5 +52,11 @@ final class LastPhraseMemory {
             }
             defaults.set(data, forKey: Self.key)
         }
+    }
+
+    /// The last phrase seen settled on «Записать» (#884): the next opening of the sheet does not show it again.
+    var seen: UUID? {
+        get { defaults.string(forKey: Self.seenKey).flatMap(UUID.init(uuidString:)) }
+        set { defaults.set(newValue?.uuidString, forKey: Self.seenKey) }
     }
 }

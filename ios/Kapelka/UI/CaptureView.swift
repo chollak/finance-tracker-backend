@@ -15,7 +15,8 @@ struct CaptureView: View {
     var focusesField = false
 
     var body: some View {
-        let phrase = model.lastPhrase
+        // A phrase seen settled at an earlier opening is not shown again (#884)
+        let phrase = model.card.onSheet(model.lastPhrase)
         let rows = model.attentionRows(excluding: phrase?.id)
         CaptureScreen(
             voice: CaptureVoice(model.voice),
@@ -35,6 +36,8 @@ struct CaptureView: View {
             // «Удалено N · Вернуть» of the card's «Удалить» — the bar of «Записи», here too
             CaptureNoticeBar(list: model.records)
         }
+        .onAppear { model.card.sheetOpened(current: model.lastPhrase) }
+        .onChange(of: model.lastPhrase) { _, phrase in model.card.seen(phrase) }
     }
 
     private var actions: CaptureActions {

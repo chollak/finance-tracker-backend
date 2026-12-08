@@ -8,7 +8,7 @@ import Foundation
 struct LastPhrase: Equatable, Sendable {
     /// One line under «„фраза“».
     struct Line: Equatable, Identifiable, Sendable {
-        enum Kind: Equatable, Sendable {
+        enum Kind: Hashable, Sendable {
             /// On the phone or on its way: «Отправляю…» with a `ProgressView`.
             case sending
             case offline
@@ -117,6 +117,16 @@ struct LastPhrase: Equatable, Sendable {
     var progress: [String] {
         [id?.uuidString ?? heard] + lines.map { "\($0.id) \($0.kind)" }
     }
+
+    /// The phrase has come to its end — written, refused, deleted: nothing more happens to it by itself (#884). Waiting,
+    /// on its way or «Не уходит» — not settled.
+    var isSettled: Bool {
+        id != nil && !lines.isEmpty && lines.allSatisfy { Self.settledKinds.contains($0.kind) }
+    }
+
+    private static let settledKinds: Set<Line.Kind> = [
+        .written, .review, .deleted, .withoutAmount, .notWritten, .notFound, .refused,
+    ]
 
     static let sendingText = "Отправляю…"
     /// The line of a phrase taken off the phone — «Удалено с телефона»; a record deleted on the server is a line

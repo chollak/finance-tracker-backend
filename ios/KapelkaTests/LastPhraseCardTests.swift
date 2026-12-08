@@ -446,6 +446,72 @@ struct LastPhraseCardTests {
         #expect(shown(card)?.offersSendNow == false)
     }
 
+    // MARK: Seen settled (#884)
+
+    /// The sheet «Записать» opened: the card it shows.
+    private func open(_ card: LastPhraseCard) -> LastPhrase? {
+        card.sheetOpened(current: shown(card))
+        return card.onSheet(shown(card))
+    }
+
+    @Test("записано и показано на «Записать» — при следующем открытии карточки нет, и после перезапуска; новая фраза — есть")
+    func settledSeenGoes() async throws {
+        defer { cleanUp() }
+        let parts = try await parts(capture: [
+            .http(200, body: CaptureReplyBodies.breadAndPetrol),
+            .failure(.notConnectedToInternet),
+        ])
+        _ = try await parts.capture.add(Self.phrase)
+        await parts.capture.flush()
+        let card = await card(parts)
+
+        #expect(open(card)?.lines.map(\.kind) == [.written, .written])
+        // While the sheet is open it stays
+        #expect(card.onSheet(shown(card))?.heard == "«\(Self.phrase)»")
+        #expect(open(card) == nil)
+        #expect(open(await self.card(parts)) == nil)
+        // Not hidden elsewhere: VoiceOver reads the card unfiltered
+        #expect(shown(card)?.heard == "«\(Self.phrase)»")
+
+        _ = try await parts.capture.add("такси 18к")
+        await parts.capture.flush()
+        await refresh(card, parts)
+        #expect(card.onSheet(shown(card))?.heard == "«такси 18к»")
+        #expect(open(card)?.heard == "«такси 18к»")
+    }
+
+    @Test("ответ пришёл, пока «Записать» была закрыта — показывается при следующем открытии, а потом уходит")
+    func answerWhileClosedShownOnce() async throws {
+        defer { cleanUp() }
+        let parts = try await parts(capture: [
+            .failure(.notConnectedToInternet),
+            .http(200, body: CaptureReplyBodies.breadAndPetrol),
+        ])
+        _ = try await parts.capture.add(Self.phrase)
+        await parts.capture.flush()
+        let card = await card(parts)
+        #expect(open(card)?.lines.map(\.text) == ["Нет связи — уйдёт, когда появится сеть"])
+
+        await parts.capture.flush()
+        await refresh(card, parts)
+
+        #expect(open(card)?.lines.map(\.kind) == [.written, .written])
+        #expect(open(card) == nil)
+    }
+
+    @Test("ждёт отправки — видна при каждом открытии")
+    func waitingStays() async throws {
+        defer { cleanUp() }
+        let parts = try await parts(capture: [.failure(.notConnectedToInternet)])
+        _ = try await parts.capture.add("кофе 25к")
+        await parts.capture.flush()
+        let card = await card(parts)
+
+        #expect(open(card)?.heard == "«кофе 25к»")
+        #expect(open(card)?.heard == "«кофе 25к»")
+        #expect(parts.memory.seen == nil)
+    }
+
     /// «хлеб 5к и бензин 200к картой» sent again after a lost answer: the records from the database, without the
     /// account's name and the assumptions (`breadAndPetrolRepeatedAfterDeletion` without the deletion).
     private static let breadAndPetrolRepeated = CaptureReplyBodies.breadAndPetrolRepeatedAfterDeletion
