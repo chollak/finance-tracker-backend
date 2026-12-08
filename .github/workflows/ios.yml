@@ -95,8 +95,15 @@ jobs:
           [ -d shots ] && [ -n "$(ls shots)" ] || { echo "No screenshots"; exit 0; }
           mkdir site && cd site && git init -q
           git remote add origin "https://x-access-token:${TOKEN}@github.com/${REPO}"
-          if git fetch -q --depth 1 origin ci-screenshots; then git checkout -q FETCH_HEAD; else git checkout -q --orphan ci-screenshots; fi
-          rm -rf "pr-$PR" && mkdir "pr-$PR" && cp ../shots/* "pr-$PR/"
-          git add -A
-          git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" commit -qm "screenshots of PR $PR"
-          git push -q origin HEAD:ci-screenshots
+          # Several PRs finish together: a push refused because another came first takes the branch again and
+          # puts this PR's folder on top of it, up to 5 times
+          for attempt in 1 2 3 4 5; do
+            if git fetch -q --depth 1 origin ci-screenshots; then git checkout -q -f FETCH_HEAD; else git checkout -q --orphan ci-screenshots; fi
+            rm -rf "pr-$PR" && mkdir "pr-$PR" && cp ../shots/* "pr-$PR/"
+            git add -A
+            git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" commit -qm "screenshots of PR $PR"
+            if git push -q origin HEAD:ci-screenshots; then exit 0; fi
+            echo "Push refused (attempt $attempt), taking the branch again"
+            sleep $((attempt * 3))
+          done
+          exit 1
