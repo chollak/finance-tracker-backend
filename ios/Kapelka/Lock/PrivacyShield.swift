@@ -107,8 +107,7 @@ struct AppLockSection: View {
                 set: { on in on ? turnOn() : lock.disable() }
             ))
         } footer: {
-            Text(problem ?? "Kapelka попросит \(AppLock.methodName) после минуты в фоне. Запись трат командами, "
-                + "виджетом и Apple Pay работает и без него.")
+            Text(problem ?? "Спрошу \(AppLock.methodName) после минуты в фоне.")
         }
     }
 

@@ -41,8 +41,10 @@ struct CardAccountsSection: View {
         } header: {
             Text("Карты → счета")
         } footer: {
-            Text("Счёт — из счетов Kapelka. Без счёта оплата ляжет на счёт по умолчанию с пометкой «Нужно "
-                + "проверить». Валюта карты — для суммы, в которой Wallet не пишет код.")
+            // Only beside cards: with none the note above says it all (#890)
+            if !form.rows.isEmpty {
+                Text("Без счёта оплата ляжет на основной счёт с пометкой «Проверить».")
+            }
         }
     }
 

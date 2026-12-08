@@ -108,13 +108,13 @@ struct AccountSection: View {
     }
 
     private var footer: String {
-        let queue = "Записи из очереди и оплаты Apple Pay уходят и без входа."
+        // One short line (#890): what the buttons above do, nothing more
         if auth.isSignedIn {
-            return "Выход — только на этом телефоне. Удаление — навсегда, на сервере. \(queue)"
+            return "Выход — только на этом телефоне. Удаление — навсегда."
         }
         if hasCopy {
-            return "Войдите через Telegram во вкладке «Записи», чтобы правки ушли на сервер. \(queue)"
+            return "Войдите во вкладке «Записи», чтобы правки ушли на сервер."
         }
-        return "Войдите через Telegram во вкладке «Записи». \(queue)"
+        return "Войдите через Telegram во вкладке «Записи»."
     }
 }
