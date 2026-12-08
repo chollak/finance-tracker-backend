@@ -25,6 +25,10 @@ tags:
   - name: settings
   - name: rates
   - name: moves
+  - name: regular-payments
+  - name: ask
+  - name: export
+  - name: me
 
 paths:
   /api/quick-capture:
@@ -375,6 +379,101 @@ paths:
       summary: Вернуться к курсу ЦБ
       responses:
         '200': { $ref: '#/components/responses/UsdRates' }
+        default: { $ref: '#/components/responses/Error' }
+
+  /api/regular-payments/soon:
+    get:
+      tags: [regular-payments]
+      summary: «Скоро» — регулярные платежи ближайших дней (#789)
+      responses:
+        '200':
+          description: Платежи, ближайший первым
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - required: [data]
+                    properties:
+                      data: { $ref: '#/components/schemas/SoonPayments' }
+        default: { $ref: '#/components/responses/Error' }
+
+  /api/ask:
+    post:
+      tags: [ask]
+      summary: «Спросить Kapelka» — ответ ИИ по итогам последних шести месяцев
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [question]
+              properties:
+                question: { type: string }
+      responses:
+        '200':
+          description: Ответ
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - required: [data]
+                    properties:
+                      data: { $ref: '#/components/schemas/AskAnswer' }
+        default: { $ref: '#/components/responses/Error' }
+
+  /api/export:
+    get:
+      tags: [export]
+      summary: Все записи файлом CSV (FT-126)
+      responses:
+        '200':
+          description: Файл; имя — в `Content-Disposition`, число записей — в `X-Export-Count`
+          headers:
+            X-Export-Count: { schema: { type: integer } }
+          content:
+            text/csv:
+              schema: { type: string }
+        default: { $ref: '#/components/responses/Error' }
+  /api/export/chat:
+    post:
+      tags: [export]
+      summary: Тот же файл — в чат с ботом; при пустой истории файл не шлётся
+      responses:
+        '200':
+          description: Что отправлено
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - required: [data]
+                    properties:
+                      data: { $ref: '#/components/schemas/SentRecordsFile' }
+        default: { $ref: '#/components/responses/Error' }
+
+  /api/me/data:
+    delete:
+      tags: [me]
+      summary: Удалить всё, что сервер хранит о пользователе (#773)
+      responses:
+        '200':
+          description: Удалено строк
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - required: [data]
+                    properties:
+                      data:
+                        type: object
+                        additionalProperties: false
+                        required: [deletedRows]
+                        properties:
+                          deletedRows: { type: integer }
         default: { $ref: '#/components/responses/Error' }
 
   /api/categories:
@@ -1356,6 +1455,46 @@ components:
         auditInviteSnoozedUntil: { type: [string, 'null'] }
         displayCurrency: { $ref: '#/components/schemas/Currency' }
         monthPlanMinor: { type: [integer, 'null'] }
+    SoonPayment:
+      description: Регулярный платёж, ожидаемый скоро (правило iOS RegularPayments.find, #719)
+      type: object
+      additionalProperties: false
+      required: [id, name, currency, amountMinor, months, lastDay, nextDay, daysAhead]
+      properties:
+        id: { type: string, description: Магазин или заметка в свёрнутом виде, с валютой }
+        name: { type: string }
+        categoryId: { type: string }
+        category: { type: string }
+        categoryColor: { type: string }
+        currency: { $ref: '#/components/schemas/Currency' }
+        amountMinor: { type: integer, description: Обычная сумма — медиана }
+        months: { type: integer }
+        lastDay: { type: string }
+        nextDay: { type: string }
+        daysAhead: { type: integer, description: 0 — сегодня }
+    SoonPayments:
+      type: object
+      additionalProperties: false
+      required: [asOf, items]
+      properties:
+        asOf: { type: string, description: Сегодня в поясе пользователя }
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/SoonPayment' }
+    AskAnswer:
+      type: object
+      additionalProperties: false
+      required: [answer, asOf]
+      properties:
+        answer: { type: string }
+        asOf: { type: string, description: День, по который посчитаны факты }
+    SentRecordsFile:
+      type: object
+      additionalProperties: false
+      required: [fileName, count]
+      properties:
+        fileName: { type: string }
+        count: { type: integer }
     UsdRates:
       description: Курс доллара, как его отдаёт `GET /api/rates/usd` (FT-102).
       type: object

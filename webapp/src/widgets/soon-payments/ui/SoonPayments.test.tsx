@@ -30,8 +30,8 @@ describe('«Скоро» (#789)', () => {
         <SoonPaymentsView
           categories={STARTER_CATEGORIES}
           payments={[
-            { id: 'a', name: 'Uztelecom', categoryId: category.id, currency: 'UZS', amountMinor: 12_000_000, nextDay: '2026-12-07', daysAhead: 0 },
-            { id: 'b', name: 'iCloud', currency: 'USD', amountMinor: 299, nextDay: '2026-12-10', daysAhead: 3 },
+            { id: 'a', name: 'Uztelecom', categoryId: category.id, currency: 'UZS', amountMinor: 12_000_000, months: 3, lastDay: '2026-11-07', nextDay: '2026-12-07', daysAhead: 0 },
+            { id: 'b', name: 'iCloud', currency: 'USD', amountMinor: 299, months: 4, lastDay: '2026-11-10', nextDay: '2026-12-10', daysAhead: 3 },
           ]}
         />
       )
