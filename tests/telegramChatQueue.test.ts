@@ -286,7 +286,7 @@ describe('the bot on the real Telegraf: one batch of getUpdates (#317)', () => {
         text: '/help',
         entities: [{ type: 'bot_command', offset: 0, length: 5 }],
       },
-    } as Update.MessageUpdate;
+    };
   }
 
   const sentTo = (chatId: number) => stand.calls

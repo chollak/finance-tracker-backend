@@ -96,15 +96,15 @@ describe('the bot confirms a web login (FT-128)', () => {
     now = new Date(now.getTime() + 30 * 1000);
 
     const question = await start(payload);
-    expect(shown(question)!.text).toBe([
+    expect(shown(question).text).toBe([
       '<b>Вход в Kapelka из браузера</b>',
       'Chrome · Windows, 14 октября в 19:42',
       '',
       '<i>Если это вы — подтвердите. Если нет — нажмите «Это не я», и вход не состоится.</i>',
     ].join('\n'));
-    expect(shown(question)!.keyboard.map(row => row.map(button => button.text))).toEqual([['Подтвердить'], ['Это не я']]);
+    expect(shown(question).keyboard.map(row => row.map(button => button.text))).toEqual([['Подтвердить'], ['Это не я']]);
     // Every button fits Telegram's 64 bytes of callback data
-    for (const button of shown(question)!.keyboard.flat()) expect(Buffer.byteLength(button.callback_data!)).toBeLessThanOrEqual(64);
+    for (const button of shown(question).keyboard.flat()) expect(Buffer.byteLength(button.callback_data!)).toBeLessThanOrEqual(64);
   });
 
   // users.timezone is read by nothing since #275: every user is on Tashkent's clock
@@ -115,7 +115,7 @@ describe('the bot confirms a web login (FT-128)', () => {
 
     const question = await start(payload);
 
-    expect(shown(question)!.text).toContain('Chrome · Windows, 14 октября в 19:42');
+    expect(shown(question).text).toContain('Chrome · Windows, 14 октября в 19:42');
   });
 
   it('«Подтвердить»: the browser opens, the message says so and leads back to the browser', async () => {
@@ -135,7 +135,7 @@ describe('the bot confirms a web login (FT-128)', () => {
     const { payload } = await login();
     const question = await start(payload);
     await press(question, 'Подтвердить');
-    expect(shown(question)!.keyboard).toEqual([]);
+    expect(shown(question).keyboard).toEqual([]);
   });
 
   it('«Это не я»: nobody gets in, and nothing else to do', async () => {
@@ -167,7 +167,7 @@ describe('the bot confirms a web login (FT-128)', () => {
     it('asks about the app, not a browser', async () => {
       const { payload } = await login(KAPELKA_IOS);
       const question = await start(payload);
-      expect(shown(question)!.text).toBe([
+      expect(shown(question).text).toBe([
         '<b>Вход в Kapelka из приложения</b>',
         'Приложение Kapelka · iPhone, 14 октября в 19:42',
         '',
@@ -193,7 +193,7 @@ describe('the bot confirms a web login (FT-128)', () => {
       now = new Date(now.getTime() + 5 * MINUTE);
 
       await press(question, 'Подтвердить');
-      expect(shown(question)!.text).toBe(
+      expect(shown(question).text).toBe(
         '<b>Вход не подтвердили</b>\nСсылка для входа действует 5 минут, и это время вышло. Вернитесь в приложение и нажмите «Войти через Telegram» ещё раз.'
       );
     });
@@ -224,12 +224,12 @@ describe('the bot confirms a web login (FT-128)', () => {
     await authModule.getCancelWebLoginUseCase().execute({ browserSecret });
 
     await press(question, 'Подтвердить');
-    expect(shown(question)!.text).toContain('Ссылка для входа устарела');
+    expect(shown(question).text).toContain('Ссылка для входа устарела');
     expect(answers).toEqual([undefined]);
   });
 
   it('/start without a login is the first message, as before', async () => {
     const greeting = await start('');
-    expect(shown(greeting)!.text).toContain('Это Kapelka — учёт расходов и доходов.');
+    expect(shown(greeting).text).toContain('Это Kapelka — учёт расходов и доходов.');
   });
 });

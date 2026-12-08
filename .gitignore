@@ -37,6 +37,9 @@ tmp/
 # Database files
 data/database.sqlite
 data/database.sqlite-journal
+# WAL mode (#827): SQLite keeps these beside the database while it is open; live-update refuses a tree that shows them (#861)
+data/*.sqlite-wal
+data/*.sqlite-shm
 data/database.sqlite.*
 data/*.backup
 data/backups/

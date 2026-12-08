@@ -4,6 +4,7 @@ import { GetUserSettingsUseCase, UpdateUserSettingsUseCase } from '../../applica
 import { handleControllerError, handleControllerSuccess } from '../../../../shared/infrastructure/utils/controllerHelpers';
 import { createCurrentUserMiddleware, currentUserId } from '../../../../delivery/web/express/middleware/currentUserMiddleware';
 import { standardRateLimiter } from '../../../../delivery/web/express/middleware/rateLimitMiddleware';
+import { asyncHandler } from '../../../../shared/infrastructure/utils/asyncHandler';
 
 /** GET/PATCH /api/settings — the user comes from authentication, never from the path (FT-098). */
 export class SettingsController {
@@ -41,7 +42,7 @@ export function createSettingsRoutes(userModule: UserModule): Router {
   const router = Router();
   router.use(standardRateLimiter);
   router.use(...createCurrentUserMiddleware(userModule));
-  router.get('/', controller.get);
-  router.patch('/', controller.patch);
+  router.get('/', asyncHandler(controller.get));
+  router.patch('/', asyncHandler(controller.patch));
   return router;
 }

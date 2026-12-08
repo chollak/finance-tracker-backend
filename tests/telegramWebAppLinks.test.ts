@@ -44,7 +44,7 @@ async function recordMessageKeyboard(mode: RecordMessageInput['mode'], records =
   };
   const links = await recordMessageInput(ctx as any, { userId: 'user-1', recordIds: [], mode, state: { selected: 0, guessed: [] }, heard: null });
   const input: RecordMessageInput = { ...links, records, mode, accounts: [], categories: [] };
-  return { reply_markup: { inline_keyboard: recordKeyboard(input) as Button[][] } };
+  return { reply_markup: { inline_keyboard: recordKeyboard(input) } };
 }
 
 const MANY = Array.from({ length: 7 }, (_, i) => record(`tx-${i}`));

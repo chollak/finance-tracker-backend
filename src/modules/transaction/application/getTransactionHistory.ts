@@ -43,7 +43,7 @@ function decodeCursor(value: string): HistoryCursor | null {
   try {
     const parsed: unknown = JSON.parse(Buffer.from(value, 'base64url').toString('utf8'));
     if (!Array.isArray(parsed) || parsed.length !== 3 || !parsed.every(part => typeof part === 'string')) return null;
-    const [date, createdAt, id] = parsed as string[];
+    const [date, createdAt, id] = parsed;
     // The date as stored: records written before FT-100 may keep a full moment («2026-10-14T05:30:00.000Z»)
     if (!STORED_DATE.test(date) || Number.isNaN(Date.parse(createdAt)) || !id) return null;
     return { date, createdAt, id };
@@ -99,7 +99,7 @@ export class GetTransactionHistoryUseCase {
     for (const field of ['from', 'to'] as const) {
       if (query[field] === undefined) continue;
       if (!isValidDateOnly(query[field])) return fail(`${field} must be a date YYYY-MM-DD`, field);
-      filters[field] = query[field] as string;
+      filters[field] = query[field];
     }
     if (filters.from && filters.to && filters.from > filters.to) return fail('from must not be after to', 'from');
 

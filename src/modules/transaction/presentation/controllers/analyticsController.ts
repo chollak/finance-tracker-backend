@@ -5,6 +5,7 @@ import { standardRateLimiter } from '../../../../delivery/web/express/middleware
 import { UserModule } from '../../../user/userModule';
 import { GetMonthAnalyticsUseCase } from '../../application/getMonthAnalytics';
 import { GetCategoryAnalyticsUseCase } from '../../application/getCategoryAnalytics';
+import { asyncHandler } from '../../../../shared/infrastructure/utils/asyncHandler';
 
 /** GET /api/analytics?month&type, GET /api/analytics/categories/:id?month (FT-120). */
 export class AnalyticsController {
@@ -15,7 +16,7 @@ export class AnalyticsController {
 
   getMonth = async (req: Request, res: Response): Promise<void> => {
     try {
-      const result = await this.month.execute({ userId: currentUserId(req), query: req.query as Record<string, unknown> });
+      const result = await this.month.execute({ userId: currentUserId(req), query: req.query });
       if (!result.success) return handleControllerError(result.error, res);
       handleControllerSuccess(result.data, res);
     } catch (error) {
@@ -28,7 +29,7 @@ export class AnalyticsController {
       const result = await this.category.execute({
         userId: currentUserId(req),
         categoryId: String(req.params.id),
-        query: req.query as Record<string, unknown>,
+        query: req.query,
       });
       if (!result.success) return handleControllerError(result.error, res);
       handleControllerSuccess(result.data, res);
@@ -48,7 +49,7 @@ export function createAnalyticsRoutes(
   const router = Router();
   router.use(standardRateLimiter);
   router.use(...createCurrentUserMiddleware(userModule));
-  router.get('/', controller.getMonth);
-  router.get('/categories/:id', controller.getCategory);
+  router.get('/', asyncHandler(controller.getMonth));
+  router.get('/categories/:id', asyncHandler(controller.getCategory));
   return router;
 }

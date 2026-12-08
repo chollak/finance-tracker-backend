@@ -88,7 +88,7 @@ describe('a record once written by a debt is an ordinary record (#265)', () => {
       description: 'Дал в долг: Азиз', date: DAY,
     } as never);
     if (!created.success) throw created.error;
-    const id = created.data as unknown as string;
+    const id = created.data;
 
     await db.dataSource.query(
       'INSERT INTO debts (id, userId, type, personName, originalAmount, remainingAmount, relatedTransactionId) VALUES (?, ?, ?, ?, ?, ?, ?)',

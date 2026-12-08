@@ -11,6 +11,7 @@ import { UserModule } from '../../../../modules/user/userModule';
 import { ErrorFactory } from '../../../../shared/domain/errors/AppError';
 import { handleControllerError } from '../../../../shared/infrastructure/utils/controllerHelpers';
 import { requireAuth } from './authMiddleware';
+import { asyncHandler } from '../../../../shared/infrastructure/utils/asyncHandler';
 
 declare global {
   namespace Express {
@@ -31,7 +32,7 @@ export function createCurrentUserMiddleware(userModule: UserModule): RequestHand
  * request resolves no one. Behind requireAuth.
  */
 export function createResolveCurrentUserMiddleware(userModule: UserModule): RequestHandler {
-  return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  return asyncHandler(async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       const telegramUser = req.telegramUser;
       if (!telegramUser) {
@@ -49,7 +50,7 @@ export function createResolveCurrentUserMiddleware(userModule: UserModule): Requ
     } catch (error) {
       handleControllerError(error, res);
     }
-  };
+  });
 }
 
 /** The authenticated user's id; only valid behind createCurrentUserMiddleware. */

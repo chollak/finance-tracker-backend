@@ -104,7 +104,7 @@ export class GetAccountOperationsUseCase {
       const records = source ? await source.recordsOf(input.userId, account.id, narrow ? { from, to } : undefined) : [];
       records.forEach(record => noteEarlier(record.date));
       if (narrow && from !== undefined) {
-        const before = await source!.latestDayBefore!(input.userId, account.id, from);
+        const before = await source.latestDayBefore!(input.userId, account.id, from);
         if (before !== null) noteEarlier(before);
       }
       const recordOperations: AccountOperation[] = records.filter(record => inRange(record.date)).map(record => {

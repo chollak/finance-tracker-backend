@@ -53,6 +53,18 @@ export interface TelegramWebApp {
   setBottomBarColor?(color: string): void;
   /** Bot API 7.7: a downward swipe no longer minimises or closes the Mini App. */
   disableVerticalSwipes?(): void;
+  /** Bot API 8.0: asks to put the Mini App's icon on the home screen. */
+  addToHomeScreen?(): void;
+  /** Bot API 8.0: whether the icon can be added and whether it is there. */
+  checkHomeScreenStatus?(callback: (status: 'unsupported' | 'unknown' | 'added' | 'missed') => void): void;
+  /** Bot API 7.0: «Настройки» in the Mini App's menu. */
+  SettingsButton?: {
+    isVisible: boolean;
+    show(): void;
+    hide(): void;
+    onClick(callback: () => void): void;
+    offClick(callback: () => void): void;
+  };
 
   // Main Button
   MainButton: {

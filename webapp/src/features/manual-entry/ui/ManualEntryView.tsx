@@ -165,7 +165,7 @@ export function ManualEntryView({
           <span className="text-[18px] font-semibold text-ink-muted">{model.amount.unit}</span>
         </p>
         {model.conversion && (
-          <span className="flex h-7 items-center rounded-pill bg-track px-3 text-[13px] font-semibold text-ink-muted tabular-nums">
+          <span className="flex h-7 items-center rounded-pill bg-track px-3 text-[13px] font-semibold text-seg-off tabular-nums">
             {model.conversion}
           </span>
         )}

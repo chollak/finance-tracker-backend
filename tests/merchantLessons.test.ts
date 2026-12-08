@@ -12,7 +12,7 @@ const payment = (name: string, category: string, extra: Partial<MerchantPattern>
 const patternsOf = (merchants: MerchantPattern[]): LearnedPatterns => ({ categories: [], merchants, words: [] });
 
 const lesson = (recordId: string, merchant: string, presetKey: string): CategoryLesson =>
-  ({ kind: 'merchant', merchant, presetKey, recordId, userId: 'user-1', originalParsing: { amount: 25000, category: 'Покупки', type: 'expense' } }) as CategoryLesson;
+  ({ kind: 'merchant', merchant, presetKey, recordId, userId: 'user-1', originalParsing: { amount: 25000, category: 'Покупки', type: 'expense' } });
 
 const historyOf = (recordId: string, merchant: string, category: string): LearningData => ({
   originalText: merchant,
