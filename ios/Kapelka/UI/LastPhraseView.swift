@@ -157,7 +157,13 @@ private struct LastPhraseLineView: View {
         let large = typeSize.isAccessibilitySize
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 12) {
-                CaptureSign { icon }
+                // «Отправляю» → «Записал»: the new sign pops in instead of switching (polish 2026-12-08)
+                CaptureSign {
+                    icon
+                        .id(String(describing: line.kind))
+                        .transition(.scale(scale: 0.4).combined(with: .opacity))
+                }
+                .motion(.snappy, value: line.kind)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(line.text)
                         .font(.subheadline.weight(.bold))

@@ -16,7 +16,7 @@ struct HomeSkeleton: View {
         }
         .redacted(reason: .placeholder)
         .allowsHitTesting(false)
-        .opacity(dim ? 0.55 : 1)
+        .opacity(dim ? 0.7 : 1)
         .onAppear {
             guard !reduceMotion else { return }
             withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { dim = true }
