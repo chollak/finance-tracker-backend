@@ -1,6 +1,7 @@
 import { BalanceCard } from '@/widgets/balance-card';
 import { SummaryTiles } from '@/widgets/summary-tiles';
 import { AuditCard } from '@/widgets/audit-card';
+import { HomeScreenOffer } from '@/features/home-screen';
 import { ReviewRow } from '@/widgets/review-row';
 import { SoonPayments } from '@/widgets/soon-payments';
 import { RecentTransactions } from '@/widgets/recent-transactions';
@@ -67,6 +68,8 @@ export function HomePage() {
         {/* «Скоро» (#789): regular payments of the next seven days, only a view; none near — no card */}
         <SoonPayments />
         <AuditCard />
+        {/* «Kapelka на экран Домой» (#836): once, after 3 records, only where Telegram can add the icon */}
+        <HomeScreenOffer />
         <RecentTransactions />
       </div>
 

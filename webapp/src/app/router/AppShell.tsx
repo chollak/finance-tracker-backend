@@ -1,5 +1,8 @@
-import { Outlet, ScrollRestoration } from 'react-router-dom';
+import { useEffect } from 'react';
+import { Outlet, ScrollRestoration, useNavigate } from 'react-router-dom';
+import { ROUTES } from '@/shared/lib/constants/routes';
 import { useTelegramBackButton } from '@/shared/lib/navigation';
+import { showSettingsButton } from '@/shared/lib/telegram';
 
 /**
  * The frame around every app screen (FT-110). There is no bottom bar and no top navigation: Home is the
@@ -11,6 +14,9 @@ import { useTelegramBackButton } from '@/shared/lib/navigation';
  */
 export function AppShell() {
   useTelegramBackButton();
+  const navigate = useNavigate();
+  // «Настройки» in Telegram's menu of the Mini App opens «Ещё» (#836)
+  useEffect(() => showSettingsButton(() => navigate(ROUTES.MORE)), [navigate]);
 
   return (
     <main className="min-h-dvh bg-bg pb-[env(safe-area-inset-bottom)]">

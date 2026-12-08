@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Bell, CalendarDays, Download, Flag, LogOut, Moon, Search, Tag, Trash2, User, Wallet } from 'lucide-react';
+import { Bell, CalendarDays, Download, Flag, LogOut, Moon, Search, SquarePlus, Tag, Trash2, User, Wallet } from 'lucide-react';
 import { useAccounts } from '@/entities/account';
 import { useCurrentAudit } from '@/entities/audit';
 import { useCategories } from '@/entities/category';
@@ -8,11 +8,12 @@ import { useSettings, useUpdateSettings } from '@/entities/settings';
 import { useUserStore } from '@/entities/user';
 import { DefaultAccountRow } from '@/features/default-account';
 import { DELETE_MY_DATA, DeleteMyDataSheet } from '@/features/delete-my-data';
+import { HOME_SCREEN_OFFER, useHomeScreenStatus } from '@/features/home-screen';
 import { useExportRecords } from '@/features/export-records';
 import { useSignOut } from '@/features/web-login';
 import { ThemeSheet, themeLabel, useThemeChoice } from '@/features/theme-choice';
 import { ROUTES } from '@/shared/lib/constants/routes';
-import { insideTelegram } from '@/shared/lib/telegram';
+import { canOfferHomeScreen, insideTelegram } from '@/shared/lib/telegram';
 import { showUndoToast } from '@/shared/lib/undo';
 import { BackButton, SettingsRow, SettingsSection, UndoToast } from '@/shared/ui/pastel';
 import {
@@ -62,6 +63,7 @@ export function MorePage() {
   const settings = useSettings();
   const { preference } = useThemeChoice();
   const exportRecords = useExportRecords(inTelegram);
+  const homeScreen = useHomeScreenStatus();
   const { mutate } = useUpdateSettings({ onError: () => showUndoToast({ kind: 'info', ...NOTIFICATION_SAVE_FAILED }) });
   const [sheet, setSheet] = useState<NotificationKind | 'theme' | 'delete' | null>(null);
 
@@ -128,6 +130,16 @@ export function MorePage() {
 
           <SettingsSection title="Вид">
             <SettingsRow kind="sheet" onClick={() => setSheet('theme')} icon={icon(Moon)} title="Тема" subtitle={themeLabel(preference, inTelegram)} />
+            {/* Only where Telegram can add the icon and it is not there (#836) */}
+            {homeScreen.status !== null && canOfferHomeScreen(homeScreen.status) && (
+              <SettingsRow
+                kind="action"
+                onClick={homeScreen.add}
+                icon={icon(SquarePlus)}
+                title="На экран Домой"
+                subtitle={HOME_SCREEN_OFFER.subtitle}
+              />
+            )}
           </SettingsSection>
 
           <SettingsSection title="Данные" note={DATA_NOTE}>
