@@ -1,0 +1,7 @@
+{
+  "$comment": "Пределы размера Mini App по сети, байты brotli (#829, scripts/check-bundle.js). Замер 2026-12-08 + ~10%. Поднимать осознанно, с причиной в PR.",
+  "entryBytes": 67500,
+  "startBytes": 176000,
+  "largestChunkBytes": 89000,
+  "allBytes": 292000
+}
