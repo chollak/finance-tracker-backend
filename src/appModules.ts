@@ -28,15 +28,17 @@ export function createModules() {
   transactionModule.setCategoryResolver(categoryModule.getCatalog());
   // A category correction in the Mini App or the bot teaches the parser (FT-184)
   transactionModule.setCategoryLessons(transactionLearning);
-  const userModule = UserModule.create();
-  // «Удалить мои данные» forgets what the person's corrections taught too (#773)
-  userModule.setLearningForgetter(transactionLearning);
+  const userModule = UserModule.create({
+    // «Удалить мои данные» forgets what the person's corrections taught too (#773)
+    learningForgetter: transactionLearning,
+    // The default account must be a visible account in сум (FT-101, FT-149); accountModule is created below
+    accountCheck: (userId, accountId) => accountModule.getBook().canBeDefaultAccount(userId, accountId),
+  });
 
   // Records are written to the user's accounts (FT-101); the default account comes from settings
   const accountModule = AccountModule.create();
   transactionModule.setAccountResolver(accountModule.getBook());
   accountModule.getBook().setDefaultAccountSource(userId => userModule.defaultAccountId(userId));
-  userModule.setAccountCheck((userId, accountId) => accountModule.getBook().canBeDefaultAccount(userId, accountId));
   // The account screen lists the account's records next to its moves (FT-104)
   accountModule.setRecordSource({
     recordsOf: (userId, accountId, range) => transactionModule.recordsOfAccount(userId, accountId, range),

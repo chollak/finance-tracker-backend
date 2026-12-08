@@ -115,13 +115,8 @@ export class GetUserSettingsUseCase {
 export type AccountCheck = (userId: string, accountId: string) => Promise<boolean>;
 
 export class UpdateUserSettingsUseCase {
-  private accountCheck?: AccountCheck;
-
-  constructor(private repository: UserSettingsRepository) {}
-
-  setAccountCheck(check: AccountCheck): void {
-    this.accountCheck = check;
-  }
+  /** Without the check no default account is taken: the module that has accounts gives it (#867). */
+  constructor(private repository: UserSettingsRepository, private accountCheck?: AccountCheck) {}
 
   async execute(input: { userId: string; patch: unknown }): Promise<Result<UserSettings>> {
     const validated = validateSettingsPatch(input.patch);

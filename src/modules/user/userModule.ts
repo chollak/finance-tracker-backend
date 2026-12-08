@@ -15,35 +15,49 @@ import { RepositoryFactory } from '../../shared/infrastructure/database/reposito
 import { LearningForgetter, UserDataEraser } from './domain/userDataEraser';
 import { DeleteMyDataUseCase } from './application/deleteMyData';
 
+/**
+ * What the user module needs of the other modules (#867), given at creation: the accounts check the default account
+ * setting, «Удалить мои данные» forgets what the person's corrections taught. Called during a request, when every
+ * module exists, so a port may close over a module created after this one.
+ */
+export interface UserModulePorts {
+  /** The default account setting must name a visible account in сум (FT-101, FT-149). */
+  accountCheck?: AccountCheck;
+  /** The person's category learning, forgotten with their data (#773). */
+  learningForgetter?: LearningForgetter;
+}
+
 export class UserModule {
   private repository: UserRepository;
   private getOrCreateUserUseCase: GetOrCreateUserUseCase;
   private getUserUseCase: GetUserUseCase;
   private getUserSettingsUseCase?: GetUserSettingsUseCase;
   private updateUserSettingsUseCase?: UpdateUserSettingsUseCase;
-  private learningForgetter?: LearningForgetter;
 
   constructor(
     repository: UserRepository,
     private settingsRepository?: UserSettingsRepository,
     private appSignatureRepository?: AppSignatureRepository,
-    private dataEraser?: UserDataEraser
+    private dataEraser?: UserDataEraser,
+    private ports: UserModulePorts = {}
   ) {
     this.repository = repository;
     this.getOrCreateUserUseCase = new GetOrCreateUserUseCase(repository);
     this.getUserUseCase = new GetUserUseCase(repository);
     if (settingsRepository) {
       this.getUserSettingsUseCase = new GetUserSettingsUseCase(settingsRepository);
-      this.updateUserSettingsUseCase = new UpdateUserSettingsUseCase(settingsRepository);
+      this.updateUserSettingsUseCase = new UpdateUserSettingsUseCase(settingsRepository, ports.accountCheck);
     }
   }
 
-  static create(): UserModule {
+  /** The app's module: every port is required here, so a missing one does not compile (#867). */
+  static create(ports: Required<UserModulePorts>): UserModule {
     return new UserModule(
       RepositoryFactory.createUserRepository(),
       RepositoryFactory.createUserSettingsRepository(),
       RepositoryFactory.createAppSignatureRepository(),
-      RepositoryFactory.createUserDataEraser()
+      RepositoryFactory.createUserDataEraser(),
+      ports
     );
   }
 
@@ -56,24 +70,14 @@ export class UserModule {
     return this.getUserUseCase;
   }
 
-  /** The person's category learning, forgotten with their data (#773); wired by createModules(). */
-  setLearningForgetter(learning: LearningForgetter): void {
-    this.learningForgetter = learning;
-  }
-
   /** «Удалить мои данные» (#773); undefined without the eraser. */
   getDeleteMyDataUseCase(): DeleteMyDataUseCase | undefined {
-    return this.dataEraser ? new DeleteMyDataUseCase(this.dataEraser, this.learningForgetter) : undefined;
+    return this.dataEraser ? new DeleteMyDataUseCase(this.dataEraser, this.ports.learningForgetter) : undefined;
   }
 
   /** Whether a user has this id (#230): the admin grant goes only to one that exists. */
   async exists(userId: string): Promise<boolean> {
     return (await this.repository.findById(userId)) !== null;
-  }
-
-  /** The default account setting must name a visible account in сум (FT-101, FT-149); wired by createModules(). */
-  setAccountCheck(check: AccountCheck): void {
-    this.updateUserSettingsUseCase?.setAccountCheck(check);
   }
 
   /** The user's own USD rate (FT-102), or null when the Central Bank rate applies. */
