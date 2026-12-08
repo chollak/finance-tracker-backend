@@ -16,8 +16,7 @@ import { AskKapelkaUseCase, QuestionAnswerer } from './application/askKapelka';
 import { GetSoonPaymentsUseCase } from './application/getSoonPayments';
 import { Transaction } from './domain/transactionEntity';
 import { RepositoryFactory } from '../../shared/infrastructure/database/repositoryFactory';
-import { SubscriptionModule } from '../subscription/subscriptionModule';
-import { UserModule } from '../user/userModule';
+import { UsageCounting } from './application/usageCounting';
 import { KeyedQueue } from '../../shared/application/concurrency/keyedQueue';
 
 /**
@@ -31,7 +30,7 @@ export interface TransactionModulePorts {
   accountResolver?: AccountResolver;
   categoryLessons?: CategoryLessons;
   usdRates?: UsdRateSource;
-  subscriptions?: { subscriptionModule: SubscriptionModule; userModule: UserModule };
+  subscriptions?: UsageCounting;
   questionAnswerer?: QuestionAnswerer;
 }
 
@@ -54,15 +53,11 @@ export class TransactionModule {
     this.categoryLessons = ports.categoryLessons;
     this.questionAnswerer = ports.questionAnswerer;
     this.periodTotals = new PeriodTotalsService(ports.usdRates);
-    this.deleteTransactionUseCase = new DeleteTransactionUseCase(repository);
-    this.restoreTransactionUseCase = new RestoreTransactionUseCase(repository);
-    this.createTransactionUseCase = new CreateTransactionUseCase(repository, ports.categoryResolver, ports.accountResolver);
-    if (ports.subscriptions) {
-      const { subscriptionModule, userModule } = ports.subscriptions;
-      this.deleteTransactionUseCase.setSubscriptionDependencies(subscriptionModule, userModule);
-      this.restoreTransactionUseCase.setSubscriptionDependencies(subscriptionModule, userModule);
-      this.createTransactionUseCase.setSubscriptionDependencies(subscriptionModule, userModule);
-    }
+    this.deleteTransactionUseCase = new DeleteTransactionUseCase(repository, ports.subscriptions);
+    this.restoreTransactionUseCase = new RestoreTransactionUseCase(repository, ports.subscriptions);
+    this.createTransactionUseCase = new CreateTransactionUseCase(
+      repository, ports.categoryResolver, ports.accountResolver, ports.subscriptions
+    );
   }
 
   static create(ports: Required<TransactionModulePorts>): TransactionModule {

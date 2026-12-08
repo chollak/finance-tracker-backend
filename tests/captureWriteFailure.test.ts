@@ -43,12 +43,19 @@ describe('a record that could not be written (#299)', () => {
   let openAI: { analyzeInput: jest.Mock; transcribe: jest.Mock };
   let pipeline: ProcessTextInputUseCase;
   let service: QuickCaptureService;
+  /** What the free limit was told: «+» a record taken, «-» one given back. */
+  let counted: string[];
 
   const migrated = prepareDatabaseOnce();
 
   beforeEach(async () => {
     db = await migrated.open();
-    records = recordsOn(db.dataSource);
+    counted = [];
+    const counter = (direction: string) => ({ execute: async () => { counted.push(direction); } });
+    records = recordsOn(db.dataSource, {
+      subscriptionModule: { getIncrementUsageUseCase: () => counter('+'), getDecrementUsageUseCase: () => counter('-') } as never,
+      userModule: { getGetOrCreateUserUseCase: () => ({ execute: jest.fn().mockResolvedValue({ id: 'uuid-1' }) }) } as never,
+    });
     openAI = { analyzeInput: jest.fn(), transcribe: jest.fn() };
     pipeline = new ProcessTextInputUseCase(openAI as unknown as TranscriptionService, records.create, records.catalog);
     service = new QuickCaptureService(pipeline, records.repository);
@@ -72,14 +79,8 @@ describe('a record that could not be written (#299)', () => {
       return createMany(transactions);
     });
   }
-  /** What the free limit was told: «+» a record taken, «-» one given back. */
+  /** What the free limit was told in this test. */
   function countUsage(): string[] {
-    const counted: string[] = [];
-    const counter = (direction: string) => ({ execute: async () => { counted.push(direction); } });
-    records.create.setSubscriptionDependencies(
-      { getIncrementUsageUseCase: () => counter('+'), getDecrementUsageUseCase: () => counter('-') } as never,
-      { getGetOrCreateUserUseCase: () => ({ execute: jest.fn().mockResolvedValue({ id: 'uuid-1' }) }) } as never
-    );
     return counted;
   }
 

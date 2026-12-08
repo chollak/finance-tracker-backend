@@ -77,10 +77,10 @@ export function createModules() {
 
   // Learned patterns: a category they give is not the AI's guess (FT-138)
   const voiceModule = new VoiceProcessingModule(
-    openAIService, transactionModule, categoryModule.getCatalog(), transactionLearning, categoryModule.getMerchantRules()
+    openAIService, transactionModule, categoryModule.getCatalog(), transactionLearning, categoryModule.getMerchantRules(),
+    // «перевёл 200к с карты на наличные» moves money between the accounts (#763), not a record
+    accountModule.ownTransfers()
   );
-  // «перевёл 200к с карты на наличные» moves money between the accounts (#763), not a record
-  voiceModule.setOwnTransfers(accountModule.ownTransfers());
 
   // Shared quick-capture boundary: wraps the existing text pipeline for API/Telegram/Mini App clients
   // A repeated clientId returns the records the first capture wrote (FT-106) and what it did not write (#440)
@@ -119,17 +119,17 @@ export function createModules() {
 
   // Bank statements: a TBC statement or a Payme export read into operations (#624); what the user accepted of one,
   // checked as every record and move is and written once (#626)
-  const statementImportModule = StatementImportModule.create(
-    commitSourcesFrom(transactionModule.getCreateTransactionUseCase(), accountModule.getBook())
-  );
-  // Its review (#625) reads the user's accounts, records, moves and categories, and what corrections taught (FT-184)
-  statementImportModule.setReviewSources({
-    accounts: userId => accountModule.getRepository().findByUserId(userId),
-    records: userId => transactionModule.getRepository().findByUserId(userId),
-    moves: userId => accountModule.movesOfUser(userId),
-    categories: userId => categoryModule.getCatalog().listForUser(userId),
-    learnedMerchants: userId => transactionLearning.learnedMerchants(userId),
-    merchantRules: userId => categoryModule.getMerchantRules().rulesOf(userId),
+  const statementImportModule = StatementImportModule.create({
+    commit: commitSourcesFrom(transactionModule.getCreateTransactionUseCase(), accountModule.getBook()),
+    // Its review (#625) reads the user's accounts, records, moves and categories, and what corrections taught (FT-184)
+    review: {
+      accounts: userId => accountModule.getRepository().findByUserId(userId),
+      records: userId => transactionModule.getRepository().findByUserId(userId),
+      moves: userId => accountModule.movesOfUser(userId),
+      categories: userId => categoryModule.getCatalog().listForUser(userId),
+      learnedMerchants: userId => transactionLearning.learnedMerchants(userId),
+      merchantRules: userId => categoryModule.getMerchantRules().rulesOf(userId),
+    },
   });
 
   return {

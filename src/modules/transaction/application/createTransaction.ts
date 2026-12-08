@@ -4,8 +4,7 @@ import { Result, ResultHelper } from '../../../shared/domain/types/Result';
 import { ValidationError, StorageError } from '../../../shared/domain/errors/AppError';
 import { normalizeSemanticType } from '../domain/transactionSemanticType';
 import { normalizeNeedsReview } from '../domain/transactionEntity';
-import { SubscriptionModule } from '../../subscription/subscriptionModule';
-import { UserModule } from '../../user/userModule';
+import { UsageCounting } from './usageCounting';
 import { resolveUserIdToUUID } from '../../../shared/application/helpers/userIdResolver';
 import { getLogger, LogCategory } from '../../../shared/application/logging';
 import { Validators } from '../../../shared/application/validation/validators';
@@ -66,12 +65,16 @@ const logger = getLogger(LogCategory.TRANSACTION);
 
 export class CreateTransactionUseCase {
   private primaryRepository: TransactionRepository;
-  private subscriptionModule?: SubscriptionModule;
-  private userModule?: UserModule;
   private categoryResolver?: CategoryResolver;
   private accountResolver?: AccountResolver;
 
-  constructor(primaryRepository: TransactionRepository, categoryResolver?: CategoryResolver, accountResolver?: AccountResolver) {
+  constructor(
+    primaryRepository: TransactionRepository,
+    categoryResolver?: CategoryResolver,
+    accountResolver?: AccountResolver,
+    /** The free-tier counter a new record takes a slot of; left out where nothing is counted. */
+    private usage?: UsageCounting
+  ) {
     this.primaryRepository = primaryRepository;
     this.categoryResolver = categoryResolver;
     this.accountResolver = accountResolver;
@@ -85,18 +88,6 @@ export class CreateTransactionUseCase {
     if (!this.accountResolver) return null;
     const resolved = await this.accountResolver.resolveForRecord(input);
     return resolved.success ? resolved.data : null;
-  }
-
-  /**
-   * Set subscription dependencies for usage tracking
-   * Called after module initialization to avoid circular dependencies
-   */
-  setSubscriptionDependencies(
-    subscriptionModule: SubscriptionModule,
-    userModule: UserModule
-  ): void {
-    this.subscriptionModule = subscriptionModule;
-    this.userModule = userModule;
   }
 
   /**
@@ -264,7 +255,7 @@ export class CreateTransactionUseCase {
   }
 
   private async countCreated(transactions: Transaction[]): Promise<void> {
-    if (!this.subscriptionModule || !this.userModule) return;
+    if (!this.usage) return;
     for (const transaction of transactions) {
       await this.incrementTransactionCount(transaction.userId);
     }
@@ -280,11 +271,13 @@ export class CreateTransactionUseCase {
    * Resolves telegramId to UUID if needed
    */
   private async incrementTransactionCount(userId: string): Promise<void> {
+    if (!this.usage) return;
+    const { subscriptionModule, userModule } = this.usage;
     try {
       // A UUID stays as it is; going to getOrCreate as a telegramId it made a phantom user (FT-171)
-      const ownerId = await resolveUserIdToUUID(userId, this.userModule!);
+      const ownerId = await resolveUserIdToUUID(userId, userModule);
 
-      await this.subscriptionModule!.getIncrementUsageUseCase().execute({
+      await subscriptionModule.getIncrementUsageUseCase().execute({
         userId: ownerId,
         limitType: 'transactions',
       });

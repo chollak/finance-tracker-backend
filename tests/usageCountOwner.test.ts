@@ -25,11 +25,10 @@ describe('the record counter counts on the record owner (FT-171)', () => {
 
   beforeEach(async () => {
     db = await migrated.open();
-    records = recordsOn(db.dataSource);
     users = new UserModule(new SqliteUserRepository(db.dataSource));
     // Counting needs only the usage limits; subscriptions and grants are not touched
     subscriptions = new SubscriptionModule({} as never, new SqliteUsageLimitRepository(db.dataSource), {} as never);
-    records.create.setSubscriptionDependencies(subscriptions, users);
+    records = recordsOn(db.dataSource, { subscriptionModule: subscriptions, userModule: users });
     // /start in the bot creates the user before the first record
     ownerId = (await users.getGetOrCreateUserUseCase().execute({ telegramId })).id;
   });
@@ -73,10 +72,8 @@ describe('the record counter counts on the record owner (FT-171)', () => {
   });
 
   it('deleting and restoring a record move the owner counter and add no user', async () => {
-    const remove = new DeleteTransactionUseCase(records.repository);
-    const restore = new RestoreTransactionUseCase(records.repository);
-    remove.setSubscriptionDependencies(subscriptions, users);
-    restore.setSubscriptionDependencies(subscriptions, users);
+    const remove = new DeleteTransactionUseCase(records.repository, { subscriptionModule: subscriptions, userModule: users });
+    const restore = new RestoreTransactionUseCase(records.repository, { subscriptionModule: subscriptions, userModule: users });
     const first = await record(ownerId);
     await record(ownerId);
 
@@ -93,8 +90,7 @@ describe('the record counter counts on the record owner (FT-171)', () => {
   });
 
   it('two deletes of one record at once delete it once and free one slot (#383)', async () => {
-    const remove = new DeleteTransactionUseCase(records.repository);
-    remove.setSubscriptionDependencies(subscriptions, users);
+    const remove = new DeleteTransactionUseCase(records.repository, { subscriptionModule: subscriptions, userModule: users });
     const first = await record(ownerId);
     await record(ownerId);
     // The Mini App and the bot delete the same record at once: both read it not deleted before either writes
@@ -115,10 +111,8 @@ describe('the record counter counts on the record owner (FT-171)', () => {
   });
 
   it('two restores of one record at once bring it back once and take one slot (#383)', async () => {
-    const remove = new DeleteTransactionUseCase(records.repository);
-    const restore = new RestoreTransactionUseCase(records.repository);
-    remove.setSubscriptionDependencies(subscriptions, users);
-    restore.setSubscriptionDependencies(subscriptions, users);
+    const remove = new DeleteTransactionUseCase(records.repository, { subscriptionModule: subscriptions, userModule: users });
+    const restore = new RestoreTransactionUseCase(records.repository, { subscriptionModule: subscriptions, userModule: users });
     const first = await record(ownerId);
     await record(ownerId);
     expect((await remove.execute({ id: first })).success).toBe(true);

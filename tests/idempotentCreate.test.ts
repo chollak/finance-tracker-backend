@@ -2,6 +2,7 @@ import express from 'express';
 import http from 'http';
 import { createTransactionRouter } from '../src/modules/transaction/presentation/controllers/transactionController';
 import { GetTransactionByIdUseCase } from '../src/modules/transaction/application/getTransactionById';
+import { CreateTransactionUseCase } from '../src/modules/transaction/application/createTransaction';
 import { Transaction } from '../src/modules/transaction/domain/transactionEntity';
 import { ProcessTextInputUseCase } from '../src/modules/voiceProcessing/application/processTextInput';
 import { TranscriptionService } from '../src/modules/voiceProcessing/domain/transcriptionService';
@@ -38,15 +39,15 @@ describe('idempotent create for the offline queue (FT-106)', () => {
 
   it('a repeat returns the same record and counts it once', async () => {
     const increment = jest.fn().mockResolvedValue(undefined);
-    records.create.setSubscriptionDependencies(
-      { getIncrementUsageUseCase: () => ({ execute: increment }) } as never,
-      { getGetOrCreateUserUseCase: () => ({ execute: jest.fn().mockResolvedValue({ id: 'uuid-1' }) }) } as never
-    );
+    const create = new CreateTransactionUseCase(records.repository, records.catalog, records.book, {
+      subscriptionModule: { getIncrementUsageUseCase: () => ({ execute: increment }) } as never,
+      userModule: { getGetOrCreateUserUseCase: () => ({ execute: jest.fn().mockResolvedValue({ id: 'uuid-1' }) }) } as never,
+    });
     // An owner the counter can resolve: a placeholder like 'user-1' is no UUID and no Telegram id (#224)
     const owner = '131184740';
-    const first = await records.create.execute(coffee({ userId: owner }));
+    const first = await create.execute(coffee({ userId: owner }));
     const onRepeat = jest.fn();
-    const second = await records.create.execute(coffee({ userId: owner, amount: 99999 }), { onRepeat });
+    const second = await create.execute(coffee({ userId: owner, amount: 99999 }), { onRepeat });
 
     expect(first.success && second.success && first.data === second.data).toBe(true);
     expect(onRepeat).toHaveBeenCalledWith(expect.objectContaining({ amountMinor: 2500000, clientId: CLIENT_ID }));
@@ -54,7 +55,7 @@ describe('idempotent create for the offline queue (FT-106)', () => {
     expect(increment).toHaveBeenCalledTimes(1);
 
     // The same clientId of another user is another record
-    const other = await records.create.execute(coffee({ userId: '597843119' }));
+    const other = await create.execute(coffee({ userId: '597843119' }));
     expect(other.success && first.success && other.data !== first.data).toBe(true);
   });
 
