@@ -18,13 +18,8 @@ struct SignInTab: View {
     var body: some View {
         NavigationStack {
             SignInView(flow: flow)
-                .navigationTitle(title)
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        SettingsButton(action: openSettings)
-                    }
-                }
+                // The tab's frame, as the tab itself once signed in (#886)
+                .tabFrame(title, openSettings: openSettings)
         }
     }
 }

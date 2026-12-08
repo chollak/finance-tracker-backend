@@ -9,39 +9,17 @@ struct HomeRecent: View {
     var records: RecordsList?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("Последние операции")
-                    .font(.title3.weight(.bold))
-                    .foregroundStyle(PastelColor.ink.color)
-                    .accessibilityAddTraits(.isHeader)
-                Spacer(minLength: 8)
-                Button(action: openRecords) {
-                    HStack(spacing: 2) {
-                        Text("Все")
-                        Image(systemName: "chevron.right")
-                            .font(.footnote.weight(.bold))
-                            .accessibilityHidden(true)
-                    }
-                    .font(.subheadline.weight(.heavy))
-                    .foregroundStyle(PastelColor.ink.color)
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.pressable)
-                .accessibilityLabel("Все операции")
+        TabSection {
+            SectionHeader("Последние операции") {
+                SectionLink(title: "Все", label: "Все операции", action: openRecords)
             }
-            .padding(.top, 4)
-
+        } content: {
             if days.isEmpty {
                 HomeNote(text: HomeSummary.firstRecordHint)
             }
             ForEach(days) { day in
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(day.title)
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(PastelColor.muted.color)
-                        .padding(.horizontal, 4)
+                VStack(alignment: .leading, spacing: PastelSpace.xs) {
+                    DayTitle(text: day.title)
                     VStack(spacing: 0) {
                         ForEach(day.rows) { row in
                             Button {
@@ -50,7 +28,7 @@ struct HomeRecent: View {
                                 RecordLineView(line: row.line)
                                     .padding(.horizontal, 8)
                             }
-                            .buttonStyle(.rowPress(cornerRadius: 16))
+                            .buttonStyle(.rowPress(cornerRadius: PastelRadius.row))
                             .accessibilityHint(
                                 row.needsReview ? "Категория на проверке. Изменить запись" : "Изменить запись"
                             )
@@ -63,7 +41,7 @@ struct HomeRecent: View {
                     }
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
-                    .background(PastelColor.card.color, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                    .background(PastelColor.card.color, in: RoundedRectangle(cornerRadius: PastelRadius.card, style: .continuous))
                 }
             }
         }

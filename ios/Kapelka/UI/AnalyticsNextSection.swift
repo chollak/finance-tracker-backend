@@ -23,25 +23,20 @@ struct AnalyticsNextSection: View {
 
     var body: some View {
         if hasContent {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Дальше")
-                    .font(.title3.weight(.bold))
-                    .foregroundStyle(PastelColor.ink.color)
-                    .accessibilityAddTraits(.isHeader)
-                    .padding(.horizontal, 4)
-                VStack(alignment: .leading, spacing: 12) {
-                    if let recap = next.recap {
-                        HomeRecapCard(recap: recap)
-                    }
-                    if let forecast = next.forecast {
-                        HomeForecastCard(forecast: forecast)
-                    }
-                    if let goals = shownGoals {
-                        HomeGoalsCard(lines: goals.lines) { showsGoals = true }
-                    }
-                    if actions.regular != nil || actions.ask != nil {
-                        links
-                    }
+            TabSection {
+                SectionHeader("Дальше")
+            } content: {
+                if let recap = next.recap {
+                    HomeRecapCard(recap: recap)
+                }
+                if let forecast = next.forecast {
+                    HomeForecastCard(forecast: forecast)
+                }
+                if let goals = shownGoals {
+                    HomeGoalsCard(lines: goals.lines) { showsGoals = true }
+                }
+                if actions.regular != nil || actions.ask != nil {
+                    links
                 }
             }
             .navigationDestination(isPresented: $showsGoals) {

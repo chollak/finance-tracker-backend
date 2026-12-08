@@ -47,7 +47,7 @@ struct RecordsView: View {
                 prompt: "Такси, кафе, 25 000…"
             )
             .sheet(item: list.cardBinding(.records)) { RecordCardSheet(card: $0) }
-            .navigationTitle("Записи")
+            .tabFrame("Записи", openSettings: openSettings)
             .toolbar {
                 if let openStatement {
                     ToolbarItem(placement: .topBarLeading) {
@@ -58,9 +58,6 @@ struct RecordsView: View {
                         }
                         .accessibilityLabel("Сверка по выписке")
                     }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    SettingsButton(action: openSettings)
                 }
             }
         }
@@ -318,8 +315,9 @@ private struct DayHeader: View {
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
             : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
         layout {
+            // As `DayTitle` of Home (#886)
             Text(verbatim: day.title)
-                .fontWeight(.bold)
+                .fontWeight(.semibold)
                 .foregroundStyle(PastelColor.muted.color)
             if !typeSize.isAccessibilitySize {
                 Spacer(minLength: 8)

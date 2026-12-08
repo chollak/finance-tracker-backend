@@ -183,12 +183,13 @@ extension AnalyticsPage {
         }
     }
 
+    /// Only what the numbers cannot say: how dollars were counted. Empty without dollars — the rows open their
+    /// category as every list's rows do, no line needs to say so (#886: less text).
     private static func footnote(_ usd: AnalyticsReport.Usd) -> String {
-        let tap = "Коснитесь категории, чтобы увидеть операции."
-        guard usd.present else { return tap }
-        guard !usd.missingRate, let rate = usd.rateMinor else { return "Доллары не вошли: курса пока нет. \(tap)" }
+        guard usd.present else { return "" }
+        guard !usd.missingRate, let rate = usd.rateMinor else { return "Доллары не вошли: курса пока нет." }
         let by = usd.source == "own" ? "по вашему курсу" : "по курсу ЦБ"
-        return "Доллары пересчитаны \(by): 1 USD = \(AnalyticsWords.som(rate)). \(tap)"
+        return "Доллары пересчитаны \(by): 1 USD = \(AnalyticsWords.som(rate))."
     }
 
     // MARK: - The rows
