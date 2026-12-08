@@ -15,6 +15,8 @@ import type { CapturedTransaction, QuickCaptureResult } from '../model/types';
 import { capturedRecordKeys } from './invalidation';
 import { useQuickCapture } from './mutations';
 import { useSendCapture } from './useSendCapture';
+import { useAssistantSheet } from '@/entities/assistant';
+import { apiClient } from '@/shared/api';
 
 /**
  * FT-114: the composer's send. The text goes to POST /api/quick-capture; the records it made — one or
@@ -185,6 +187,48 @@ describe('a transfer between own accounts the phrase made (#763)', () => {
     expect(shownToast()).toMatchObject({ kind: 'saved', title: 'Перевод записан', detail: `Карта → Наличные · 200${NBSP}000${NBSP}сум` });
     await useUndoToastStore.getState().undoVisible();
     expect(moves.deleteMove).toHaveBeenCalledWith(expect.anything(), '900000001', 'move-1');
+  });
+});
+
+describe('a command over past records (#896)', () => {
+  const action = { kind: 'delete' as const, ids: ['r1'] };
+  beforeEach(() => useAssistantSheet.getState().close());
+
+  it('a change made says so, empties the field, and «Отменить» sends its undo', async () => {
+    const post = vi.spyOn(apiClient, 'post').mockResolvedValue({ success: true, data: { answer: 'Вернул как было.' } } as never);
+    mutateAsync.mockResolvedValue({
+      ...result([], 'вчерашнее такси было 22'),
+      assistant: { answer: 'Поправил. такси: 18 000 сум → 22 000 сум.', done: { undo: { kind: 'update', edits: [{ id: 'r1', fields: { amountMinor: 1_800_000 } }] } } },
+    });
+
+    expect(await mountSend().send('вчерашнее такси было 22')).toBe('assistant');
+
+    expect(navigate).not.toHaveBeenCalled();
+    expect(useCaptureStore.getState()).toMatchObject({ draft: '', review: null });
+    expect(shownToast()).toMatchObject({ kind: 'saved', title: 'Поправил. такси: 18 000 сум → 22 000 сум.' });
+    await useUndoToastStore.getState().undoVisible();
+    expect(post).toHaveBeenCalledWith('/ask/apply', { action: { kind: 'update', edits: [{ id: 'r1', fields: { amountMinor: 1_800_000 } }] } });
+    post.mockRestore();
+  });
+
+  it('a delete to confirm opens the sheet and changes nothing yet', async () => {
+    const reply = { answer: 'Удалить «такси · 18 000 сум · вчера»?', confirm: { label: 'Удалить', action } };
+    mutateAsync.mockResolvedValue({ ...result([], 'удали вчерашнее такси'), assistant: reply });
+
+    expect(await mountSend().send('удали вчерашнее такси')).toBe('assistant');
+
+    expect(useAssistantSheet.getState().reply).toEqual(reply);
+    expect(useCaptureStore.getState().draft).toBe('');
+  });
+
+  it('nothing found keeps the phrase and says so', async () => {
+    mutateAsync.mockResolvedValue({ ...result([], 'удали такси'), assistant: { answer: 'Не нашёл такую запись.' } });
+
+    expect(await mountSend().send('удали такси')).toBe('kept');
+
+    expect(useCaptureStore.getState().draft).toBe('кофе 25к, такси 18к');
+    expect(shownToast()).toMatchObject({ kind: 'info', title: 'Не нашёл такую запись.' });
+    expect(useAssistantSheet.getState().reply).toBeNull();
   });
 });
 

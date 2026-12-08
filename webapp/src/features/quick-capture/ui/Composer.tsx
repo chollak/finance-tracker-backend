@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAccounts } from '@/entities/account';
+import { AssistantSheet } from '@/entities/assistant';
 import { useCategories } from '@/entities/category';
 import { useSettings } from '@/entities/settings';
 import { useFrequentRecords } from '@/entities/transaction';
@@ -56,6 +57,7 @@ export function Composer() {
   });
 
   return (
+    <>
     <ComposerView
       chips={chips}
       text={draft}
@@ -68,5 +70,8 @@ export function Composer() {
       onCamera={() => (offline ? navigate(ROUTES.RECEIPT_OFFLINE, { state: openedFrom }) : notify(RECEIPT_NOT_YET))}
       offline={offline}
     />
+    {/* A command over past records that asks to confirm or to choose (#896) */}
+    <AssistantSheet />
+    </>
   );
 }
