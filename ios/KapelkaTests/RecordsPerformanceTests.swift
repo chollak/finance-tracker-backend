@@ -266,7 +266,8 @@ struct RecordsPerformanceTests {
             Issue.record("главная не прочиталась: \(home.state)")
             return
         }
-        #expect(before.days.map(\.title) == ["Сегодня"])
+        // The day as «Записи» names it (#888)
+        #expect(before.days.map(\.title) == ["Сегодня, 29 октября"])
 
         clock.advance(by: 10 * 3600)
         await home.reload()
@@ -274,7 +275,7 @@ struct RecordsPerformanceTests {
             Issue.record("главная не прочиталась: \(home.state)")
             return
         }
-        #expect(after.days.map(\.title) == ["Вчера"])
+        #expect(after.days.map(\.title) == ["Вчера, 29 октября"])
         #expect(home.builds == 2)
     }
 

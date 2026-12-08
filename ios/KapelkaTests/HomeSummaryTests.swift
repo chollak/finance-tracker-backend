@@ -172,7 +172,10 @@ struct HomeSummaryTests {
 
         let days = HomeSummary.make(input, now: Self.now).days
 
-        #expect(days.map(\.title) == ["Сегодня", "Вчера", "10 декабря", "9 декабря", "8 декабря"])
+        // As «Записи» names them (#888)
+        #expect(days.map(\.title) == [
+            "Сегодня, 15 декабря", "Вчера, 14 декабря", "Четверг, 10 декабря", "Среда, 9 декабря", "Вторник, 8 декабря",
+        ])
         #expect(days.flatMap(\.rows).map(\.id) == ["today", "yesterday", "salary", "r4", "r5"])
         let salary = days[2].rows[0]
         #expect(salary.title == "Зарплата")
@@ -181,5 +184,10 @@ struct HomeSummaryTests {
         #expect(salary.amount == "+1\(Self.nbsp)000\(Self.nbsp)000\(Self.nbsp)сум")
         #expect(salary.isIncome)
         #expect(days[0].rows[0].caption == "кофе")
+
+        // The account after the note, as a row of «Записи» (#888); a record without a note — the account alone
+        input.accounts = [Self.account("card", name: "Карта")]
+        let named = HomeSummary.make(input, now: Self.now).days
+        #expect(named[0].rows[0].caption == "кофе · Карта")
     }
 }
