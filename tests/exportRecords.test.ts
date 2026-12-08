@@ -165,8 +165,9 @@ describe('export from the database and its routes (FT-126)', () => {
   beforeEach(async () => {
     db = await migrated.open();
     records = recordsOn(db.dataSource);
-    accounts = new AccountModule(records.accountRepository, undefined, records.moveRepository);
-    accounts.setCbuRates({ cbuRateOn: jest.fn().mockResolvedValue({ rateMinor: 1265000 }) });
+    accounts = new AccountModule(records.accountRepository, {
+      cbuRates: { cbuRateOn: jest.fn().mockResolvedValue({ rateMinor: 1265000 }) },
+    }, records.moveRepository);
     userModule = new UserModule(new SqliteUserRepository(db.dataSource), new SqliteUserSettingsRepository(db.dataSource));
     sent = [];
     sender = { sendFile: jest.fn(async (chatId: string, file: RecordsFile) => { sent.push({ chatId, file }); }) };

@@ -67,10 +67,6 @@ export class GetAccountOperationsUseCase {
     private records?: AccountRecordSource
   ) {}
 
-  setRecordSource(records: AccountRecordSource): void {
-    this.records = records;
-  }
-
   async execute(input: { userId: string; accountId: string; from?: unknown; to?: unknown }): Promise<Result<AccountOperations>> {
     try {
       for (const [field, value] of [['from', input.from], ['to', input.to]] as const) {

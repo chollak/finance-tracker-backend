@@ -4,7 +4,7 @@ import { CreateTransactionUseCase } from '../../src/modules/transaction/applicat
 import { UpdateTransactionUseCase } from '../../src/modules/transaction/application/updateTransaction';
 import { CategoryCatalog } from '../../src/modules/category/application/categoryCatalog';
 import { SqliteCategoryRepository } from '../../src/modules/category/infrastructure/SqliteCategoryRepository';
-import { AccountBook } from '../../src/modules/account/application/accountBook';
+import { AccountBook, AccountBookPorts } from '../../src/modules/account/application/accountBook';
 import { SqliteAccountRepository } from '../../src/modules/account/infrastructure/SqliteAccountRepository';
 import { SqliteAccountMoveRepository } from '../../src/modules/account/infrastructure/SqliteAccountMoveRepository';
 
@@ -13,11 +13,14 @@ export function recordsOn(dataSource: DataSource) {
   const repository = new SqliteTransactionRepository(dataSource);
   const catalog = new CategoryCatalog(new SqliteCategoryRepository(dataSource));
   const accountRepository = new SqliteAccountRepository(dataSource);
-  const book = new AccountBook(accountRepository);
+  // Read by the book on each call: a test sets the default account or the rate here
+  const bookPorts: AccountBookPorts = {};
+  const book = new AccountBook(accountRepository, bookPorts);
   return {
     repository,
     catalog,
     book,
+    bookPorts,
     accountRepository,
     moveRepository: new SqliteAccountMoveRepository(dataSource),
     create: new CreateTransactionUseCase(repository, catalog, book),

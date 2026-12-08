@@ -36,14 +36,15 @@ describe('PUT /api/transactions/:id with expected (#480)', () => {
     const records = recordsOn(db.dataSource);
     transactionModule = new TransactionModule(records.repository);
     const categoryModule = new CategoryModule(new SqliteCategoryRepository(db.dataSource));
-    const accountModule = new AccountModule(records.accountRepository, undefined, records.moveRepository);
+    const accountModule = new AccountModule(records.accountRepository, {
+      defaultAccount: userId => userModule.defaultAccountId(userId),
+      records: { recordsOf: (userId, accountId) => transactionModule.recordsOfAccount(userId, accountId) },
+    }, records.moveRepository);
     userModule = new UserModule(new SqliteUserRepository(db.dataSource), new SqliteUserSettingsRepository(db.dataSource));
     transactionModule.setCategoryResolver(categoryModule.getCatalog());
     transactionModule.setAccountResolver(accountModule.getBook());
     lessons = { learnCategory: jest.fn(async () => undefined), unlearnRecord: jest.fn(async () => undefined) };
     transactionModule.setCategoryLessons(lessons);
-    accountModule.getBook().setDefaultAccountSource(userId => userModule.defaultAccountId(userId));
-    accountModule.setRecordSource({ recordsOf: (userId, accountId) => transactionModule.recordsOfAccount(userId, accountId) });
 
     const router = buildServer(
       transactionModule, userModule, unusedModule, unusedModule,

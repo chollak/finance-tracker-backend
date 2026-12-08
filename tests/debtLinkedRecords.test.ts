@@ -36,11 +36,12 @@ describe('a record once written by a debt is an ordinary record (#265)', () => {
     const records = recordsOn(db.dataSource);
     const transactionModule = new TransactionModule(records.repository);
     const categoryModule = new CategoryModule(new SqliteCategoryRepository(db.dataSource));
-    const accountModule = new AccountModule(records.accountRepository, undefined, records.moveRepository);
+    const accountModule = new AccountModule(records.accountRepository, {
+      defaultAccount: userId => userModule.defaultAccountId(userId),
+    }, records.moveRepository);
     const userModule = new UserModule(new SqliteUserRepository(db.dataSource), new SqliteUserSettingsRepository(db.dataSource));
     transactionModule.setCategoryResolver(categoryModule.getCatalog());
     transactionModule.setAccountResolver(accountModule.getBook());
-    accountModule.getBook().setDefaultAccountSource(userId => userModule.defaultAccountId(userId));
 
     const app = express();
     app.use(express.json());

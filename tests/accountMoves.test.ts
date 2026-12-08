@@ -26,13 +26,14 @@ describe('transfers, exchanges and adjustments (FT-104)', () => {
   beforeEach(async () => {
     db = await migrated.open();
     records = recordsOn(db.dataSource);
-    accounts = new AccountModule(records.accountRepository, undefined, records.moveRepository);
     cbuRateOn = jest.fn().mockResolvedValue({ rateMinor: 1265000 });
-    accounts.setCbuRates({ cbuRateOn });
-    accounts.setRecordSource({
-      recordsOf: (userId, accountId, range) => records.repository.findByAccount(userId, accountId, range),
-      latestDayBefore: (userId, accountId, day) => records.repository.findLatestAccountDayBefore(userId, accountId, day),
-    });
+    accounts = new AccountModule(records.accountRepository, {
+      cbuRates: { cbuRateOn },
+      records: {
+        recordsOf: (userId, accountId, range) => records.repository.findByAccount(userId, accountId, range),
+        latestDayBefore: (userId, accountId, day) => records.repository.findLatestAccountDayBefore(userId, accountId, day),
+      },
+    }, records.moveRepository);
   });
 
   afterEach(async () => {

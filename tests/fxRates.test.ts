@@ -193,8 +193,7 @@ describe('USD rate (FT-102)', () => {
         get: userId => userModule.ownUsdRate(userId),
         set: (userId, rate) => userModule.setOwnUsdRate(userId, rate),
       });
-      const accounts = new AccountModule(new SqliteAccountRepository(db.dataSource), undefined, new SqliteAccountMoveRepository(db.dataSource));
-      accounts.getBook().setRateProvider(fx);
+      const accounts = new AccountModule(new SqliteAccountRepository(db.dataSource), { rates: fx }, new SqliteAccountMoveRepository(db.dataSource));
       const server = await startTestServer({
         '/rates': createFxRoutes(fx, userModule),
         '/accounts': createAccountRoutes(accounts, userModule),

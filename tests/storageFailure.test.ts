@@ -76,13 +76,14 @@ describe('a failing database answers 500, not 422 (#270)', () => {
     transactionModule = new TransactionModule(records.repository);
     categoryRepository = new SqliteCategoryRepository(db.dataSource);
     const categoryModule = new CategoryModule(categoryRepository);
-    const accountModule = new AccountModule(records.accountRepository, undefined, records.moveRepository);
+    const accountModule = new AccountModule(records.accountRepository, {
+      defaultAccount: userId => userModule.defaultAccountId(userId),
+      records: { recordsOf: (userId, accountId) => transactionModule.recordsOfAccount(userId, accountId) },
+    }, records.moveRepository);
     settingsRepository = new SqliteUserSettingsRepository(db.dataSource);
     userModule = new UserModule(new SqliteUserRepository(db.dataSource), settingsRepository);
     transactionModule.setCategoryResolver(categoryModule.getCatalog());
     transactionModule.setAccountResolver(accountModule.getBook());
-    accountModule.getBook().setDefaultAccountSource(userId => userModule.defaultAccountId(userId));
-    accountModule.setRecordSource({ recordsOf: (userId, accountId) => transactionModule.recordsOfAccount(userId, accountId) });
     const fxModule = new FxModule(new SqliteFxRateRepository(db.dataSource), { fetchUsdRate: async () => null }, {
       get: userId => userModule.ownUsdRate(userId),
       set: (userId, rate) => userModule.setOwnUsdRate(userId, rate),

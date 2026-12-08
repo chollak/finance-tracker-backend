@@ -35,23 +35,24 @@ export function createModules() {
     accountCheck: (userId, accountId) => accountModule.getBook().canBeDefaultAccount(userId, accountId),
   });
 
-  // Records are written to the user's accounts (FT-101); the default account comes from settings
-  const accountModule = AccountModule.create();
-  transactionModule.setAccountResolver(accountModule.getBook());
-  accountModule.getBook().setDefaultAccountSource(userId => userModule.defaultAccountId(userId));
-  // The account screen lists the account's records next to its moves (FT-104)
-  accountModule.setRecordSource({
-    recordsOf: (userId, accountId, range) => transactionModule.recordsOfAccount(userId, accountId, range),
-    latestDayBefore: (userId, accountId, day) => transactionModule.latestAccountDayBefore(userId, accountId, day),
-  });
-
   // USD rate (FT-102): the user's own rate from settings, else the Central Bank's
   const fxModule = FxModule.create({
     get: userId => userModule.ownUsdRate(userId),
     set: (userId, rate) => userModule.setOwnUsdRate(userId, rate),
   });
-  accountModule.getBook().setRateProvider(fxModule.getService());
-  accountModule.setCbuRates(fxModule.getService());
+
+  // Records are written to the user's accounts (FT-101); the default account comes from settings
+  const accountModule = AccountModule.create({
+    defaultAccount: userId => userModule.defaultAccountId(userId),
+    rates: fxModule.getService(),
+    cbuRates: fxModule.getService(),
+    // The account screen lists the account's records next to its moves (FT-104)
+    records: {
+      recordsOf: (userId, accountId, range) => transactionModule.recordsOfAccount(userId, accountId, range),
+      latestDayBefore: (userId, accountId, day) => transactionModule.latestAccountDayBefore(userId, accountId, day),
+    },
+  });
+  transactionModule.setAccountResolver(accountModule.getBook());
   transactionModule.setUsdRateSource(fxModule.getService());
 
   // Create SubscriptionModule with repositories

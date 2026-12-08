@@ -2,7 +2,7 @@ import { AccountRepository } from './domain/accountRepository';
 import { AccountMove } from './domain/accountMove';
 import { AccountMoveRepository } from './domain/accountMoveRepository';
 import { AccountRecordSource } from './domain/accountRecords';
-import { CbuRateOnDate } from './domain/fxRate';
+import { CbuRateOnDate, EffectiveRateProvider } from './domain/fxRate';
 import { AccountBook, DefaultAccountSource } from './application/accountBook';
 import { CreateAccountUseCase, DeleteAccountUseCase, ListAccountsUseCase, UpdateAccountUseCase } from './application/accountUseCases';
 import { CreateMoveUseCase, SetMoveDeletedUseCase } from './application/accountMoveUseCases';
@@ -13,6 +13,18 @@ import { SavingsGoalBook } from './application/savingsGoals';
 import { SqliteSavingsGoalRepository } from './infrastructure/SqliteSavingsGoalRepository';
 import { RepositoryFactory } from '../../shared/infrastructure/database/repositoryFactory';
 import { StorageError } from '../../shared/domain/errors/AppError';
+
+/**
+ * What the accounts read from other modules, given in createModules(): the default account from settings,
+ * the effective USD rate for totals, the CBU rate on a date for exchanges, the records of an account.
+ * Tests that build the module themselves may leave any of them out.
+ */
+export interface AccountModulePorts {
+  defaultAccount?: DefaultAccountSource;
+  rates?: EffectiveRateProvider;
+  cbuRates?: CbuRateOnDate;
+  records?: AccountRecordSource;
+}
 
 /**
  * Accounts (FT-101): balances computed on read, the total in сум, the account of every new record.
@@ -28,25 +40,16 @@ export class AccountModule {
 
   constructor(
     private repository: AccountRepository,
-    defaultAccount?: DefaultAccountSource,
+    ports: AccountModulePorts = {},
     private moveRepository: AccountMoveRepository = RepositoryFactory.createAccountMoveRepository()
   ) {
-    this.book = new AccountBook(repository, defaultAccount);
-    this.createMove = new CreateMoveUseCase(this.book, moveRepository);
-    this.operations = new GetAccountOperationsUseCase(this.book, moveRepository, repository);
+    this.book = new AccountBook(repository, { defaultAccount: ports.defaultAccount, rates: ports.rates });
+    this.createMove = new CreateMoveUseCase(this.book, moveRepository, ports.cbuRates);
+    this.operations = new GetAccountOperationsUseCase(this.book, moveRepository, repository, ports.records);
   }
 
-  static create(): AccountModule {
-    return new AccountModule(RepositoryFactory.createAccountRepository());
-  }
-
-  /** Wired in createModules(): the CBU rate on a date for exchanges, the records of an account. */
-  setCbuRates(rates: CbuRateOnDate): void {
-    this.createMove.setRates(rates);
-  }
-
-  setRecordSource(records: AccountRecordSource): void {
-    this.operations.setRecordSource(records);
+  static create(ports: Required<AccountModulePorts>): AccountModule {
+    return new AccountModule(RepositoryFactory.createAccountRepository(), ports);
   }
 
   /** «Цели» (roadmap №10); on the app's database unless the tests gave one. */

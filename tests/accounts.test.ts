@@ -163,7 +163,7 @@ describe('accounts and balances (FT-101)', () => {
         await new AccountModule(records.accountRepository, undefined, records.moveRepository).getUpdateAccountUseCase().execute({
           userId: 'user-1', accountId: hidden.id, body: { isHidden: true },
         });
-        records.book.setRateProvider(rate(1285037)); // 12 850.37
+        records.bookPorts.rates = rate(1285037); // 12 850.37
 
         const summary = await records.book.summary('user-1');
 
@@ -190,7 +190,7 @@ describe('accounts and balances (FT-101)', () => {
 
         expect((await records.book.resolveForRecord({ userId: 'user-1' })).success && card.name).toBe('Карта');
 
-        records.book.setDefaultAccountSource(async () => cash.id);
+        records.bookPorts.defaultAccount = async () => cash.id;
         const byDefault = await records.book.resolveForRecord({ userId: 'user-1' });
         expect(byDefault.success && byDefault.data.name).toBe('Наличные');
 
@@ -223,12 +223,15 @@ describe('accounts and balances (FT-101)', () => {
       let server: TestServer;
 
       beforeEach(async () => {
-        const accountModule = new AccountModule(new SqliteAccountRepository(db.dataSource), undefined, records.moveRepository);
+        const accountModule: AccountModule = new AccountModule(
+          new SqliteAccountRepository(db.dataSource),
+          { defaultAccount: userId => userModule.defaultAccountId(userId) },
+          records.moveRepository
+        );
         const userModule = new UserModule(
           new SqliteUserRepository(db.dataSource), new SqliteUserSettingsRepository(db.dataSource), undefined, undefined,
           { accountCheck: (userId, accountId) => accountModule.getBook().canBeDefaultAccount(userId, accountId) }
         );
-        accountModule.getBook().setDefaultAccountSource(userId => userModule.defaultAccountId(userId));
         server = await startTestServer({
           '/accounts': createAccountRoutes(accountModule, userModule),
           '/settings': createSettingsRoutes(userModule),
@@ -409,7 +412,7 @@ describe('accounts and balances (FT-101)', () => {
         const dollars = await account('Доллары', 'USD');
         // Listed first, so «the first visible account» alone would be the dollar one
         await records.accountRepository.update(dollars.id, { sortOrder: 1 });
-        records.book.setDefaultAccountSource(async () => dollars.id);
+        records.bookPorts.defaultAccount = async () => dollars.id;
 
         const inSum = await records.book.resolveForRecord({ userId: 'user-1', currency: 'UZS' });
         expect(inSum.success && inSum.data.id).toBe(card.id);

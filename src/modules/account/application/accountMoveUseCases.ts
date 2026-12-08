@@ -49,10 +49,6 @@ export class CreateMoveUseCase {
     private rates?: CbuRateOnDate
   ) {}
 
-  setRates(rates: CbuRateOnDate): void {
-    this.rates = rates;
-  }
-
   /**
    * A transfer a phrase named (#763): made once per client id — a capture the queue sends again returns the transfer
    * the first one made, deleted or not, so «Отменить» is not undone by a repeat. Checked as any transfer.

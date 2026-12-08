@@ -104,8 +104,7 @@ describe('the money formulas by the shared examples (#480)', () => {
 
     it('balances and the total: balanceChanges and AccountBook', async () => {
       const repository = new SqliteAccountRepository(app);
-      const book = new AccountBook(repository);
-      book.setRateProvider({ effectiveUsdRate: async () => rate });
+      const book = new AccountBook(repository, { rates: { effectiveUsdRate: async () => rate } });
 
       const summary = await book.summary(USER);
 
