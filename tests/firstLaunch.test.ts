@@ -27,12 +27,13 @@ describe('first launch with opening balances (FT-109)', () => {
   beforeEach(async () => {
     db = await migrated.open();
     records = recordsOn(db.dataSource);
-    const accountModule = new AccountModule(new SqliteAccountRepository(db.dataSource), undefined, records.moveRepository);
     const userModule = new UserModule(new SqliteUserRepository(db.dataSource), new SqliteUserSettingsRepository(db.dataSource));
-    accountModule.getBook().setDefaultAccountSource(userId => userModule.defaultAccountId(userId));
-    accountModule.setRecordSource({
-      recordsOf: async (userId, accountId) => (await records.repository.findByUserId(userId)).filter(r => r.accountId === accountId),
-    });
+    const accountModule = new AccountModule(new SqliteAccountRepository(db.dataSource), {
+      defaultAccount: userId => userModule.defaultAccountId(userId),
+      records: {
+        recordsOf: async (userId, accountId) => (await records.repository.findByUserId(userId)).filter(r => r.accountId === accountId),
+      },
+    }, records.moveRepository);
     server = await startTestServer({
       '/accounts': createAccountRoutes(accountModule, userModule),
       '/settings': createSettingsRoutes(userModule),

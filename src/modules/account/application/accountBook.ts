@@ -11,6 +11,12 @@ import { EffectiveRate, EffectiveRateProvider } from '../domain/fxRate';
 /** The user's default account id from settings (FT-098), or null. */
 export type DefaultAccountSource = (userId: string) => Promise<string | null>;
 
+/** What the book reads from other modules (createModules()): the default account from settings, the USD rate. */
+export interface AccountBookPorts {
+  defaultAccount?: DefaultAccountSource;
+  rates?: EffectiveRateProvider;
+}
+
 export interface AccountsSummary {
   accounts: AccountWithBalance[];
   /** Sum of visible accounts in сум (minor units); dollars at the effective rate, rounded to whole сум. */
@@ -83,18 +89,8 @@ function missingFirstLaunchAccount(accounts: Account[], input: AccountResolution
  * (money-model «Остаток счёта»), and every new record gets an account.
  */
 export class AccountBook implements AccountResolver {
-  private rates?: EffectiveRateProvider;
-
-  constructor(private repository: AccountRepository, private defaultAccount?: DefaultAccountSource) {}
-
-  /** Wired after modules are created; see createModules(). */
-  setRateProvider(rates: EffectiveRateProvider): void {
-    this.rates = rates;
-  }
-
-  setDefaultAccountSource(source: DefaultAccountSource): void {
-    this.defaultAccount = source;
-  }
+  /** `ports` is read on each call, so a test may change it after the book is made. */
+  constructor(private repository: AccountRepository, private ports: AccountBookPorts = {}) {}
 
   /**
    * All of the user's accounts, hidden included; «Карта» is created for a user without any. Its id comes
@@ -128,7 +124,7 @@ export class AccountBook implements AccountResolver {
     const accounts = await this.listForUser(userId);
     const changes = await this.repository.balanceChanges(userId);
     const hasUsd = accounts.some(account => !account.isHidden && account.currency === 'USD');
-    const rate = hasUsd && this.rates ? await this.rates.effectiveUsdRate(userId) : null;
+    const rate = hasUsd && this.ports.rates ? await this.ports.rates.effectiveUsdRate(userId) : null;
     return summarizeAccounts(accounts, changes, rate);
   }
 
@@ -170,7 +166,7 @@ export class AccountBook implements AccountResolver {
     }
 
     const visible = accounts.filter(account => !account.isHidden);
-    const defaultId = this.defaultAccount ? await this.defaultAccount(input.userId) : null;
+    const defaultId = this.ports.defaultAccount ? await this.ports.defaultAccount(input.userId) : null;
     const fallback = visible.find(account => account.id === defaultId) ?? visible[0];
     if (!fallback) {
       return ResultHelper.failure(new ValidationError('No visible account to record into', 'accountId'));

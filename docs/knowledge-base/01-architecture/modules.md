@@ -95,7 +95,7 @@ graph TD
     TM -.->|setAccountResolver| AM
     AM -.->|default account| UM
     AM -.->|first launch done: onboardedAt| UM
-    AM -.->|setRateProvider| FM
+    AM -.->|rates: AccountModulePorts| FM
     FM -.->|own rate in settings| UM
     VM -.->|categories for the prompt| CM
     QM -->|depends on| VM

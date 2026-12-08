@@ -78,10 +78,9 @@ describe('a new user under parallel first requests (FT-140)', () => {
       );
       const accountModule = new AccountModule(
         new SqliteAccountRepository(db.dataSource),
-        undefined,
+        { defaultAccount: userId => userModule.defaultAccountId(userId) },
         new SqliteAccountMoveRepository(db.dataSource)
       );
-      accountModule.getBook().setDefaultAccountSource(userId => userModule.defaultAccountId(userId));
       server = await startTestServer({
         '/settings': createSettingsRoutes(userModule),
         '/categories': createCategoryRoutes(new CategoryModule(new SqliteCategoryRepository(db.dataSource)), userModule),
