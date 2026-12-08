@@ -97,9 +97,13 @@ async function parsedCategoryId(
 
 /**
  * The words of the record itself. A capture of several records shares one phrase («<id>», «<id>:1», …): each record
- * has only the phrase's words its own note has, so correcting the coffee does not teach the taxi's words.
+ * has only the phrase's words its own note has, so correcting the coffee does not teach the taxi's words. The count
+ * of the phrase's items is kept on the record (#184) — an item named without an amount and a phrase sent without a
+ * client id count too; a record written before it counts the records of its capture.
  */
 async function ownWords(repository: TransactionRepository, record: Transaction, text: string): Promise<string> {
+  const itemCount = record.originalParsing?.itemCount;
+  if (itemCount !== undefined) return recordWordsOf(text, record, itemCount);
   if (!record.clientId) return text;
   const capture = await repository.findByClientId(record.userId, record.clientId.split(':')[0]);
   return recordWordsOf(text, record, capture.length);

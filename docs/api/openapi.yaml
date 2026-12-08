@@ -1238,6 +1238,7 @@ components:
         categoryId: { type: string }
         largeAmount: { type: boolean }
         needsReviewAtWrite: { type: boolean }
+        itemCount: { type: integer }
     CreateTransactionRequest:
       type: object
       required: [date, type]

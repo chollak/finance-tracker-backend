@@ -2611,6 +2611,7 @@ export interface components {
             category: string;
             categoryId?: string;
             confidence?: number;
+            itemCount?: number;
             largeAmount?: boolean;
             merchant?: string;
             needsReview?: boolean;

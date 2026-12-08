@@ -58,6 +58,11 @@ export interface Transaction {
          * parse's alone. The capture quality report reads it. Not on records written before it.
          */
         needsReviewAtWrite?: boolean;
+        /**
+         * The items of the phrase the record was written from, those named without an amount too (#184): a correction
+         * teaches only this record's words of it. Not on records written before it.
+         */
+        itemCount?: number;
     };
     // Archive support
     isArchived?: boolean;
