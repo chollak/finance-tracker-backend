@@ -39,6 +39,17 @@
                ReferencedContainer = "container:Kapelka.xcodeproj">
             </BuildableReference>
          </TestableReference>
+         <TestableReference
+            skipped = "NO"
+            parallelizable = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "AA0000000000000000000087"
+               BuildableName = "KapelkaUITests.xctest"
+               BlueprintName = "KapelkaUITests"
+               ReferencedContainer = "container:Kapelka.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
    </TestAction>
    <LaunchAction
