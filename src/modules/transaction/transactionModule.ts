@@ -13,6 +13,7 @@ import { AccountResolver } from './domain/accountResolver';
 import { CategoryLessons } from './domain/categoryLessons';
 import { PeriodTotalsService, UsdRateSource } from './application/periodTotalsService';
 import { AskKapelkaUseCase, QuestionAnswerer } from './application/askKapelka';
+import { AssistantCommands } from './application/assistantCommands';
 import { GetSoonPaymentsUseCase } from './application/getSoonPayments';
 import { Transaction } from './domain/transactionEntity';
 import { RepositoryFactory } from '../../shared/infrastructure/database/repositoryFactory';
@@ -107,9 +108,13 @@ export class TransactionModule {
     return this.categoryResolver ? new GetCategoryAnalyticsUseCase(this.repository, this.periodTotals, this.categoryResolver) : undefined;
   }
 
-  /** A question about the user's own money (roadmap №9). Needs the answerer. */
+  /** A question about the user's own money (roadmap №9), or a command over past records (#896). Needs the answerer. */
   getAskKapelkaUseCase(): AskKapelkaUseCase | undefined {
-    return this.questionAnswerer ? new AskKapelkaUseCase(this.repository, this.periodTotals, this.questionAnswerer) : undefined;
+    if (!this.questionAnswerer) return undefined;
+    const commands = new AssistantCommands(
+      this.repository, this.getUpdateTransactionUseCase(), this.deleteTransactionUseCase, this.restoreTransactionUseCase
+    );
+    return new AskKapelkaUseCase(this.repository, this.periodTotals, this.questionAnswerer, commands);
   }
 
   /** «Скоро» on Home of the Mini App (#789): the regular payments of the next days. */

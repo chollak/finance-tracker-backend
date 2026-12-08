@@ -16,7 +16,7 @@ function fakeAi(): AiReader & { calls: number } {
     transcribe: async () => 'такси 18к',
     analyzeInput: async () => { ai.calls += 1; return { transactions: [], debts: [] }; },
     categoryOfMerchant: async () => { ai.calls += 1; return 'Еда'; },
-    answerQuestion: async () => { ai.calls += 1; return 'ответ'; },
+    assist: async () => { ai.calls += 1; return { kind: 'answer' as const, text: 'ответ' }; },
   };
   return ai;
 }
@@ -62,7 +62,7 @@ describe('DailyLimitedAi (#770)', () => {
 
     await limited.analyzeInput('такси 18к', { userId: 'u1' });
     await limited.categoryOfMerchant('KORZINKA', { userId: 'u1' });
-    await limited.answerQuestion('сколько на еду?', 'факты', 'u1');
+    await limited.assist({ question: 'сколько на еду?', facts: 'факты', today: '2026-12-07', userId: 'u1' });
 
     await expect(limited.analyzeInput('кофе 20к', { userId: 'u1' })).rejects.toEqual(expect.any(AiDailyLimitError));
     expect(ai.calls).toBe(3);
@@ -76,7 +76,7 @@ describe('DailyLimitedAi (#770)', () => {
     await limited.transcribe('voice.mp3');
     await limited.analyzeInput('такси 18к', { userId: 'u1' });
 
-    await expect(limited.answerQuestion('?', 'факты', 'u1')).rejects.toBeInstanceOf(AiDailyLimitError);
+    await expect(limited.assist({ question: '?', facts: 'факты', today: '2026-12-07', userId: 'u1' })).rejects.toBeInstanceOf(AiDailyLimitError);
   });
 
   it('the refusal is 429 AI_DAILY_LIMIT with Retry-After until the next day', async () => {

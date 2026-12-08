@@ -1,4 +1,6 @@
 import { AskKapelkaUseCase, NO_RECORDS_ANSWER, QuestionAnswerer } from '../src/modules/transaction/application/askKapelka';
+import { AssistantCommands } from '../src/modules/transaction/application/assistantCommands';
+import { AssistantRequest, AssistantTurn } from '../src/modules/transaction/domain/assistantCommand';
 import { PeriodTotalsService } from '../src/modules/transaction/application/periodTotalsService';
 import { buildAskFacts, cleanQuestion, monthStart, QUESTION_LIMIT } from '../src/modules/transaction/domain/askFacts';
 import { Transaction } from '../src/modules/transaction/domain/transactionEntity';
@@ -29,13 +31,16 @@ function repositoryOf(records: Transaction[]): { repository: TransactionReposito
 }
 
 class FakeAnswerer implements QuestionAnswerer {
-  calls: Array<{ question: string; facts: string }> = [];
+  calls: AssistantRequest[] = [];
   constructor(private answer = '  Больше всего — на еду.  ') {}
-  async answerQuestion(question: string, facts: string): Promise<string> {
-    this.calls.push({ question, facts });
-    return this.answer;
+  async assist(request: AssistantRequest): Promise<AssistantTurn> {
+    this.calls.push(request);
+    return { kind: 'answer', text: this.answer };
   }
 }
+
+/** Commands are not reached by a question: `assistantCommands.test.ts` checks them. */
+const commands = {} as AssistantCommands;
 
 const now = () => new Date('2026-12-07T08:00:00Z');
 
@@ -84,7 +89,7 @@ describe('«Спросить Kapelka» (roadmap №9)', () => {
     it('reads six months and answers from the facts', async () => {
       const { repository, asked } = repositoryOf([record({ date: '2026-12-02', amountMinor: 5_000_000, merchant: 'Korzinka' })]);
       const answerer = new FakeAnswerer();
-      const result = await new AskKapelkaUseCase(repository, new PeriodTotalsService(), answerer, now)
+      const result = await new AskKapelkaUseCase(repository, new PeriodTotalsService(), answerer, commands, now)
         .execute({ userId: 'u1', question: ' Куда ушли деньги? ' });
       expect(result).toEqual({ success: true, data: { answer: 'Больше всего — на еду.', asOf: '2026-12-07' } });
       expect(asked).toEqual([['2026-07-01', '2026-12-07']]);
@@ -94,14 +99,14 @@ describe('«Спросить Kapelka» (roadmap №9)', () => {
 
     it('does not ask the AI without records', async () => {
       const answerer = new FakeAnswerer();
-      const result = await new AskKapelkaUseCase(repositoryOf([]).repository, new PeriodTotalsService(), answerer, now)
+      const result = await new AskKapelkaUseCase(repositoryOf([]).repository, new PeriodTotalsService(), answerer, commands, now)
         .execute({ userId: 'u1', question: 'Сколько на еду?' });
       expect(result).toEqual({ success: true, data: { answer: NO_RECORDS_ANSWER, asOf: '2026-12-07' } });
       expect(answerer.calls).toHaveLength(0);
     });
 
     it('refuses an empty question', async () => {
-      const result = await new AskKapelkaUseCase(repositoryOf([]).repository, new PeriodTotalsService(), new FakeAnswerer(), now)
+      const result = await new AskKapelkaUseCase(repositoryOf([]).repository, new PeriodTotalsService(), new FakeAnswerer(), commands, now)
         .execute({ userId: 'u1', question: '' });
       expect(result.success).toBe(false);
     });
@@ -118,7 +123,7 @@ describe('«Спросить Kapelka» (roadmap №9)', () => {
       const userModule = new UserModule(new SqliteUserRepository(db.dataSource));
       const { repository } = repositoryOf([record({ date: '2026-12-02', amountMinor: 5_000_000 })]);
       answerer = new FakeAnswerer('Еда — 50 000 сум.');
-      server = await startTestServer({ '/ask': createAskRoutes(new AskKapelkaUseCase(repository, new PeriodTotalsService(), answerer, now), userModule) });
+      server = await startTestServer({ '/ask': createAskRoutes(new AskKapelkaUseCase(repository, new PeriodTotalsService(), answerer, commands, now), userModule) });
     });
 
     afterEach(async () => {
@@ -138,7 +143,7 @@ describe('«Спросить Kapelka» (roadmap №9)', () => {
     });
 
     it('says the AI failed as a service error', async () => {
-      answerer.answerQuestion = async () => { throw (await import('../src/shared/domain/errors/AppError')).ErrorFactory.externalService('OpenAI Chat'); };
+      (answerer as FakeAnswerer).assist = async () => { throw (await import('../src/shared/domain/errors/AppError')).ErrorFactory.externalService('OpenAI Chat'); };
       const response = await server.request('POST', '/api/ask', { devUser: 777, body: { question: 'Сколько?' } });
       expect(response.status).toBeGreaterThanOrEqual(500);
     });

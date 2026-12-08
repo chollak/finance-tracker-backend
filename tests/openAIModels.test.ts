@@ -64,7 +64,7 @@ describe('OpenAI models (#694)', () => {
 
     await service.analyzeInput('кофе 25к');
     await service.categoryOfMerchant('KORZINKA');
-    await service.answerQuestion('сколько на еду?', 'Еда: 1');
+    await service.assist({ question: 'сколько на еду?', facts: 'Еда: 1', today: '2026-12-08' });
 
     expect(bodies).toHaveLength(3);
     for (const body of bodies) expect(body).toMatchObject({ model: 'gpt-6-luna', reasoning_effort: 'low' });

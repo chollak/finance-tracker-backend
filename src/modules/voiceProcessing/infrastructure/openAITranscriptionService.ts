@@ -18,6 +18,8 @@ import { getMetrics, timed } from '../../../shared/application/metrics';
 import { addDaysToDateOnly, todayDateOnly, weekdayOfDateOnly } from '../../../shared/domain/dates/dateOnly';
 import { AiAnswerMoney, aiAnswerMoney, aiAnswerType } from '../domain/aiAnswer';
 import { scalarText } from '../../../shared/domain/text/scalarText';
+import { AssistantRequest, AssistantTurn } from '../../transaction/domain/assistantCommand';
+import { ASSISTANT_TOOLS, assistantTurnOf } from './assistantTools';
 
 const logger = createLogger(LogCategory.OPENAI);
 
@@ -216,22 +218,26 @@ export class OpenAITranscriptionService implements TranscriptionService {
   }
 
   /**
-   * «Спросить Kapelka» (roadmap №9): the answer to a question from the facts the server counted. Short, plain text.
-   * A failure — or an empty answer — throws.
+   * «Спросить Kapelka» (roadmap №9, #896): the answer to a question from the facts the server counted — short, plain
+   * text — or a call of a tool that changes or deletes past records. The model sees no record: the facts are totals,
+   * and a tool takes what the phrase says. A failure — or an answer with neither — throws.
    */
-  async answerQuestion(question: string, facts: string): Promise<string> {
+  async assist(request: AssistantRequest): Promise<AssistantTurn> {
     try {
       const response = await this.chat({
         model: AppConfig.OPENAI_MODEL,
         messages: [
           { role: 'system', content: OPENAI_PROMPTS.RU.SYSTEM_ASK },
-          { role: 'user', content: `Факты:\n${facts}` },
-          { role: 'user', content: question },
+          { role: 'user', content: `Факты:\n${request.facts}\nДни недели: ${weekUpTo(request.today, OPENAI_PROMPTS.RU.LOCALE)}.` },
+          { role: 'user', content: request.question },
         ],
+        tools: ASSISTANT_TOOLS,
+        tool_choice: 'auto',
+        parallel_tool_calls: false,
       });
-      const content = response.choices[0]?.message?.content?.trim();
-      if (!content) throw new Error(ERROR_MESSAGES.OPENAI_ERROR);
-      return content;
+      const turn = assistantTurnOf(response.choices[0]?.message);
+      if (!turn) throw new Error(ERROR_MESSAGES.OPENAI_ERROR);
+      return turn;
     } catch (error) {
       if (error instanceof ExternalServiceError) throw error;
       throw ErrorFactory.externalService('OpenAI Chat', error instanceof Error ? error : undefined);
