@@ -263,6 +263,8 @@ struct CaptureAnswer: Decodable {
     let withoutAmount: [CapturedWithoutAmount]
     let notWritten: [CapturedNotWritten]
     let repeated: Bool
+    /// A command over past records (#896): the assistant's answer instead of a record.
+    let assistant: CaptureAssistant?
 
     private enum CodingKeys: String, CodingKey {
         case status
@@ -271,6 +273,7 @@ struct CaptureAnswer: Decodable {
         case withoutAmount
         case notWritten
         case repeated
+        case assistant
     }
 
     // The status and the ack make it Kapelka's answer; what was written is read as far as this build can
@@ -282,6 +285,7 @@ struct CaptureAnswer: Decodable {
         withoutAmount = container.lenientList(CapturedWithoutAmount.self, forKey: .withoutAmount)
         notWritten = container.lenientList(CapturedNotWritten.self, forKey: .notWritten)
         repeated = (try? container.decodeIfPresent(Bool.self, forKey: .repeated)) ?? false
+        assistant = try? container.decodeIfPresent(CaptureAssistant.self, forKey: .assistant)
     }
 
     var reply: CaptureReply {
@@ -292,7 +296,8 @@ struct CaptureAnswer: Decodable {
             records: transactions,
             withoutAmount: withoutAmount,
             notWritten: notWritten,
-            repeated: repeated
+            repeated: repeated,
+            assistant: assistant
         )
     }
 }

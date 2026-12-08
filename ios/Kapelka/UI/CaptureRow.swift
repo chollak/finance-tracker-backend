@@ -126,7 +126,8 @@ struct CaptureRow: Identifiable, Equatable {
         case .pending: .waiting
         case .rejected: .error
         case .stuck: .stuck
-        case .sent: capture.reply?.status == .noTransaction ? .notFound : nil
+        // A command the assistant answered (#896) is the card's, not «не нашёл»
+        case .sent: capture.reply?.status == .noTransaction && capture.reply?.assistant == nil ? .notFound : nil
         }
     }
 }

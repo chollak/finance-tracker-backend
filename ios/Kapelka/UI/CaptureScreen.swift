@@ -176,7 +176,8 @@ struct CaptureScreen<Bar: View>: View {
                     openSettings: actions.openSettings,
                     sendNow: sendNow,
                     retry: retry,
-                    delete: actions.deleteFromCard
+                    delete: actions.deleteFromCard,
+                    act: actions.actOnCard
                 )
             }
             if !rows.isEmpty {

@@ -18,6 +18,8 @@ struct CaptureReply: Codable, Equatable, Sendable {
     /// the database, which keeps neither the account's name, nor the assumptions, nor what was named without an
     /// amount, nor what was refused: they come empty, and FT-252 and FT-254 take that for «нет данных», not for «не было».
     let repeated: Bool
+    /// The phrase was a command over past records (#896): nothing written, the assistant answered — with what it offers.
+    var assistant: CaptureAssistant? = nil
 
     init(
         status: CaptureStatus,
@@ -26,7 +28,8 @@ struct CaptureReply: Codable, Equatable, Sendable {
         records: [CapturedRecord] = [],
         withoutAmount: [CapturedWithoutAmount] = [],
         notWritten: [CapturedNotWritten] = [],
-        repeated: Bool = false
+        repeated: Bool = false,
+        assistant: CaptureAssistant? = nil
     ) {
         self.status = status
         self.title = title
@@ -35,6 +38,7 @@ struct CaptureReply: Codable, Equatable, Sendable {
         self.withoutAmount = withoutAmount
         self.notWritten = notWritten
         self.repeated = repeated
+        self.assistant = assistant
     }
 
     // A file from before FT-255 has the ack alone: the rest takes «nothing written»
@@ -47,6 +51,27 @@ struct CaptureReply: Codable, Equatable, Sendable {
         withoutAmount = container.lenientList(CapturedWithoutAmount.self, forKey: .withoutAmount)
         notWritten = container.lenientList(CapturedNotWritten.self, forKey: .notWritten)
         repeated = (try? container.decodeIfPresent(Bool.self, forKey: .repeated)) ?? false
+        assistant = try? container.decodeIfPresent(CaptureAssistant.self, forKey: .assistant)
+    }
+}
+
+/// `assistant` of the answer (#896, `CaptureAssistantReply`): the assistant's words and its buttons — a confirmation,
+/// records to choose from, or «Отменить» of a change it made. The actions go back to `POST /api/ask/apply` as they came.
+struct CaptureAssistant: Codable, Equatable, Sendable {
+    let answer: String
+    var done: AssistantDone?
+    var confirm: AssistantChoice?
+    var choices: [AssistantChoice]?
+
+    init(answer: String, done: AssistantDone? = nil, confirm: AssistantChoice? = nil, choices: [AssistantChoice]? = nil) {
+        self.answer = answer
+        self.done = done
+        self.confirm = confirm
+        self.choices = choices
+    }
+
+    init(_ answer: AskAnswer) {
+        self.init(answer: answer.answer, done: answer.done, confirm: answer.confirm, choices: answer.choices)
     }
 }
 

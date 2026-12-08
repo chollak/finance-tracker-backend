@@ -14,6 +14,8 @@ final class LastPhraseCard {
     private var accountNames: [String: String] = [:]
     private var deleting = false
     private var note: LastPhrase.Note?
+    /// What the assistant's buttons made of its answer (#896).
+    private var assistant: LastPhrase.AssistantProgress?
     /// The phrase whose account names came: once per phrase. One that did not come is asked again on the next state of
     /// the queue (review of PR #171).
     @ObservationIgnored private var namedAccounts: UUID?
@@ -24,18 +26,24 @@ final class LastPhraseCard {
     @ObservationIgnored private let records: RecordsList
     @ObservationIgnored private let memory: LastPhraseMemory
     @ObservationIgnored private let accounts: @Sendable () async -> [RecordAccount]?
+    @ObservationIgnored private let apply: @Sendable (JSONValue) async -> Result<AskAnswer, RecordsFailure>
 
-    /// `accounts`: `GET /api/accounts`, `nil` when they did not come.
+    /// `accounts`: `GET /api/accounts`, `nil` when they did not come. `apply`: `POST /api/ask/apply` of an assistant's
+    /// button (#896), the copy brought up to the server after it (`AskService.apply`).
     init(
         queue: CaptureQueue,
         records: RecordsList,
         memory: LastPhraseMemory,
-        accounts: @escaping @Sendable () async -> [RecordAccount]?
+        accounts: @escaping @Sendable () async -> [RecordAccount]?,
+        apply: @escaping @Sendable (JSONValue) async -> Result<AskAnswer, RecordsFailure> = { _ in
+            .failure(.notConfigured)
+        }
     ) {
         self.queue = queue
         self.records = records
         self.memory = memory
         self.accounts = accounts
+        self.apply = apply
         marks = memory.marks
         records.changed = { [weak self] change in self?.recordsChanged(change) }
     }
@@ -79,6 +87,7 @@ final class LastPhraseCard {
             saving: saving,
             note: note,
             failedRequest: FailedRequests.shared.latest(now: now),
+            assistant: assistant,
             now: now,
             calendar: calendar
         ))
@@ -94,6 +103,31 @@ final class LastPhraseCard {
             await records.delete(items)
             deleting = false
         }
+    }
+
+    /// A button of the assistant's answer (#896): the answer becomes what was done; «Отменить» (`undoing`) leaves no
+    /// button behind. One tap at a time.
+    func act(_ action: JSONValue, undoing: Bool = false) async {
+        guard let capture = LastPhrase.shownCapture(in: state, marks: marks), let command = capture.reply?.assistant
+        else { return }
+        var progress = assistant?.clientId == capture.clientId
+            ? assistant ?? LastPhrase.AssistantProgress(clientId: capture.clientId, reply: command)
+            : LastPhrase.AssistantProgress(clientId: capture.clientId, reply: command)
+        guard !progress.acting else { return }
+        progress.acting = true
+        progress.problem = nil
+        assistant = progress
+        let result = await apply(action)
+        guard assistant?.clientId == capture.clientId else { return }
+        progress.acting = false
+        switch result {
+        case let .success(answer):
+            progress.answer = answer.answer
+            progress.reply = undoing ? nil : CaptureAssistant(answer)
+        case let .failure(failure):
+            progress.problem = "Не получилось: \(failure.reason)."
+        }
+        assistant = progress
     }
 
     /// As the swipe «Удалить» on «Записать»: a phrase whose request went out meanwhile stays — the server may write it.

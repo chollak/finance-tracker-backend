@@ -66,6 +66,7 @@ enum JournalText {
         }
         switch capture.state {
         case .sent:
+            if capture.reply?.assistant != nil { return "отправка: ответил ассистент" }
             return capture.reply?.status == .noTransaction ? "отправка: не нашёл операцию" : "отправка: записано"
         case .rejected:
             return "отправка: сервер отказал"

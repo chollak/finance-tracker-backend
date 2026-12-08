@@ -71,7 +71,10 @@ struct LastPhraseCardTests {
         return Parts(offline: offline, routes: routes, list: list, memory: LastPhraseMemory(defaults: defaults))
     }
 
-    private func card(_ parts: Parts) async -> LastPhraseCard {
+    private func card(
+        _ parts: Parts,
+        apply: @escaping @Sendable (JSONValue) async -> Result<AskAnswer, RecordsFailure> = { _ in .failure(.notConfigured) }
+    ) async -> LastPhraseCard {
         let settings = parts.offline.settings
         let client = RecordsClient(configuration: { settings.recordsAccess }, transport: parts.routes)
         let asked = parts.accountsAsked
@@ -82,7 +85,8 @@ struct LastPhraseCardTests {
             accounts: {
                 await asked.add()
                 return try? await client.accounts()
-            }
+            },
+            apply: apply
         )
         card.queueChanged(await parts.capture.state())
         return card
@@ -152,6 +156,44 @@ struct LastPhraseCardTests {
         #expect(texts(card) == ["Удалено с телефона — она уже уходила на сервер, проверьте «Записи»"])
         let restarted = await self.card(parts)
         #expect(texts(restarted) == ["Удалено с телефона — она уже уходила на сервер, проверьте «Записи»"])
+    }
+
+    @Test("команда ассистента: «Удалить» → «Удалил» и «Отменить» → «Вернул как было», без кнопок (#896)")
+    func assistantButtons() async throws {
+        defer { cleanUp() }
+        let parts = try await parts(capture: [.http(200, body: CaptureReplyBodies.deleteTaxiCommand)])
+        _ = try await parts.capture.add("удали вчерашнее такси")
+        await parts.capture.flush()
+        let undo = JSONValue.object(["kind": .string("restore"), "ids": .array([.string("tx-1")])])
+        let card = await card(parts) { action in
+            if action == undo { return .success(AskAnswer(answer: "Вернул как было.", asOf: "2026-12-08")) }
+            return .success(AskAnswer(answer: "Удалил «Такси».", asOf: "2026-12-08", done: AssistantDone(undo: undo)))
+        }
+        let confirm = try #require(shown(card)?.assistant?.confirm)
+        #expect(texts(card) == ["Удалить «Такси · 24 000 сум · вчера»?"])
+
+        await card.act(confirm.action)
+        #expect(texts(card) == ["Удалил «Такси»."])
+        #expect(shown(card)?.assistant?.undo == undo)
+
+        await card.act(undo, undoing: true)
+        #expect(texts(card) == ["Вернул как было."])
+        #expect(shown(card)?.assistant == nil)
+    }
+
+    @Test("команда ассистента: нажатие не прошло — причина под ответом, кнопка остаётся (#896)")
+    func assistantButtonFails() async throws {
+        defer { cleanUp() }
+        let parts = try await parts(capture: [.http(200, body: CaptureReplyBodies.deleteTaxiCommand)])
+        _ = try await parts.capture.add("удали вчерашнее такси")
+        await parts.capture.flush()
+        let card = await card(parts) { _ in .failure(.later(.offline)) }
+        let confirm = try #require(shown(card)?.assistant?.confirm)
+
+        await card.act(confirm.action)
+
+        #expect(shown(card)?.note?.hasPrefix("Не получилось: ") == true)
+        #expect(shown(card)?.assistant?.confirm?.label == "Удалить")
     }
 
     @Test("отметка «удалено с телефона», сохранённая до FT-256, читается")
