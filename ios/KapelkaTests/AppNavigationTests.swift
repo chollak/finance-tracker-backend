@@ -20,7 +20,6 @@ struct AppNavigationTests {
         #expect(navigation.takeListenRequest(sceneActive: true))
         #expect(navigation.showsCapture)
         #expect(navigation.captureStart == .voice)
-        #expect(navigation.captureDetent == .medium)
         #expect(navigation.tab == .records)
         #expect(request.isPending == false)
         #expect(navigation.takeListenRequest(sceneActive: true) == false)
@@ -34,9 +33,8 @@ struct AppNavigationTests {
 
         #expect(navigation.takeListenRequest(sceneActive: true))
         #expect(navigation.showsCapture)
-        // Opened from the field: the press does not shrink it
+        // Opened from the field: the press keeps how it opened
         #expect(navigation.captureStart == .keyboard)
-        #expect(navigation.captureDetent == .large)
     }
 
     @Test("вкладки — только «Главная» и «Записи»: записи нет среди них")
@@ -47,18 +45,16 @@ struct AppNavigationTests {
         #expect(navigation.tab == .records)
     }
 
-    @Test("поле «Записать…» открывает лист с клавиатурой во весь экран, микрофон — на половину")
+    @Test("поле «Записать…» открывает экран с клавиатурой, микрофон — слушая (#908)")
     func openFromField() {
         let navigation = AppNavigation(listenRequest: request)
         navigation.openCapture(.keyboard)
         #expect(navigation.showsCapture)
         #expect(navigation.captureStart == .keyboard)
-        #expect(navigation.captureDetent == .large)
 
         navigation.showsCapture = false
         navigation.openCapture(.voice)
         #expect(navigation.captureStart == .voice)
-        #expect(navigation.captureDetent == .medium)
     }
 
     @Test("пока открыты настройки или приложение не на экране — просьба ждёт")

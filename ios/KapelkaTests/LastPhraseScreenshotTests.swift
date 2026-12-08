@@ -62,9 +62,12 @@ struct LastPhraseScreenshotTests {
         let window = UIWindow(windowScene: scene)
         window.frame = CGRect(x: 0, y: 0, width: 390, height: 520)
         window.overrideUserInterfaceStyle = style
-        let screen = List {
-            LastPhraseSection(phrase: phrase, open: { _ in }, openSettings: {}, sendNow: {}, retry: { _ in }, delete: { _ in })
+        let screen = VStack {
+            LastPhraseCardView(phrase: phrase, open: { _ in }, openSettings: {}, sendNow: {}, retry: { _ in }, delete: { _ in })
+            Spacer(minLength: 0)
         }
+        .padding(16)
+        .background(PastelColor.background.color)
         .tint(.primary)
         window.rootViewController = UIHostingController(rootView: screen)
         window.isHidden = false

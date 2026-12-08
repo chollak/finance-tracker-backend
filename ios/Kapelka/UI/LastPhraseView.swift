@@ -1,9 +1,10 @@
 import SwiftUI
 
-/// The card «Последняя фраза» (FT-252), in Pastel since #652: a `List` section on `card`, the heard phrase over its
-/// lines, each line as a row of «Записи» — a sign in a circle, the text bold, the explanation muted. A written line
-/// opens its record in «Записи»; «Удалить» does what the phrase's state allows.
-struct LastPhraseSection: View {
+/// The answer to the last phrase on «Записать» (FT-252), compact since #908: the phrase in quotes, one headline with its
+/// sign — «Отправляю…» with a spinner that becomes the check drawn in, in the same place — and «Отменить» beside it;
+/// under it the records as short lines when there are several. The card sits right over the field, so with the keyboard
+/// up it is in sight without scrolling. A written line opens its record in «Записи».
+struct LastPhraseCardView: View {
     let phrase: LastPhrase
     let open: (OpenTarget) -> Void
     let openSettings: () -> Void
@@ -15,93 +16,126 @@ struct LastPhraseSection: View {
     var act: (JSONValue, Bool) -> Void = { _, _ in }
 
     var body: some View {
-        Section {
+        let headline = LastPhraseHeadline.of(phrase)
+        VStack(alignment: .leading, spacing: 10) {
             Text(phrase.heard)
-                .font(.subheadline.weight(.semibold))
+                .font(.footnote.weight(.semibold))
                 .foregroundStyle(PastelColor.muted.color)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 4)
-                .cardRow()
-            ForEach(phrase.lines) { line in
-                Group {
-                    if let target = line.opens {
-                        Button {
-                            open(target)
-                        } label: {
-                            LastPhraseLineView(line: line, opens: true)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityHint("Открыть во вкладке «Записи»")
-                    } else {
-                        LastPhraseLineView(line: line, opens: false)
+                .lineLimit(3)
+            headlineRow(headline)
+            if headline.showsLines {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(phrase.lines) { line in
+                        lineRow(line)
+                            .transition(.opacity.combined(with: .move(edge: .top)))
                     }
                 }
-                .cardRow()
+            } else if let line = phrase.lines.first, line.explanation != nil {
+                LastPhraseExplanation(explanation: line.explanation)
+                    .padding(.leading, LastPhraseSign.size + 12)
             }
-            if let footnote = phrase.footnote {
-                Text(footnote)
-                    .font(.footnote.weight(.medium))
-                    .foregroundStyle(PastelColor.muted.color)
-                    .id(Part.footnote)
-                    .cardRow()
-            }
-            if let requestId = phrase.requestId {
-                Text(RequestId.line(requestId))
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(PastelColor.muted.color)
-                    .textSelection(.enabled)
-                    .id(Part.requestId)
-                    .cardRow()
-            }
-            if let assistant = phrase.assistant {
-                assistantButtons(assistant)
-            }
-            if let note = phrase.note {
-                Text(note)
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(PastelColor.ink.color)
-                    .id(Part.note)
-                    .cardRow()
-            }
-            if phrase.opensSettings {
-                Button("Настройки", action: openSettings)
-                    .buttonStyle(.pastelSecondary)
-                    .id(Part.settings)
-                    .cardRow()
-            }
-            if phrase.offersSendNow {
-                Button("Отправить сейчас", action: sendNow)
-                    .buttonStyle(.pastelSecondary)
-                    .id(Part.sendNow)
-                    .cardRow()
-            }
-            if phrase.offersRetry, let id = phrase.id {
-                Button("Отправить ещё раз") { retry(id) }
-                    .buttonStyle(.pastelSecondary)
-                    .id(Part.retry)
-                    .cardRow()
+            extras
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(PastelColor.card.color, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .motion(.snappy, value: phrase.progress)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Последняя фраза")
+    }
+
+    /// The sign, the headline and the card's «Отменить» / «Удалить» / «Убрать». A single written line opens its record.
+    private func headlineRow(_ headline: LastPhraseHeadline) -> some View {
+        HStack(alignment: .center, spacing: 12) {
+            let single = headline.showsLines ? nil : phrase.lines.first
+            Group {
+                if let target = single?.opens {
+                    Button {
+                        open(target)
+                    } label: {
+                        headlineLabel(headline)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Открыть во вкладке «Записи»")
+                } else {
+                    headlineLabel(headline)
+                }
             }
             if let deletion = phrase.deletion {
-                Button(role: .destructive) {
-                    delete(deletion)
-                } label: {
-                    // Not a `Label`: in a list row it puts the sign in a column of its own, far from the word
-                    HStack(spacing: 8) {
-                        Image(systemName: Self.deleteSymbol(deletion))
-                        Text(Self.deleteTitle(deletion))
-                    }
-                    .font(.subheadline.weight(.bold))
-                    .frame(minHeight: 44)
-                }
-                .buttonStyle(.borderless)
-                // Red, as the swipes: the screen's black-or-white tint would make it white on white in the dark theme
-                .foregroundStyle(.red)
-                .accessibilityLabel(Self.deleteLabel(deletion))
-                .id(Part.delete)
-                .cardRow()
+                Spacer(minLength: 4)
+                Button(Self.deleteTitle(deletion)) { delete(deletion) }
+                    .buttonStyle(CardPillStyle(destructive: deletion.isFromPhone))
+                    .accessibilityLabel(Self.deleteLabel(deletion))
+                    .transition(.opacity)
             }
-        } header: {
-            CaptureSectionHeader(title: "Последняя фраза")
+        }
+    }
+
+    private func headlineLabel(_ headline: LastPhraseHeadline) -> some View {
+        HStack(spacing: 12) {
+            LastPhraseSign(kind: headline.kind)
+            Text(headline.title)
+                .font(.headline.weight(.heavy))
+                .foregroundStyle((headline.kind == .deleted ? PastelColor.muted : .ink).color)
+                .fixedSize(horizontal: false, vertical: true)
+                .contentTransition(.opacity)
+            Spacer(minLength: 0)
+        }
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
+    }
+
+    @ViewBuilder
+    private func lineRow(_ line: LastPhrase.Line) -> some View {
+        if let target = line.opens {
+            Button {
+                open(target)
+            } label: {
+                LastPhraseLineView(line: line, opens: true)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Открыть во вкладке «Записи»")
+        } else {
+            LastPhraseLineView(line: line, opens: false)
+        }
+    }
+
+    /// Under the lines: what the card cannot know, the request's number, the assistant's buttons, the note and the
+    /// steps the phrase offers.
+    @ViewBuilder
+    private var extras: some View {
+        if let footnote = phrase.footnote {
+            Text(footnote)
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(PastelColor.muted.color)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        if let requestId = phrase.requestId {
+            Text(RequestId.line(requestId))
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(PastelColor.muted.color)
+                .textSelection(.enabled)
+        }
+        if let assistant = phrase.assistant {
+            assistantButtons(assistant)
+        }
+        if let note = phrase.note {
+            Text(note)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(PastelColor.ink.color)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        if phrase.opensSettings {
+            Button("Настройки", action: openSettings)
+                .buttonStyle(.pastelSecondary)
+        }
+        if phrase.offersSendNow {
+            Button("Отправить сейчас", action: sendNow)
+                .buttonStyle(.pastelSecondary)
+        }
+        if phrase.offersRetry, let id = phrase.id {
+            Button("Отправить ещё раз") { retry(id) }
+                .buttonStyle(.pastelSecondary)
         }
     }
 
@@ -110,66 +144,33 @@ struct LastPhraseSection: View {
     @ViewBuilder
     private func assistantButtons(_ assistant: LastPhrase.Assistant) -> some View {
         if !assistant.choices.isEmpty {
-            ForEach(Array(assistant.choices.enumerated()), id: \.offset) { index, choice in
+            ForEach(Array(assistant.choices.enumerated()), id: \.offset) { _, choice in
                 Button(choice.label) { act(choice.action, false) }
                     .buttonStyle(.pastelSecondary)
                     .disabled(assistant.acting)
-                    .id(index == assistant.choices.count - 1 ? Part.assistant : "\(Part.assistant)-\(index)")
-                    .cardRow()
             }
         } else if let confirm = assistant.confirm {
             Button(confirm.label) { act(confirm.action, false) }
                 .buttonStyle(.pastelPrimary)
                 .disabled(assistant.acting)
-                .id(Part.assistant)
-                .cardRow()
         } else if let undo = assistant.undo {
             Button("Отменить") { act(undo, true) }
                 .buttonStyle(.pastelSecondary)
                 .disabled(assistant.acting)
-                .id(Part.assistant)
-                .cardRow()
         }
     }
 
-    /// The rows under the lines, by their ids in the list; a line's id is its own.
-    private enum Part {
-        static let assistant = "last-phrase-assistant"
-        static let footnote = "last-phrase-footnote"
-        static let requestId = "last-phrase-request-id"
-        static let note = "last-phrase-note"
-        static let settings = "last-phrase-settings"
-        static let sendNow = "last-phrase-send-now"
-        static let retry = "last-phrase-retry"
-        static let delete = "last-phrase-delete"
+    /// «Отменить» for written records — the bar then offers «Вернуть»; «Удалить» for a phrase still on the phone;
+    /// «Убрать» for one that does not go, as the decision of #610 names it.
+    static func deleteTitle(_ deletion: LastPhrase.Deletion) -> String {
+        switch deletion {
+        case .onServer: "Отменить"
+        case .fromPhone: "Удалить"
+        case .stuck: "Убрать"
+        }
     }
 
-    /// The card's last row, for `ScrollViewReader`: «Удалить», else the last button, note or line.
-    nonisolated static func end(of phrase: LastPhrase) -> String {
-        if phrase.deletion != nil { return Part.delete }
-        if phrase.offersRetry { return Part.retry }
-        if phrase.offersSendNow { return Part.sendNow }
-        if phrase.opensSettings { return Part.settings }
-        if phrase.note != nil { return Part.note }
-        if phrase.assistant != nil { return Part.assistant }
-        if phrase.requestId != nil { return Part.requestId }
-        if phrase.footnote != nil { return Part.footnote }
-        return phrase.lines.last?.id ?? Part.footnote
-    }
-
-    /// «Убрать» for a phrase that does not go, as the decision of #610 names it; «Удалить» for the rest.
-    private static func deleteTitle(_ deletion: LastPhrase.Deletion) -> String {
-        if case .stuck = deletion { return "Убрать" }
-        return "Удалить"
-    }
-
-    /// The cross of the swipe «Убрать» on «Записать» (FT-220) for a phrase that does not go.
-    private static func deleteSymbol(_ deletion: LastPhrase.Deletion) -> String {
-        if case .stuck = deletion { return "xmark" }
-        return "trash"
-    }
-
-    private static func deleteLabel(_ deletion: LastPhrase.Deletion) -> String {
+    static func deleteLabel(_ deletion: LastPhrase.Deletion) -> String {
         switch deletion {
         case .fromPhone: "Удалить с телефона"
         case .stuck: "Убрать с телефона"
@@ -179,6 +180,143 @@ struct LastPhraseSection: View {
     }
 }
 
+private extension LastPhrase.Deletion {
+    var isFromPhone: Bool {
+        if case .onServer = self { return false }
+        return true
+    }
+}
+
+/// The small pill beside the headline: `track`, at least 44 points to tap with 36 drawn; red words for what goes from the
+/// phone.
+private struct CardPillStyle: ButtonStyle {
+    let destructive: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.subheadline.weight(.bold))
+            .foregroundStyle(destructive ? Color.red : PastelColor.ink.color)
+            .lineLimit(1)
+            .padding(.horizontal, 14)
+            .frame(minHeight: 36)
+            .background(PastelColor.track.color, in: Capsule())
+            .padding(.vertical, 4)
+            .contentShape(Rectangle())
+            .opacity(configuration.isPressed ? 0.75 : 1)
+            .scaleEffect(PressFeel.scale(pressed: configuration.isPressed, reduceMotion: reduceMotion))
+            .animation(PressFeel.animation, value: configuration.isPressed)
+            .fixedSize()
+    }
+}
+
+/// What the card's headline says (#908): a single line is the headline itself; several — «Записал 2 записи», «Записал
+/// 1 из 2», «Не записал», «Удалено» — with the lines under it. Pure, for the tests.
+struct LastPhraseHeadline: Equatable {
+    let kind: LastPhrase.Line.Kind
+    let title: String
+    let showsLines: Bool
+
+    static func of(_ phrase: LastPhrase) -> LastPhraseHeadline {
+        let lines = phrase.lines
+        guard lines.count > 1 else {
+            let line = lines.first
+            return LastPhraseHeadline(kind: line?.kind ?? .sending, title: line?.text ?? LastPhrase.sendingText,
+                                      showsLines: false)
+        }
+        let written = lines.filter { $0.kind == .written || $0.kind == .review }
+        let review = written.contains { $0.kind == .review }
+        if lines.allSatisfy({ $0.kind == .deleted }) {
+            return LastPhraseHeadline(kind: .deleted, title: "Удалено", showsLines: true)
+        }
+        if written.isEmpty {
+            return LastPhraseHeadline(kind: lines[0].kind, title: "Не записал", showsLines: true)
+        }
+        let records = WrittenText.records(written.count)
+        let title = written.count == lines.count
+            ? (review ? "Записал \(records), проверьте" : "Записал \(records)")
+            : "Записал \(written.count) из \(lines.count)"
+        return LastPhraseHeadline(kind: review ? .review : .written, title: title, showsLines: true)
+    }
+
+    /// A line under the headline: «Записал: » goes — the headline says it.
+    static func lineText(_ line: LastPhrase.Line) -> String {
+        let prefix = "\(WrittenText.title(needsReview: false)): "
+        guard line.kind == .written, line.text.hasPrefix(prefix) else { return line.text }
+        return String(line.text.dropFirst(prefix.count))
+    }
+}
+
+/// The headline's sign in its circle: a spinner while the phrase goes, the check drawn in on `primary` once written —
+/// the same view, so the change plays where the eye is (#908); the other outcomes pop in. Without motion — at once.
+struct LastPhraseSign: View {
+    let kind: LastPhrase.Line.Kind
+    /// The check draws itself in; `false` — drawn already (earlier phrases).
+    var animated = true
+
+    static let size: CGFloat = 36
+
+    var body: some View {
+        let written = kind == .written
+        ZStack {
+            switch kind {
+            case .sending:
+                ProgressView()
+                    .tint(PastelColor.ink.color)
+                    .transition(.opacity)
+            case .written:
+                DrawnCheck(animated: animated)
+                    .transition(.opacity)
+            case .review:
+                Image(systemName: "exclamationmark")
+                    .foregroundStyle(.orange)
+                    .transition(.scale(scale: 0.4).combined(with: .opacity))
+            default:
+                Image(systemName: LastPhraseLineView.systemImage(kind))
+                    .id(String(describing: kind))
+                    .transition(.scale(scale: 0.4).combined(with: .opacity))
+            }
+        }
+        .font(.subheadline.weight(.bold))
+        .foregroundStyle((written ? PastelColor.onPrimary : .ink).color)
+        .frame(width: Self.size, height: Self.size)
+        .background((written ? PastelColor.primary : .track).color, in: Circle())
+        .motion(.snappy, value: kind)
+        // The circle does not grow with the type: it is a sign, not text to read
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
+        .accessibilityHidden(true)
+    }
+}
+
+/// The check of «Записал», stroked from its short end to its long one.
+private struct DrawnCheck: View {
+    let animated: Bool
+    @State private var drawn = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        CheckShape()
+            .trim(from: 0, to: drawn || !animated || reduceMotion ? 1 : 0)
+            .stroke(style: StrokeStyle(lineWidth: 2.6, lineCap: .round, lineJoin: .round))
+            .frame(width: 14, height: 11)
+            .onAppear {
+                guard animated, !reduceMotion else { return }
+                withAnimation(.easeOut(duration: 0.4).delay(0.1)) { drawn = true }
+            }
+    }
+}
+
+private struct CheckShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX, y: rect.minY + rect.height * 0.55))
+        path.addLine(to: CGPoint(x: rect.minX + rect.width * 0.38, y: rect.maxY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+        return path
+    }
+}
+
+/// A line under the headline: a small sign, the text bold, the explanation muted, the chevron when it opens.
 private struct LastPhraseLineView: View {
     let line: LastPhrase.Line
     let opens: Bool
@@ -186,85 +324,55 @@ private struct LastPhraseLineView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        // At the accessibility sizes the explanation goes under the sign and the chevron gives the text its room —
-        // beside them «Записал» broke by syllables
+        // At the accessibility sizes the explanation goes under the sign and the chevron gives the text its room
         let large = typeSize.isAccessibilitySize
         VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 12) {
-                // «Отправляю» → «Записал»: the new sign pops in instead of switching (polish 2026-12-08)
-                CaptureSign {
-                    icon
-                        .id(String(describing: line.kind))
-                        .transition(.scale(scale: 0.4).combined(with: .opacity))
-                }
-                .motion(.snappy, value: line.kind)
+            HStack(spacing: 10) {
+                icon
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(PastelColor.muted.color)
+                    .frame(width: LastPhraseSign.size)
+                    .dynamicTypeSize(...DynamicTypeSize.xLarge)
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(line.text)
+                    Text(LastPhraseHeadline.lineText(line))
                         .font(.subheadline.weight(.bold))
                         .foregroundStyle((line.kind == .deleted ? PastelColor.muted : .ink).color)
-                        // A record deleted on the server is struck out; the phrase taken off the phone stays readable:
-                        // «уже уходила на сервер, проверьте „Записи“» says what to do (UX audit 2026-12-06)
+                        // A record deleted on the server is struck out; the phrase taken off the phone stays readable
                         .strikethrough(line.kind == .deleted && line.id != LastPhrase.removedLineId)
                         .fixedSize(horizontal: false, vertical: true)
                     if !large {
-                        explanation
+                        LastPhraseExplanation(explanation: line.explanation)
                     }
                 }
+                Spacer(minLength: 8)
                 if opens, !large {
-                    Spacer(minLength: 8)
                     Image(systemName: "chevron.right")
-                        .font(.footnote.weight(.bold))
+                        .font(.caption.weight(.bold))
                         .foregroundStyle(PastelColor.muted.color)
                         .accessibilityHidden(true)
-                } else {
-                    Spacer(minLength: 0)
                 }
             }
             if large {
-                explanation
+                LastPhraseExplanation(explanation: line.explanation)
             }
         }
-        .padding(.vertical, 4)
-        .frame(minHeight: RecordLineView.minHeight)
+        .padding(.vertical, 6)
+        .frame(minHeight: 44)
         .contentShape(Rectangle())
     }
 
     @ViewBuilder
-    private var explanation: some View {
-        switch line.explanation {
-        case let .assumed(lines)?:
-            let title = Text(RecordReview.assumedTitle).fontWeight(.semibold)
-            Text("\(title)\n\(lines.joined(separator: "\n"))")
-                .font(.footnote.weight(.medium))
-                .foregroundStyle(PastelColor.muted.color)
-                .fixedSize(horizontal: false, vertical: true)
-        case .unsure?:
-            Text(RecordReview.unsureText)
-                .font(.footnote.weight(.medium))
-                .foregroundStyle(PastelColor.muted.color)
-        case nil:
-            EmptyView()
-        }
-    }
-
-    @ViewBuilder
     private var icon: some View {
-        switch line.kind {
-        case .sending:
-            // New each time: in a reused `List` row a spinner stayed blank (seen in the simulator)
-            ProgressView()
-                .tint(PastelColor.ink.color)
-                .id(UUID())
-        case .review:
-            Image(systemName: "exclamationmark")
-                .foregroundStyle(.orange)
-        default:
+        if line.kind == .review {
+            Image(systemName: "exclamationmark").foregroundStyle(.orange)
+        } else {
             Image(systemName: Self.systemImage(line.kind))
         }
     }
 
-    /// Plain signs: the circle around them is `CaptureSign`'s.
-    private static func systemImage(_ kind: LastPhrase.Line.Kind) -> String {
+    /// Plain signs: the headline's circle is `LastPhraseSign`'s.
+    static func systemImage(_ kind: LastPhrase.Line.Kind) -> String {
         switch kind {
         case .sending: "arrow.up"
         case .offline: "wifi.slash"
@@ -283,8 +391,63 @@ private struct LastPhraseLineView: View {
     }
 }
 
+/// «Что я предположил» under «Записал, проверьте», or the general words when no guesses were kept.
+private struct LastPhraseExplanation: View {
+    let explanation: LastPhrase.Line.Explanation?
+
+    var body: some View {
+        switch explanation {
+        case let .assumed(lines)?:
+            let title = Text(RecordReview.assumedTitle).fontWeight(.semibold)
+            Text("\(title)\n\(lines.joined(separator: "\n"))")
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(PastelColor.muted.color)
+                .fixedSize(horizontal: false, vertical: true)
+        case .unsure?:
+            Text(RecordReview.unsureText)
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(PastelColor.muted.color)
+                .fixedSize(horizontal: false, vertical: true)
+        case nil:
+            EmptyView()
+        }
+    }
+}
+
+/// An earlier phrase of this opening (#908): one quiet line over the card — its sign, its headline — so a run of
+/// phrases reads as a chat without taking the field's room. A single written line still opens its record.
+struct LastPhraseEarlierRow: View {
+    let phrase: LastPhrase
+    let open: (OpenTarget) -> Void
+
+    var body: some View {
+        let headline = LastPhraseHeadline.of(phrase)
+        let target = phrase.lines.count == 1 ? phrase.lines.first?.opens : nil
+        Button {
+            if let target { open(target) }
+        } label: {
+            HStack(spacing: 10) {
+                LastPhraseSign(kind: headline.kind, animated: false)
+                    .scaleEffect(0.8)
+                    .frame(width: 30, height: 30)
+                Text(headline.title)
+                    .font(.footnote.weight(.bold))
+                    .foregroundStyle(PastelColor.muted.color)
+                    .lineLimit(2)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 12)
+            .frame(minHeight: 44)
+            .background(PastelColor.card.color.opacity(0.6), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .disabled(target == nil)
+        .accessibilityLabel("\(phrase.heard): \(headline.title)")
+    }
+}
+
 /// A sign of a row on «Записать» (#652): in a circle of `track` as big as a category's circle on «Записи» (40 pt), so
-/// the card's lines and the queue's rows stand in line with the records.
+/// the queue's rows stand in line with the records.
 struct CaptureSign<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
@@ -297,14 +460,5 @@ struct CaptureSign<Content: View>: View {
             // The circle does not grow with the type: it is a sign, not text to read
             .dynamicTypeSize(...DynamicTypeSize.xLarge)
             .accessibilityHidden(true)
-    }
-}
-
-extension View {
-    /// A row of a Pastel card in a `List`: `card` under it, no separator, the card's margins.
-    func cardRow() -> some View {
-        listRowBackground(PastelColor.card.color)
-            .listRowSeparator(.hidden)
-            .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
     }
 }

@@ -689,24 +689,23 @@ struct LastPhraseTests {
         #expect(!shown.offersSendNow)
     }
 
-    @Test("конец карточки для прокрутки над клавиатурой — её последняя строка")
-    func end() throws {
-        let written = try written("кофе 45", body: CaptureReplyBodies.coffee)
-        #expect(LastPhraseSection.end(of: try #require(card(state([written])))) == "last-phrase-delete")
+    @Test("шапка карточки (#908): одна строка — она сама; несколько — «Записал 2 записи», «из», «Не записал»")
+    func headline() throws {
+        let sending = try #require(card(state([phrase("кофе 25к")])))
+        #expect(LastPhraseHeadline.of(sending) == LastPhraseHeadline(kind: .sending, title: "Отправляю…", showsLines: false))
 
-        let waiting = phrase("кофе 25к", attempts: 1)
-        let pause = state([waiting]) { $0.wait = .busy; $0.notBefore = Self.inputTime.addingTimeInterval(600) }
-        #expect(LastPhraseSection.end(of: try #require(card(pause))) == "last-phrase-delete")
-        #expect(LastPhraseSection.end(of: try #require(card(state([phrase("кофе 25к")])))) == "way")
+        let one = try #require(card(state([try written("кофе 45", body: CaptureReplyBodies.coffee)])))
+        let oneHeadline = LastPhraseHeadline.of(one)
+        #expect(oneHeadline.kind == .written)
+        #expect(!oneHeadline.showsLines)
+        #expect(oneHeadline.title == one.lines.first?.text)
 
-        let notFound = phrase(
-            "привет", .sent, attempts: 1,
-            reply: CaptureReply(status: .noTransaction, title: "Не нашёл операцию", summary: "…")
-        )
-        #expect(LastPhraseSection.end(of: try #require(card(state([notFound])))) == "not-found")
-
-        let gone = try self.written("кофе 45", body: CaptureReplyBodies.coffeeRepeated)
-        #expect(LastPhraseSection.end(of: try #require(card(state([gone])))) == "last-phrase-footnote")
+        let two = try #require(card(state([try written("хлеб 12к, бензин 300к", body: CaptureReplyBodies.breadAndPetrol)])))
+        let twoHeadline = LastPhraseHeadline.of(two)
+        #expect(twoHeadline.showsLines)
+        #expect(twoHeadline.title.hasPrefix("Записал 2"))
+        // The lines under it lose «Записал: » — the headline says it
+        #expect(two.lines.allSatisfy { !LastPhraseHeadline.lineText($0).hasPrefix("Записал: ") })
     }
 
     @Test("исход сменился или фраза новая — `progress` другой; тот же исход — тот же")

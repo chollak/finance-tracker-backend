@@ -52,14 +52,19 @@ struct CaptureStuckScreenshotTests {
         let window = UIWindow(windowScene: scene)
         window.frame = CGRect(x: 0, y: 0, width: 390, height: 560)
         window.overrideUserInterfaceStyle = style
-        let screen = List {
-            LastPhraseSection(phrase: phrase, open: { _ in }, openSettings: {}, sendNow: {}, retry: { _ in }, delete: { _ in })
-            Section("Требует внимания") {
+        let screen = VStack(spacing: 12) {
+            LastPhraseCardView(phrase: phrase, open: { _ in }, openSettings: {}, sendNow: {}, retry: { _ in }, delete: { _ in })
+            VStack(spacing: 4) {
                 ForEach(rows) { row in
-                    CaptureRowView(row: row, retry: { _ in }, remove: { _ in })
+                    CaptureRowView(row: row, retry: { _ in }, remove: { _ in }, delete: {}, dismiss: nil)
                 }
             }
+            .padding(.horizontal, 16)
+            .background(PastelColor.card.color, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            Spacer(minLength: 0)
         }
+        .padding(16)
+        .background(PastelColor.background.color)
         .tint(.primary)
         window.rootViewController = UIHostingController(rootView: screen)
         window.isHidden = false
