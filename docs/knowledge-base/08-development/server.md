@@ -112,7 +112,8 @@ sqlite3 /tmp/restore/home/kapelka/backups/local/kapelka-*.sqlite 'PRAGMA integri
 issues и журналах Actions): `Kapelka API` — `/api/health` раз в 3 минуты, ждёт `"status":"healthy"`; `Kapelka Mini App`
 — `/webapp/` раз в 5 минут. Тревога — письмо, если не отвечает 2 минуты подряд. `/api/health` — 503, когда бот упал
 насовсем или база не отвечает на `SELECT 1` за 2 с (`database: ok | failed`). Изнутри — пульс сервера (heartbeat,
-5 мин) и `health.yml` каждый час. Цели и пороги — [`slo.md`](slo.md).
+5 мин) и `health.yml` каждый час. Скорость и ошибки API — дашборд «Kapelka здоровье» с двумя тревогами; цели и пороги —
+[`slo.md`](slo.md).
 
 Порядок при тревоге:
 1. Пульс жив, а мониторы красные — сервер работает, не доходит снаружи: Funnel или Tailscale. `ops.yml → status`
