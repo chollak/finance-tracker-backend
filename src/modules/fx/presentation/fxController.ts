@@ -1,5 +1,5 @@
 import { Request, Response, Router } from 'express';
-import { handleControllerError, handleControllerSuccess } from '../../../shared/infrastructure/utils/controllerHelpers';
+import { handleControllerError, handleControllerSuccess, requestBody } from '../../../shared/infrastructure/utils/controllerHelpers';
 import { createCurrentUserMiddleware, currentUserId } from '../../../delivery/web/express/middleware/currentUserMiddleware';
 import { standardRateLimiter } from '../../../delivery/web/express/middleware/rateLimitMiddleware';
 import { UserModule } from '../../user/userModule';
@@ -20,7 +20,8 @@ export class FxController {
 
   putOwn = async (req: Request, res: Response): Promise<void> => {
     try {
-      const result = await this.service.setOwnRate(currentUserId(req), req.body?.rateMinor, undefined, req.body?.since);
+      const body = requestBody(req);
+      const result = await this.service.setOwnRate(currentUserId(req), body.rateMinor, undefined, body.since);
       if (!result.success) return handleControllerError(result.error, res);
       handleControllerSuccess(result.data, res);
     } catch (error) {

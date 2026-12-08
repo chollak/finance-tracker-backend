@@ -14,9 +14,9 @@ export class HandledMessages1762700000000 implements MigrationInterface {
     await queryRunner.query(`CREATE TABLE "handled_messages" ("client_id" varchar PRIMARY KEY NOT NULL, "user_id" varchar NOT NULL, "chat_id" varchar NOT NULL, "bot_message_id" integer, "confirmation" text, "created_at" datetime NOT NULL DEFAULT (datetime('now')))`);
     await queryRunner.query(`CREATE INDEX "IDX_handled_messages_created" ON "handled_messages" ("created_at") `);
 
-    const answered: Array<{ user_id: string; chat_id: string; message_id: number; state: string; updated_at: string }> = await queryRunner.query(
+    const answered = (await queryRunner.query(
       `SELECT "user_id", "chat_id", "message_id", "state", "updated_at" FROM "bot_messages" WHERE "state" LIKE '%"answeredBy"%'`
-    );
+    )) as Array<{ user_id: string; chat_id: string; message_id: number; state: string; updated_at: string }>;
     for (const row of answered) {
       const clientId = answeredBy(row.state);
       if (!clientId) continue;
@@ -36,7 +36,7 @@ export class HandledMessages1762700000000 implements MigrationInterface {
 
 function answeredBy(state: string): string | null {
   try {
-    const parsed = JSON.parse(state);
+    const parsed = JSON.parse(state) as { answeredBy?: unknown } | null;
     return typeof parsed?.answeredBy === 'string' && parsed.answeredBy ? parsed.answeredBy : null;
   } catch {
     return null;

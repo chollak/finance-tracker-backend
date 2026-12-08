@@ -59,7 +59,7 @@ export function errorHandler(
   logger.error('Express error handler', error, {
     path: req.path,
     method: req.method,
-    userId: req.body?.userId || req.params?.userId || 'unknown',
+    userId: (req.body as { userId?: unknown } | undefined)?.userId || req.params?.userId || 'unknown',
   });
 
   // Handle our custom errors

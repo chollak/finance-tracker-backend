@@ -1,5 +1,5 @@
 import { Request, Response, Router } from 'express';
-import { handleControllerError, handleControllerSuccess } from '../../../shared/infrastructure/utils/controllerHelpers';
+import { handleControllerError, handleControllerSuccess, requestBody } from '../../../shared/infrastructure/utils/controllerHelpers';
 import {
   createCurrentUserMiddleware,
   currentUserId,
@@ -34,7 +34,7 @@ export class CategoryController {
 
   post = async (req: Request, res: Response): Promise<void> => {
     try {
-      const result = await this.create.execute({ userId: currentUserId(req), body: req.body ?? {} });
+      const result = await this.create.execute({ userId: currentUserId(req), body: requestBody(req) });
       if (!result.success) return handleControllerError(result.error, res);
       handleControllerSuccess(result.data, res, 201);
     } catch (error) {
@@ -47,7 +47,7 @@ export class CategoryController {
       const result = await this.update.execute({
         userId: currentUserId(req),
         categoryId: String(req.params.id),
-        body: req.body ?? {},
+        body: requestBody(req),
       });
       if (!result.success) return handleControllerError(result.error, res);
       handleControllerSuccess(result.data, res);

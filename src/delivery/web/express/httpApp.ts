@@ -130,7 +130,8 @@ const assetNotRead: ErrorRequestHandler = (err, _req, res, next) => {
     next(err);
     return;
   }
-  answerWithoutFile(res, err.statusCode ?? err.status ?? 500);
+  const failure = err as { statusCode?: number; status?: number } | undefined;
+  answerWithoutFile(res, failure?.statusCode ?? failure?.status ?? 500);
 };
 
 /**

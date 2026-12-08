@@ -7,7 +7,7 @@ export const TOMBSTONE_KEEP_DAYS = 90;
 
 /** The one row of `sync_counter` (#480). */
 export async function readSyncCounter(dataSource: DataSource): Promise<SyncCounter> {
-  const [row] = await dataSource.query(`SELECT "seq", "purged_seq", "epoch" FROM "sync_counter" WHERE "id" = 1`);
+  const [row] = await dataSource.query<Array<{ seq: number | string; purged_seq: number | string; epoch: string | number } | undefined>>(`SELECT "seq", "purged_seq", "epoch" FROM "sync_counter" WHERE "id" = 1`);
   if (!row) throw new Error('sync_counter has no row: the change numbers are not set up');
   return { seq: Number(row.seq), purgedSeq: Number(row.purged_seq), epoch: String(row.epoch) };
 }
@@ -22,7 +22,7 @@ export async function purgeOldTombstones(dataSource: DataSource, now: Date = new
   // As SQLite's datetime('now') writes it: UTC, «YYYY-MM-DD HH:MM:SS»
   const before = cutoff.toISOString().slice(0, 19).replace('T', ' ');
   return dataSource.transaction(async manager => {
-    const [{ count, highest }] = await manager.query(
+    const [{ count, highest }] = await manager.query<Array<{ count: number; highest: number | null }>>(
       `SELECT COUNT(*) AS "count", MAX("seq") AS "highest" FROM "sync_tombstones" WHERE "deleted_at" < ?`,
       [before]
     );

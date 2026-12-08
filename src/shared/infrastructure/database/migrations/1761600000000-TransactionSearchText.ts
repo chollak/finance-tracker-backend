@@ -15,9 +15,9 @@ export class TransactionSearchText1761600000000 implements MigrationInterface {
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(`ALTER TABLE "transactions" ADD COLUMN "search_text" varchar NOT NULL DEFAULT ('')`);
-    const rows: Array<{ id: string; description: string | null; merchant: string | null }> = await queryRunner.query(
+    const rows = (await queryRunner.query(
       `SELECT "id", "description", "merchant" FROM "transactions"`
-    );
+    )) as Array<{ id: string; description: string | null; merchant: string | null }>;
     for (const row of rows) {
       const text = searchTextOf(row);
       if (text) await queryRunner.query(`UPDATE "transactions" SET "search_text" = ? WHERE "id" = ?`, [text, row.id]);

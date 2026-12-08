@@ -40,7 +40,9 @@
 - `npm run lint` - ESLint over `src/`, `scripts/`, `tests/` (`eslint.config.mjs`, typescript-eslint with types, #839);
   `--max-warnings 0`, cached in `node_modules/.cache/eslint/` (≈25 s cold, <1 s warm). Main rules: no promise left
   unhandled (`no-floating-promises`, `no-misused-promises` — an async Express handler goes through `asyncHandler`,
-  `src/shared/infrastructure/utils/asyncHandler.ts`); `any` only in the files listed until #854.
+  `src/shared/infrastructure/utils/asyncHandler.ts`); no `any` in `src/` (#854): a request body is read through
+  `requestBody(req)` (`controllerHelpers.ts`), a raw SQL answer through `query<Row[]>()`, outside JSON as text through
+  `scalarText()` (`src/shared/domain/text/scalarText.ts`). Scripts and tests may still use `any`.
 - `npm run lint:webapp` - ESLint over `webapp/` (`webapp/eslint.config.js`); a warning fails it as an error does (`--max-warnings 0`, #296)
 - `npm run check:bundle` - the Mini App's size on the wire (#829): reads the build in `public/webapp` and measures brotli sizes — the entry chunk, the start (everything `index.html` loads: entry, modulepreloads, CSS), the largest chunk and all JS+CSS — against `webapp/bundle-budget.json`; over a limit it fails and lists the files of what grew. Raise a limit on purpose: edit that file and say why in the PR (a new screen, a needed dependency); first try a lazy import
 - Accessibility of the Mini App (#838) runs inside the webapp's Vitest: `webapp/src/app/a11y/screensAccessibility.test.tsx` draws Home, History, Analytics, «Ещё», the accounts, the categories, manual entry, the audit and the record sheet on recorded test answers (`screens.fixture.json`, from `npm run seed:test` on the stand) and fails on a serious or critical axe-core violation; `tokenContrast.test.ts` checks the text/background pairs of `docs/pastel/tokens.json` against WCAG AA in both themes (jsdom cannot see colours). A new screen goes into `SCREENS`; a new answer the screens read — re-record or add it to the fixture

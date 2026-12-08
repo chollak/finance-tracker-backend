@@ -31,9 +31,9 @@ export class Accounts1761000000000 implements MigrationInterface {
     await queryRunner.query(`CREATE TABLE "accounts" ("id" varchar PRIMARY KEY NOT NULL, "user_id" varchar NOT NULL, "name" varchar(40) NOT NULL, "kind" varchar NOT NULL, "currency" varchar NOT NULL, "opening_balance_minor" bigint NOT NULL DEFAULT (0), "opening_date" date NOT NULL, "is_hidden" boolean NOT NULL DEFAULT (0), "sort_order" integer NOT NULL DEFAULT (0), "created_at" datetime NOT NULL DEFAULT (datetime('now')), "updated_at" datetime NOT NULL DEFAULT (datetime('now')))`);
     await queryRunner.query(`CREATE INDEX "IDX_accounts_user" ON "accounts" ("user_id") `);
 
-    const users: Array<{ id: string }> = await queryRunner.query(
+    const users = (await queryRunner.query(
       `SELECT "id" FROM "users" UNION SELECT DISTINCT "userId" AS "id" FROM "transactions"`
-    );
+    )) as Array<{ id: string }>;
     const openingDate = todayInTashkent();
     await queryRunner.query(`CREATE TABLE "ft101_account_map" ("user_id" varchar PRIMARY KEY NOT NULL, "account_id" varchar NOT NULL)`);
     for (const { id: userId } of users) {
@@ -51,8 +51,8 @@ export class Accounts1761000000000 implements MigrationInterface {
       `SELECT ${quoted('t.')}, m."account_id" FROM "transactions" t JOIN "ft101_account_map" m ON m."user_id" = t."userId"`
     );
 
-    const [{ before }] = await queryRunner.query(`SELECT COUNT(*) AS "before" FROM "transactions"`);
-    const [{ after }] = await queryRunner.query(`SELECT COUNT(*) AS "after" FROM "temporary_transactions"`);
+    const [{ before }] = (await queryRunner.query(`SELECT COUNT(*) AS "before" FROM "transactions"`)) as Array<{ before: number }>;
+    const [{ after }] = (await queryRunner.query(`SELECT COUNT(*) AS "after" FROM "temporary_transactions"`)) as Array<{ after: number }>;
     if (Number(before) !== Number(after)) {
       throw new Error(`FT-101: ${before} records before moving onto accounts, ${after} after; nothing was changed.`);
     }

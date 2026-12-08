@@ -1,5 +1,5 @@
 import { Request, Response, Router } from 'express';
-import { handleControllerError, handleControllerSuccess } from '../../../shared/infrastructure/utils/controllerHelpers';
+import { handleControllerError, handleControllerSuccess, requestBody } from '../../../shared/infrastructure/utils/controllerHelpers';
 import {
   createCurrentUserMiddleware,
   currentUserId,
@@ -29,7 +29,7 @@ export class AccountController {
   /** POST /api/accounts/opening-balances — the first launch: cash, card and dollars on hand today (FT-109). */
   postOpeningBalances = async (req: Request, res: Response): Promise<void> => {
     try {
-      const result = await this.firstLaunch.execute({ userId: currentUserId(req), body: req.body ?? {} });
+      const result = await this.firstLaunch.execute({ userId: currentUserId(req), body: requestBody(req) });
       if (!result.success) return handleControllerError(result.error, res);
       handleControllerSuccess(result.data, res);
     } catch (error) {
@@ -65,7 +65,7 @@ export class AccountController {
 
   post = async (req: Request, res: Response): Promise<void> => {
     try {
-      const result = await this.create.execute({ userId: currentUserId(req), body: req.body ?? {} });
+      const result = await this.create.execute({ userId: currentUserId(req), body: requestBody(req) });
       if (!result.success) return handleControllerError(result.error, res);
       handleControllerSuccess(result.data, res, 201);
     } catch (error) {
@@ -78,7 +78,7 @@ export class AccountController {
       const result = await this.update.execute({
         userId: currentUserId(req),
         accountId: String(req.params.id),
-        body: req.body ?? {},
+        body: requestBody(req),
       });
       if (!result.success) return handleControllerError(result.error, res);
       handleControllerSuccess(result.data, res);

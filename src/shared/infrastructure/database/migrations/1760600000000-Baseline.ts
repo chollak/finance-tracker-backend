@@ -36,7 +36,7 @@ export class Baseline1760600000000 implements MigrationInterface {
     // adopted silently: later migrations are written against this baseline and would fail half-way.
     const missing: string[] = [];
     for (const [table, columns] of Object.entries(baselineColumns())) {
-      const existing: Array<{ name: string }> = await queryRunner.query(`PRAGMA table_info("${table}")`);
+      const existing = (await queryRunner.query(`PRAGMA table_info("${table}")`)) as Array<{ name: string }>;
       if (existing.length === 0) continue; // the table will be created below
       const present = new Set(existing.map(column => column.name));
       const absent = columns.filter(column => !present.has(column));

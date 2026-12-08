@@ -8,7 +8,7 @@ import { DeleteTransactionUseCase, RestoreTransactionUseCase } from '../../appli
 import { UpdateTransactionUseCase } from '../../application/updateTransaction';
 import { Transaction } from '../../domain/transactionEntity';
 import { TransactionValidator } from '../../../../shared/application/validation/transactionValidator';
-import { handleControllerError, handleControllerSuccess, getStringParam } from '../../../../shared/infrastructure/utils/controllerHelpers';
+import { handleControllerError, handleControllerSuccess, getStringParam, requestBody } from '../../../../shared/infrastructure/utils/controllerHelpers';
 import { AuthorizationError, ErrorFactory, NotFoundError } from '../../../../shared/domain/errors/AppError';
 import { SUCCESS_MESSAGES } from '../../../../shared/domain/constants/messages';
 import { SubscriptionModule } from '../../../subscription/subscriptionModule';
@@ -95,7 +95,7 @@ export function createTransactionRouter(
     router.post('/', requireAuth, verifyOwnership, createResolveCurrentUserMiddleware(userModule), asyncHandler(async (req, res) => {
       try {
         // Validate input using our new validation system
-        const validationResult = TransactionValidator.validate({ ...req.body, userId: currentUserId(req) });
+        const validationResult = TransactionValidator.validate({ ...requestBody(req), userId: currentUserId(req) });
 
         if (!validationResult.success) {
           // Return validation errors in standardized format
@@ -270,10 +270,11 @@ export function createTransactionRouter(
       // Validate the update data - allow partial updates
       const allowedFields = ['amount', 'amountMinor', 'category', 'categoryId', 'accountId', 'currency', 'description', 'date', 'type', 'semanticType', 'needsReview', 'merchant'];
       const updates: Record<string, unknown> = {};
+      const body = requestBody(req);
 
       for (const field of allowedFields) {
-        if (req.body[field] !== undefined) {
-          updates[field] = req.body[field];
+        if (body[field] !== undefined) {
+          updates[field] = body[field];
         }
       }
 
@@ -285,8 +286,8 @@ export function createTransactionRouter(
 
       // An edit made over values the client saw (#480): groups changed elsewhere are not written and come back in
       // `conflicts`. Only such an edit's answer has the field; without `expected` the answer is as before
-      if (req.body.expected !== undefined) {
-        const checked = await updateUseCase.executeChecked({ id: transactionId, ...updates }, req.body.expected);
+      if (body.expected !== undefined) {
+        const checked = await updateUseCase.executeChecked({ id: transactionId, ...updates }, body.expected);
         if (!checked.success) return handleControllerError(checked.error, res);
         return handleControllerSuccess(
           { ...checked.data.record, conflicts: checked.data.conflicts },

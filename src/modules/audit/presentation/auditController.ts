@@ -1,5 +1,5 @@
 import { Request, Response, Router } from 'express';
-import { handleControllerError, handleControllerSuccess } from '../../../shared/infrastructure/utils/controllerHelpers';
+import { handleControllerError, handleControllerSuccess, requestBody } from '../../../shared/infrastructure/utils/controllerHelpers';
 import { createCurrentUserMiddleware, currentUserId } from '../../../delivery/web/express/middleware/currentUserMiddleware';
 import { standardRateLimiter } from '../../../delivery/web/express/middleware/rateLimitMiddleware';
 import { Result } from '../../../shared/domain/types/Result';
@@ -32,7 +32,7 @@ export class AuditController {
       userId: currentUserId(req),
       auditId: String(req.params.id),
       candidateId: String(req.params.candidateId),
-      body: req.body ?? {},
+      body: requestBody(req),
     }));
 
   finish = (req: Request, res: Response) =>
@@ -42,7 +42,7 @@ export class AuditController {
     answer(res, () => this.audit.getListGoalsUseCase().execute({ userId: currentUserId(req) }));
 
   updateGoal = (req: Request, res: Response) =>
-    answer(res, () => this.audit.getUpdateGoalUseCase().execute({ userId: currentUserId(req), goalId: String(req.params.id), body: req.body ?? {} }));
+    answer(res, () => this.audit.getUpdateGoalUseCase().execute({ userId: currentUserId(req), goalId: String(req.params.id), body: requestBody(req) }));
 }
 
 /** Mounted at /api/audits. */

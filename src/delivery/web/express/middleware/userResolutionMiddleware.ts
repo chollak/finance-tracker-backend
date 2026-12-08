@@ -55,7 +55,7 @@ function extractUserIdFromRequest(req: Request): unknown {
   if (queryUserId) return queryUserId;
 
   // Check body: any JSON value
-  const bodyUserId: unknown = req.body?.userId;
+  const bodyUserId = (req.body as { userId?: unknown } | undefined)?.userId;
   if (bodyUserId) return bodyUserId;
 
   return undefined;
