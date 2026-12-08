@@ -7,6 +7,9 @@ struct CaptureRowView: View {
     let row: CaptureRow
     let retry: (UUID) -> Void
     let remove: (UUID) -> Void
+    /// «Удалить» / «Убрать» of the row's «…» (#908): what the swipes of the list did before.
+    var delete: (() -> Void)?
+    var dismiss: (() -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -30,6 +33,9 @@ struct CaptureRowView: View {
                     }
                 }
                 Spacer(minLength: 0)
+                if delete != nil || dismiss != nil {
+                    menu
+                }
             }
             if row.canRetry || row.canRemove {
                 // Borderless: two buttons in one row of a `List`, each its own tap
@@ -52,5 +58,23 @@ struct CaptureRowView: View {
         .padding(.vertical, 4)
         .frame(minHeight: RecordLineView.minHeight)
         .accessibilityElement(children: .contain)
+    }
+
+    private var menu: some View {
+        Menu {
+            if let delete {
+                Button("Удалить", systemImage: "trash", role: .destructive, action: delete)
+            }
+            if let dismiss {
+                Button("Убрать", systemImage: "xmark", action: dismiss)
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.body.weight(.bold))
+                .foregroundStyle(PastelColor.muted.color)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel("Действия: \(row.text)")
     }
 }

@@ -44,9 +44,12 @@ struct RootView: View {
             }
         }
         .playsHaptics(of: model.services.feedback)
-        .sheet(isPresented: $navigation.showsCapture, onDismiss: navigation.captureDismissed) {
-            CaptureSheet(model: model, navigation: navigation)
+        // «Записать» is a screen of its own (#908): it fades in over the tabs instead of sliding up as a sheet — the
+        // system's slide is off, `CaptureCover` draws its own
+        .fullScreenCover(isPresented: $navigation.showsCapture, onDismiss: navigation.captureDismissed) {
+            CaptureCover(model: model, navigation: navigation)
         }
+        .transaction(value: navigation.showsCapture) { $0.disablesAnimations = true }
         .sheet(isPresented: $navigation.showsSettings) {
             SettingsView(model: model)
         }
@@ -81,7 +84,7 @@ struct RootView: View {
         // «Поделиться» → «Kapelka» in a bank's app: the file is a copy in the app's Inbox (#629)
         .onOpenURL { url in
             // The widget and the Control Center button (roadmap №1): «kapelka://record» listens as the Action Button
-            // does, «kapelka://write» opens the sheet with the keyboard
+            // does, «kapelka://write» opens «Записать» with the keyboard
             if url.scheme == "kapelka" {
                 switch url.host() {
                 case "record":
@@ -110,7 +113,7 @@ struct RootView: View {
             toggleVoice: {
                 let starts = model.voice.phase == .idle
                 model.voice.toggle()
-                // Listening shows its words at the top of the sheet; ending a phrase needs no sheet
+                // Listening shows its words over the field of «Записать»; ending a phrase needs no screen
                 if starts {
                     navigation.openCapture(.voice)
                 }
@@ -215,23 +218,47 @@ struct RootView: View {
     }
 }
 
-/// The capture sheet over the tabs (#655): `CaptureView` with «Закрыть», at half the screen or the whole of it — the
-/// whole with the keyboard — with the system's handle.
-private struct CaptureSheet: View {
+/// «Записать» over the tabs (#655, #908): `CaptureView` with «Закрыть», the whole screen. It fades in and settles from
+/// slightly smaller, and fades out on «Закрыть» before it goes; without motion — at once.
+private struct CaptureCover: View {
     let model: AppModel
     @Bindable var navigation: AppNavigation
+
+    @State private var shown = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         CaptureView(
             model: model,
             openSettings: navigation.openSettings,
             open: navigation.open,
-            close: { navigation.showsCapture = false },
+            close: close,
             focusesField: navigation.captureStart == .keyboard
         )
-        .presentationDetents([.medium, .large], selection: $navigation.captureDetent)
-        .presentationDragIndicator(.visible)
-        .presentationBackground(PastelColor.background.color)
+        .opacity(shown ? 1 : 0)
+        .scaleEffect(shown || reduceMotion ? 1 : 0.96, anchor: .bottom)
+        .presentationBackground(.clear)
+        .onAppear {
+            guard !reduceMotion else {
+                shown = true
+                return
+            }
+            withAnimation(.smooth(duration: 0.28)) { shown = true }
+        }
+    }
+
+    private func close() {
+        let gone = {
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) { navigation.showsCapture = false }
+        }
+        guard !reduceMotion else { return gone() }
+        withAnimation(.smooth(duration: 0.2)) {
+            shown = false
+        } completion: {
+            gone()
+        }
     }
 }
 
@@ -282,7 +309,7 @@ private struct LastPhraseAnnouncements: ViewModifier {
     }
 }
 
-/// The gear of both tabs and the capture sheet.
+/// The gear of both tabs and «Записать».
 struct SettingsButton: View {
     let action: () -> Void
 

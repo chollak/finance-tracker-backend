@@ -18,9 +18,9 @@ final class AppNavigation {
 
     /// How the capture sheet opens: what the person reached for decides what is ready when it shows.
     enum CaptureStart: Equatable {
-        /// A tap on the field «Записать…»: the keyboard, the sheet expanded.
+        /// A tap on the field «Записать…»: the keyboard comes up with the screen.
         case keyboard
-        /// The microphone, the Action Button: listening already, half the screen — the words show at its top.
+        /// The microphone, the Action Button: listening already — the words show over the field (#908).
         case voice
         /// A notification about a phrase: the card and the queue, no keyboard.
         case look
@@ -33,8 +33,6 @@ final class AppNavigation {
     /// The capture sheet is up; `captureStart` says how it opened.
     var showsCapture = false
     private(set) var captureStart: CaptureStart = .look
-    /// The detent the sheet shows at: `.large` with the keyboard, `.medium` otherwise; the person may drag it.
-    var captureDetent: PresentationDetent = .medium
 
     /// The settings asked for from the capture sheet: they open once it is down — a sheet does not open over a sheet.
     private var settingsAfterCapture = false
@@ -97,7 +95,6 @@ final class AppNavigation {
             return
         }
         captureStart = start
-        captureDetent = start == .keyboard ? .large : .medium
         showsCapture = true
     }
 

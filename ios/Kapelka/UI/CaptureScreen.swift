@@ -1,11 +1,11 @@
 import SwiftUI
 
-/// «Записать» as it is drawn (#652), in Pastel like Home and «Записи»: the grey of the screen, the large title, what
-/// the microphone hears in large type at the top (board «Голосовой ввод»), the card of the last phrase and the rows of
-/// «Требует внимания» as Pastel's cards — the system `List` stays under them for the swipes, VoiceOver and the scroll to
-/// the card's end. At the bottom, over the tab bar, the composer of the board «Главная»: a pill field with its send
-/// button and the round microphone, with the quick chips over it (#655). The screen is the capture sheet over the tabs
-/// (#655): it opens from the field «Записать…» with the keyboard, from the microphone and the Action Button listening.
+/// «Записать» as it is drawn, since #908 a screen of its own over the tabs (not a sheet), as a chat: no large title,
+/// everything stacked from the field upwards — the answer to the last phrase right over the chips, earlier phrases of
+/// this opening as quiet lines above it, «Требует внимания» folded into one line. With the keyboard up the answer stays
+/// in sight: nothing to scroll for it. While the microphone works, what it hears in large type takes the bottom (board
+/// «Голосовой ввод»). At the bottom, the composer of the board «Главная»: a pill field with its send button and the
+/// round microphone, with the quick chips over it (#655).
 struct CaptureScreen<Bar: View>: View {
     let voice: CaptureVoice
     let phrase: LastPhrase?
@@ -14,29 +14,31 @@ struct CaptureScreen<Bar: View>: View {
     let listOffersSendNow: Bool
     let actions: CaptureActions
     let title: String
-    /// «Закрыть» in the toolbar: set when the screen is a sheet.
+    /// «Закрыть» in the toolbar.
     let close: (() -> Void)?
     /// The quick chips over the field (#655): a tap writes the expense at once.
     let chips: [QuickChip]
-    /// The field takes the keyboard when the screen shows: the sheet opened from the field «Записать…».
+    /// The field takes the keyboard when the screen shows: it opened from the field «Записать…».
     let focusesField: Bool
     @ViewBuilder let bar: () -> Bar
 
     @State private var text: String
     @State private var footer: String?
-    /// The end of the card now: the scroll after `scrollDelay` goes to it, not to where the card ended when it moved
-    /// (review of PR #661).
-    @State private var phraseEnd: String?
-    @State private var scrolls = 0
+    /// The phrases answered before the current one, this opening: the last few, oldest first.
+    @State private var earlier: [LastPhrase]
+    /// The card as last drawn: it joins `earlier` when the next phrase takes its place.
+    @State private var shownPhrase: LastPhrase?
+    /// «Требует внимания» unfolded.
+    @State private var showsAttention: Bool
     /// Grows with each typed phrase the phone could not keep: the error haptic. A kept one plays through the queue's
     /// own haptics (FT-251), as voice does.
     @State private var failures = 0
     @FocusState private var fieldFocused: Bool
     @Environment(\.openURL) private var openURL
 
-    /// Long enough for the focus to come back and the list to insert the card's new rows, short enough to read as one
-    /// movement.
-    private static var scrollDelay: Duration { .milliseconds(250) }
+    /// How many earlier phrases stay over the card.
+    static var earlierLimit: Int { 3 }
+    private static var end: String { "capture-end" }
 
     init(
         voice: CaptureVoice,
@@ -50,6 +52,8 @@ struct CaptureScreen<Bar: View>: View {
         focusesField: Bool = false,
         text: String = "",
         footer: String? = nil,
+        earlier: [LastPhrase] = [],
+        showsAttention: Bool = false,
         @ViewBuilder bar: @escaping () -> Bar
     ) {
         self.voice = voice
@@ -64,37 +68,48 @@ struct CaptureScreen<Bar: View>: View {
         self.bar = bar
         _text = State(initialValue: text)
         _footer = State(initialValue: footer)
+        _earlier = State(initialValue: earlier)
+        _shownPhrase = State(initialValue: phrase)
+        _showsAttention = State(initialValue: showsAttention)
     }
 
     var body: some View {
         NavigationStack {
             ScrollViewReader { proxy in
-                list
-                    // Typed with Return, the field keeps the keyboard up, and the card under it would hide behind
-                    // it: as the phrase moves on — new, «Отправляю…», «Записал» — its end comes into sight over the
-                    // keyboard (review of PR #171). Voice or no keyboard — the list stays where it is.
-                    .onChange(of: phrase.map { LastPhraseSection.end(of: $0) }, initial: true) { _, end in phraseEnd = end }
-                    .onChange(of: phrase?.progress) { scrolls += 1 }
-                    // Checked after a moment: Return takes the focus off the field, and `save()` gives it back only
-                    // once the phrase is on the phone — right when the card changes. By then the list has also laid
-                    // the new rows out; in the same update the row was not there yet. A newer change starts the wait
-                    // again, and the end is read when it is over
-                    .task(id: scrolls) {
-                        guard scrolls > 0 else { return }
-                        try? await Task.sleep(for: Self.scrollDelay)
-                        guard !Task.isCancelled, fieldFocused, let end = phraseEnd else { return }
-                        withAnimation(.smooth) {
-                            proxy.scrollTo(end, anchor: .bottom)
-                        }
+                GeometryReader { geometry in
+                    ScrollView {
+                        feed
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 8)
+                            // Short, the feed sits on the field, as a chat does
+                            .frame(maxWidth: .infinity, minHeight: geometry.size.height, alignment: .bottom)
                     }
+                    .defaultScrollAnchor(.bottom)
+                    .scrollDismissesKeyboard(.interactively)
+                }
+                .background(PastelColor.background.color.ignoresSafeArea())
+                // Each change of the bottom — a new phrase, «Отправляю…» → «Записал», the words heard, the keyboard —
+                // brings the end back into sight; after a moment, once the new rows are laid out
+                .task(id: feedKey) {
+                    try? await Task.sleep(for: .milliseconds(120))
+                    guard !Task.isCancelled else { return }
+                    withAnimation(.smooth) { proxy.scrollTo(Self.end, anchor: .bottom) }
+                }
             }
             .captureBottomBar { bottom }
             .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(.hidden, for: .navigationBar)
             .sensoryFeedback(.error, trigger: failures)
             .toolbar {
                 if let close {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("Закрыть", action: close)
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button(action: close) {
+                            Image(systemName: "xmark")
+                                .font(.body.weight(.bold))
+                                .foregroundStyle(PastelColor.ink.color)
+                        }
+                        .accessibilityLabel("Закрыть")
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
@@ -102,9 +117,10 @@ struct CaptureScreen<Bar: View>: View {
                 }
             }
             .task {
-                // The sheet opened from the field: the keyboard comes up with it
+                // Opened from the field: the keyboard comes up with it
                 if focusesField { fieldFocused = true }
             }
+            .onChange(of: phrase) { _, next in phraseMoved(to: next) }
             // The Action Button starts the microphone from any tab: the keyboard gives way to it
             .onChange(of: voice.phase) {
                 if voice.phase != .idle {
@@ -122,7 +138,132 @@ struct CaptureScreen<Bar: View>: View {
         }
     }
 
-    /// Over the field: the bar of «Записи», what a swipe or the field could not do, the chips, the composer.
+    /// What moves the bottom: the scroll follows it.
+    private var feedKey: [String] {
+        (phrase?.progress ?? []) + rows.map(\.id.uuidString) + [
+            String(describing: voice.phase), "\(earlier.count)", "\(showsAttention)", "\(fieldFocused)",
+        ]
+    }
+
+    /// A new phrase took the card: the one before joins the quiet lines over it, if it came to an end.
+    private func phraseMoved(to next: LastPhrase?) {
+        defer { shownPhrase = next }
+        guard let previous = shownPhrase, let id = previous.id, next?.id != id, previous.isSettled else { return }
+        withAnimation(.snappy) {
+            earlier.append(previous)
+            earlier = Array(earlier.suffix(Self.earlierLimit))
+        }
+    }
+
+    /// From the top down: earlier phrases, «Требует внимания», what the microphone could not do, the card, what the
+    /// microphone hears — or the prompt when there is nothing yet.
+    private var feed: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ForEach(earlier, id: \.progress) { previous in
+                LastPhraseEarlierRow(phrase: previous, open: actions.open)
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+            }
+            if !rows.isEmpty {
+                attention
+            }
+            if let problem = voice.problem {
+                CaptureProblemView(problem: problem) {
+                    if let settings = URL(string: UIApplication.openSettingsURLString) {
+                        openURL(settings)
+                    }
+                }
+                .padding(16)
+                .background(PastelColor.card.color, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            }
+            if let phrase {
+                LastPhraseCardView(
+                    phrase: phrase,
+                    open: actions.open,
+                    openSettings: actions.openSettings,
+                    sendNow: sendNow,
+                    retry: retry,
+                    delete: actions.deleteFromCard,
+                    act: actions.actOnCard
+                )
+                .transition(.opacity.combined(with: .move(edge: .bottom)))
+            }
+            if phrase == nil || voice.phase != .idle {
+                CaptureVoiceHeader(voice: voice, cancel: actions.cancelVoice)
+                    .padding(.horizontal, 4)
+            }
+            Color.clear.frame(height: 1).id(Self.end)
+        }
+        .motion(.snappy, value: phrase?.id)
+        .motion(.smooth, value: rows.map(\.id))
+    }
+
+    /// Waiting, sending, refused, «не нашёл операцию» — what is not in «Записи», the card's phrase left out: one line
+    /// that unfolds, so the card keeps its place over the field.
+    private var attention: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                Button {
+                    withAnimation(.snappy) { showsAttention.toggle() }
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: rows.contains { $0.kind == .waiting } ? "clock" : "exclamationmark.circle")
+                            .font(.subheadline.weight(.bold))
+                        Text("Требует внимания · \(rows.count)")
+                            .font(.subheadline.weight(.bold))
+                        Image(systemName: "chevron.down")
+                            .font(.caption.weight(.bold))
+                            .rotationEffect(.degrees(showsAttention ? 180 : 0))
+                        Spacer(minLength: 0)
+                    }
+                    .foregroundStyle(PastelColor.ink.color)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityValue(showsAttention ? "развёрнуто" : "свёрнуто")
+                if listOffersSendNow {
+                    Button("Отправить", action: sendNow)
+                        .font(.subheadline.weight(.bold))
+                        .buttonStyle(.borderless)
+                        .foregroundStyle(PastelColor.ink.color)
+                        .frame(minHeight: 44)
+                        .accessibilityLabel("Отправить сейчас")
+                }
+            }
+            if showsAttention {
+                ForEach(rows) { row in
+                    CaptureRowView(
+                        row: row,
+                        retry: retry,
+                        remove: removeStuck,
+                        delete: row.canDelete ? { delete(row.id) } : nil,
+                        dismiss: row.canDismiss ? { dismiss(row.id) } : nil
+                    )
+                    .transition(.opacity)
+                }
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 4)
+        .background(PastelColor.card.color, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+    }
+
+    private func delete(_ id: UUID) {
+        Task {
+            let note = await actions.remove(id)
+            showFooter(note, said: CaptureRow.deleteSpeech(note: note))
+        }
+    }
+
+    private func dismiss(_ id: UUID) {
+        Task {
+            let footer = await actions.dismiss(id)
+            showFooter(footer, said: footer)
+        }
+    }
+
+    /// Over the field: the bar of «Записи», what «…» of a row or the field could not do, the chips, the composer.
     private var bottom: some View {
         VStack(spacing: 8) {
             bar()
@@ -150,94 +291,6 @@ struct CaptureScreen<Bar: View>: View {
         .padding(.top, 8)
     }
 
-    private var list: some View {
-        List {
-            Section {
-                CaptureVoiceHeader(voice: voice, cancel: actions.cancelVoice)
-                    .listRowBackground(Color.clear)
-                    // The text of the cards and the sections' headers starts at the row's margin: the prompt too
-                    // (review of PR #661 — with 4 pt it stood 16 pt left of them)
-                    .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
-            }
-            if let problem = voice.problem {
-                Section {
-                    CaptureProblemView(problem: problem) {
-                        if let settings = URL(string: UIApplication.openSettingsURLString) {
-                            openURL(settings)
-                        }
-                    }
-                    .cardRow()
-                }
-            }
-            if let phrase {
-                LastPhraseSection(
-                    phrase: phrase,
-                    open: actions.open,
-                    openSettings: actions.openSettings,
-                    sendNow: sendNow,
-                    retry: retry,
-                    delete: actions.deleteFromCard,
-                    act: actions.actOnCard
-                )
-            }
-            if !rows.isEmpty {
-                attentionSection
-            }
-        }
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(.compact)
-        // Pastel's grey under the cards (`bg`), in both themes, as on «Записи»
-        .scrollContentBackground(.hidden)
-        .background(PastelColor.background.color.ignoresSafeArea())
-        .scrollDismissesKeyboard(.interactively)
-        .motion(.smooth, value: rows.map(\.id))
-    }
-
-    /// Waiting, sending, refused, «не нашёл операцию»: what is not in «Записи», the card's phrase left out.
-    private var attentionSection: some View {
-        Section {
-            ForEach(rows) { row in
-                CaptureRowView(row: row, retry: retry, remove: removeStuck)
-                    .listRowBackground(PastelColor.card.color)
-                    .listRowSeparator(.hidden)
-                    .swipeActions {
-                        if row.canDelete {
-                            Button(role: .destructive) {
-                                Task {
-                                    let note = await actions.remove(row.id)
-                                    showFooter(note, said: CaptureRow.deleteSpeech(note: note))
-                                }
-                            } label: {
-                                Label("Удалить", systemImage: "trash")
-                            }
-                            // Red, as «Удалить» on «Записи»: the screen's black-or-white tint would make it white on
-                            // white in the dark theme
-                            .tint(.red)
-                        }
-                        if row.canDismiss {
-                            Button {
-                                Task {
-                                    let footer = await actions.dismiss(row.id)
-                                    showFooter(footer, said: footer)
-                                }
-                            } label: {
-                                Label("Убрать", systemImage: "xmark")
-                            }
-                            .tint(Color(uiColor: .systemGray))
-                        }
-                    }
-            }
-            if listOffersSendNow {
-                Button("Отправить сейчас", action: sendNow)
-                    .buttonStyle(.pastelSecondary)
-                    .listRowBackground(PastelColor.card.color)
-                    .listRowSeparator(.hidden)
-            }
-        } header: {
-            CaptureSectionHeader(title: "Требует внимания")
-        }
-    }
-
     private func sendNow() {
         Task { await actions.sendNow() }
     }
@@ -259,11 +312,11 @@ struct CaptureScreen<Bar: View>: View {
         }
     }
 
-    /// What a swipe on «Требует внимания» could not do or asks to check, or what a typed phrase could not do (#543),
-    /// over the field; VoiceOver hears `words` (#346), each time — the same note after the next swipe is said again.
+    /// What «Удалить» / «Убрать» of «Требует внимания» could not do or asks to check, or what a typed phrase could not
+    /// do (#543), over the field; VoiceOver hears `words` (#346), each time — the same note after the next «Удалить» is said again.
     /// «Удалить» says the footer's words or the card's «Удалено с телефона» (`CaptureRow.deleteSpeech`); «Убрать» only
     /// the footer — done, nothing said: the row goes, as it does for the eye. Not held for the microphone, unlike the
-    /// card: the swipe and the typing are the user's own action, and VoiceOver speaks while they reach it anyway.
+    /// card: the row's «…» and the typing are the user's own action, and VoiceOver speaks while they reach it anyway.
     private func showFooter(_ footer: String?, said words: String?) {
         withAnimation(.snappy) {
             self.footer = footer
@@ -289,7 +342,7 @@ struct CaptureScreen<Bar: View>: View {
                     text = phrase
                     failures += 1
                 }
-                // VoiceOver hears the words over the field, as after a swipe (#346, #543): the footer alone is not
+                // VoiceOver hears the words over the field, as after «Удалить» (#346, #543): the footer alone is not
                 // read out, and the field still holds the phrase
                 showFooter(problem, said: problem)
             }
@@ -332,19 +385,6 @@ extension CaptureVoice {
             problemCount: capture.problemCount,
             transcript: { capture.transcript }
         )
-    }
-}
-
-/// A section's title in Pastel: `type-section`, `ink`, not the system's small capitals.
-struct CaptureSectionHeader: View {
-    let title: String
-
-    var body: some View {
-        Text(title)
-            .font(.headline.weight(.heavy))
-            .foregroundStyle(PastelColor.ink.color)
-            .textCase(nil)
-            .accessibilityAddTraits(.isHeader)
     }
 }
 

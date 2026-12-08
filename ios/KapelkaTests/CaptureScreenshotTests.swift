@@ -7,10 +7,10 @@ import UIKit
 /// Where the screenshots go; without it they are not taken.
 private let screenshotsFolder = ProcessInfo.processInfo.environment["KAPELKA_SCREENSHOTS"].map { URL(fileURLWithPath: $0) }
 
-/// Screenshots of the capture sheet in Pastel (#652, #655) to hold against the boards «Главная» (the field at the bottom,
-/// the chips over it), «Голосовой ввод», «Голос без связи», «Нет доступа к микрофону»: empty, listening — at half the
-/// screen, as the microphone of the field opens it —, written, waiting without a connection, the microphone refused,
-/// typing — 390 pt, light and dark, the usual type and the large. Only when asked:
+/// Screenshots of «Записать» in Pastel (#652, #655, #908) to hold against the boards «Главная» (the field at the bottom,
+/// the chips over it), «Голосовой ввод», «Голос без связи», «Нет доступа к микрофону»: empty, listening, sending,
+/// written under an earlier phrase, waiting without a connection — folded and open —, the microphone refused, typing —
+/// 390 pt, light and dark, the usual type and the large. Only when asked:
 ///
 ///   TEST_RUNNER_KAPELKA_SCREENSHOTS=/private/tmp/652-shots ios/scripts/test.sh -only-testing:KapelkaTests/CaptureScreenshotTests
 @MainActor
@@ -24,7 +24,8 @@ struct CaptureScreenshotTests {
         var phrase: LastPhrase?
         var rows: [CaptureRow] = []
         var text = ""
-        var detent = PresentationDetent.large
+        var earlier: [LastPhrase] = []
+        var showsAttention = false
     }
 
     /// The chips of a month of habits: lunch, taxi, coffee, groceries.
@@ -76,12 +77,26 @@ struct CaptureScreenshotTests {
             offline.captures, sendingId: nil, now: now, calendar: .current, excluding: offlinePhrase.id
         )
 
+        var coffee = Capture(clientId: UUID(), text: "кофе 45", capturedAt: now.addingTimeInterval(-120),
+                             timeZoneIdentifier: "Asia/Tashkent")
+        coffee.state = .sent
+        coffee.attempts = 1
+        coffee.reply = try CaptureReplyBodies.reply(CaptureReplyBodies.coffee)
+        var coffeeState = QueueState()
+        coffeeState.captures = [coffee]
+        var sending = QueueState()
+        sending.captures = [Capture(clientId: UUID(), text: "хлеб 12к, бензин 300к", capturedAt: now,
+                                    timeZoneIdentifier: "Asia/Tashkent")]
+
         let heard = "кофе 25к, такси до работы 18 тысяч наличными"
         return [
             Variant(name: "CaptureEmpty"),
-            Variant(name: "CaptureListening", voice: CaptureVoice(phase: .listening, transcript: { heard }), detent: .medium),
-            Variant(name: "CaptureWritten", phrase: try #require(LastPhrase.of(writtenState, context))),
+            Variant(name: "CaptureListening", voice: CaptureVoice(phase: .listening, transcript: { heard })),
+            Variant(name: "CaptureSending", phrase: try #require(LastPhrase.of(sending, context))),
+            Variant(name: "CaptureWritten", phrase: try #require(LastPhrase.of(writtenState, context)),
+                    earlier: [try #require(LastPhrase.of(coffeeState, context))]),
             Variant(name: "CaptureOffline", phrase: offlinePhrase, rows: offlineRows),
+            Variant(name: "CaptureOfflineOpen", phrase: offlinePhrase, rows: offlineRows, showsAttention: true),
             Variant(name: "CaptureDenied", voice: CaptureVoice(problem: .microphoneDenied, problemCount: 1)),
             Variant(name: "CaptureTyping", text: "обед 45к"),
         ]
@@ -109,37 +124,27 @@ struct CaptureScreenshotTests {
         let window = UIWindow(windowScene: scene)
         window.frame = CGRect(x: 0, y: 0, width: 390, height: height)
         window.overrideUserInterfaceStyle = style
-        let screen = TabView {
-            PastelColor.background.color.tabItem { Label("Главная", systemImage: "house") }
-            Color.clear.tabItem { Label("Записи", systemImage: "list.bullet") }
+        let screen = CaptureScreen(
+            voice: variant.voice,
+            phrase: variant.phrase,
+            rows: variant.rows,
+            listOffersSendNow: CaptureRow.listOffersSendNow(
+                variant.rows, cardOffers: variant.phrase?.offersSendNow == true, configured: true, tokenRefused: false
+            ),
+            actions: CaptureActions(),
+            close: {},
+            chips: Self.chips,
+            text: variant.text,
+            earlier: variant.earlier,
+            showsAttention: variant.showsAttention
+        ) {
+            EmptyView()
         }
-        .captureAccessory { CaptureAccessoryField(phase: variant.voice.phase, openField: {}, toggleVoice: {}) }
         .tint(.primary)
-        .sheet(isPresented: .constant(true)) {
-            CaptureScreen(
-                voice: variant.voice,
-                phrase: variant.phrase,
-                rows: variant.rows,
-                listOffersSendNow: CaptureRow.listOffersSendNow(
-                    variant.rows, cardOffers: variant.phrase?.offersSendNow == true, configured: true, tokenRefused: false
-                ),
-                actions: CaptureActions(),
-                close: {},
-                chips: Self.chips,
-                text: variant.text
-            ) {
-                EmptyView()
-            }
-            .presentationDetents([variant.detent])
-            .presentationDragIndicator(.visible)
-            .presentationBackground(PastelColor.background.color)
-            .environment(\.dynamicTypeSize, type)
-        }
         .environment(\.dynamicTypeSize, type)
         window.rootViewController = UIHostingController(rootView: screen)
         window.isHidden = false
-        // The sheet slides up first
-        try await Task.sleep(for: .milliseconds(1_500))
+        try await Task.sleep(for: .milliseconds(1_000))
         let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
             window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
         }
