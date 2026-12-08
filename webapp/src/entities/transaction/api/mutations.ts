@@ -22,9 +22,10 @@ export function useCreateTransaction() {
   return useMutation({
     mutationFn: (data: CreateTransactionDTO) => createRecord(data),
     onSuccess: (_saved, variables) => {
-      haptic.success();
+      haptic('saved');
       refreshAfterRecordsChanged(queryClient, variables.userId);
     },
+    onError: () => haptic('failed'),
   });
 }
 
@@ -73,6 +74,7 @@ export async function deleteTransaction(
   }
   forgetRecordRead(queryClient, id);
   refreshAfterRecordsChanged(queryClient, userId);
+  haptic('deleted');
   return 'deleted';
 }
 

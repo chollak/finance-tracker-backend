@@ -1,3 +1,4 @@
+import { haptic } from '@/shared/lib/haptic';
 import { cn } from '@/shared/lib/utils';
 
 export interface SegmentedOption<T extends string> {
@@ -57,8 +58,13 @@ export function Segmented<T extends string>({
         const active = option.value === value;
         const press = () => {
           if (option.unavailable) onUnavailable?.(option.value);
-          else if (active && allowDeselect) onClear?.();
-          else onChange(option.value);
+          else if (active && allowDeselect) {
+            haptic('selection');
+            onClear?.();
+          } else {
+            if (!active) haptic('selection');
+            onChange(option.value);
+          }
         };
         return (
           <button
@@ -69,7 +75,8 @@ export function Segmented<T extends string>({
             aria-label={option.ariaLabel}
             onClick={press}
             className={cn(
-              'flex h-touch min-w-0 flex-1 items-center justify-center rounded-pill px-3 text-[14px] transition-colors duration-150',
+              'flex h-touch min-w-0 flex-1 items-center justify-center rounded-pill px-3 text-[14px]',
+              'transition-[transform,background-color,color,box-shadow] duration-150 active:scale-[0.97]',
               strong ? 'font-extrabold' : 'font-bold',
               'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink',
               active ? cn(inSheet ? 'bg-card' : 'bg-seg-on', 'text-ink shadow-segment') : 'text-seg-off',
