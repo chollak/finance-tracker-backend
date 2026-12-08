@@ -55,6 +55,10 @@ Each module follows Clean Architecture with 4 layers:
 The application has two main delivery mechanisms:
 
 1. **Express HTTP Server** (`src/delivery/web/express/`) - REST API под `/api` prefix
+   и файлы Mini App. Заголовки безопасности (#832): у API — свои строгие (`securityHeaders`), у Mini App —
+   `webAppSecurityHeaders.ts`: CSP (свои файлы и API, SDK Telegram, встроенный скрипт темы по sha256 из текущего
+   index.html; `frame-ancestors` — только Telegram Web), `Referrer-Policy: no-referrer`, `Permissions-Policy`, HSTS в
+   production. Новый внешний скрипт или адрес запроса в Mini App — сначала добавить его в CSP.
 2. **Telegram Bot** (`src/delivery/messaging/telegram/`) - Bot commands и voice processing
 
 ### Data Flow

@@ -225,7 +225,7 @@ export function securityHeaders(_req: Request, res: Response, next: NextFunction
   res.header('X-XSS-Protection', '1; mode=block');
 
   // Control referrer information
-  res.header('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.header('Referrer-Policy', 'no-referrer');
 
   // Content Security Policy (for API responses)
   res.header('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");

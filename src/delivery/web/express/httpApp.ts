@@ -1,6 +1,7 @@
 import express, { ErrorRequestHandler, Express, RequestHandler, Response } from 'express';
 import { ServerResponse, STATUS_CODES } from 'http';
 import path from 'path';
+import { webAppSecurityHeaders } from './webAppSecurityHeaders';
 
 /** A file named by its content never changes under that name: the browser keeps it for good (#380). */
 const KEEP_FOR_GOOD = 'public, max-age=31536000, immutable';
@@ -78,6 +79,7 @@ export function createHttpApp(api: RequestHandler, webAppPath: string): Express 
   app.set('trust proxy', 1);
 
   app.use('/api', api);
+  app.use(webAppSecurityHeaders(webAppPath, process.env.NODE_ENV === 'production'));
 
   // The web app on the root; every other path is one of its pages (client-side routes)
   app.use('/', express.static(webAppPath, { setHeaders: webAppCacheHeaders(webAppPath) }));
