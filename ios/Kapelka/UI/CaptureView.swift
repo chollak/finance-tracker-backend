@@ -51,6 +51,7 @@ struct CaptureView: View {
             remove: { await model.remove($0) },
             dismiss: { await model.dismiss($0) },
             deleteFromCard: { deletion in Task { await model.card.delete(deletion) } },
+            actOnCard: { action, undoing in Task { await model.card.act(action, undoing: undoing) } },
             open: open,
             openSettings: openSettings,
             writeChip: { [close] chip in
@@ -77,6 +78,8 @@ struct CaptureActions {
     /// «Убрать» of what the server did not write: `nil` or what to tell.
     var dismiss: @MainActor (UUID) async -> String? = { _ in nil }
     var deleteFromCard: @MainActor (LastPhrase.Deletion) -> Void = { _ in }
+    /// A button of the assistant's answer on the card (#896).
+    var actOnCard: @MainActor (JSONValue, Bool) -> Void = { _, _ in }
     var open: (OpenTarget) -> Void = { _ in }
     var openSettings: () -> Void = {}
     /// A quick chip (#655): the expense written at once.

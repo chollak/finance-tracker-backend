@@ -165,6 +165,14 @@ struct QueueEventsTests {
         #expect(QueueEvents.between(state(phrases), state(written)) == [.wrote(written)])
     }
 
+    @Test("команда, на которую ответил ассистент, — не «не нашёл операцию» и не «записал» (#896)")
+    func assistantAnswered() throws {
+        let phrase = pending("удали вчерашнее такси")
+        let answered = try sent(phrase, body: CaptureReplyBodies.deleteTaxiCommand)
+
+        #expect(QueueEvents.between(state([phrase]), state([answered])) == [])
+    }
+
     @Test("пачка с разными исходами — по событию на вид, в порядке записей")
     func mixedBatch() throws {
         let coffee = pending("кофе 25к")

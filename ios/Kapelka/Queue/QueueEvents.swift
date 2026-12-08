@@ -78,6 +78,8 @@ enum QueueEvents {
     /// came (a repeat after a lost answer, FT-255): neither news.
     private static func written(_ reply: CaptureReply) -> Bool? {
         if !reply.liveRecords.isEmpty { return true }
+        // A command answered by the assistant (#896): the card says it, nothing was to be written
+        if reply.assistant != nil { return nil }
         guard reply.records.isEmpty else { return nil }
         // A transfer between own accounts (#763) is `saved` without records: a move, not a record
         return reply.status != .noTransaction

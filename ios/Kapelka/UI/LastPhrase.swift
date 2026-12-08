@@ -32,6 +32,8 @@ struct LastPhrase: Equatable, Sendable {
             case refused
             /// «Не уходит» (#610): Kapelka failed on it five times.
             case stuck
+            /// A command over past records (#896): the assistant's answer — «Удалить «Такси»?», «Поправил».
+            case assistant
         }
 
         /// Under «Записал, проверь»: why the server is unsure, as far as the phone knows.
@@ -73,6 +75,31 @@ struct LastPhrase: Equatable, Sendable {
         var whileSending = false
     }
 
+    /// The assistant's buttons under its answer (#896): «Удалить» / «Поправить», records to choose from, «Отменить».
+    struct Assistant: Equatable, Sendable {
+        var confirm: AssistantChoice?
+        var choices: [AssistantChoice]
+        /// «Отменить» of a change made.
+        var undo: JSONValue?
+        /// A tap is on its way: the buttons wait.
+        var acting: Bool
+
+        /// It still asks: a confirmation or a choice — the card is not done with.
+        var asks: Bool { confirm != nil || !choices.isEmpty }
+        var isEmpty: Bool { !asks && undo == nil }
+    }
+
+    /// What a tap on the assistant's buttons made of its answer (#896), kept by `LastPhraseCard` for the phrase.
+    struct AssistantProgress: Equatable, Sendable {
+        let clientId: UUID
+        /// The answer now: what was done, or the first answer while nothing came.
+        var answer: String?
+        /// The buttons now; `nil` after «Отменить» — the undo is the end of it.
+        var reply: CaptureAssistant?
+        var acting = false
+        var problem: String?
+    }
+
     /// What the card is built from besides the queue.
     struct Context {
         var configured: Bool
@@ -88,6 +115,8 @@ struct LastPhrase: Equatable, Sendable {
         var note: Note?
         /// The last request the server answered with a 5xx (#799): shown under «Сервер ответил ошибкой».
         var failedRequest: String? = nil
+        /// The assistant's answer as its buttons changed it (#896).
+        var assistant: AssistantProgress? = nil
         var now: Date
         var calendar: Calendar
     }
@@ -111,6 +140,8 @@ struct LastPhrase: Equatable, Sendable {
     let offersSendNow: Bool
     /// «Отправить ещё раз»: the phrase does not go (#610); the tap makes it wait again.
     let offersRetry: Bool
+    /// The assistant's buttons (#896); `nil` — not a command, or nothing left to tap.
+    let assistant: Assistant?
 
     /// What changes when the phrase moves on — a new phrase, «Отправляю…» → «Записал»: then the screen brings the card
     /// into sight over the keyboard (review of PR #171).
@@ -122,10 +153,11 @@ struct LastPhrase: Equatable, Sendable {
     /// on its way or «Не уходит» — not settled.
     var isSettled: Bool {
         id != nil && !lines.isEmpty && lines.allSatisfy { Self.settledKinds.contains($0.kind) }
+            && assistant?.asks != true
     }
 
     private static let settledKinds: Set<Line.Kind> = [
-        .written, .review, .deleted, .withoutAmount, .notWritten, .notFound, .refused,
+        .written, .review, .deleted, .withoutAmount, .notWritten, .notFound, .refused, .assistant,
     ]
 
     static let sendingText = "Отправляю…"
@@ -280,6 +312,9 @@ struct LastPhrase: Equatable, Sendable {
 
     private static func written(_ capture: Capture, _ context: Context) -> LastPhrase {
         let reply = capture.reply ?? CaptureReply(status: .saved, title: "Записал", summary: "")
+        if let command = reply.assistant {
+            return answered(capture, command, context.assistant?.clientId == capture.clientId ? context.assistant : nil)
+        }
         let marked = context.marks?.clientId == capture.clientId ? context.marks?.deleted ?? [] : []
         var lines: [Line] = []
         var live: [RecordsNotice.Item] = []
@@ -309,6 +344,31 @@ struct LastPhrase: Equatable, Sendable {
             lines: lines,
             footnote: lostDetails(reply) ? repeatedFootnote : nil,
             deletion: live.isEmpty || context.deleting ? nil : .onServer(live)
+        )
+    }
+
+    /// A command over past records (#896): the assistant's answer and its buttons, as the last tap left them.
+    private static func answered(
+        _ capture: Capture, _ command: CaptureAssistant, _ progress: AssistantProgress?
+    ) -> LastPhrase {
+        // After a tap — its answer's buttons, none after «Отменить»; before — the first answer's
+        let reply: CaptureAssistant? = progress == nil ? command : progress?.reply
+        let text = progress?.answer ?? command.answer
+        let line = Line(id: "assistant", kind: .assistant, text: text, explanation: nil, record: nil)
+        let buttons = reply.map {
+            Assistant(
+                confirm: $0.confirm,
+                choices: $0.choices ?? [],
+                undo: $0.done?.undo,
+                acting: progress?.acting ?? false
+            )
+        }
+        return LastPhrase(
+            id: capture.clientId,
+            heard: heard(capture.text),
+            lines: [line],
+            note: progress?.problem,
+            assistant: buttons?.isEmpty == false ? buttons : nil
         )
     }
 
@@ -376,7 +436,8 @@ struct LastPhrase: Equatable, Sendable {
         deletion: Deletion? = nil,
         opensSettings: Bool = false,
         offersSendNow: Bool = false,
-        offersRetry: Bool = false
+        offersRetry: Bool = false,
+        assistant: Assistant? = nil
     ) {
         self.id = id
         self.heard = heard
@@ -388,5 +449,6 @@ struct LastPhrase: Equatable, Sendable {
         self.opensSettings = opensSettings
         self.offersSendNow = offersSendNow
         self.offersRetry = offersRetry
+        self.assistant = assistant
     }
 }

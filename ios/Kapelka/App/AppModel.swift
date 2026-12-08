@@ -50,7 +50,9 @@ final class AppModel {
             queue: services.queue,
             records: records,
             memory: LastPhraseMemory(),
-            accounts: { [copy = services.copy] in await copy.recordAccounts() }
+            accounts: { [copy = services.copy] in await copy.recordAccounts() },
+            // The assistant's buttons on the card (#896): as on «Спросить Kapelka», the copy brought up after
+            apply: AskService.live(services.accounts, copy: services.copy).apply
         )
         self.records = records
         // An edit or «Ок» of a new payment takes it off «Проверить» of Home (#657)

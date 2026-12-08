@@ -42,6 +42,9 @@ struct LastPhraseScreenshotTests {
             ("LastPhraseOnlyNotWritten", try Self.card(
                 "машина 1.2 млрд", try CaptureReplyBodies.reply(CaptureReplyBodies.carOnlyNotWritten)
             )),
+            ("LastPhraseAssistant", try Self.card(
+                "удали вчерашнее такси", try CaptureReplyBodies.reply(CaptureReplyBodies.deleteTaxiCommand)
+            )),
             ("LastPhraseRepeat", try Self.card("кофе 45", CaptureReply(
                 status: .saved, title: "Записал", summary: "", records: repeated.records.map(\.undeleted), repeated: true
             ))),

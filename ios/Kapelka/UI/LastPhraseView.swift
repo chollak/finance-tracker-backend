@@ -11,6 +11,8 @@ struct LastPhraseSection: View {
     /// «Отправить ещё раз» of a phrase that does not go (#610).
     let retry: (UUID) -> Void
     let delete: (LastPhrase.Deletion) -> Void
+    /// A button of the assistant's answer (#896): its action, and whether it is «Отменить».
+    var act: (JSONValue, Bool) -> Void = { _, _ in }
 
     var body: some View {
         Section {
@@ -50,6 +52,9 @@ struct LastPhraseSection: View {
                     .textSelection(.enabled)
                     .id(Part.requestId)
                     .cardRow()
+            }
+            if let assistant = phrase.assistant {
+                assistantButtons(assistant)
             }
             if let note = phrase.note {
                 Text(note)
@@ -100,8 +105,36 @@ struct LastPhraseSection: View {
         }
     }
 
+    /// The assistant's buttons (#896), as on «Спросить Kapelka»: records to choose from, else the confirmation, else
+    /// «Отменить» of the change made. They wait while a tap is on its way.
+    @ViewBuilder
+    private func assistantButtons(_ assistant: LastPhrase.Assistant) -> some View {
+        if !assistant.choices.isEmpty {
+            ForEach(Array(assistant.choices.enumerated()), id: \.offset) { index, choice in
+                Button(choice.label) { act(choice.action, false) }
+                    .buttonStyle(.pastelSecondary)
+                    .disabled(assistant.acting)
+                    .id(index == assistant.choices.count - 1 ? Part.assistant : "\(Part.assistant)-\(index)")
+                    .cardRow()
+            }
+        } else if let confirm = assistant.confirm {
+            Button(confirm.label) { act(confirm.action, false) }
+                .buttonStyle(.pastelPrimary)
+                .disabled(assistant.acting)
+                .id(Part.assistant)
+                .cardRow()
+        } else if let undo = assistant.undo {
+            Button("Отменить") { act(undo, true) }
+                .buttonStyle(.pastelSecondary)
+                .disabled(assistant.acting)
+                .id(Part.assistant)
+                .cardRow()
+        }
+    }
+
     /// The rows under the lines, by their ids in the list; a line's id is its own.
     private enum Part {
+        static let assistant = "last-phrase-assistant"
         static let footnote = "last-phrase-footnote"
         static let requestId = "last-phrase-request-id"
         static let note = "last-phrase-note"
@@ -118,6 +151,7 @@ struct LastPhraseSection: View {
         if phrase.offersSendNow { return Part.sendNow }
         if phrase.opensSettings { return Part.settings }
         if phrase.note != nil { return Part.note }
+        if phrase.assistant != nil { return Part.assistant }
         if phrase.requestId != nil { return Part.requestId }
         if phrase.footnote != nil { return Part.footnote }
         return phrase.lines.last?.id ?? Part.footnote
@@ -244,6 +278,7 @@ private struct LastPhraseLineView: View {
         case .withoutAmount, .notFound: "questionmark"
         case .notWritten, .refused: "xmark"
         case .stuck: "exclamationmark.triangle"
+        case .assistant: "text.bubble"
         }
     }
 }

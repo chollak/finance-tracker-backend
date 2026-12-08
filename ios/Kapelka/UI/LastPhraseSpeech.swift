@@ -64,7 +64,8 @@ struct LastPhraseSpeech {
     /// A line is the same news while its kind is: the account's name coming after a repeat, or a new time of the
     /// 429 pause, is not said again.
     private static func key(_ line: LastPhrase.Line) -> String {
-        "\(line.id) \(line.kind)"
+        // The assistant's answer changes in place after a tap (#896): «Удалил «Такси»» is news after «Удалить?»
+        line.kind == .assistant ? "\(line.id) \(line.text)" : "\(line.id) \(line.kind)"
     }
 
     private static func isNews(_ line: LastPhrase.Line) -> Bool {
@@ -74,7 +75,7 @@ struct LastPhraseSpeech {
         case .deleted:
             line.id == LastPhrase.removedLineId
         case .offline, .noAnswer, .later, .busy, .notConfigured, .tokenRefused, .written, .review, .withoutAmount,
-             .notWritten, .notFound, .refused, .stuck:
+             .notWritten, .notFound, .refused, .stuck, .assistant:
             true
         }
     }

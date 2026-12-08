@@ -26,6 +26,24 @@ enum CaptureReplyBodies {
         return capture
     }
 
+    /// «удали вчерашнее такси» (#896): a command, answered by the assistant — nothing written, «Удалить» to confirm.
+    static let deleteTaxiCommand = """
+        {
+          "success": true,
+          "data": {
+            "status": "no_transaction",
+            "text": "удали вчерашнее такси",
+            "source": "ios",
+            "transactions": [],
+            "ack": { "title": "Удалить «Такси · 24 000 сум · вчера»?", "summary": "", "actions": [] },
+            "assistant": {
+              "answer": "Удалить «Такси · 24 000 сум · вчера»?",
+              "confirm": { "label": "Удалить", "action": { "kind": "delete", "ids": ["tx-1"] } }
+            }
+          }
+        }
+        """
+
     /// Из документации: «An unknown merchant, the card's account named».
     static let paymentFromDocs = """
         {

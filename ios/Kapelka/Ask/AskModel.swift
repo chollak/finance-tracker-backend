@@ -2,13 +2,13 @@ import Foundation
 
 /// A button of the assistant (#896): its words and the action it sends back. The app never reads the action — it goes
 /// to `POST /api/ask/apply` as it came, and the server checks it again.
-struct AssistantChoice: Decodable, Equatable, Sendable {
+struct AssistantChoice: Codable, Equatable, Sendable {
     let label: String
     let action: JSONValue
 }
 
 /// A change the assistant made (#896): `undo` puts the records back as they were.
-struct AssistantDone: Decodable, Equatable, Sendable {
+struct AssistantDone: Codable, Equatable, Sendable {
     let undo: JSONValue
 }
 

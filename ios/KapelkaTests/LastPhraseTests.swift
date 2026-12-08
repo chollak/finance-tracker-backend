@@ -72,6 +72,7 @@ struct LastPhraseTests {
         saving: String? = nil,
         note: LastPhrase.Note? = nil,
         failedRequest: String? = nil,
+        assistant: LastPhrase.AssistantProgress? = nil,
         now: Date = inputTime
     ) -> LastPhrase? {
         LastPhrase.of(state, LastPhrase.Context(
@@ -83,6 +84,7 @@ struct LastPhraseTests {
             saving: saving,
             note: note,
             failedRequest: failedRequest,
+            assistant: assistant,
             now: now,
             calendar: Self.calendar
         ))
@@ -434,6 +436,63 @@ struct LastPhraseTests {
         #expect(texts(shown) == ["Не нашёл операцию — скажите с\u{00A0}суммой, например: „кофе 25 тысяч“"])
         #expect(shown.lines.map(\.kind) == [.notFound])
         #expect(shown.deletion == nil)
+    }
+
+    // MARK: The assistant (#896)
+
+    @Test("команда «удали вчерашнее такси» — ответ ассистента и «Удалить», а не «не нашёл»; карточка не закрыта")
+    func assistantAsks() throws {
+        let capture = try written("удали вчерашнее такси", body: CaptureReplyBodies.deleteTaxiCommand)
+        let shown = try #require(card(state([capture])))
+
+        #expect(texts(shown) == ["Удалить «Такси · 24 000 сум · вчера»?"])
+        #expect(shown.lines.map(\.kind) == [.assistant])
+        #expect(shown.assistant?.confirm?.label == "Удалить")
+        #expect(shown.assistant?.confirm?.action == .object(["kind": .string("delete"), "ids": .array([.string("tx-1")])]))
+        #expect(shown.deletion == nil)
+        #expect(!shown.isSettled)
+    }
+
+    @Test("после «Удалить» — ответ сервера и «Отменить»; после «Отменить» — без кнопок")
+    func assistantAfterTap() throws {
+        let capture = try written("удали вчерашнее такси", body: CaptureReplyBodies.deleteTaxiCommand)
+        let done = CaptureAssistant(
+            answer: "Удалил «Такси · 24 000 сум · вчера».",
+            done: AssistantDone(undo: .object(["kind": .string("restore"), "ids": .array([.string("tx-1")])]))
+        )
+        var progress = LastPhrase.AssistantProgress(clientId: capture.clientId, answer: done.answer, reply: done)
+        let afterDelete = try #require(card(state([capture]), assistant: progress))
+
+        #expect(texts(afterDelete) == ["Удалил «Такси · 24 000 сум · вчера»."])
+        #expect(afterDelete.assistant?.confirm == nil)
+        #expect(afterDelete.assistant?.undo != nil)
+        #expect(afterDelete.isSettled)
+
+        progress.answer = "Вернул как было."
+        progress.reply = nil
+        let afterUndo = try #require(card(state([capture]), assistant: progress))
+        #expect(texts(afterUndo) == ["Вернул как было."])
+        #expect(afterUndo.assistant == nil)
+    }
+
+    @Test("ответ ассистента другой фразы не трогает эту; ошибка нажатия — под ответом")
+    func assistantProgressOfAnother() throws {
+        let capture = try written("удали вчерашнее такси", body: CaptureReplyBodies.deleteTaxiCommand)
+        let other = LastPhrase.AssistantProgress(clientId: UUID(), answer: "Удалил", reply: nil)
+        #expect(texts(card(state([capture]), assistant: other)) == ["Удалить «Такси · 24 000 сум · вчера»?"])
+
+        let failed = LastPhrase.AssistantProgress(clientId: capture.clientId, reply: capture.reply?.assistant, problem: "Не получилось: нет связи.")
+        let shown = try #require(card(state([capture]), assistant: failed))
+        #expect(shown.note == "Не получилось: нет связи.")
+        #expect(shown.assistant?.confirm?.label == "Удалить")
+    }
+
+    @Test("ответ ассистента переживает перезапуск: очередь хранит его на диске")
+    func assistantKeptOnDisk() throws {
+        let reply = try CaptureReplyBodies.reply(CaptureReplyBodies.deleteTaxiCommand)
+        let again = try JSONDecoder().decode(CaptureReply.self, from: JSONEncoder().encode(reply))
+        #expect(again == reply)
+        #expect(again.assistant?.confirm?.label == "Удалить")
     }
 
     @Test("только без суммы — «Без суммы, не записал: такси — скажите с суммой», а не «не нашёл»")
