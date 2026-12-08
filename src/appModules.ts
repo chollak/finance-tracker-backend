@@ -38,7 +38,10 @@ export function createModules() {
   accountModule.getBook().setDefaultAccountSource(userId => userModule.defaultAccountId(userId));
   userModule.setAccountCheck((userId, accountId) => accountModule.getBook().canBeDefaultAccount(userId, accountId));
   // The account screen lists the account's records next to its moves (FT-104)
-  accountModule.setRecordSource({ recordsOf: (userId, accountId) => transactionModule.recordsOfAccount(userId, accountId) });
+  accountModule.setRecordSource({
+    recordsOf: (userId, accountId, range) => transactionModule.recordsOfAccount(userId, accountId, range),
+    latestDayBefore: (userId, accountId, day) => transactionModule.latestAccountDayBefore(userId, accountId, day),
+  });
 
   // USD rate (FT-102): the user's own rate from settings, else the Central Bank's
   const fxModule = FxModule.create({

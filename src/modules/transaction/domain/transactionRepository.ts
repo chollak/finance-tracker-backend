@@ -47,6 +47,13 @@ export interface TransactionRepository {
      * on the user's calendar, as records keep them: no `Date` whose local day could differ (#275).
      */
     getByUserIdAndDateRange(userId: string, from: string, to: string): Promise<Transaction[]>;
+    /**
+     * Not archived, not deleted records of one of the user's accounts, newest first, by day within `from`–`to` when
+     * given (both included): the account screen (FT-104, #840).
+     */
+    findByAccount(userId: string, accountId: string, range?: { from?: string; to?: string }): Promise<Transaction[]>;
+    /** The day of the account's newest record (not archived, not deleted) before `day`; null without one (FT-118). */
+    findLatestAccountDayBefore(userId: string, accountId: string, day: string): Promise<string | null>;
     /** The day of the user's earliest record (not archived, not deleted) — when recording began (FT-120); null without records. */
     findFirstRecordDate(userId: string): Promise<string | null>;
 }

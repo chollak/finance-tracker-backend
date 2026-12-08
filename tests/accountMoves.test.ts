@@ -30,7 +30,8 @@ describe('transfers, exchanges and adjustments (FT-104)', () => {
     cbuRateOn = jest.fn().mockResolvedValue({ rateMinor: 1265000 });
     accounts.setCbuRates({ cbuRateOn });
     accounts.setRecordSource({
-      recordsOf: async (userId, accountId) => (await records.repository.findByUserId(userId)).filter(r => r.accountId === accountId),
+      recordsOf: (userId, accountId, range) => records.repository.findByAccount(userId, accountId, range),
+      latestDayBefore: (userId, accountId, day) => records.repository.findLatestAccountDayBefore(userId, accountId, day),
     });
   });
 
@@ -208,6 +209,30 @@ describe('transfers, exchanges and adjustments (FT-104)', () => {
 
     const changed = await accounts.getUpdateAccountUseCase().execute({ userId: 'user-1', accountId: to.id, body: { currency: 'USD' } });
     expect(changed.success).toBe(false);
+  });
+
+  it('the account screen reads only the account\'s records of its window, and still finds the day before (#840)', async () => {
+    const from = await card();
+    const cash = await account('Наличные', 'cash');
+    const write = (accountId: string, date: string, amount: number) => records.create.execute({
+      userId: 'user-1', accountId, amount, type: 'expense', category: 'Кафе', description: 'кофе', date,
+    });
+    for (const [accountId, date] of [[from.id, '2026-09-20'], [from.id, '2026-10-05'], [from.id, '2026-11-02'], [cash.id, '2026-10-06']] as const) {
+      expect((await write(accountId, date, 1000)).success).toBe(true);
+    }
+    // A record kept with a full moment in `date` (before FT-100) belongs to its day
+    await db.dataSource.query(`UPDATE transactions SET date = '2026-09-25T05:30:00.000Z' WHERE date = '2026-09-20'`);
+    const read = jest.spyOn(records.repository, 'findByAccount');
+    const findAll = jest.spyOn(records.repository, 'findByUserId');
+
+    const result = await accounts.getAccountOperationsUseCase().execute({ userId: 'user-1', accountId: from.id, from: '2026-10-01', to: '2026-10-31' });
+
+    if (!result.success) throw result.error;
+    expect(result.data.days.map(day => day.date)).toEqual(['2026-10-05']);
+    expect(result.data.earlierDate).toBe('2026-09-25');
+    expect(read).toHaveBeenCalledWith('user-1', from.id, { from: '2026-10-01', to: '2026-10-31' });
+    expect((await read.mock.results[0].value).map((record: { date: string }) => record.date)).toEqual(['2026-10-05']);
+    expect(findAll).not.toHaveBeenCalled();
   });
 
   describe('/api/moves and /api/accounts/:id/operations', () => {
