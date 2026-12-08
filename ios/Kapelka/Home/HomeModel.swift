@@ -48,6 +48,8 @@ final class HomeModel {
     /// Reminders the day before each regular payment (roadmap №2); `nil` — none (the tests).
     private let reminders: (any RegularReminderCenter)?
     private let regularChoices: any RegularChoicesMemory
+    /// The last «Проверить» of «Сверка по выписке» (#897): the weekly reminder waits a week after it.
+    private let statementReviewed: @Sendable () -> Date?
     @ObservationIgnored private var reminded: [RegularReminder]?
     @ObservationIgnored private let probe: OffMainProbe?
     @ObservationIgnored private var queued = 0
@@ -69,9 +71,11 @@ final class HomeModel {
         now: @escaping @Sendable () -> Date = { Date() },
         probe: OffMainProbe? = nil,
         reminders: (any RegularReminderCenter)? = nil,
-        regularChoices: any RegularChoicesMemory = KeptRegularChoices()
+        regularChoices: any RegularChoicesMemory = KeptRegularChoices(),
+        statementReviewed: @escaping @Sendable () -> Date? = { nil }
     ) {
         self.reminders = reminders
+        self.statementReviewed = statementReviewed
         self.regularChoices = regularChoices
         self.copy = copy
         self.memory = memory
@@ -182,7 +186,9 @@ final class HomeModel {
     /// The reminders planned again only when the plan changed.
     private func remind(_ payments: [RegularPayment], now: Date) async {
         guard let reminders else { return }
-        let plan = RegularReminder.plan(payments, now: now) + [RegularReminder.recap(now: now)].compactMap { $0 }
+        let plan = RegularReminder.plan(payments, now: now)
+            + [RegularReminder.recap(now: now), RegularReminder.statement(lastReview: statementReviewed(), now: now)]
+            .compactMap { $0 }
         guard plan != reminded else { return }
         reminded = plan
         await reminders.replace(with: plan)

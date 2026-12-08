@@ -414,6 +414,7 @@ final class StatementFlow {
             otherPayments = otherPayments.intersection(payments.keys)
             filledPayments = [:]
             step = .review
+            memory.reviewed(at: Date())
         } catch {
             problem = error.message
             if error == .accountGone || error == .accountUnusable {

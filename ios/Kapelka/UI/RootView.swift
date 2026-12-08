@@ -200,6 +200,10 @@ struct RootView: View {
     /// phrase. The record a tap names waits for the refresh started here: it may have come with it (FT-254).
     private func screenChanged() {
         let record = navigation.takeOpenRequest()
+        // The weekly reminder (#897): signed out, the statement cannot be read, and Home asks for the sign-in
+        if navigation.takeStatementRequest(), model.auth.isSignedIn, statement == nil, let openStatement {
+            openStatement()
+        }
         if navigation.takeListenRequest(sceneActive: scenePhase == .active) {
             model.commandPressed(runs: navigation.takeListenRuns())
         }

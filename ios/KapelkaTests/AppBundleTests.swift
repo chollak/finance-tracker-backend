@@ -51,6 +51,8 @@ struct AppBundleTests {
         #expect(text.contains("Отправить очередь"))
         #expect(text.contains("RecordPaymentIntent"))
         #expect(text.contains("Записать оплату"))
+        #expect(text.contains("AskAfterBankIntent"))
+        #expect(text.contains("Спросить про перевод"))
     }
 
     @Test("«Записать трату» открывает приложение, «Отправить очередь» и «Записать оплату» — нет")
@@ -58,6 +60,7 @@ struct AppBundleTests {
         #expect(RecordExpenseIntent.openAppWhenRun)
         #expect(SendQueueIntent.openAppWhenRun == false)
         #expect(RecordPaymentIntent.openAppWhenRun == false)
+        #expect(AskAfterBankIntent.openAppWhenRun == false)
     }
 
     @Test("под тестами приложение только хозяин: очередь и сеть не запускаются")

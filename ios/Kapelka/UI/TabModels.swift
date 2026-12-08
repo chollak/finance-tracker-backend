@@ -11,7 +11,8 @@ final class TabModels {
         if let home { return home }
         let made = HomeModel(
             copy: model.services.copy, memory: model.services.balanceCheck, review: model.services.reviewSeen,
-            reminders: SystemRegularReminders(), regularChoices: StoredRegularChoices.shared
+            reminders: SystemRegularReminders(), regularChoices: StoredRegularChoices.shared,
+            statementReviewed: { [cards = model.services.statementCards] in cards.lastReview }
         )
         home = made
         return made

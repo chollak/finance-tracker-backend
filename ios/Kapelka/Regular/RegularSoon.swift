@@ -55,6 +55,35 @@ struct RegularReminder: Equatable, Sendable {
     /// The day of the reminder, `YYYY-MM-DD`, Tashkent's.
     let day: String
     var title = "Регулярный платёж"
+    /// The hour of the reminder, Tashkent's.
+    var atHour = RegularReminder.hour
+    /// Where a tap opens; `nil` — the app as it was.
+    var opens: AppPlace?
+
+    /// «Сверка по выписке» once a week (#897): on Sunday at 20:00 — a transfer in the bank's app or a card paid in
+    /// plastic passes the Wallet automation by, the statement finds it. A review done in the last 6 days moves it to
+    /// the Sunday after.
+    static let statementHour = 20
+
+    static func statement(lastReview: Date?, now: Date) -> RegularReminder? {
+        let calendar = HomeSummary.tashkent
+        let afterReview = lastReview.flatMap { calendar.date(byAdding: .day, value: 6, to: $0) }
+        let earliest = max(now, afterReview ?? now)
+        guard let moment = calendar.nextDate(
+            after: earliest,
+            matching: DateComponents(hour: statementHour, minute: 0, weekday: 1),
+            matchingPolicy: .nextTime
+        ) else { return nil }
+        let day = calendar.dateComponents([.year, .month, .day], from: moment)
+        return RegularReminder(
+            id: prefix + "statement",
+            body: "Скачайте выписку банка и сверьте неделю в Kapelka — найдутся переводы и оплаты картой мимо Apple Pay",
+            day: String(format: "%04d-%02d-%02d", day.year ?? 0, day.month ?? 0, day.day ?? 0),
+            title: "Сверка по выписке",
+            atHour: statementHour,
+            opens: .statement
+        )
+    }
 
     /// «Итоги месяца» (roadmap №5): on the 1st of the next month at 10:00 — the month just ending, summed up in «Обзор».
     static func recap(now: Date) -> RegularReminder? {
@@ -103,12 +132,15 @@ struct SystemRegularReminders: RegularReminderCenter {
         for reminder in reminders {
             let parts = reminder.day.split(separator: "-").compactMap { Int($0) }
             guard parts.count == 3 else { continue }
-            var when = DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: RegularReminder.hour)
+            var when = DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: reminder.atHour)
             when.timeZone = MonthRange.serverZone
             let content = UNMutableNotificationContent()
             content.title = reminder.title
             content.body = reminder.body
             content.threadIdentifier = SystemNoticeCenter.thread
+            if let place = reminder.opens {
+                content.userInfo = place.userInfo
+            }
             let trigger = UNCalendarNotificationTrigger(dateMatching: when, repeats: false)
             try? await center.add(UNNotificationRequest(identifier: reminder.id, content: content, trigger: trigger))
         }
