@@ -53,6 +53,105 @@ struct ApiExamplesTests {
             #expect(page.checks == nil)
         }
     }
+
+    @Test("перемещение: id для «Вернуть» и записанная разница", arguments: try ApiExamples.load("AccountMove"))
+    func move(_ example: ApiExamples.Example) throws {
+        let move = try JSONDecoder().decode(SavedMove.self, from: example.data)
+        #expect(move.id == example.object["id"] as? String)
+        #expect(move.toAmountMinor == example.object["toAmountMinor"] as? Int)
+    }
+
+    @Test("выписка: все операции файла читаются", arguments: try ApiExamples.load("ParsedStatement"))
+    func parsedStatement(_ example: ApiExamples.Example) throws {
+        let statement = try JSONDecoder().decode(ParsedStatement.self, from: example.data)
+        let json = example.object
+        let operations = json["operations"] as? [[String: Any]] ?? []
+        #expect(statement.source == json["source"] as? String)
+        try #require(statement.operations.count == operations.count)
+        for (operation, sent) in zip(statement.operations, operations) {
+            #expect(operation.externalId == sent["externalId"] as? String)
+            #expect(operation.amountMinor == sent["amountMinor"] as? Int)
+            #expect(operation.isCredit == (sent["direction"] as? String == "credit"))
+            #expect(operation.cardLast4 == sent["cardLast4"] as? String)
+        }
+        #expect(statement.warnings.count == (json["warnings"] as? [Any])?.count)
+    }
+
+    @Test("сверка выписки: каждая группа и итоги целиком", arguments: try ApiExamples.load("StatementReview"))
+    func statementReview(_ example: ApiExamples.Example) throws {
+        let review = try JSONDecoder().decode(StatementReview.self, from: example.data)
+        let json = example.object
+        func count(_ key: String) -> Int { (json[key] as? [Any])?.count ?? -1 }
+
+        #expect(review.already.count == count("already"))
+        #expect(review.new.count == count("new"))
+        #expect(review.transfer.count == count("transfer"))
+        #expect(review.ask.count == count("ask"))
+        #expect(review.skip.count == count("skip"))
+
+        let summary = json["summary"] as? [String: Any] ?? [:]
+        func group(_ key: String) -> [String: Any] { summary[key] as? [String: Any] ?? [:] }
+        #expect(review.summary.operations == summary["operations"] as? Int)
+        #expect(review.summary.from == summary["from"] as? String)
+        #expect(review.summary.already.count == group("already")["count"] as? Int)
+        #expect(review.summary.already.sources.count == (group("already")["sources"] as? [Any])?.count)
+        #expect(review.summary.new.debitMinor == group("new")["debitMinor"] as? Int)
+        #expect(review.summary.ask.count == group("ask")["count"] as? Int)
+
+        let asks = json["ask"] as? [[String: Any]] ?? []
+        for (ask, sent) in zip(review.ask, asks) {
+            #expect(ask.reason == sent["reason"] as? String)
+            #expect((ask.category == nil) == (sent["category"] is NSNull))
+        }
+        let already = json["already"] as? [[String: Any]] ?? []
+        for (row, sent) in zip(review.already, already) {
+            let match = sent["match"] as? [String: Any] ?? [:]
+            #expect(row.matchKind == match["kind"] as? String)
+            #expect(row.matchedBy == match["by"] as? String)
+            #expect(row.source == match["source"] as? String)
+        }
+    }
+
+    @Test("запись выписки: что записано, итоги и остатки счетов", arguments: try ApiExamples.load("StatementCommit"))
+    func statementCommit(_ example: ApiExamples.Example) throws {
+        let committed = try JSONDecoder().decode(StatementCommitted.self, from: example.data)
+        let json = example.object
+        let written = json["written"] as? [String: Any] ?? [:]
+        let summary = json["summary"] as? [String: Any] ?? [:]
+        func total(_ key: String) -> [String: Any] { summary[key] as? [String: Any] ?? [:] }
+
+        #expect(committed.writtenRecords == written["records"] as? Int)
+        #expect(committed.writtenMoves == written["moves"] as? Int)
+        #expect(committed.expense.count == total("expense")["count"] as? Int)
+        #expect(committed.expense.amountMinor == total("expense")["amountMinor"] as? Int)
+        #expect(committed.moves.amountMinor == total("moves")["amountMinor"] as? Int)
+        #expect(committed.accounts.count == (json["accounts"] as? [Any])?.count)
+    }
+
+    @Test("«Спросить Kapelka»: ответ и день фактов", arguments: try ApiExamples.load("AskAnswer"))
+    func ask(_ example: ApiExamples.Example) throws {
+        let answer = try JSONDecoder().decode(AskAnswer.self, from: example.data)
+        #expect(answer.answer == example.object["answer"] as? String)
+        #expect(answer.asOf == example.object["asOf"] as? String)
+    }
+
+    @Test("копилка: с счётом и без, со сроком и без", arguments: try ApiExamples.load("SavingsGoal"))
+    func savingsGoal(_ example: ApiExamples.Example) throws {
+        let goal = try JSONDecoder().decode(SavingsGoal.self, from: example.data)
+        let json = example.object
+        #expect(goal.id == json["id"] as? String)
+        #expect(goal.targetMinor == json["targetMinor"] as? Int)
+        #expect(goal.accountId == json["accountId"] as? String)
+        #expect(goal.dueOn == json["dueOn"] as? String)
+    }
+
+    @Test("правило магазина: магазин, ключ и категория", arguments: try ApiExamples.load("MerchantRule"))
+    func merchantRule(_ example: ApiExamples.Example) throws {
+        let rule = try JSONDecoder().decode(MerchantRule.self, from: example.data)
+        #expect(rule.merchant == example.object["merchant"] as? String)
+        #expect(rule.merchantKey == example.object["merchantKey"] as? String)
+        #expect(rule.categoryId == example.object["categoryId"] as? String)
+    }
 }
 
 /// `tests/fixtures/api/examples.json`, read from this checkout.
