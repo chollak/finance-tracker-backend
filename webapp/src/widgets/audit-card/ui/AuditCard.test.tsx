@@ -31,6 +31,7 @@ const SETTINGS: UserSettings = {
   userId: USER_ID, theme: 'telegram', dailySummaryEnabled: true, dailySummaryTime: '21:00', auditEnabled: true, auditTime: '10:00',
   goalAlertsEnabled: true, fxOwnRateMinor: null, fxOwnSince: null, defaultAccountId: null, onboardedAt: '2026-08-01T09:00:00.000Z',
   receiptTipsSeen: 0, auditInviteSnoozedUntil: null, displayCurrency: 'UZS',
+  monthPlanMinor: null,
 };
 
 let client: QueryClient;
