@@ -1,12 +1,12 @@
 import { Account } from '../../account/domain/account';
 import { AccountMove } from '../../account/domain/accountMove';
 import { Category } from '../../category/domain/category';
-import { RecordSource } from '../../transaction/domain/recordSource';
+import { RECEIPT_SOURCE, RecordSource, STATEMENT_SOURCE } from '../../transaction/domain/recordSource';
 import { Transaction } from '../../transaction/domain/transactionEntity';
 import { merchantKey } from '../../voiceProcessing/domain/lessonWords';
 import { addDaysToDateOnly } from '../../../shared/domain/dates/dateOnly';
 import { addToHistory, guessCategory, MerchantHistory, RecordType } from './categoryGuessing';
-import { amountGapOf, assignClosest, closenessOf, Edge, MATCH_WINDOW, OperationMoment, postedLaterOf } from './operationMatching';
+import { amountGapOf, assignClosest, Closeness, closenessOf, Edge, MATCH_WINDOW, OperationMoment, postedLaterOf } from './operationMatching';
 import { ImportedTarget } from './statementLedger';
 import { StatementOperation, StatementOperationKind } from './statementOperation';
 import {
@@ -260,8 +260,7 @@ function matchRecords(rows: readonly Row[], decisions: Map<number, Decision>, re
   const edges: Edge[] = [];
   for (const row of rows) {
     for (const record of keysOf(row).flatMap(key => candidates.get(key) ?? [])) {
-      const moment = { date: record.date, createdAt: record.createdAt ?? null };
-      const closeness = closenessOf(row.moment, moment) ?? postedLaterOf(row.moment, moment);
+      const closeness = recordClosenessOf(row, record);
       if (closeness) edges.push({ operation: row.index, candidate: record.id!, closeness });
     }
   }
@@ -279,6 +278,24 @@ function matchRecords(rows: readonly Row[], decisions: Map<number, Decision>, re
     if (merchantDiffers(row.operation.merchant, record.merchant)) addToHistory(history, row.operation.merchant, record.type, record.categoryId);
   }
   return history;
+}
+
+/** Records the bank's files wrote (#626, #629): each is written after its operation happened, never before. */
+const FROM_THE_BANK: ReadonlySet<string> = new Set([STATEMENT_SOURCE, RECEIPT_SOURCE]);
+
+/**
+ * How close a record is to a row. A receipt (#629) gives the payment's own moment, not the bank's posting, so for it
+ * (#910): a record of an earlier day is never it (#645 is of statements dated by posting), and a record a statement or
+ * a receipt wrote before that moment — past the clocks' drift — is another payment of the same amount: a statement
+ * loaded an hour before a transfer cannot hold it. A record the user wrote before the payment is still found by its day.
+ */
+function recordClosenessOf(row: Row, record: Transaction): Closeness | null {
+  const moment = { date: record.date, createdAt: record.createdAt ?? null };
+  if (row.operation.source !== 'receipt') return closenessOf(row.moment, moment) ?? postedLaterOf(row.moment, moment);
+  const written = record.createdAt ? Date.parse(record.createdAt) : NaN;
+  const writtenBefore = written < row.moment.ms - MATCH_WINDOW.beforeMs;
+  if (writtenBefore && FROM_THE_BANK.has(record.source ?? '')) return null;
+  return closenessOf(row.moment, moment);
 }
 
 /**
