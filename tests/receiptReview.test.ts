@@ -61,6 +61,38 @@ describe('a receipt in the review of a statement (#629)', () => {
     expect(review.already).toEqual([expect.objectContaining({ match: { kind: 'record', id: 'r1', source: 'apple_pay', by: 'time' } })]);
   });
 
+  // #910: a statement loaded an hour before the transfer wrote a record of the same amount that day — another payment
+  const statementRecord = (date: string, createdAt: string, source: Transaction['source'] = 'statement'): Transaction => ({
+    id: 'r-earlier', userId: USER, accountId: 'a-tbc', amount: 8000, amountMinor: 800000, currency: 'UZS', type: 'expense',
+    date, createdAt: new Date(createdAt).toISOString(), source,
+    merchant: '', category: 'Другое', categoryId: 'c-other', description: '',
+  });
+  const reviewTransfer = (record: Transaction) => {
+    const [debit] = operationsOf(RECEIPTS.alifTransfer);
+    return reviewStatement({ operations: [debit], cards: [{ cardLast4: '1111', accountId: 'a-tbc' }] }, data({ records: [record] }));
+  };
+
+  it('a record of a statement loaded before the receipt\'s moment is another payment (#910)', () => {
+    const review = reviewTransfer(statementRecord('2026-12-05', '2026-12-05T17:40:00+05:00'));
+    expect(review.already).toEqual([]);
+    expect(review.ask).toEqual([expect.objectContaining({ accountId: 'a-tbc', reason: 'card_transfer' })]);
+  });
+
+  it('a receipt is never the purchase of an earlier day the bank posted later (#910, #645 is of statements)', () => {
+    expect(reviewTransfer(statementRecord('2026-12-04', '2026-12-04T12:00:00+05:00')).already).toEqual([]);
+    expect(reviewTransfer(statementRecord('2026-12-04', '2026-12-06T12:00:00+05:00')).already).toEqual([]);
+  });
+
+  it('a record of a statement loaded after the receipt\'s moment is still the same transfer (#910)', () => {
+    const review = reviewTransfer(statementRecord('2026-12-05', '2026-12-05T21:00:00+05:00'));
+    expect(review.already).toEqual([expect.objectContaining({ match: expect.objectContaining({ id: 'r-earlier', source: 'statement' }) })]);
+  });
+
+  it('a record the user typed before the transfer of that day is still found by its day (#910)', () => {
+    const review = reviewTransfer(statementRecord('2026-12-05', '2026-12-05T17:40:00+05:00', 'telegram'));
+    expect(review.already).toEqual([expect.objectContaining({ match: expect.objectContaining({ id: 'r-earlier', by: 'day' }) })]);
+  });
+
   it('the same receipt committed before is already there by its id', () => {
     const [payment] = operationsOf(RECEIPTS.uzumPayment);
     const review = reviewStatement(
