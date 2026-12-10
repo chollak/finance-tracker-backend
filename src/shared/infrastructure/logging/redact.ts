@@ -28,7 +28,7 @@ const SENSITIVE_FIELDS = [
 ].map(field => field.toLowerCase());
 
 /** The environment variables whose values are secrets: masked wherever they appear in a line. */
-const SECRET_ENV_KEYS = ['TG_BOT_API_KEY', 'OPENAI_API_KEY', 'SHORTCUT_CAPTURE_TOKEN'] as const;
+const SECRET_ENV_KEYS = ['TG_BOT_API_KEY', 'OPENAI_API_KEY', 'SHORTCUT_CAPTURE_TOKEN', 'ALICE_SKILL_TOKEN'] as const;
 
 /** A shorter value is not a real secret, and masking it would hide ordinary words and numbers. */
 const MIN_SECRET_LENGTH = 8;

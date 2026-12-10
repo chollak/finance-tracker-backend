@@ -76,8 +76,10 @@ jobs:
           LOGS_INGEST_HOST: ${{ secrets.LOGS_INGEST_HOST }}
           # Who may use the bot and the Mini App (#778); empty — .env.local keeps its own
           ALLOWED_TELEGRAM_IDS: ${{ secrets.ALLOWED_TELEGRAM_IDS }}
+          # The token in the webhook address of the Alice skill (#914)
+          ALICE_SKILL_TOKEN: ${{ secrets.ALICE_SKILL_TOKEN }}
         run: |
-          for key in HC_PING_URL HC_BACKUP_PING_URL RESTIC_REPOSITORY RESTIC_PASSWORD AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY ERROR_TRACKING_DSN LOGS_SOURCE_TOKEN LOGS_INGEST_HOST ALLOWED_TELEGRAM_IDS; do
+          for key in HC_PING_URL HC_BACKUP_PING_URL RESTIC_REPOSITORY RESTIC_PASSWORD AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY ERROR_TRACKING_DSN LOGS_SOURCE_TOKEN LOGS_INGEST_HOST ALLOWED_TELEGRAM_IDS ALICE_SKILL_TOKEN; do
             printf '%s=%s\n' "$key" "${!key}"
           done | ssh kapelka-server "kapelka-live/ops/server/kapelka-ops.sh configure"
 

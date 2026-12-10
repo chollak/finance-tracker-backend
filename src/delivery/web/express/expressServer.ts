@@ -33,6 +33,9 @@ import { createStatementRoutes, STATEMENT_COMMIT_PATH } from '../../../modules/s
 import { STATEMENT_REVIEW_PATH } from '../../../modules/statementImport/presentation/statementReviewController';
 import { createWebSessionMiddleware } from './middleware/webSessionMiddleware';
 import { createAllowedUsersMiddleware } from './middleware/authMiddleware';
+import { createAliceSkillRoutes } from '../../messaging/alice/aliceSkillRoutes';
+import { resolveUserIdToUUID } from '../../../shared/application/helpers/userIdResolver';
+import { AppConfig } from '../../../shared/infrastructure/config/appConfig';
 import { createAppSignatureMiddleware } from './middleware/appSignatureMiddleware';
 
 /** Modules of the money model (milestone 10, phase 2); their routes take the user from auth only. */
@@ -167,6 +170,12 @@ export function buildServer(
       router.use('/moves', createMoveRoutes(moneyModules.accountModule, userModule));
       // «Цели» (roadmap №10)
       router.use('/savings-goals', createSavingsGoalRoutes(moneyModules.accountModule.getSavingsGoals(), userModule));
+      // The private Alice skill tells the owner's balances (#914); 404 until ALICE_SKILL_TOKEN is set
+      const book = moneyModules.accountModule.getBook();
+      router.use('/alice', createAliceSkillRoutes(
+        async telegramId => book.summary(await resolveUserIdToUUID(telegramId, userModule)),
+        AppConfig.TELEGRAM_ACCESS
+      ));
     }
     if (moneyModules.fxModule) {
       router.use('/rates', createFxRoutes(moneyModules.fxModule.getService(), userModule));

@@ -2,6 +2,7 @@
 import './loadEnvironment';
 import { parseTelegramIds, telegramAccess } from '../../domain/access/telegramAccess';
 import { shortcutCaptureAccess } from '../../domain/access/shortcutCaptureAccess';
+import { aliceSkillAccess } from '../../domain/access/aliceSkillAccess';
 
 /** A whole number from the environment, or the fallback when it is missing or not a whole number in [min, max]. */
 const intFromEnv = (value: string | undefined, fallback: number, min: number, max: number): number => {
@@ -32,6 +33,11 @@ const notTelegramIds = (variable: string, invalid: readonly string[]): string =>
 // are only checked, so a wrong setting stops the start instead of turning up later as a 403 on the phone
 const shortcutCapture = shortcutCaptureAccess(
   { token: process.env.SHORTCUT_CAPTURE_TOKEN, owner: process.env.SHORTCUT_CAPTURE_OWNER },
+  { production: process.env.NODE_ENV === 'production', access: telegramAccess(allowedTelegramIds.ids) }
+);
+// The Alice skill's token (#914), checked the same way: a short token or one without an owner stops the start
+const aliceSkill = aliceSkillAccess(
+  { token: process.env.ALICE_SKILL_TOKEN, owner: process.env.SHORTCUT_CAPTURE_OWNER },
   { production: process.env.NODE_ENV === 'production', access: telegramAccess(allowedTelegramIds.ids) }
 );
 
@@ -128,6 +134,7 @@ export class AppConfig {
     // A Shortcut token that is short or bound to nobody — or to someone without access — is a mistake, not a choice:
     // leaving both unset is how production goes without the Shortcut
     errors.push(...shortcutCapture.problems);
+    errors.push(...aliceSkill.problems);
 
     // Validate database configuration
     if (this.DATABASE_TYPE !== 'sqlite') {
