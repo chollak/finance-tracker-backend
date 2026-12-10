@@ -64,14 +64,20 @@ function names(phrase: string, account: AccountWithBalance): boolean {
 }
 
 /**
- * The accounts the phrase asks about: the ones it names; else cash for «наличные», dollars for «доллары», cards for
- * «карта» — each only when there are such; else every visible one.
+ * The accounts the phrase asks about: the ones it names; else, with `preferred` set (ALICE_SKILL_ACCOUNT, #916), the
+ * visible ones whose name holds it; else cash for «наличные», dollars for «доллары», cards for «карта» — each only when
+ * there are such; else every visible one.
  */
-export function accountsAsked(phrase: string, accounts: readonly AccountWithBalance[]): AccountWithBalance[] {
+export function accountsAsked(phrase: string, accounts: readonly AccountWithBalance[], preferred = ''): AccountWithBalance[] {
   const visible = accounts.filter(account => !account.isHidden);
   const said = words(phrase);
   const named = visible.filter(account => names(said, account));
   if (named.length > 0) return named;
+  const wanted = words(preferred).trim();
+  if (wanted) {
+    const kept = visible.filter(account => words(account.name).includes(wanted));
+    if (kept.length > 0) return kept;
+  }
   const narrowed = [
     { heard: / (налич|нал )/, keep: (account: AccountWithBalance) => account.kind === 'cash' },
     { heard: / доллар/, keep: (account: AccountWithBalance) => account.currency === 'USD' },
@@ -89,8 +95,8 @@ export function accountsAsked(phrase: string, accounts: readonly AccountWithBala
  * The answer to «сколько на карте»: each account asked about, and the total in сум when there are several in сум.
  * «Uzcard — 1 250 000 сумов.» The balance is the one Kapelka counts from its records, as on Home.
  */
-export function balanceSpeech(phrase: string, summary: Pick<AccountsSummary, 'accounts'>): Speech {
-  const asked = accountsAsked(phrase, summary.accounts);
+export function balanceSpeech(phrase: string, summary: Pick<AccountsSummary, 'accounts'>, preferred = ''): Speech {
+  const asked = accountsAsked(phrase, summary.accounts, preferred);
   if (asked.length === 0) {
     const none = 'В Капельке пока нет счетов. Добавьте счёт в приложении.';
     return { text: none, tts: none };
