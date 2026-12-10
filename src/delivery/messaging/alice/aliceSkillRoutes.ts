@@ -71,7 +71,8 @@ export function createAliceSkillRoutes(balancesOf: BalancesOf, access: TelegramA
     try {
       const summary = await balancesOf(skill.owner);
       logger.info('Alice skill told the balances', { accounts: summary.accounts.filter(a => !a.isHidden).length });
-      reply(res, balanceSpeech(phrase, summary));
+      // The account said when the phrase names none (#916): part of its name, e.g. «TBC»
+      reply(res, balanceSpeech(phrase, summary, process.env.ALICE_SKILL_ACCOUNT ?? ''));
     } catch (error) {
       logger.error('Alice skill could not read the balances', error as Error);
       reply(res, said(FAILED));

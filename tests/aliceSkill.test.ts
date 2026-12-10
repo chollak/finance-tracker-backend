@@ -55,6 +55,14 @@ describe('balance speech', () => {
     expect(accountsAsked('сколько на карте', [CASH])).toEqual([CASH]);
   });
 
+  it('with a preferred account, says only it unless the phrase names another (#916)', () => {
+    expect(accountsAsked('сколько на карте', ALL, 'humo')).toEqual([HUMO]);
+    expect(accountsAsked('', ALL, 'HUMO')).toEqual([HUMO]);
+    expect(accountsAsked('сколько на uzcard', ALL, 'humo')).toEqual([UZCARD]);
+    // a name no account holds changes nothing
+    expect(accountsAsked('', ALL, 'tbc')).toEqual([UZCARD, HUMO, CASH, USD]);
+  });
+
   it('says each account and the total in сум', () => {
     expect(balanceSpeech('сколько на карте', { accounts: ALL }).tts)
       .toBe('Uzcard - 1250000 сумов. Humo - 300001 сум. Всего 1550001 сум.');
