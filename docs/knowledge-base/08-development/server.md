@@ -46,8 +46,8 @@ tailnet как эфемерный узел `tag:ci` через **workload identi
 
 | Действие | Что делает |
 | --- | --- |
-| `status` / `check` | `key=value`: служба, `/api/health`, бот, коммит, ветка, `live-good`, миграции, диск, память, возраст бэкапа, обновления; `check` падает со списком проблем |
-| `start` / `stop` / `restart` | `systemctl enable --now` / `disable --now` / `restart` и ожидание здоровья |
+| `status` / `check` | `key=value`: служба, автозапуск (`boot`, #912), `/api/health`, бот, коммит, ветка, `live-good`, миграции, диск, память, возраст бэкапа, обновления; `check` падает со списком проблем |
+| `start` / `stop` / `restart` | `systemctl enable --now` / `disable --now` / `enable` + `restart` и ожидание здоровья. Служба обязана быть в автозапуске: ночью в 04:30 сервер перезагружается после обновлений, и только `enabled` поднимается сама (#912); `deploy` тоже включает автозапуск, выключает — только `stop` |
 | `rollback` | на сборку до последнего деплоя (один шаг назад), с откатом миграций этого деплоя |
 | `backup-now` / `backup-init` / `restore-test` | бэкап сейчас; `restic init` один раз; восстановление последнего снимка в пустую папку, `integrity_check`, счётчик записей |
 | `configure` | секреты GitHub → `ops.env`; секреты самого приложения `ERROR_TRACKING_DSN`, `LOGS_SOURCE_TOKEN`, `LOGS_INGEST_HOST`, `ALLOWED_TELEGRAM_IDS` (кого пускать, #778: id через запятую, свой — обязательно) → `.env.local` с перезапуском службы, если что-то поменялось (#704, #705) |
@@ -118,7 +118,7 @@ issues и журналах Actions): `Kapelka API` — `/api/health` раз в 3
 Порядок при тревоге:
 1. Пульс жив, а мониторы красные — сервер работает, не доходит снаружи: Funnel или Tailscale. `ops.yml → status`
    (`funnel=`), при `off` — `ops.yml → funnel-on`.
-2. Пульс и мониторы красные — служба: `ops.yml → status`, затем `restart`. Только что был деплой — `rollback`.
+2. Пульс и мониторы красные — служба: `ops.yml → status`, затем `start` (включает автозапуск; `service=inactive` после 04:30 — перезагрузка обновлений, #912). Только что был деплой — `rollback`.
 3. `database: failed` — `ops.yml → disk` (место), затем `restart`; не помогло — копия базы в `~/backups/local`, подмена
    только с «да» Шукура.
 4. Ошибки и журнал — коннектор Better Stack (`errors`, `query` по `requestId`).

@@ -73,6 +73,12 @@ is_active() {
   ${KAPELKA_SYSTEMCTL:-systemctl} is-active "$SERVICE" 2>/dev/null || true
 }
 
+# Started at boot or not (#912): a service that was only started stays down after the 04:30 reboot of the updates
+is_enabled() {
+  # shellcheck disable=SC2086
+  ${KAPELKA_SYSTEMCTL:-systemctl} is-enabled "$SERVICE" 2>/dev/null || true
+}
+
 npm_() {
   if [ -n "${KAPELKA_NPM:-}" ]; then
     # shellcheck disable=SC2086
@@ -233,7 +239,8 @@ action_deploy() {
   say "deploying ${sha:0:7} (live now $(short_head), last good ${good:-none}, migrations $before)"
 
   local service="$SERVICE" systemctl="${KAPELKA_SYSTEMCTL:-sudo -n systemctl}"
-  if LIVE_RESTART_CMD="$systemctl reset-failed $service || true; $systemctl restart $service" \
+  # enable as well (#912): the service must come back by itself after a reboot
+  if LIVE_RESTART_CMD="$systemctl reset-failed $service || true; $systemctl enable $service; $systemctl restart $service" \
     LIVE_HEALTH_URL="$(health_url)" \
     "${KAPELKA_LIVE_UPDATE:-$APP_DIR/scripts/live-update.sh}" >"$STATE_DIR/last-deploy.log" 2>&1; then
     say "deployed $(short_head), healthy, migrations $(migration_count)"
@@ -293,6 +300,7 @@ action_status() {
   reboot="no"
   [ -f /var/run/reboot-required ] && reboot="yes"
   echo "service=${active:-unknown}"
+  echo "boot=$(is_enabled | head -n 1)"
   echo "health=$(health_code)"
   echo "bot=$(bot_state)"
   echo "commit=$commit"
@@ -315,6 +323,8 @@ action_check() {
   printf '%s\n' "$status"
   value() { printf '%s\n' "$status" | sed -n "s/^$1=//p"; }
   [ "$(value service)" = "active" ] || problems="$problems\n- служба не запущена ($(value service))"
+  [ "$(value boot)" = "enabled" ] ||
+    problems="$problems\n- служба не в автозапуске ($(value boot)): после перезагрузки не поднимется, ops.yml → start"
   [ "$(value health)" = "200" ] || problems="$problems\n- /api/health ответил $(value health)"
   case "$(value bot)" in running | disabled) ;; *) problems="$problems\n- бот: $(value bot)" ;; esac
   [ "$(value branch)" = "main" ] || problems="$problems\n- копия не на main (после отката?)"
@@ -507,6 +517,8 @@ main() {
       ;;
     restart)
       systemctl_ reset-failed "$SERVICE" 2>/dev/null || true
+      # A restart leaves the service enabled (#912): `stop` is the only way to keep it off after a reboot
+      systemctl_ enable "$SERVICE"
       systemctl_ restart "$SERVICE"
       wait_until_healthy || fail "restarted, but no healthy answer"
       ;;

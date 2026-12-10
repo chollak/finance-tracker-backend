@@ -72,7 +72,12 @@ if [ "$*" = "run --silent migration:revert" ]; then
   sqlite3 -init /dev/null data/database.sqlite 'DELETE FROM migrations WHERE id = (SELECT max(id) FROM migrations);' </dev/null
 fi`,
   );
-  stub('systemctl', `echo "systemctl $*" >> "${log}"; [ "$1" != is-active ] || echo active`);
+  stub(
+    'systemctl',
+    `echo "systemctl $*" >> "${log}"
+[ "$1" != is-active ] || echo active
+if [ "$1" = is-enabled ]; then echo "\${UNIT_BOOT:-enabled}"; [ "\${UNIT_BOOT:-enabled}" = enabled ]; fi`,
+  );
 });
 
 afterEach(() => {
@@ -262,6 +267,23 @@ describe('configure', () => {
   });
 });
 
+describe('start at boot (#912)', () => {
+  it('restart enables the service before it restarts it', async () => {
+    const result = await run(['restart']);
+
+    expect(result.code).toBe(0);
+    expect(calls()).toMatch(/enable kapelka\.service[\s\S]*restart kapelka\.service/);
+  });
+
+  it('a deploy restarts with the service enabled', async () => {
+    const update = stub('live-update', `echo "restart: $LIVE_RESTART_CMD" >> "${log}"; git pull --quiet --ff-only origin main`);
+    const result = await run(['deploy'], { KAPELKA_LIVE_UPDATE: update });
+
+    expect(result.code).toBe(0);
+    expect(calls()).toMatch(/restart: .*enable kapelka\.service; .*restart kapelka\.service/);
+  });
+});
+
 describe('env-set', () => {
   it('changes an allowed setting', async () => {
     const result = await run(['env-set', 'OPENAI_MODEL', 'gpt-6-luna']);
@@ -299,6 +321,15 @@ describe('check', () => {
 
     expect(result.code).toBe(1);
     expect(result.out).toContain('local_backup_age_hours=30');
+  });
+
+  it('reports a service that is not started at boot (#912)', async () => {
+    localBackup(1);
+    const result = await run(['check'], { UNIT_BOOT: 'disabled' });
+
+    expect(result.code).toBe(1);
+    expect(result.out).toContain('boot=disabled');
+    expect(result.out).toContain('служба не в автозапуске (disabled)');
   });
 
   it('lists the problems and fails when the health route does not answer 200', async () => {
@@ -339,6 +370,7 @@ describe('check', () => {
     const result = await run(['check']);
 
     expect(result.out).toContain('offsite_backup_age_hours=1');
+    expect(result.out).toContain('boot=enabled');
     expect(result.out).toContain('problems: none');
     expect(result.code).toBe(0);
   });
