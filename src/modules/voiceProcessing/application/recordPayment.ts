@@ -10,6 +10,7 @@ import { TranscriptionService } from '../domain/transcriptionService';
 import { UserCategorySource } from '../domain/categoryPrompt';
 import { categoryNamedBy, categoryNamedIn, CategoryOfRecord, LearnedCategoryWords, MerchantRuleSource } from '../domain/categoryGuess';
 import { merchantKey } from '../domain/lessonWords';
+import { ConfirmedRecord, PaymentHistory } from '../domain/paymentHistory';
 import { CaptureAssumption, DetectedTransaction } from '../domain/processedTransaction';
 import { analysisContextFor, learnedWordsFor, recordCategoriesFor } from './captureSources';
 
@@ -40,7 +41,10 @@ export interface RecordPaymentInput {
  * very merchant (FT-184) — both `merchant` —, by the merchant's words,
  * by the AI, or «Другое» because none could.
  */
-type CategoryChoice = { name: string; chosenBy: 'merchant' | 'words' | 'ai' | 'fallback' };
+type CategoryChoice = { name: string; categoryId?: string; chosenBy: 'merchant' | 'confirmed' | 'words' | 'ai' | 'fallback' };
+
+/** The AI's choice or «Другое»: a guess the user is asked to look at (#920). */
+const isGuess = (choice: CategoryChoice) => choice.chosenBy === 'ai' || choice.chosenBy === 'fallback';
 
 /**
  * Writes a card payment the iOS app sent ready (FT-176): the amount, currency and day as they came, never parsed like
@@ -55,17 +59,21 @@ export class RecordPaymentUseCase {
     private createTransactionUseCase: CreateTransactionUseCase,
     private categorySource?: UserCategorySource,
     private learnedWords?: LearnedCategoryWords,
-    private merchantRules?: MerchantRuleSource
+    private merchantRules?: MerchantRuleSource,
+    /** What the user already looked at (#920): the category they left at a merchant, the payments needing no look. */
+    private history?: PaymentHistory
   ) {}
 
   async execute(input: RecordPaymentInput): Promise<Result<DetectedTransaction>> {
     const learned = await learnedWordsFor(this.learnedWords, input.userId);
-    const choice = await this.categoryOf(input.merchant, input.userId, learned);
+    const confirmed = await this.confirmedAt(input.merchant, input.userId);
+    const choice = await this.categoryOf(input.merchant, input.userId, learned, confirmed);
     const note = input.merchant ?? NOTE_WITHOUT_MERCHANT;
     const amount = fromMinor(input.amountMinor);
     const transaction: Transaction = {
       date: input.date,
       category: choice.name,
+      ...(choice.categoryId && { categoryId: choice.categoryId }),
       description: note,
       amount,
       amountMinor: input.amountMinor,
@@ -74,7 +82,8 @@ export class RecordPaymentUseCase {
       clientId: input.clientId,
       type: 'expense',
       semanticType: 'expense',
-      needsReview: input.needsReview === true,
+      // «!» (#920): the phone chose the amount (a transit tap), or the category is a guess; the account adds its own
+      needsReview: input.needsReview === true || isGuess(choice),
       userId: input.userId,
       userName: input.userName,
       merchant: input.merchant,
@@ -93,6 +102,14 @@ export class RecordPaymentUseCase {
       onResolved: resolved => {
         account = resolved.account;
         category = resolved.category;
+        // The same payment as one the user already looked at — merchant, account, amount, category — needs no look
+        // again (#920): the daily fare on the same card. Dollars on a сум account are asked always
+        const sameCurrency = !resolved.account || resolved.account.currency === input.currency;
+        if (transaction.needsReview && sameCurrency && confirmed.some(record =>
+          record.accountId === resolved.account?.id && record.amountMinor === input.amountMinor
+          && record.categoryId === resolved.category?.id && record.currency === input.currency)) {
+          transaction.needsReview = false;
+        }
         // Told before the record is stored: what the parse gave is the category it went to, not the AI's raw name
         transaction.originalParsing = {
           amount, category: resolved.category?.name ?? choice.name, type: 'expense', semanticType: 'expense', needsReview: false,
@@ -124,7 +141,8 @@ export class RecordPaymentUseCase {
   private async categoryOf(
     merchant: string | undefined,
     userId: string,
-    learned: ReadonlyMap<string, readonly string[]>
+    learned: ReadonlyMap<string, readonly string[]>,
+    confirmed: readonly ConfirmedRecord[]
   ): Promise<CategoryChoice> {
     if (!merchant) return { name: OTHER, chosenBy: 'fallback' };
     const ruled = await this.ruledCategoryOf(merchant, userId);
@@ -132,6 +150,8 @@ export class RecordPaymentUseCase {
     const categories = await recordCategoriesFor(this.categorySource, userId);
     const corrected = await this.correctedCategoryOf(merchant, userId, categories);
     if (corrected) return { name: corrected.name, chosenBy: 'merchant' };
+    // The category the user last left at this merchant (#920): looked at, so not a guess
+    if (confirmed.length > 0) return { name: '', categoryId: confirmed[0].categoryId, chosenBy: 'confirmed' };
     const named = categoryNamedBy(merchant, categories, learned);
     if (named) return { name: named.name, chosenBy: 'words' };
     try {
@@ -140,6 +160,18 @@ export class RecordPaymentUseCase {
     } catch (error) {
       logger.warn('The AI could not choose the category of a payment; it goes to «Другое»', errorFields(error));
       return { name: OTHER, chosenBy: 'fallback' };
+    }
+  }
+
+  /** The user's records at exactly this merchant (`merchantKey`) without «!», newest first; none when unreadable. */
+  private async confirmedAt(merchant: string | undefined, userId: string): Promise<ConfirmedRecord[]> {
+    const key = merchant ? merchantKey(merchant) : '';
+    if (!this.history || !key) return [];
+    try {
+      return (await this.history.confirmedRecords(userId)).filter(record => merchantKey(record.merchant) === key);
+    } catch (error) {
+      logger.warn('Confirmed records could not be read; the payment is categorised without them', errorFields(error));
+      return [];
     }
   }
 
@@ -191,7 +223,7 @@ function paymentAssumptions(input: {
   const namedByMerchant = category
     ? categoryNamedIn(input.merchant, { name, type: category.type, presetKey: category.presetKey }, learnedWords)
     : false;
-  const chosenByWords = input.choice.chosenBy === 'words' || input.choice.chosenBy === 'merchant';
+  const chosenByWords = !isGuess(input.choice);
   if (!chosenByWords && !namedByMerchant) {
     assumptions.push({ kind: 'category', name });
   }

@@ -2,16 +2,19 @@ import Foundation
 import Testing
 @testable import Kapelka
 
-/// «Проверить» on Home (#657): who gets in, «Ок» without a connection — «?» off through the queue, a payment marked
-/// looked at — and a category chosen by hand taking «?» off in the same `PUT`.
+/// «Проверить» on Home (#657, #920): only records under «!» get in, «Ок» without a connection takes «!» off through the
+/// queue, and a category chosen by hand takes it off in the same `PUT`.
 @MainActor
 @Suite("«Проверить» на главной (#657)")
 struct HomeReviewTests {
     /// 2026-12-02 12:00 in Tashkent.
     private static let now = Date(timeIntervalSince1970: 1_796_194_800)
 
-    private static func payment(_ id: String, date: String = "2026-12-01", deleted: Bool = false) -> CopyRecord {
-        var record = CopyFixtures.record(id, seq: 0, description: "", merchant: "Korzinka", date: date)
+    /// A card payment the server put «!» on (#920) — `flagged: false` is one with nothing doubtful.
+    private static func payment(
+        _ id: String, date: String = "2026-12-01", deleted: Bool = false, flagged: Bool = true, merchant: String = "Korzinka"
+    ) -> CopyRecord {
+        var record = CopyFixtures.record(id, seq: 0, needsReview: flagged, description: "", merchant: merchant, date: date)
         record.source = HomeReview.applePay
         if deleted { record.deletedAt = "\(date)T10:00:00.000Z" }
         return record
@@ -30,61 +33,58 @@ struct HomeReviewTests {
 
     // MARK: Who gets in
 
-    @Test("«?» любой давности и новые оплаты Apple Pay; просмотренные, старые, удалённые и обычные — нет")
+    @Test("только «!» любой давности: оплата без «!», удалённые и обычные — нет (#920)")
     func whoGetsIn() {
         let records = [
             CopyFixtures.record("unsure-old", seq: 0, needsReview: true, date: "2025-03-01"),
-            Self.payment("pay-new"),
-            Self.payment("pay-seen"),
-            Self.payment("pay-before-since", date: "2026-11-20"),
-            Self.payment("pay-old", date: "2026-10-01"),
+            Self.payment("pay-flagged"),
+            Self.payment("pay-plain", flagged: false),
             Self.payment("pay-deleted", deleted: true),
             CopyFixtures.record("unsure-deleted", seq: 0, needsReview: true, deletedAt: "2026-12-01T10:00:00.000Z"),
             CopyFixtures.record("plain", seq: 0),
         ]
-        let seen = ReviewSeen(owner: "1", since: Self.since("2026-11-25T00:00:00Z"), ids: ["pay-seen"])
 
-        let review = Self.review(records, seen: seen)
+        let review = Self.review(records, seen: ReviewSeen(owner: "1", since: 0, ids: []))
 
-        #expect(review.days.flatMap(\.rows).map(\.id) == ["pay-new", "unsure-old"])
+        #expect(review.days.flatMap(\.rows).map(\.id) == ["pay-flagged", "unsure-old"])
         #expect(review.count == 2)
         #expect(review.title == "Проверить · 2")
-        #expect(review.caption == "Новые оплаты Apple Pay и записи под вопросом")
+        #expect(review.caption == "Оплаты и записи, в которых я не уверен")
         #expect(review.days.map(\.id) == ["2026-12-01", "2025-03-01"])
     }
 
-    @Test("30 дней без взгляда — оплата уходит сама, даже если «с какого момента» раньше")
-    func paymentWindow() {
-        let review = Self.review([Self.payment("pay-old", date: "2026-10-20")], seen: ReviewSeen(owner: "1", since: 0, ids: []))
+    @Test("новая оплата без «!» не спрашивается, даже не просмотренная (#920)")
+    func plainPaymentNotAsked() {
+        let review = Self.review([Self.payment("pay-new", flagged: false)], seen: ReviewSeen(owner: "1", since: 0, ids: []))
 
-        #expect(review.isEmpty)
         #expect(review == .empty)
     }
 
     @Test("подпись — по тому, что в списке")
     func captions() {
         let none = ReviewSeen(owner: "1", since: 0, ids: [])
-        #expect(Self.review([Self.payment("p")], seen: none).caption == "Новые оплаты Apple Pay")
+        #expect(Self.review([Self.payment("p")], seen: none).caption == "Оплаты, в которых я не уверен")
         #expect(
             Self.review([CopyFixtures.record("u", seq: 0, needsReview: true)], seen: none).caption
                 == "Записи под вопросом"
         )
     }
 
-    @Test("причина в строке: оплата с «!» — счёт выбран сам, фраза — не уверен в разборе, новая оплата — просто новая (#715)")
+    @Test("причина в строке: проезд — сумма из настроек, оплата — категория и счёт, фраза — не уверен (#715, #920)")
     func reasons() {
-        var guessed = Self.payment("pay-guessed")
-        guessed.needsReview = true
         let review = Self.review(
-            [guessed, Self.payment("pay-new"), CopyFixtures.record("phrase", seq: 0, needsReview: true)],
+            [
+                Self.payment("pay"), Self.payment("fare", merchant: Payment.transitMerchant),
+                CopyFixtures.record("phrase", seq: 0, needsReview: true),
+            ],
             seen: ReviewSeen(owner: "1", since: 0, ids: [])
         )
-        #expect(review.reasons == ["pay-guessed": .accountGuessed, "pay-new": .newPayment, "phrase": .unsure])
-        #expect(review.hasGuessedAccounts)
-        #expect(HomeReview.Reason.accountGuessed.text == "Счёт выбран сам: карта не связана со счётом")
-        let left = review.without(["pay-guessed"])
-        #expect(left.reasons == ["pay-new": .newPayment, "phrase": .unsure])
-        #expect(!left.hasGuessedAccounts)
+        #expect(review.reasons == ["pay": .payment, "fare": .fare, "phrase": .unsure])
+        #expect(review.hasPayments)
+        #expect(HomeReview.Reason.fare.text == "Сумма проезда из настроек — подтвердите один раз")
+        let left = review.without(["pay", "fare"])
+        #expect(left.reasons == ["phrase": .unsure])
+        #expect(!left.hasPayments)
     }
 
     @Test("строка «Ок» уходит сразу, пустой день — с ней")
@@ -191,8 +191,8 @@ struct HomeReviewTests {
         await home.confirmReview("rec-pay", by: list.confirmReview)
 
         #expect(review(home)?.isEmpty == true)
-        // A payment looked at is no edit: nothing more goes to the server
-        #expect(await harness.queue.state().operations.count == 1)
+        // The payment's «!» goes to the server too: the next one like it comes without (#920)
+        #expect(await harness.queue.state().operations.count == 2)
     }
 
     @Test("«Ок» — «Проверено · Отменить»; два «Ок» подряд — «Проверено 2»; «Отменить» возвращает обе строки (аудит UI/UX)")
@@ -216,12 +216,12 @@ struct HomeReviewTests {
         #expect(review(home)?.days.flatMap(\.rows).map(\.id).sorted() == ["rec-pay", "rec-unsure"])
     }
 
-    @Test("правка оплаты в «Записях» убирает её из «Проверить»")
-    func editMarksSeen() async throws {
+    @Test("категория оплаты в «Записях» снимает «!» и убирает её из «Проверить» (#920)")
+    func editTakesOff() async throws {
         let (harness, list, home, _) = try await seeded()
         defer { withExtendedLifetime(harness) {} }
 
-        try await list.update("rec-pay", [.description: .string("молоко")])
+        await list.chooseCategory(CopyFixtures.cafe, of: "rec-pay")
         await home.reload()
 
         #expect(review(home)?.days.flatMap(\.rows).map(\.id) == ["rec-unsure"])
@@ -381,7 +381,7 @@ struct HomeReviewTests {
 @MainActor
 @Suite("«Нужно внимание» на главной (#815)")
 struct HomeAttentionTests {
-    private static let review = HomeReview(days: [], count: 3, caption: "Новые оплаты Apple Pay")
+    private static let review = HomeReview(days: [], count: 3, caption: "Оплаты, в которых я не уверен")
     private static let soon = RegularSoon(id: "net", name: "Интернет", when: "Завтра", amount: "≈ 150 000 сум",
                                           letter: "И", color: "sky")
 

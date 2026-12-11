@@ -11,6 +11,7 @@ import { PaymentCaptureRequest } from '../src/modules/quickCapture/domain/quickC
 import { AccountModule } from '../src/modules/account/accountModule';
 import { TransactionLearningService } from '../src/shared/application/learning/transactionLearning';
 import { merchantKey } from '../src/modules/voiceProcessing/domain/lessonWords';
+import { confirmedRecordsFrom } from '../src/modules/voiceProcessing/application/confirmedRecords';
 import { prepareDatabaseOnce, TestDatabase } from './helpers/testDatabase';
 import { recordsOn } from './helpers/records';
 
@@ -310,6 +311,59 @@ describe('a payment from Apple Pay (FT-176)', () => {
 
       expect(second.transactions[0].id).toBe(first.transactions[0].id);
       expect(await storedCount()).toBe(1);
+    });
+  });
+
+  describe('«Проверить» (#920): only what is a guess, until the user looked at it', () => {
+    let reviewing: QuickCaptureService;
+
+    beforeEach(() => {
+      const parser = openAI as unknown as TranscriptionService;
+      const history = confirmedRecordsFrom(
+        (userId, limit) => records.repository.findByUserId(userId, limit), userId => records.catalog.listForUser(userId)
+      );
+      const payments = new RecordPaymentUseCase(parser, records.create, records.catalog, undefined, undefined, history);
+      reviewing = new QuickCaptureService(new ProcessTextInputUseCase(parser, records.create, records.catalog), records.repository, () => NOW, payments);
+    });
+
+    const payNow = (extra: Partial<PaymentCaptureRequest> = {}) => reviewing.capturePayment({
+      userId: USER, amountMinor: 250_000, currency: 'UZS', merchant: 'ZZQX CAFE', clientId: randomUUID(), accountName: 'Карта', ...extra,
+    });
+    const confirm = (id: string) => records.repository.update(id, { needsReview: false });
+
+    it('a category the AI chose is a guess with «!»; looked at once, the merchant keeps it without «!»', async () => {
+      openAI.categoryOfMerchant.mockResolvedValue('Покупки');
+      await records.book.listForUser(USER);
+      const first = (await payNow()).transactions[0];
+      expect(first).toMatchObject({ category: 'Покупки', needsReview: true });
+
+      const cafe = (await records.catalog.listForUser(USER)).find(category => category.name === 'Кафе')!;
+      await records.repository.update(first.id, { categoryId: cafe.id, category: 'Кафе', needsReview: false });
+
+      const next = (await payNow({ amountMinor: 310_000 })).transactions[0];
+      expect(next).toMatchObject({ category: 'Кафе', needsReview: false });
+      expect(next.assumptions).not.toContainEqual(expect.objectContaining({ kind: 'category' }));
+      expect(openAI.categoryOfMerchant).toHaveBeenCalledTimes(1);
+    });
+
+    it('the fare the phone chose asks once; the same fare on the same card after an «Ок» does not, another amount does', async () => {
+      await records.book.listForUser(USER);
+      const fare = { merchant: 'Проезд', needsReview: true };
+      const first = (await payNow(fare)).transactions[0];
+      expect(first.needsReview).toBe(true);
+      await confirm(first.id);
+
+      expect((await payNow(fare)).transactions[0].needsReview).toBe(false);
+      expect((await payNow({ ...fare, amountMinor: 300_000 })).transactions[0].needsReview).toBe(true);
+    });
+
+    it('the account guessed for a card without one asks until a payment like it was looked at', async () => {
+      await records.book.listForUser(USER);
+      const first = (await payNow({ merchant: 'Проезд', accountName: undefined })).transactions[0];
+      expect(first.needsReview).toBe(true);
+      await confirm(first.id);
+
+      expect((await payNow({ merchant: 'Проезд', accountName: undefined })).transactions[0].needsReview).toBe(false);
     });
   });
 });
