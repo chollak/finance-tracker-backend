@@ -5,7 +5,7 @@ import { errorFields, getLogger, LogCategory } from '../../../shared/application
 import { UserCategorySource } from '../domain/categoryPrompt';
 import { detectPaymentHints, stripPaymentWords } from '../domain/paymentHints';
 import { RecordSource } from '../../transaction/domain/recordSource';
-import { categoryNamedBy, LearnedCategoryWords } from '../domain/categoryGuess';
+import { categoryNamedBy, LearnedCategoryWords, MerchantRuleSource } from '../domain/categoryGuess';
 import { todayDateOnly } from '../../../shared/domain/dates/dateOnly';
 import { phraseDayOf } from '../domain/phraseDay';
 import {
@@ -217,9 +217,11 @@ export class ProcessTextInputUseCase {
     /** Learned words, so a category a learned pattern gives is not called a guess (FT-138). */
     private learnedWords?: LearnedCategoryWords,
     /** Makes a transfer between own accounts a phrase names (#763). */
-    ownTransfers?: OwnTransfers
+    ownTransfers?: OwnTransfers,
+    /** «Магазин → категория» (#918): a simple «корзинка 50к» of a rule needs no AI, and the writer applies it. */
+    private merchantRules?: MerchantRuleSource
   ) {
-    this.writer = new ParsedRecordWriter(createTransactionUseCase, ownTransfers);
+    this.writer = new ParsedRecordWriter(createTransactionUseCase, ownTransfers, merchantRules);
   }
 
   async execute(text: string, userId: string, options: TextInputOptions): Promise<ProcessedTransaction> {
@@ -263,8 +265,20 @@ export class ProcessTextInputUseCase {
     tentative: ReadonlyMap<string, readonly string[]>
   ): Promise<AnalysisResult | null> {
     const [record] = simple.transactions;
+    // The user's rule for the label (#918): kept as it is, the writer puts the rule's category
+    if (await this.hasRule(record.merchant, userId)) return simple;
     const named = categoryNamedBy(record.category, await recordCategoriesFor(this.categorySource, userId), learned, tentative);
     return named ? { ...simple, transactions: [{ ...record, category: named.name }] } : null;
+  }
+
+  private async hasRule(merchant: string | undefined, userId: string): Promise<boolean> {
+    if (!this.merchantRules || !merchant) return false;
+    try {
+      return (await this.merchantRules.categoryFor(userId, merchant)) !== null;
+    } catch (error) {
+      logger.warn('Merchant rules could not be read; the phrase is read without them', errorFields(error));
+      return false;
+    }
   }
 
   /**

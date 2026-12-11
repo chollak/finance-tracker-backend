@@ -3,6 +3,7 @@ import { isFieldsObject } from '../../../shared/domain/types/fieldsObject';
 import { NotFoundError, StorageError, ValidationError } from '../../../shared/domain/errors/AppError';
 import { getLogger, LogCategory } from '../../../shared/application/logging';
 import { merchantKey } from '../../voiceProcessing/domain/lessonWords';
+import { matchMerchantRule } from '../../voiceProcessing/domain/merchantRuleMatch';
 import { Category } from '../domain/category';
 import { MERCHANT_RULE_NAME_MAX_LENGTH, MerchantRule, MerchantRuleRepository } from '../domain/merchantRule';
 import { CategoryCatalog } from './categoryCatalog';
@@ -103,15 +104,15 @@ export class MerchantRuleBook {
     return new Map(rules.filter(rule => usable.has(rule.categoryId)).map(rule => [rule.merchantKey, rule.categoryId]));
   }
 
-  /** The category the user's rule gives this merchant; null without one. */
+  /** The category the user's rule gives this merchant (`matchMerchantRule`, #918); null without one. */
   async categoryFor(userId: string, merchant: string): Promise<Category | null> {
-    const key = merchantKey(merchant);
-    if (!key) return null;
+    if (!merchantKey(merchant)) return null;
     const rules = await this.repository.findByUserId(userId);
-    const rule = rules.find(candidate => candidate.merchantKey === key);
-    if (!rule) return null;
+    if (rules.length === 0) return null;
+    const categoryId = matchMerchantRule(new Map(rules.map(rule => [rule.merchantKey, rule.categoryId])), merchant);
+    if (!categoryId) return null;
     const categories = await this.catalog.listForUser(userId);
-    return categories.find(category => category.id === rule.categoryId && isUsable(category)) ?? null;
+    return categories.find(category => category.id === categoryId && isUsable(category)) ?? null;
   }
 }
 

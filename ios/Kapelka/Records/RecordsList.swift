@@ -677,7 +677,7 @@ final class RecordsList {
         var message = "«\(name)» — \(WrittenText.records(ids.count))"
         if let merchant, let merchantRules {
             switch await merchantRules.put(merchant, categoryId) {
-            case .success: message += ". Новые оплаты «\(merchant)» пойдут туда же"
+            case .success: message += ". Новые траты «\(merchant)» пойдут туда же"
             case let .failure(failure): message += ". Правило не сохранилось: \(failure.reason)"
             }
         }

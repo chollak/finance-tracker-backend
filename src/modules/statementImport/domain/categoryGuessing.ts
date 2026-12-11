@@ -1,11 +1,12 @@
 import { Category } from '../../category/domain/category';
 import { merchantKey } from '../../voiceProcessing/domain/lessonWords';
+import { matchMerchantRule } from '../../voiceProcessing/domain/merchantRuleMatch';
 import { CategoryGuess } from './statementReview';
 import { StatementOperationKind } from './statementOperation';
 
 /**
  * The category of a new operation of a statement (#625), in this order:
- * 0. `lesson` too — the user's own rule «магазин → категория» for this merchant (roadmap №4), sure;
+ * 0. `lesson` too — the user's own rule «магазин → категория» for this merchant (roadmap №4; `matchMerchantRule`), sure;
  * 1. `lesson` — the starter category a payment correction tied to exactly this merchant (FT-184), sure: the user said so;
  * 2. `history` — the category of the user's own records at this merchant (by `merchantKey`), and of the records this
  *    statement found already written for rows of this merchant — the bank names a shop its own way, Apple Pay its own.
@@ -55,7 +56,7 @@ export function guessCategory(input: GuessInput, context: GuessContext): Categor
   const visible = context.categories.filter(category => !category.isHidden && category.type === input.type);
   const key = input.merchant ? merchantKey(input.merchant) : '';
   if (key) {
-    const ruled = input.type === 'expense' ? context.merchantRules?.get(key) : undefined;
+    const ruled = input.type === 'expense' && context.merchantRules ? matchMerchantRule(context.merchantRules, input.merchant) : undefined;
     const rule = ruled ? visible.find(category => category.id === ruled) : undefined;
     if (rule) return guessOf(rule, 'lesson', true);
 
