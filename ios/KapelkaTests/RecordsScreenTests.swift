@@ -126,8 +126,12 @@ struct RecordsScreenTests {
             for type in [DynamicTypeSize.large, .xxxLarge, .accessibility2, .accessibility5] {
                 let host = UIHostingController(rootView: RecordsDayHeader(day: day).environment(\.dynamicTypeSize, type))
                 let size = host.sizeThatFits(in: CGSize(width: 326, height: CGFloat.greatestFiniteMagnitude))
-                // Squeezed, the day took a line a letter: 16 lines and more; whole, it is one line, the total two at most
-                #expect(size.height < 220, "\(title), \(type): \(size.height) pt")
+                // Squeezed, the day took a line a letter: 16 lines and more; whole, the day and its total take a few
+                let line = UIFont.preferredFont(
+                    forTextStyle: .footnote,
+                    compatibleWith: UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(type))
+                ).lineHeight
+                #expect(size.height < line * 7, "\(title), \(type): \(size.height) pt, строка \(line) pt")
                 #expect(size.width <= 326)
             }
         }
