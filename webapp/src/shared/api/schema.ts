@@ -249,6 +249,8 @@ export interface paths {
             parameters: {
                 query?: {
                     month?: string;
+                    /** @description Список, из которого открыта (#934): возвраты делают «Возврат» строкой расходов */
+                    type?: "expense" | "income";
                 };
                 header?: never;
                 path: {

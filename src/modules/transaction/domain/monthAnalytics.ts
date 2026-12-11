@@ -1,5 +1,5 @@
 import { Transaction } from './transactionEntity';
-import { CategoryTotal, PeriodTotals, uzsMinorOf } from './periodTotals';
+import { CategoryTotal, PeriodTotals, countedMinorOf } from './periodTotals';
 
 /**
  * Analytics «куда уходят деньги» (FT-120): the rules of design-system «Аналитика» over the period totals of
@@ -322,7 +322,7 @@ export function daysOf(period: AnalyticsPeriod, records: Transaction[], usdRateM
   }
   for (const record of records) {
     const entry = byDay.get(recordDay(record));
-    const minor = uzsMinorOf(record, usdRateMinor);
+    const minor = countedMinorOf(record, usdRateMinor);
     // Dollars without a rate stay out of the bars, as they stay out of the totals
     if (!entry || minor === null) continue;
     entry.amountMinor += minor;

@@ -104,9 +104,9 @@ struct MoneyBook: Sendable {
                 totals.needsReviewCount += 1
                 continue
             }
-            switch Self.countsAs(record) {
+            switch Self.countsAs(record, refunds: true) {
             case .income?: totals.incomeMinor += minor
-            case .expense?: totals.expenseMinor += minor
+            case .expense?: totals.expenseMinor += Self.isRefund(record) ? -minor : minor
             case nil: continue
             }
         }
@@ -119,8 +119,24 @@ struct MoneyBook: Sendable {
         return usdRateMinor.map { uzsMinor(usdMinor: record.amountMinor, rateMinor: $0) }
     }
 
+    /// Money given back for a spending (#934, `isRefund`): colleagues' share of a lunch — a negative expense in its
+    /// own category («Возврат»), never income.
+    static func isRefund(_ record: CopyRecord) -> Bool {
+        record.semanticType == "reimbursement"
+    }
+
+    /// A record's amount in сум as it counts in the sums: a refund takes off (`countedMinorOf`); `nil` for dollars
+    /// without a rate.
+    static func countedMinor(of record: CopyRecord, usdRateMinor: Int?) -> Int? {
+        guard let minor = uzsMinor(of: record, usdRateMinor: usdRateMinor) else { return nil }
+        return isRefund(record) ? -minor : minor
+    }
+
     /// Income or a real expense; movements of own money count as neither (`countsAs`, `normalizeSemanticType`).
-    static func countsAs(_ record: CopyRecord) -> Record.Kind? {
+    /// `refunds` — the sums' rule: a refund counts as an expense taken back (#934); without it, as the movement it is
+    /// (the regular payments and the recap look for spending only).
+    static func countsAs(_ record: CopyRecord, refunds: Bool = false) -> Record.Kind? {
+        if refunds, isRefund(record) { return .expense }
         let known = ["expense", "income", "own_transfer", "saving_deposit", "debt", "reimbursement", "cash_withdrawal",
                      "group_payment"]
         let semantic: String = if record.type == .income && record.semanticType == "expense" {

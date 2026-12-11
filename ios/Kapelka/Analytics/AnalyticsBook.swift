@@ -46,6 +46,11 @@ struct AnalyticsBook: Sendable {
     /// Category colours and names by id, for the record rows.
     let copyCategories: [String: CopyCategory]
 
+    /// A record's amount as it counts: a refund takes off (#934).
+    func countedMinor(_ record: CopyRecord) -> Int? {
+        MoneyBook.countedMinor(of: record, usdRateMinor: rate?.minor)
+    }
+
     static let empty = AnalyticsBook(
         entries: [], records: [], categories: [], firstDay: nil, rate: nil, accountNames: [:], copyCategories: [:]
     )
@@ -79,8 +84,8 @@ struct AnalyticsBook: Sendable {
             }
             entries.append(Entry(
                 day: day,
-                minor: MoneyBook.uzsMinor(of: record, usdRateMinor: rate?.minor),
-                counts: MoneyBook.countsAs(record),
+                minor: MoneyBook.countedMinor(of: record, usdRateMinor: rate?.minor),
+                counts: MoneyBook.countsAs(record, refunds: true),
                 needsReview: record.needsReview,
                 isUsd: record.currency == "USD",
                 category: index,

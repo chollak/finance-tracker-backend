@@ -1031,6 +1031,7 @@ paths:
       summary: Одна категория за месяц (FT-120)
       parameters:
         - { name: month, in: query, schema: { type: string } }
+        - { name: type, in: query, description: 'Список, из которого открыта (#934): возвраты делают «Возврат» строкой расходов', schema: { type: string, enum: [expense, income] } }
       responses:
         '200':
           description: Аналитика категории

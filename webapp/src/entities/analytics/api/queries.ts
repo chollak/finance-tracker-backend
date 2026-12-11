@@ -30,14 +30,14 @@ export function useMonthAnalytics(view: { month: string | undefined; type: Analy
  * the period and its operations. A category that is not the user's answers with `statusCode: 404`, a month later than
  * the current one with `statusCode: 400`.
  */
-export function useCategoryAnalytics(categoryId: string | undefined, month: string | undefined) {
+export function useCategoryAnalytics(categoryId: string | undefined, month: string | undefined, type: AnalyticsType = 'expense') {
   const userId = useUserStore((state) => state.userId);
   const userType = useUserStore((state) => state.userType);
 
   return useQuery<CategoryAnalytics, ApiError>({
-    queryKey: analyticsKeys.category(userId ?? '', categoryId ?? '', month),
+    queryKey: analyticsKeys.category(userId ?? '', categoryId ?? '', month, type),
     queryFn: async (): Promise<CategoryAnalytics> => {
-      const response = await apiClient.get<CategoryAnalytics>(API_ENDPOINTS.ANALYTICS.CATEGORY(categoryId!, month));
+      const response = await apiClient.get<CategoryAnalytics>(API_ENDPOINTS.ANALYTICS.CATEGORY(categoryId!, month, type));
       return response.data;
     },
     enabled: !!userId && userType === 'telegram' && !!categoryId,

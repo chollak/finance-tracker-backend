@@ -53,13 +53,15 @@ export class GetCategoryAnalyticsUseCase {
       const category = await this.categories.findForUser(input.userId, input.categoryId);
       if (!category) return ResultHelper.failure(new NotFoundError('Category', input.categoryId));
 
-      const read = await readAnalyticsFrame(this.repository, this.periodTotals, { userId: input.userId, month: input.query.month, type: category.type, now: this.now() });
+      // The list it was opened from (#934): refunds make «Возврат», a category of income, a row of expenses too
+      const type = input.query.type === 'expense' || input.query.type === 'income' ? input.query.type : category.type;
+      const read = await readAnalyticsFrame(this.repository, this.periodTotals, { userId: input.userId, month: input.query.month, type, now: this.now() });
       if (!read.success) return read;
       const { frame, trackingDays, current, prior, records, rate } = read.data;
-      const body = buildMonthAnalytics({ type: category.type, period: frame.period, previous: frame.previous, trackingDays, current, prior });
+      const body = buildMonthAnalytics({ type, period: frame.period, previous: frame.previous, trackingDays, current, prior });
       const row = body.categories.find(entry => entry.categoryId === category.id);
       const own = records
-        .filter(record => record.categoryId === category.id && countsAs(record) === category.type && isInPeriod(record, frame.period))
+        .filter(record => record.categoryId === category.id && countsAs(record) === type && isInPeriod(record, frame.period))
         .sort(newestFirst);
 
       return ResultHelper.success({
@@ -74,7 +76,7 @@ export class GetCategoryAnalyticsUseCase {
         change: row?.change ?? null,
         days: daysOf(frame.period, own, rate?.rateMinor ?? null),
         records: own,
-        usd: analyticsUsdOf(read.data, category.type, body.comparable, category.id),
+        usd: analyticsUsdOf(read.data, type, body.comparable, category.id),
       });
     } catch (error) {
       logger.error('Failed to compute category analytics', error as Error);

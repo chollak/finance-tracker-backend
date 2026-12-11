@@ -104,7 +104,7 @@ export function AnalyticsPage() {
             legend={view.legend}
             rows={view.rows}
             footnote={view.footnote}
-            onOpen={(categoryId) => navigate(ROUTES.ANALYTICS_CATEGORY(categoryId, data.month))}
+            onOpen={(categoryId) => navigate(ROUTES.ANALYTICS_CATEGORY(categoryId, data.month, data.type))}
           />
           {toAudit && <AuditLinkView title={toAudit.title} subtitle={toAudit.subtitle} to={ROUTES.AUDIT} />}
         </>

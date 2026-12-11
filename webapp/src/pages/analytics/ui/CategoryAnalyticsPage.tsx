@@ -2,11 +2,11 @@ import { useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { SearchX } from 'lucide-react';
 import { useAccounts } from '@/entities/account';
-import { useCategoryAnalytics, type CategoryAnalytics } from '@/entities/analytics';
+import { useCategoryAnalytics, type AnalyticsType, type CategoryAnalytics } from '@/entities/analytics';
 import { findCategory, useCategories } from '@/entities/category';
 import { buildRecordDays, RecordDayList, useRecord } from '@/entities/transaction';
 import { openRecordCategory, openRecordSheet, RecordSheet, useRecordFlash } from '@/features/record-sheet';
-import { ANALYTICS_MONTH_PARAM, ROUTES } from '@/shared/lib/constants/routes';
+import { ANALYTICS_MONTH_PARAM, ANALYTICS_TYPE_PARAM, ROUTES } from '@/shared/lib/constants/routes';
 import { useCloseScreen, useScreenParent } from '@/shared/lib/navigation';
 import { cn } from '@/shared/lib/utils';
 import { BackButton, CategoryDot, ProblemScreen, SkeletonBlock, UndoToast } from '@/shared/ui/pastel';
@@ -27,9 +27,9 @@ import { DayBarsView } from './DayBars';
 import { FOCUS, LoadingRows, ReadFailed } from './parts';
 
 /** Where the category's «Назад» leads when it was opened directly: its own month and side of the overview. */
-function overviewOf(data: CategoryAnalytics | undefined, month: string | undefined): string {
-  if (!data) return ROUTES.ANALYTICS_VIEW({ month });
-  return ROUTES.ANALYTICS_VIEW({ month: data.month === data.currentMonth ? undefined : data.month, type: data.category.type });
+function overviewOf(data: CategoryAnalytics | undefined, month: string | undefined, type: AnalyticsType): string {
+  if (!data) return ROUTES.ANALYTICS_VIEW({ month, type });
+  return ROUTES.ANALYTICS_VIEW({ month: data.month === data.currentMonth ? undefined : data.month, type });
 }
 
 /** The record whose row or circle was opened here, and its day as last seen (the chosen day follows its moves). */
@@ -73,15 +73,17 @@ export function CategoryAnalyticsPage() {
   const { id } = useParams();
   const [params] = useSearchParams();
   const month = monthParam(params.get(ANALYTICS_MONTH_PARAM));
-  const analytics = useCategoryAnalytics(id, month);
+  // The list it was opened from (#934); the expenses' when the address names none
+  const type: AnalyticsType = params.get(ANALYTICS_TYPE_PARAM) === 'income' ? 'income' : 'expense';
+  const analytics = useCategoryAnalytics(id, month, type);
   const categories = useCategories();
   const accounts = useAccounts();
   const flashId = useRecordFlash();
   const close = useCloseScreen();
   const [selected, setSelected] = useState<string | null>(null);
   const data = analytics.data;
-  useScreenParent(overviewOf(data, month));
-  const refusedMonth = useLeaveRefusedMonth(month, analytics.error, ROUTES.ANALYTICS_CATEGORY(id ?? ''));
+  useScreenParent(overviewOf(data, month, type));
+  const refusedMonth = useLeaveRefusedMonth(month, analytics.error, ROUTES.ANALYTICS_CATEGORY(id ?? '', undefined, type));
 
   // The record kept in the list, as the record sheet last read or saved it (a deleted one is not asked for again)
   const screen = `${id ?? ''}|${month ?? ''}`;

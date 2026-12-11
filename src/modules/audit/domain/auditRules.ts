@@ -1,5 +1,5 @@
 import { Transaction } from '../../transaction/domain/transactionEntity';
-import { countsAs, uzsMinorOf } from '../../transaction/domain/periodTotals';
+import { countsAs, isRefund, uzsMinorOf } from '../../transaction/domain/periodTotals';
 import { recordDay, shiftMonth } from '../../transaction/domain/monthAnalytics';
 import { SubscriptionService, findSubscription, noteWords } from './subscriptionCatalog';
 import { capitalized, dayText, inMonth, monthOf, ratioText, sumText, timesText } from './auditText';
@@ -160,7 +160,8 @@ export function auditRecordsOf(
   const categories = new Map(options.categories.map(category => [category.id, category]));
   const out: AuditRecord[] = [];
   for (const record of records) {
-    if (countsAs(record) !== 'expense' || !record.categoryId) continue;
+    // A refund (#934) is no spending to look into
+    if (countsAs(record) !== 'expense' || isRefund(record) || !record.categoryId) continue;
     const amountMinor = uzsMinorOf(record, options.usdRateMinor);
     if (amountMinor === null) continue;
     const category = categories.get(record.categoryId);
