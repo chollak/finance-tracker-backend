@@ -11,6 +11,7 @@ import { QuickCaptureService } from '../src/modules/quickCapture/application/qui
 import { guessCategory } from '../src/modules/statementImport/domain/categoryGuessing';
 import { Category } from '../src/modules/category/domain/category';
 import { matchMerchantRule } from '../src/modules/voiceProcessing/domain/merchantRuleMatch';
+import { confirmedRecordsFrom } from '../src/modules/voiceProcessing/application/confirmedRecords';
 import { prepareDatabaseOnce, TestDatabase } from './helpers/testDatabase';
 import { recordsOn } from './helpers/records';
 import { startTestServer, TestServer } from './helpers/testServer';
@@ -181,5 +182,51 @@ describe('merchant rules (roadmap №4)', () => {
       expect(read.category).toBe('Кафе');
       expect(read.assumptions).not.toContainEqual(expect.objectContaining({ kind: 'category' }));
     });
+  });
+
+  describe('a phrase learns the shop and the person (#926)', () => {
+    const USER = 'user-phrase-shop';
+    const today = { source: 'ios_shortcut' as const, today: '2026-12-11' };
+    let openAI: { analyzeInput: jest.Mock; categoryOfMerchant: jest.Mock };
+    let pipeline: ProcessTextInputUseCase;
+
+    beforeEach(() => {
+      openAI = { analyzeInput: jest.fn(), categoryOfMerchant: jest.fn() };
+      const history = confirmedRecordsFrom(
+        (userId, limit) => records.repository.findByUserId(userId, limit), userId => records.catalog.listForUser(userId)
+      );
+      pipeline = new ProcessTextInputUseCase(
+        openAI as unknown as TranscriptionService, records.create, records.catalog, undefined, undefined, rules, history
+      );
+    });
+
+    it('«Korzinka продукты» is Korzinka: the rule made from it finds «Korzinka 40000»; the word beats the rule', async () => {
+      const first = (await pipeline.execute('Korzinka продукты 186400', USER, today)).transactions[0];
+      expect(first.category).toBe('Продукты');
+      expect(first.merchant).toBe('Korzinka');
+
+      const cafe = await categoryId(USER, 'Кафе');
+      expect((await rules.put(USER, { merchant: first.merchant!, categoryId: cafe })).success).toBe(true);
+      const next = (await pipeline.execute('Korzinka 40000', USER, today)).transactions[0];
+      expect(next.category).toBe('Кафе');
+      expect(openAI.analyzeInput).not.toHaveBeenCalled();
+
+      // The person's own word stays theirs
+      expect((await pipeline.execute('Korzinka продукты 20000', USER, today)).transactions[0].category).toBe('Продукты');
+    });
+
+    it('a category changed by hand is where the next «кофе» goes, without the AI and without «?»', async () => {
+      const first = (await pipeline.execute('кофе 25000', USER, today)).transactions[0];
+      expect(first.category).toBe('Кафе');
+      await records.repository.update(first.id, { categoryId: await categoryId(USER, 'Продукты') });
+
+      const next = (await pipeline.execute('кофе 30000', USER, today)).transactions[0];
+      expect(next.categoryId).toBe(await categoryId(USER, 'Продукты'));
+      expect(next.category).toBe('Продукты');
+      expect(next.assumptions).not.toContainEqual(expect.objectContaining({ kind: 'category' }));
+      expect(next.needsReview).toBe(false);
+      expect(openAI.analyzeInput).not.toHaveBeenCalled();
+    });
+
   });
 });

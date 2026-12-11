@@ -1,3 +1,4 @@
+import { PaymentHistory } from '../domain/paymentHistory';
 import fs from 'fs/promises';
 import { spawn } from 'child_process';
 import { VoiceInput } from '../domain/voiceInput';
@@ -79,9 +80,11 @@ export class ProcessVoiceInputUseCase {
     /** Makes a transfer between own accounts a phrase names (#763). */
     ownTransfers?: OwnTransfers,
     /** «Магазин → категория» (#918): a spending at a merchant of a rule goes to its category. */
-    merchantRules?: MerchantRuleSource
+    merchantRules?: MerchantRuleSource,
+    /** What the user already looked at (#926): a record naming only its merchant goes where they last left it. */
+    history?: PaymentHistory
   ) {
-    this.writer = new ParsedRecordWriter(createTransactionUseCase, ownTransfers, merchantRules);
+    this.writer = new ParsedRecordWriter(createTransactionUseCase, ownTransfers, merchantRules, history);
   }
 
   async execute(input: VoiceInput, options: ProcessVoiceOptions = {}): Promise<ProcessedTransaction> {

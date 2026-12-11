@@ -31,7 +31,8 @@ export class VoiceProcessingModule {
       this.categorySource,
       this.learnedWords,
       this.ownTransfers,
-      this.merchantRules
+      this.merchantRules,
+      this.paymentHistory
     );
   }
 
@@ -54,7 +55,8 @@ export class VoiceProcessingModule {
       this.categorySource,
       this.learnedWords,
       this.ownTransfers,
-      this.merchantRules
+      this.merchantRules,
+      this.paymentHistory
     );
   }
 }

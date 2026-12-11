@@ -31,6 +31,9 @@ import { MINOR_PER_MAJOR } from '../../../shared/domain/money/money';
 import { isSuspiciouslyLarge } from '../domain/largeAmount';
 import { CaptureNotSavedError } from '../domain/voiceErrors';
 import { checkAiAnswer } from './checkAiAnswer';
+import { ConfirmedRecord, PaymentHistory } from '../domain/paymentHistory';
+import { merchantKey } from '../domain/lessonWords';
+import { namesOnlyMerchant } from '../domain/phraseMerchant';
 
 /**
  * The one place a parsed phrase becomes records (#301): what the text and the voice paths both call once the phrase
@@ -243,7 +246,9 @@ export class ParsedRecordWriter {
     /** Makes a transfer a phrase names (#763); without it such a phrase is refused with both account names. */
     private ownTransfers?: OwnTransfers,
     /** «Магазин → категория» (roadmap №4, #918): a spending at a merchant of a rule goes to its category. */
-    private merchantRules?: MerchantRuleSource
+    private merchantRules?: MerchantRuleSource,
+    /** What the user already looked at (#926): «кофе 30к» goes where they last left «кофе», as a card payment does (#920). */
+    private history?: PaymentHistory
   ) {}
 
   /**
@@ -467,8 +472,16 @@ export class ParsedRecordWriter {
 
       // The user's rule for the merchant the phrase names (#918): «корзинка 50к» goes where «Всегда в эту категорию»
       // said, as a payment there does — not a guess
-      const ruled = type === 'expense' && semanticType === 'expense' ? await this.ruledCategoryOf(p.merchant, userId) : null;
+      // A word beside the shop named the category (#926): the person chose it, no rule or habit changes it
+      const spending = type === 'expense' && semanticType === 'expense' && p.categoryWord !== true;
+      const ruled = spending ? await this.ruledCategoryOf(p.merchant, userId) : null;
       if (ruled) transaction.category = ruled.name;
+      // No rule: a phrase naming nothing but its merchant goes where the user last left that merchant (#926) — after
+      // «кофе» was moved to «Продукты», the next «кофе 30000» goes there too; a word of its own («Korzinka продукты») stays
+      const confirmed = spending && !ruled && p.merchant && namesOnlyMerchant(recordWordsOf(text, p, write.itemCount), p.merchant)
+        ? await this.confirmedAt(p.merchant, userId)
+        : undefined;
+      if (confirmed) transaction.categoryId = confirmed.categoryId;
 
       // Own money moved (QA 2026-12-07): between two of the user's accounts it is a transfer, not a record — refused
       // with both names; from one account to money not tracked here, the record goes on the account it left
@@ -537,6 +550,20 @@ export class ParsedRecordWriter {
         });
         return { refused: { description: nameOf(p), reason, ...(reason === 'no_account' ? { currency } : {}) } };
       }
+      const assumptions = captureAssumptions({
+        text,
+        amount: transaction.amount,
+        category: {
+          name: transaction.category,
+          type: transaction.type,
+          presetKey: category?.presetKey ?? null,
+          chosenBy: categoryChosenBy(write.fastPath, semanticType, ruled !== null || confirmed !== undefined),
+          words: recordWordsOf(text, p, write.itemCount),
+          learnedWords: category?.presetKey ? write.learned.get(category.presetKey) : undefined,
+        },
+        account,
+        currency,
+      });
       const detected = (id: string): DetectedTransaction => ({
         id,
         amount: transaction.amountMinor !== undefined ? fromMinor(transaction.amountMinor) : transaction.amount,
@@ -544,20 +571,7 @@ export class ParsedRecordWriter {
         currency: transaction.currency,
         accountId: transaction.accountId,
         accountName: account?.name,
-        assumptions: captureAssumptions({
-          text,
-          amount: transaction.amount,
-          category: {
-            name: transaction.category,
-            type: transaction.type,
-            presetKey: category?.presetKey ?? null,
-            chosenBy: categoryChosenBy(write.fastPath, semanticType, ruled !== null),
-            words: recordWordsOf(text, p, write.itemCount),
-            learnedWords: category?.presetKey ? write.learned.get(category.presetKey) : undefined,
-          },
-          account,
-          currency,
-        }),
+        assumptions,
         category: transaction.category,
         categoryId: transaction.categoryId,
         type: transaction.type,
@@ -575,6 +589,18 @@ export class ParsedRecordWriter {
         userId,
       });
       throw new CaptureNotSavedError();
+    }
+  }
+
+  /** The newest record at exactly this merchant the user looked at (#926); none when unreadable. */
+  private async confirmedAt(merchant: string, userId: string): Promise<ConfirmedRecord | undefined> {
+    const key = merchantKey(merchant);
+    if (!this.history || !key) return undefined;
+    try {
+      return (await this.history.confirmedRecords(userId)).find(record => merchantKey(record.merchant) === key);
+    } catch (error) {
+      logger.warn('Confirmed records could not be read; the phrase is categorised without them', errorFields(error));
+      return undefined;
     }
   }
 
