@@ -27,7 +27,7 @@ permissions:
 jobs:
   test:
     runs-on: xcode-27
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
         with:
@@ -51,7 +51,7 @@ jobs:
       # job `screenshots` below puts them on the branch `ci-screenshots`, folder `pr-<number>/`.
       - name: Screenshots
         if: success() && github.event_name == 'pull_request'
-        timeout-minutes: 25
+        timeout-minutes: 40
         run: |
           mkdir -p "$RUNNER_TEMP/shots"
           git fetch -q origin main
@@ -64,8 +64,25 @@ jobs:
           TEST_RUNNER_KAPELKA_SCREENSHOTS="$RUNNER_TEMP/shots" KAPELKA_SKIP_BUILD=1 ios/scripts/test.sh $suites || true
           ls "$RUNNER_TEMP/shots" | wc -l
 
-      - name: Upload screenshots
+      # The tour again on the narrowest iPhone this Xcode makes (#955): the SE, else a mini — light and the largest type,
+      # names ending in «Narrow». A width of 375 pt is where text gives way first
+      - name: Screenshots on a narrow iPhone
         if: success() && github.event_name == 'pull_request'
+        timeout-minutes: 25
+        run: |
+          runtime=$(xcrun simctl list runtimes -j | python3 -c "import json,sys; r=[x for x in json.load(sys.stdin)['runtimes'] if x['platform']=='iOS' and x['isAvailable']]; print(r[-1]['identifier'] if r else '')")
+          narrow=""
+          for type in "iPhone SE (3rd generation)" "iPhone SE (2nd generation)" "iPhone 13 mini" "iPhone 12 mini" "iPhone 17e" "iPhone 16e"; do
+            if narrow=$(xcrun simctl create "Kapelka narrow" "$type" "$runtime" 2>/dev/null); then echo "Narrow iPhone: $type ($runtime)"; break; fi
+            narrow=""
+          done
+          [ -n "$narrow" ] || { echo "No narrow iPhone on this runner"; exit 0; }
+          TEST_RUNNER_KAPELKA_SCREENSHOTS="$RUNNER_TEMP/shots" TEST_RUNNER_KAPELKA_TOUR_NARROW=1 KAPELKA_SIMULATOR="$narrow" \
+            KAPELKA_SKIP_BUILD=1 ios/scripts/test.sh -only-testing:KapelkaUITests/DemoTourTests || true
+          ls "$RUNNER_TEMP/shots" | wc -l
+
+      - name: Upload screenshots
+        if: always() && github.event_name == 'pull_request'
         uses: actions/upload-artifact@v4
         with:
           name: screenshots
