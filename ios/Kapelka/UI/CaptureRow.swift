@@ -34,12 +34,18 @@ struct CaptureRow: Identifiable, Equatable {
     let text: String
     /// Why the server refused it.
     let reason: String?
+    /// A payment as Wallet gave it, not a phrase: nothing to put back into the field.
+    var isPayment = false
 
     /// Only a waiting record is deleted on the phone: one on its way may already be written.
     var canDelete: Bool { kind == .waiting }
 
     /// «Убрать»: the server wrote nothing for it, so it only leaves the phone (FT-220).
     var canDismiss: Bool { kind == .notFound || kind == .error }
+
+    /// «Исправить» (#923): a phrase the server wrote nothing for goes back into the field to be said again — the row
+    /// leaves the list, as with «Убрать».
+    var canEdit: Bool { canDismiss && !isPayment && !text.isEmpty }
 
     /// «Отправить ещё раз» and «Убрать» under a record that does not go (#610). Its «Убрать» deletes it as a waiting
     /// one is deleted: the server may have written it, and the note says so (`deleteNote`).
@@ -108,7 +114,8 @@ struct CaptureRow: Identifiable, Equatable {
             kind: kind,
             status: status.compactMap { $0 }.joined(separator: " · "),
             text: said,
-            reason: reason(of: capture, kind: kind)
+            reason: reason(of: capture, kind: kind),
+            isPayment: capture.payment != nil
         )
     }
 

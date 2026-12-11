@@ -238,9 +238,18 @@ struct CaptureScreen<Bar: View>: View {
                         retry: retry,
                         remove: removeStuck,
                         delete: row.canDelete ? { delete(row.id) } : nil,
-                        dismiss: row.canDismiss ? { dismiss(row.id) } : nil
+                        dismiss: row.canDismiss ? { dismiss(row.id) } : nil,
+                        edit: row.canEdit ? { edit(row) } : nil
                     )
                     .transition(.opacity)
+                }
+                if CaptureRow.offersDismissAll(rows) {
+                    Button("Убрать все", action: dismissAll)
+                        .font(.subheadline.weight(.bold))
+                        .buttonStyle(.borderless)
+                        .foregroundStyle(PastelColor.ink.color)
+                        .frame(minHeight: 44)
+                        .accessibilityHint("Убрать с телефона всё, что сервер не записал")
                 }
             }
         }
@@ -253,6 +262,29 @@ struct CaptureScreen<Bar: View>: View {
         Task {
             let note = await actions.remove(id)
             showFooter(note, said: CaptureRow.deleteSpeech(note: note))
+        }
+    }
+
+    /// «Исправить» (#923): the phrase into the field, the keyboard up, the row off the list — the server wrote nothing
+    /// for it, so nothing is lost. Text already typed in the field stays: the phrase goes after it.
+    private func edit(_ row: CaptureRow) {
+        text = text.isEmpty ? row.text : text + " " + row.text
+        fieldFocused = true
+        Task {
+            if let note = await actions.dismiss(row.id) { showFooter(note, said: note) }
+        }
+    }
+
+    /// «Убрать все» (#923): what the server wrote nothing for, in one tap — not what waits or goes.
+    private func dismissAll() {
+        let ids = rows.filter(\.canDismiss).map(\.id)
+        Task {
+            var notes: [String] = []
+            for id in ids {
+                if let note = await actions.dismiss(id) { notes.append(note) }
+            }
+            let footer = notes.first
+            showFooter(footer, said: footer ?? "Убрано: \(ids.count)")
         }
     }
 
@@ -393,5 +425,10 @@ extension CaptureRow {
     /// may go — after a refused token only new settings send again.
     static func listOffersSendNow(_ rows: [CaptureRow], cardOffers: Bool, configured: Bool, tokenRefused: Bool) -> Bool {
         !cardOffers && rows.contains { $0.kind == .waiting } && configured && !tokenRefused
+    }
+
+    /// «Убрать все» under «Требует внимания» (#923): two or more rows the server wrote nothing for.
+    static func offersDismissAll(_ rows: [CaptureRow]) -> Bool {
+        rows.filter(\.canDismiss).count >= 2
     }
 }
