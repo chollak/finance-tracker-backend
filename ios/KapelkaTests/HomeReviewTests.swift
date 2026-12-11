@@ -114,9 +114,12 @@ struct HomeReviewTests {
         #expect(review.merchants.map(\.name) == ["Korzinka", "кофе"])
         #expect(review.merchants[0].ids == ["k1", "k2", "k3"])
         #expect(review.merchants[0].caption == "3 записи · Продукты")
+        // A rule needs a merchant (#918): «кофе» is the rows' note
+        #expect(review.merchants.map(\.merchant) == ["Korzinka", nil])
         let left = review.without(["k1", "u1"])
         #expect(left.merchants.map(\.name) == ["Korzinka"])
         #expect(left.merchants[0].ids == ["k2", "k3"])
+        #expect(left.merchants[0].merchant == "Korzinka")
     }
 
     @Test("память: другой аккаунт начинает заново, просмотренные хранятся и ограничены")

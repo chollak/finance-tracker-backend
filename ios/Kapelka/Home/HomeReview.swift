@@ -24,6 +24,8 @@ struct HomeReview: Equatable, Sendable {
         let name: String
         let category: String?
         let ids: [String]
+        /// The merchant the rows share; `nil` — grouped by their note, no rule «магазин → категория» for it (#918).
+        var merchant: String? = nil
 
         /// «4 записи · Продукты».
         var caption: String {
@@ -130,7 +132,8 @@ struct HomeReview: Equatable, Sendable {
             let merchant = (newest.merchant ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             return MerchantGroup(
                 id: key, name: merchant.isEmpty ? newest.description.trimmingCharacters(in: .whitespacesAndNewlines) : merchant,
-                category: newest.categoryId.flatMap { categories[$0]?.name }, ids: sorted.map(\.id)
+                category: newest.categoryId.flatMap { categories[$0]?.name }, ids: sorted.map(\.id),
+                merchant: merchant.contains(where: \.isLetter) ? merchant : nil
             )
         }
         .sorted { ($0.ids.count, $1.name) > ($1.ids.count, $0.name) }
@@ -146,7 +149,9 @@ struct HomeReview: Equatable, Sendable {
         let count = days.reduce(0) { $0 + $1.rows.count }
         let merchants = merchants.compactMap { group -> MerchantGroup? in
             let left = group.ids.filter { !ids.contains($0) }
-            return left.count > 1 ? MerchantGroup(id: group.id, name: group.name, category: group.category, ids: left) : nil
+            return left.count > 1
+                ? MerchantGroup(id: group.id, name: group.name, category: group.category, ids: left, merchant: group.merchant)
+                : nil
         }
         return count == 0 ? .empty : HomeReview(
             days: days, count: count, caption: caption, reasons: reasons.filter { !ids.contains($0.key) },

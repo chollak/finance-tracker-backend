@@ -10,6 +10,7 @@ import { TranscriptionService } from '../src/modules/voiceProcessing/domain/tran
 import { QuickCaptureService } from '../src/modules/quickCapture/application/quickCaptureService';
 import { guessCategory } from '../src/modules/statementImport/domain/categoryGuessing';
 import { Category } from '../src/modules/category/domain/category';
+import { matchMerchantRule } from '../src/modules/voiceProcessing/domain/merchantRuleMatch';
 import { prepareDatabaseOnce, TestDatabase } from './helpers/testDatabase';
 import { recordsOn } from './helpers/records';
 import { startTestServer, TestServer } from './helpers/testServer';
@@ -130,6 +131,55 @@ describe('merchant rules (roadmap №4)', () => {
         { categories, learnedMerchants: new Map(), history }
       );
       expect(withoutRule).toMatchObject({ id: 'food', by: 'history' });
+    });
+  });
+  describe('matching a merchant (#918)', () => {
+    const rules = new Map([['korzinka', 'food'], ['korzinka smart', 'snacks'], ['yandex', 'taxi'], ['zzqx', 'cafe']]);
+
+    it('finds the rule by its key, then by the rule of most words the merchant starts with', () => {
+      expect(matchMerchantRule(rules, 'ZZQX 77')).toBe('cafe');
+      expect(matchMerchantRule(rules, 'KORZINKA CHILONZOR TASHKENT')).toBe('food');
+      expect(matchMerchantRule(rules, 'Korzinka Smart Yunusobod')).toBe('snacks');
+      expect(matchMerchantRule(rules, 'MINI KORZINKA')).toBeUndefined();
+    });
+
+    it('takes a bare brand only whole, and nothing for a merchant without words', () => {
+      expect(matchMerchantRule(rules, 'Yandex')).toBe('taxi');
+      expect(matchMerchantRule(rules, 'Yandex Eda')).toBeUndefined();
+      expect(matchMerchantRule(rules, '7777')).toBeUndefined();
+      expect(matchMerchantRule(rules, undefined)).toBeUndefined();
+    });
+  });
+
+  describe('a phrase (#918)', () => {
+    const USER = 'user-phrase-rules';
+
+    it('goes to the category of the rule — the simple one without the AI, the AI one by its merchant — not a guess', async () => {
+      const openAI = {
+        analyzeInput: jest.fn().mockResolvedValue({
+          transactions: [{
+            intent: 'transaction', amount: 120000, category: 'Покупки', type: 'expense', semanticType: 'expense',
+            needsReview: false, date: '2026-12-07', merchant: 'Korzinka', description: 'Продукты в корзинке', confidence: 0.9,
+          }],
+        }),
+        categoryOfMerchant: jest.fn(),
+      };
+      const pipeline = new ProcessTextInputUseCase(
+        openAI as unknown as TranscriptionService, records.create, records.catalog, undefined, undefined, rules
+      );
+      const cafe = await categoryId(USER, 'Кафе');
+      expect((await rules.put(USER, { merchant: 'Korzinka', categoryId: cafe })).success).toBe(true);
+
+      const simple = (await pipeline.execute('korzinka smart 50000', USER, { source: 'ios_shortcut', today: '2026-12-07' })).transactions[0];
+      expect(simple.category).toBe('Кафе');
+      expect(simple.assumptions).not.toContainEqual(expect.objectContaining({ kind: 'category' }));
+      expect(openAI.analyzeInput).not.toHaveBeenCalled();
+
+      const read = (await pipeline.execute('купил продукты в корзинке на 120 тысяч', USER, { source: 'ios_shortcut', today: '2026-12-07' }))
+        .transactions[0];
+      expect(openAI.analyzeInput).toHaveBeenCalledTimes(1);
+      expect(read.category).toBe('Кафе');
+      expect(read.assumptions).not.toContainEqual(expect.objectContaining({ kind: 'category' }));
     });
   });
 });

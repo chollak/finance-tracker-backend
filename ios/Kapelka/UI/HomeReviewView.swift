@@ -49,7 +49,7 @@ struct HomeReviewScreen: View {
                                     group: group, categories: records.categoryChoices(for: first)
                                 ) { categoryId, remember in
                                     await records.chooseCategoryForAll(
-                                        categoryId, ids: group.ids, merchant: remember ? group.name : nil
+                                        categoryId, ids: group.ids, merchant: remember ? group.merchant : nil
                                     )
                                 }
                             } label: {
@@ -159,11 +159,14 @@ private struct HomeReviewCategoryForAll: View {
 
     var body: some View {
         List {
-            Section {
-                Toggle("Запомнить для «\(group.name)»", isOn: $remember)
-                    .frame(minHeight: 44)
-            } footer: {
-                Text("Новые оплаты этого магазина сразу попадут в выбранную категорию.")
+            // A rule needs a merchant (#918): rows grouped by their note get none
+            if group.merchant != nil {
+                Section {
+                    Toggle("Запомнить для «\(group.name)»", isOn: $remember)
+                        .frame(minHeight: 44)
+                } footer: {
+                    Text("Новые траты в этом магазине сразу попадут в выбранную категорию.")
+                }
             }
             Section {
                 ForEach(CategoryTree.rows(categories)) { row in
