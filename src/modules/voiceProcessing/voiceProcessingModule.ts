@@ -15,7 +15,7 @@ export class VoiceProcessingModule {
     private categorySource?: UserCategorySource,
     /** Learned words: a category a learned pattern gives is not the AI's guess (FT-138). */
     private learnedWords?: LearnedCategoryWords,
-    /** «Магазин → категория» (roadmap №4): the user's rules come first for a card payment. */
+    /** «Магазин → категория» (roadmap №4): the user's rules come first for a card payment and a phrase (#918). */
     private merchantRules?: MerchantRuleSource,
     /** Transfers between own accounts a phrase names (#763); without it such a phrase is refused. */
     private ownTransfers?: OwnTransfers
@@ -27,7 +27,8 @@ export class VoiceProcessingModule {
       this.transactionModule.getCreateTransactionUseCase(),
       this.categorySource,
       this.learnedWords,
-      this.ownTransfers
+      this.ownTransfers,
+      this.merchantRules
     );
   }
 
@@ -48,7 +49,8 @@ export class VoiceProcessingModule {
       this.transactionModule.getCreateTransactionUseCase(),
       this.categorySource,
       this.learnedWords,
-      this.ownTransfers
+      this.ownTransfers,
+      this.merchantRules
     );
   }
 }

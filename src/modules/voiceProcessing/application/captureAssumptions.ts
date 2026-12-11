@@ -32,9 +32,9 @@ export function captureAssumptions(input: {
     /**
      * `ai` — the parser chose it; `words` — a text path read it from the label («такси 18000»), so a label
      * the dictionary does not know lands in «Другое» unnamed; `kind` — a fast path set it by the record's kind
-     * (a transfer, savings or cash withdrawal goes to «Другое»).
+     * (a transfer, savings or cash withdrawal goes to «Другое»); `rule` — the user's rule for the merchant (#918).
      */
-    chosenBy: 'ai' | 'words' | 'kind';
+    chosenBy: 'ai' | 'words' | 'kind' | 'rule';
     /** The words of this record (`recordWordsOf`). */
     words: string;
     /** What learned patterns tie to its starter category. */
@@ -54,7 +54,7 @@ export function captureAssumptions(input: {
   }
 
   const { category } = input;
-  if (category.chosenBy !== 'kind' && !categoryNamedIn(category.words, category, category.learnedWords)) {
+  if (category.chosenBy !== 'kind' && category.chosenBy !== 'rule' && !categoryNamedIn(category.words, category, category.learnedWords)) {
     assumptions.push({ kind: 'category', name: category.name });
   }
 

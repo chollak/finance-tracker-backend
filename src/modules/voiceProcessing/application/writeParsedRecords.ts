@@ -9,12 +9,12 @@ import { OwnTransfers } from '../domain/ownTransfers';
 import { AnalysisResult, ParsedTransaction } from '../domain/transcriptionService';
 import { CreateTransactionUseCase, PreparedRecord } from '../../transaction/application/createTransaction';
 import { Transaction } from '../../transaction/domain/transactionEntity';
-import { getLogger, LogCategory } from '../../../shared/application/logging';
+import { errorFields, getLogger, LogCategory } from '../../../shared/application/logging';
 import { detectPaymentHints, PaymentHints } from '../domain/paymentHints';
 import { RecordSource } from '../../transaction/domain/recordSource';
 import { ResolvedAccount } from '../../transaction/domain/accountResolver';
 import { ResolvedCategory } from '../../transaction/domain/categoryResolver';
-import { recordWordsOf } from '../domain/categoryGuess';
+import { MerchantRuleSource, recordWordsOf } from '../domain/categoryGuess';
 import { captureAssumptions } from './captureAssumptions';
 import { captureMoneyOf, isOwnMovement } from './captureMoney';
 import { movementEnds } from '../domain/movementEnds';
@@ -139,7 +139,8 @@ function flagRepaymentWording(transaction: ParsedTransaction, text: string): Par
  * How a record's category was set (FT-138): by the AI, or on a fast path from the label — unless the path
  * set it by the record's kind: a transfer, savings or cash withdrawal goes to «Другое», no word chose it.
  */
-function categoryChosenBy(fastPath: boolean, semanticType: TransactionSemanticType): 'ai' | 'words' | 'kind' {
+function categoryChosenBy(fastPath: boolean, semanticType: TransactionSemanticType, ruled: boolean): 'ai' | 'words' | 'kind' | 'rule' {
+  if (ruled) return 'rule';
   if (!fastPath) return 'ai';
   return semanticType === 'expense' || semanticType === 'income' ? 'words' : 'kind';
 }
@@ -240,7 +241,9 @@ export class ParsedRecordWriter {
   constructor(
     private createTransactionUseCase: CreateTransactionUseCase,
     /** Makes a transfer a phrase names (#763); without it such a phrase is refused with both account names. */
-    private ownTransfers?: OwnTransfers
+    private ownTransfers?: OwnTransfers,
+    /** «Магазин → категория» (roadmap №4, #918): a spending at a merchant of a rule goes to its category. */
+    private merchantRules?: MerchantRuleSource
   ) {}
 
   /**
@@ -462,6 +465,11 @@ export class ParsedRecordWriter {
         },
       };
 
+      // The user's rule for the merchant the phrase names (#918): «корзинка 50к» goes where «Всегда в эту категорию»
+      // said, as a payment there does — not a guess
+      const ruled = type === 'expense' && semanticType === 'expense' ? await this.ruledCategoryOf(p.merchant, userId) : null;
+      if (ruled) transaction.category = ruled.name;
+
       // Own money moved (QA 2026-12-07): between two of the user's accounts it is a transfer, not a record — refused
       // with both names; from one account to money not tracked here, the record goes on the account it left
       if (isOwnMovement(semanticType) && write.itemCount === 1 && type === 'expense') {
@@ -543,7 +551,7 @@ export class ParsedRecordWriter {
             name: transaction.category,
             type: transaction.type,
             presetKey: category?.presetKey ?? null,
-            chosenBy: categoryChosenBy(write.fastPath, semanticType),
+            chosenBy: categoryChosenBy(write.fastPath, semanticType, ruled !== null),
             words: recordWordsOf(text, p, write.itemCount),
             learnedWords: category?.presetKey ? write.learned.get(category.presetKey) : undefined,
           },
@@ -567,6 +575,17 @@ export class ParsedRecordWriter {
         userId,
       });
       throw new CaptureNotSavedError();
+    }
+  }
+
+  /** The category of the user's rule for the merchant (#918); a rule that cannot be read gives none. */
+  private async ruledCategoryOf(merchant: string | undefined, userId: string): Promise<{ name: string } | null> {
+    if (!this.merchantRules || !merchant?.trim()) return null;
+    try {
+      return await this.merchantRules.categoryFor(userId, merchant);
+    } catch (error) {
+      logger.warn('Merchant rules could not be read; the phrase is categorised without them', errorFields(error));
+      return null;
     }
   }
 }

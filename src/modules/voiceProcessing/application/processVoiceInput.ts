@@ -9,7 +9,7 @@ import { Validators } from '../../../shared/application/validation/validators';
 import { getLogger, LogCategory } from '../../../shared/application/logging';
 import { UserCategorySource } from '../domain/categoryPrompt';
 import { analysisContextFor, learnedWordsFor } from './captureSources';
-import { LearnedCategoryWords } from '../domain/categoryGuess';
+import { LearnedCategoryWords, MerchantRuleSource } from '../domain/categoryGuess';
 import { ParsedRecordWriter } from './writeParsedRecords';
 import { OwnTransfers } from '../domain/ownTransfers';
 import { AudioConversionError, HeardTextTooLongError, NoSpeechDetectedError } from '../domain/voiceErrors';
@@ -77,9 +77,11 @@ export class ProcessVoiceInputUseCase {
     /** Learned words, so a category a learned pattern gives is not called a guess (FT-138). */
     private learnedWords?: LearnedCategoryWords,
     /** Makes a transfer between own accounts a phrase names (#763). */
-    ownTransfers?: OwnTransfers
+    ownTransfers?: OwnTransfers,
+    /** «Магазин → категория» (#918): a spending at a merchant of a rule goes to its category. */
+    merchantRules?: MerchantRuleSource
   ) {
-    this.writer = new ParsedRecordWriter(createTransactionUseCase, ownTransfers);
+    this.writer = new ParsedRecordWriter(createTransactionUseCase, ownTransfers, merchantRules);
   }
 
   async execute(input: VoiceInput, options: ProcessVoiceOptions = {}): Promise<ProcessedTransaction> {
