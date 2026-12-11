@@ -391,6 +391,8 @@ struct AnalyticsRowView: View {
                     Text(row.amount)
                         .font(.subheadline.weight(.heavy).monospacedDigit())
                         .lineLimit(1)
+                        // Shrinks rather than loses digits: «22 194 5…» on an SE with the largest type (#957)
+                        .minimumScaleFactor(0.5)
                 }
                 .foregroundStyle(PastelColor.ink.color)
                 HStack(spacing: 10) {
@@ -399,6 +401,7 @@ struct AnalyticsRowView: View {
                         .font(.footnote.weight(.bold).monospacedDigit())
                         .foregroundStyle((row.metaIsMuted ? PastelColor.muted : .ink).color)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.6)
                         .frame(minWidth: 72, alignment: .trailing)
                 }
             }

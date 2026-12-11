@@ -55,32 +55,55 @@ struct AccountsView: View {
 private struct AccountRowLabel: View {
     let row: AccountRow
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: row.symbol)
-                .font(.body.weight(.medium))
-                .foregroundStyle(PastelColor.ink.color)
-                .frame(width: 36, height: 36)
-                .background(PastelColor.track.color, in: Circle())
-                .opacity(row.isHidden ? 0.4 : 1)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(row.name)
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle((row.isHidden ? PastelColor.muted : PastelColor.ink).color)
-                Text(row.isHidden ? "\(row.kindName) · скрыт" : row.kindName)
-                    .font(.footnote)
-                    .foregroundStyle(PastelColor.muted.color)
-            }
-            Spacer(minLength: 8)
-            if let balance = row.balanceMinor {
-                Text(MoneyText.format(minor: balance, currency: row.currency))
-                    .font(.body.weight(.semibold).monospacedDigit())
-                    .foregroundStyle((row.isHidden ? PastelColor.muted : PastelColor.ink).color)
-                    .multilineTextAlignment(.trailing)
+        Group {
+            if typeSize.isAccessibilitySize {
+                // The largest type (#957): side by side the name and the balance broke a letter a line on an SE —
+                // «Ка / рта / ТВ / С». Under each other, the whole width each; the circle gives its width up
+                VStack(alignment: .leading, spacing: 4) {
+                    names
+                    balance
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                HStack(spacing: 12) {
+                    Image(systemName: row.symbol)
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(PastelColor.ink.color)
+                        .frame(width: 36, height: 36)
+                        .background(PastelColor.track.color, in: Circle())
+                        .opacity(row.isHidden ? 0.4 : 1)
+                        .accessibilityHidden(true)
+                    names
+                    Spacer(minLength: 8)
+                    balance
+                        .multilineTextAlignment(.trailing)
+                }
             }
         }
         .accessibilityElement(children: .combine)
+    }
+
+    private var names: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(row.name)
+                .font(.body.weight(.semibold))
+                .foregroundStyle((row.isHidden ? PastelColor.muted : PastelColor.ink).color)
+            Text(row.isHidden ? "\(row.kindName) · скрыт" : row.kindName)
+                .font(.footnote)
+                .foregroundStyle(PastelColor.muted.color)
+        }
+    }
+
+    @ViewBuilder
+    private var balance: some View {
+        if let balance = row.balanceMinor {
+            Text(MoneyText.format(minor: balance, currency: row.currency))
+                .font(.body.weight(.semibold).monospacedDigit())
+                .foregroundStyle((row.isHidden ? PastelColor.muted : PastelColor.ink).color)
+        }
     }
 }
 

@@ -22,13 +22,17 @@ struct RecordLineView: View {
     var body: some View {
         let stacked = RecordRowLayout.stacks(at: typeSize)
         HStack(spacing: 12) {
-            Text(line.letter)
-                .font(.subheadline.weight(.heavy))
-                .foregroundStyle(PastelColor.pastelInk.color)
-                .dynamicTypeSize(...DynamicTypeSize.accessibility2)
-                .frame(width: min(scaledCircle, 60), height: min(scaledCircle, 60))
-                .background(PastelColor.pastel(line.color).color, in: Circle())
-                .accessibilityHidden(true)
+            // At the accessibility sizes the circle gives its width to the name: beside it, on an SE, «Транспорт» broke
+            // into «Транспор / т» (#957). The name says the category
+            if !stacked {
+                Text(line.letter)
+                    .font(.subheadline.weight(.heavy))
+                    .foregroundStyle(PastelColor.pastelInk.color)
+                    .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+                    .frame(width: min(scaledCircle, 60), height: min(scaledCircle, 60))
+                    .background(PastelColor.pastel(line.color).color, in: Circle())
+                    .accessibilityHidden(true)
+            }
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     // `type-body-strong`: 15 pt bold, as the boards' name
