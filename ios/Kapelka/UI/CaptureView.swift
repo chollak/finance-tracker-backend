@@ -36,6 +36,8 @@ struct CaptureView: View {
             // «Удалено N · Вернуть» of the card's «Удалить» — the bar of «Записи», here too
             CaptureNoticeBar(list: model.records)
         }
+        // «Изменить» of the card (#937): the record's card over «Записать», as over the tabs
+        .sheet(item: model.records.cardBinding(.capture)) { RecordCardSheet(card: $0) }
         .onAppear { model.card.sheetOpened(current: model.lastPhrase) }
         .onChange(of: model.lastPhrase) { _, phrase in model.card.seen(phrase) }
     }
@@ -53,6 +55,14 @@ struct CaptureView: View {
             deleteFromCard: { deletion in Task { await model.card.delete(deletion) } },
             actOnCard: { action, undoing in Task { await model.card.act(action, undoing: undoing) } },
             open: open,
+            editRecord: { [open] id in
+                // The record is in the copy once written; before that — «Записи», scrolled to it, as a tap on the words
+                if model.records.record(id: id) != nil {
+                    model.records.openCard(for: id, place: .capture)
+                } else {
+                    open(OpenTarget(.records, record: id))
+                }
+            },
             openSettings: openSettings,
             writeChip: { [close] chip in
                 Task {
@@ -81,6 +91,8 @@ struct CaptureActions {
     /// A button of the assistant's answer on the card (#896).
     var actOnCard: @MainActor (JSONValue, Bool) -> Void = { _, _ in }
     var open: (OpenTarget) -> Void = { _ in }
+    /// «Изменить» of the card (#937): the record's card over «Записать»; `nil` — no button.
+    var editRecord: ((String) -> Void)? = nil
     var openSettings: () -> Void = {}
     /// A quick chip (#655): the expense written at once.
     var writeChip: @MainActor (QuickChip) -> Void = { _ in }

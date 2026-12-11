@@ -19,6 +19,8 @@ final class RecordCard: Identifiable {
         case home
         /// A category's operations of «Аналитика» (#656).
         case analytics
+        /// «Изменить» of the last phrase's card on «Записать» (#937).
+        case capture
     }
 
     /// The screens of the card, pushed in its own navigation: no sheet over the sheet.

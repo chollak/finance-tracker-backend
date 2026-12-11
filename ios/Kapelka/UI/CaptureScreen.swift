@@ -183,7 +183,8 @@ struct CaptureScreen<Bar: View>: View {
                     sendNow: sendNow,
                     retry: retry,
                     delete: actions.deleteFromCard,
-                    act: actions.actOnCard
+                    act: actions.actOnCard,
+                    edit: actions.editRecord
                 )
                 .transition(.opacity.combined(with: .move(edge: .bottom)))
             }

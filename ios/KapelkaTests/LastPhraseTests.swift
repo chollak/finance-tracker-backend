@@ -699,6 +699,10 @@ struct LastPhraseTests {
         #expect(oneHeadline.kind == .written)
         #expect(!oneHeadline.showsLines)
         #expect(oneHeadline.title == one.lines.first?.text)
+        // #937: the amount apart, large, and the words under it — not one sentence beside «Отменить»
+        #expect(one.lines.first?.written == LastPhrase.Line.Written(
+            amount: "−45\u{00A0}000\u{00A0}сум", details: "кофе · Кафе · Карта"
+        ))
 
         let two = try #require(card(state([try written("хлеб 12к, бензин 300к", body: CaptureReplyBodies.breadAndPetrol)])))
         let twoHeadline = LastPhraseHeadline.of(two)
