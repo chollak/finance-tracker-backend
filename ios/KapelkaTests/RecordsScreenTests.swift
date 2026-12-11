@@ -222,7 +222,7 @@ struct RecordsScreenTests {
             }
         }
         // #946: a day whose total is longer than the room beside its title
-        let (_, long) = try await harness(records: Self.longTotalRecords())
+        let (_, long) = try await self.harness(records: Self.longTotalRecords())
         for style in [UIUserInterfaceStyle.light, .dark] {
             let theme = style == .dark ? "Dark" : ""
             let view = RecordsView(list: long, openSettings: {}, signIn: nil, openStatement: {})
