@@ -49,10 +49,10 @@ struct RecordsView: View {
             .toolbar {
                 if let openStatement {
                     ToolbarItem(placement: .topBarLeading) {
-                        // The icon (Shukur 2026-12-07: «думаю иконку»); the word «Сверка» is for VoiceOver and long press
+                        // With its word (#938): an icon alone was not found — a quarter of the records come this way
                         Button(action: openStatement) {
                             Label("Сверка", systemImage: "doc.text.magnifyingglass")
-                                .labelStyle(.iconOnly)
+                                .labelStyle(.titleAndIcon)
                         }
                         .accessibilityLabel("Сверка по выписке")
                     }

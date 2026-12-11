@@ -16,6 +16,8 @@ struct StatementDoneScreen: View {
     let close: () -> Void
 
     @State private var checking: BalanceCorrection?
+    /// Accounts «Совпадает» was tapped for (#938): nothing to write, the row says so.
+    @State private var matched: Set<String> = []
     @Environment(\.dynamicTypeSize) private var typeSize
 
     /// A row's text beside its sum or button; with accessibility type one under the other, or the label breaks letter
@@ -32,8 +34,8 @@ struct StatementDoneScreen: View {
                 totals
                 if !done.committed.accounts.isEmpty {
                     StatementGroupHeading(
-                        title: "Сверьте остаток",
-                        caption: "Другая сумма в банке — «Сверить» и введите её: разница запишется корректировкой"
+                        title: "Совпадает с банком?",
+                        caption: "Сравните с остатком в приложении банка. Другая сумма — введите её, разница запишется корректировкой"
                     )
                     .padding(.top, 8)
                     accounts
@@ -159,8 +161,13 @@ struct StatementDoneScreen: View {
                                 .font(.footnote.weight(.medium))
                                 .foregroundStyle(.red)
                         }
+                        if matched.contains(account.id) {
+                            Label("Совпадает с банком", systemImage: "checkmark")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(PastelColor.income.color)
+                        }
                         if let opened = openedLater(account.id) {
-                            Text("Счёт открыт \(StatementText.day(opened)): дни до этого в остаток не входят")
+                            Text("Остаток в Kapelka считается с \(StatementText.day(opened)) — траты раньше этого дня в него не входят")
                                 .font(.footnote.weight(.medium))
                                 .foregroundStyle(PastelColor.muted.color)
                         }
@@ -186,14 +193,21 @@ struct StatementDoneScreen: View {
                     .buttonStyle(.pastelSecondary)
                     .disabled(checks.undoing.contains(account.id))
                     .accessibilityHint("Удалит корректировку, остаток станет прежним")
-            } else {
-                Button("Сверить") {
-                    checking = checks.correction(for: BalanceTarget(
-                        id: account.id, name: account.name, currency: account.currency, balanceMinor: balance(of: account)
-                    ))
+            } else if !matched.contains(account.id) {
+                // One tap when it matches (#938); another amount — the sheet of the balance check
+                HStack(spacing: 8) {
+                    Button("Да") { matched.insert(account.id) }
+                        .buttonStyle(.pastelSecondary)
+                        .accessibilityLabel("Совпадает с банком")
+                    Button("Другая") {
+                        checking = checks.correction(for: BalanceTarget(
+                            id: account.id, name: account.name, currency: account.currency, balanceMinor: balance(of: account)
+                        ))
+                    }
+                    .buttonStyle(.pastelSecondary)
+                    .accessibilityLabel("Другая сумма в банке")
+                    .accessibilityHint("Ввести остаток, как в банке")
                 }
-                .buttonStyle(.pastelSecondary)
-                .accessibilityHint("Ввести остаток, как в банке")
             }
         }
     }

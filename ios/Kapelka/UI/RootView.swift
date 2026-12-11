@@ -148,7 +148,8 @@ struct RootView: View {
                 openSettings: openSettings,
                 openRecords: { navigation.tab = .records },
                 openCapture: { navigation.openCapture(.look) },
-                openAnalytics: { navigation.openAnalytics($0) }
+                openAnalytics: { navigation.openAnalytics($0) },
+                openStatement: openStatement
             )
         } else {
             SignInTab(model: model, title: "Главная", openSettings: openSettings)

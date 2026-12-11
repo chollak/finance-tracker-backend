@@ -129,7 +129,9 @@ struct StatementReviewScreen: View {
         let name = own?.name ?? item.category.name
         let sure = chosen != nil || item.category.sure
         let color = own?.color ?? item.category.color
-        let mark: StatementMark = skipped ? .symbol("minus") : sure ? .letter(StatementText.letter(name), color: color) : .question
+        // A guess keeps its category's colour, the «?» stays in the caption (#938): the dashed «?» is only for a row of
+        // «Нужен ответ» that waits — a list of guesses all in «?» read as if nothing was known
+        let mark: StatementMark = skipped ? .symbol("minus") : .letter(StatementText.letter(name), color: color)
         let said = skipped ? "Не запишу" : "\(name)\(sure ? "" : "?") · \(flow.book.name(of: item.accountId))"
         return Button {
             question = .new(item, categoryId: chosen, skipped: skipped)

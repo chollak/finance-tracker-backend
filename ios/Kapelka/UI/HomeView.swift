@@ -15,6 +15,8 @@ struct HomeView: View {
     let openCapture: () -> Void
     /// The month's tiles: «Обзор» of their kind (#656).
     var openAnalytics: ((Record.Kind) -> Void)?
+    /// «Сверить с банком» of «Нужно внимание» (#938); `nil` without the server's statements.
+    var openStatement: (() -> Void)?
 
     /// «Сверить остаток» from the balance card (#670), made with the tab; `nil` without the client.
     @State private var balanceChecks: BalanceChecks? = nil
@@ -31,6 +33,8 @@ struct HomeView: View {
             confirmReview: { id in await home.confirmReview(id, by: model.records.confirmReview) },
             balanceChecks: balanceChecks,
             unlinkedCards: model.cards.filter { $0.isUnlinked }.map(\.card),
+            openStatement: openStatement,
+            statementReviewed: { [cards = model.services.statementCards] in cards.lastReview },
             setPlan: { minor in await model.setMonthPlan(minor)?.message }
         )
         .sheet(item: model.records.cardBinding(.home)) { RecordCardSheet(card: $0) }
@@ -63,6 +67,10 @@ struct HomeScreen: View {
     var balanceChecks: BalanceChecks?
     /// Wallet cards with no account (#715): named over «Проверить».
     var unlinkedCards: [String] = []
+    /// «Сверить с банком» (#938): the statement flow; none in the screenshots.
+    var openStatement: (() -> Void)?
+    /// When a statement was last checked (#897); read each time Home is drawn.
+    var statementReviewed: () -> Date? = { nil }
     /// «План месяца» (roadmap №7): saved on the server, the answer is the problem to show; none in the screenshots.
     var setPlan: ((Int?) async -> String?)?
 
@@ -105,10 +113,17 @@ struct HomeScreen: View {
                     }, checks: balanceChecks, openPlan: setPlan == nil ? nil : { showsPlan = true })
                     HomeTiles(income: summary.income, expense: summary.expense, note: summary.monthNote, open: openAnalytics)
                 }
-                if HomeAttentionCard.shows(review: summary.review, queued: summary.queued, soon: summary.soon) {
+                let statement: (() -> Void)? = openStatement.flatMap { open -> (() -> Void)? in
+                    HomeAttentionCard.statementDue(
+                        lastReview: statementReviewed(), hasRecords: !summary.days.isEmpty, now: Date()
+                    ) ? open : nil
+                }
+                if HomeAttentionCard.shows(
+                    review: summary.review, queued: summary.queued, soon: summary.soon, statementDue: statement != nil
+                ) {
                     HomeAttentionCard(
                         review: summary.review, queued: summary.queued, soon: summary.soon,
-                        openReview: { showsReview = true }, openQueue: openCapture
+                        openReview: { showsReview = true }, openQueue: openCapture, openStatement: statement
                     )
                     .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
                 }
