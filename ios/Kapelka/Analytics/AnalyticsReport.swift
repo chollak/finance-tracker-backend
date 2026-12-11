@@ -113,12 +113,14 @@ extension AnalyticsReport {
                 category: entry.category, amountMinor: entry.amount, count: now.counts[entry.index] ?? 0,
                 sharePercent: shares[place], hasUsd: now.usd.contains(entry.index), previousMinor: previousMinor,
                 previousCount: comparable ? before?.counts[entry.index] ?? 0 : nil,
-                change: previousMinor.map { changeOf(entry.amount, $0, soFar: soFar) }
+                // A category of refunds alone (#934, «Возврат») is below zero: nothing to compare (#948)
+                change: entry.amount <= 0 ? nil : previousMinor.map { changeOf(entry.amount, $0, soFar: soFar) }
             )
         }
         // Categories only of the period before go last, the larger first
         if comparable, let before {
-            let onlyBefore = before.amounts.keys.filter { now.amounts[$0] == nil }
+            // Only spending that is gone: refunds alone last time are no «0 · новое» now (#948)
+            let onlyBefore = before.amounts.keys.filter { now.amounts[$0] == nil && (before.amounts[$0] ?? 0) > 0 }
                 .map { (index: $0, category: book.categories[$0], amount: before.amounts[$0] ?? 0) }
                 .sorted { byAmount(($0.amount, $0.category.name), ($1.amount, $1.category.name)) }
             rows += onlyBefore.map { entry in

@@ -5,8 +5,8 @@ import { useDisplayCurrency } from '../api/useDisplayCurrency';
 import { usdUnavailableLabel } from '../model/displayCurrency';
 
 /**
- * «Сум / USD» in the header of Home (FT-137, boards «Главная», «Главная · тёмная»; Segmented.md): 124px
- * beside «Ещё», as on the boards. The pressed segment is what Home shows, so without a rate «Сум» stays
+ * «Сум / USD» in the header of Home (FT-137, boards «Главная», «Главная · тёмная»; Segmented.md): 124px beside «Ещё»,
+ * as on the boards — in rem, so it grows with the text: in px «Сум» was cut at +30% (#948). The pressed segment is what Home shows, so without a rate «Сум» stays
  * pressed whatever was chosen, and «USD» is dimmed: pressing it says why.
  */
 export function DisplayCurrencySwitch({ className }: { className?: string }) {
@@ -27,7 +27,7 @@ export function DisplayCurrencySwitch({ className }: { className?: string }) {
           ariaLabel: usdUnavailable ? usdUnavailableLabel(usdUnavailable) : undefined,
         },
       ]}
-      className={cn('w-[124px] shrink-0', className)}
+      className={cn('w-[7.75rem] shrink-0', className)}
     />
   );
 }
