@@ -36,8 +36,6 @@ struct AskView: View {
         .safeAreaInset(edge: .bottom) { field }
         .background(PastelColor.background.color.ignoresSafeArea())
         .navigationTitle("Спросить Kapelka")
-        // Its own field at the bottom: the tab bar with «Записать…» would put a second field under it (#927)
-        .toolbar(.hidden, for: .tabBar)
         .navigationBarTitleDisplayMode(.inline)
     }
 

@@ -139,6 +139,8 @@ describe('merchant rules (roadmap №4)', () => {
       const context = { categories, learnedMerchants: new Map<string, string>(), history: new Map() };
       expect(guessCategory({ merchant: 'YANDEX GO', type: 'expense', kind: 'purchase' }, context))
         .toMatchObject({ id: 'road', by: 'words', sure: false });
+      expect(guessCategory({ merchant: 'TASHKENT METRO', type: 'expense', kind: 'purchase' }, context))
+        .toMatchObject({ id: 'road', by: 'words' });
       expect(guessCategory({ merchant: 'ZZQX LLC', type: 'expense', kind: 'purchase' }, context)).toBeNull();
     });
   });

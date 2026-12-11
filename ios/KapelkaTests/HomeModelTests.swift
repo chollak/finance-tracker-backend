@@ -47,6 +47,37 @@ struct HomeModelTests {
         #expect(after.expense.value == "\(Self.minus)30\(Self.nbsp)000\(Self.nbsp)сум")
     }
 
+    /// `UNUserNotificationCenter` while the system asks for notifications: it does not answer (#930).
+    private struct SilentReminders: RegularReminderCenter {
+        func replace(with reminders: [RegularReminder]) async {
+            try? await Task.sleep(for: .seconds(3600))
+        }
+    }
+
+    @Test("напоминания, которые не отвечают, не держат главную: правка после первого чтения видна сразу (#930)")
+    func remindersDoNotHoldHome() async throws {
+        let harness = try OfflineHarness()
+        try await harness.seeded()
+        let home = HomeModel(
+            copy: harness.copy, memory: MemoryBalanceCheck(), now: { Date(timeIntervalSince1970: 1_797_318_000) },
+            reminders: SilentReminders()
+        )
+        await home.reload()
+        guard case .ready = home.state else {
+            Issue.record("главная не прочиталась: \(home.state)")
+            return
+        }
+
+        try await harness.copy.edit("rec-1", [.amountMinor: .int(3_000_000)])
+        await home.queueChanged(await harness.queue.state())
+
+        guard case let .ready(after) = home.state else {
+            Issue.record("главная не прочиталась: \(home.state)")
+            return
+        }
+        #expect(after.card.amount == "\(Self.minus)30\(Self.nbsp)000")
+    }
+
     /// The server counted «Карта» as 20 000 сум of expenses, the copy as 25 000.
     private static let differentChecks = JSONValue.object([
         "cursor": .number(10),

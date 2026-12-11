@@ -75,7 +75,8 @@ export const EXPENSE_CATEGORIES: Category[] = [
     name: 'Общ. транспорт',
     type: 'expense',
     icon: '🚌',
-    aliases: ['метро', 'автобус', 'трамвай', 'маршрутка', 'public-transport'],
+    // «TASHKENT METRO» of the bank statements (#930)
+    aliases: ['метро', 'metro', 'автобус', 'трамвай', 'маршрутка', 'public-transport'],
   },
   {
     id: 'fuel',
