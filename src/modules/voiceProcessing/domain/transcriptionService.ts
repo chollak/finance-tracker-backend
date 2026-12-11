@@ -21,6 +21,11 @@ export interface ParsedTransaction {
   merchant?: string;
   confidence?: number;
   description?: string;
+  /**
+   * A word of the phrase beside the shop named the category («Korzinka продукты», #926): the person's own choice, so
+   * neither a rule «магазин → категория» nor the category last left at the shop changes it. Set by the fast path only.
+   */
+  categoryWord?: boolean;
 }
 
 /**

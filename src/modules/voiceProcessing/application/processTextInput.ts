@@ -1,3 +1,6 @@
+import { PaymentHistory } from '../domain/paymentHistory';
+import { merchantKey } from '../domain/lessonWords';
+import { shopOfLabel } from '../domain/phraseMerchant';
 import { ProcessedTransaction, DetectedTransaction, ItemWithoutAmount, NotWrittenItem } from '../domain/processedTransaction';
 import { TranscriptionService } from '../domain/transcriptionService';
 import { CreateTransactionUseCase } from '../../transaction/application/createTransaction';
@@ -219,9 +222,11 @@ export class ProcessTextInputUseCase {
     /** Makes a transfer between own accounts a phrase names (#763). */
     ownTransfers?: OwnTransfers,
     /** «Магазин → категория» (#918): a simple «корзинка 50к» of a rule needs no AI, and the writer applies it. */
-    private merchantRules?: MerchantRuleSource
+    private merchantRules?: MerchantRuleSource,
+    /** What the user already looked at (#926): a simple «кофе 30к» goes where they last left «кофе», without the AI. */
+    private history?: PaymentHistory
   ) {
-    this.writer = new ParsedRecordWriter(createTransactionUseCase, ownTransfers, merchantRules);
+    this.writer = new ParsedRecordWriter(createTransactionUseCase, ownTransfers, merchantRules, history);
   }
 
   async execute(text: string, userId: string, options: TextInputOptions): Promise<ProcessedTransaction> {
@@ -266,9 +271,30 @@ export class ProcessTextInputUseCase {
   ): Promise<AnalysisResult | null> {
     const [record] = simple.transactions;
     // The user's rule for the label (#918): kept as it is, the writer puts the rule's category
-    if (await this.hasRule(record.merchant, userId)) return simple;
     const named = categoryNamedBy(record.category, await recordCategoriesFor(this.categorySource, userId), learned, tentative);
-    return named ? { ...simple, transactions: [{ ...record, category: named.name }] } : null;
+    if (named) {
+      // The shop is the label without the category's word (#926): «Korzinka продукты» is Korzinka, so a rule made from
+      // the record finds the next «Korzinka 40000» — and the word, the person's own choice, keeps its category
+      const merchant = record.merchant
+        ? shopOfLabel(record.merchant, named, named.presetKey ? learned.get(named.presetKey) : undefined)
+        : record.merchant;
+      const categoryWord = merchant !== record.merchant;
+      return { ...simple, transactions: [{ ...record, category: named.name, merchant, ...(categoryWord && { categoryWord }) }] };
+    }
+    // A label of the user's rule (#918) or one they already left somewhere (#926): the writer puts it there, no AI
+    if (await this.hasRule(record.merchant, userId) || await this.hasConfirmed(record.merchant, userId)) return simple;
+    return null;
+  }
+
+  private async hasConfirmed(merchant: string | undefined, userId: string): Promise<boolean> {
+    const key = merchant ? merchantKey(merchant) : '';
+    if (!this.history || !key) return false;
+    try {
+      return (await this.history.confirmedRecords(userId)).some(record => merchantKey(record.merchant) === key);
+    } catch (error) {
+      logger.warn('Confirmed records could not be read; the phrase is read without them', errorFields(error));
+      return false;
+    }
   }
 
   private async hasRule(merchant: string | undefined, userId: string): Promise<boolean> {
