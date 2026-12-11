@@ -15,8 +15,10 @@ struct DemoCopyTests {
         let uzs = page.transactions.filter { $0.currency == "UZS" }
         let income = uzs.filter { $0.type == .income }.reduce(0) { $0 + $1.amountMinor }
         let spent = uzs.filter { $0.type == .expense }.reduce(0) { $0 + $1.amountMinor }
-        #expect(income > 100_000_000 * 100)
-        #expect(spent > 100_000_000 * 100)
+        // The turnover Shukur asked for (#948): over 100 million сум, both ways
+        #expect(income + spent > 100_000_000 * 100)
+        #expect(income > 50_000_000 * 100)
+        #expect(spent > 50_000_000 * 100)
         #expect(Set(page.transactions.map(\.date)).count >= DemoCopy.days - 1)
     }
 

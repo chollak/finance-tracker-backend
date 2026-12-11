@@ -133,7 +133,7 @@ enum DemoCopy {
                     source: "apple_pay")
             }
             if random.chance(0.6) {
-                add(random.sum(45_000, 920_000), "food", "Продукты", merchant: random.pick(Self.shops), date: date,
+                add(random.sum(45_000, 450_000), "food", "Продукты", merchant: random.pick(Self.shops), date: date,
                     at: at(), account: random.chance(0.8) ? "card" : "cash", source: "apple_pay")
             }
             if weekday != 1, weekday != 7, random.chance(0.5) {
@@ -146,15 +146,15 @@ enum DemoCopy {
                     semantic: "reimbursement", account: "saderat", source: "statement")
             }
             if weekday == 7 {
-                add(random.sum(350_000, 1_400_000), "food", "Рынок", merchant: "Чорсу базар", date: date, at: at(),
+                add(random.sum(300_000, 900_000), "food", "Рынок", merchant: "Чорсу базар", date: date, at: at(),
                     account: "cash", source: "voice")
             }
             if random.chance(0.08) {
-                add(random.sum(150_000, 2_400_000), "health", "Аптека", merchant: random.pick(Self.health), date: date,
+                add(random.sum(80_000, 900_000), "health", "Аптека", merchant: random.pick(Self.health), date: date,
                     at: at(), source: "statement")
             }
             if random.chance(0.1) {
-                add(random.sum(120_000, 3_800_000), "shopping", "Покупки", merchant: random.pick(Self.stores),
+                add(random.sum(120_000, 1_600_000), "shopping", "Покупки", merchant: random.pick(Self.stores),
                     date: date, at: at(), source: "statement")
             }
             if random.chance(0.06) {
@@ -162,7 +162,7 @@ enum DemoCopy {
                     at: at())
             }
             if random.chance(0.07) {
-                add(random.sum(200_000, 3_000_000), "family", random.pick(["Жене", "Маме", "Брату Давлату", "Детсад"]),
+                add(random.sum(200_000, 1_500_000), "family", random.pick(["Жене", "Маме", "Брату Давлату", "Детсад"]),
                     date: date, at: at(), source: "statement")
             }
 
@@ -171,18 +171,20 @@ enum DemoCopy {
             case 1:
                 add(16_295_000, "pay", "Зарплата за месяц", date: date, at: at(), type: .income, account: "salary",
                     source: "statement")
-                move(transfer: 10_000_000, from: "salary", to: "card", date: date, note: "С ЗП на TBC")
-                add(7_474_000, "home", "Аренда квартиры", date: date, at: at(), account: "card", source: "telegram")
+                move(transfer: 7_000_000, from: "salary", to: "card", date: date, note: "С ЗП на TBC")
+                add(7_474_000, "home", "Аренда квартиры", date: date, at: at(), account: "salary", source: "telegram")
             case 5:
                 add(random.sum(380_000, 520_000), "home", "Коммунальные",
                     merchant: "ГК РУз ПО ЭКОЛОГИИ И ОХРАНЕ ОКРУЖАЮЩЕЙ СРЕДЫ (ТАШКЕНТСКОЕ ГОРОДСКОЕ УПРАВЛЕНИЕ)",
                     date: date, at: at(), source: "statement")
                 add(150_000, "phone", "Мобильная связь", merchant: "Beeline Uzbekistan", date: date, at: at())
                 add(199_000, "phone", "Интернет", merchant: "Uzonline", date: date, at: at())
+            case 10:
+                move(transfer: 3_000_000, from: "card", to: "cash", date: date, note: "Снял в банкомате")
             case 15:
                 add(6_500_000, "pay", "Аванс", date: date, at: at(), type: .income, account: "salary",
                     source: "statement")
-                move(transfer: 5_000_000, from: "salary", to: "card", date: date, note: nil)
+                move(transfer: 3_000_000, from: "salary", to: "card", date: date, note: nil)
             case 20:
                 // Dollars: a freelance payment, half changed to сумы at the bank's rate
                 let dollars = random.sum(500, 1_200)
@@ -190,7 +192,7 @@ enum DemoCopy {
                     currency: "USD", source: "telegram")
                 move(exchange: dollars / 2 * 100, uzs: dollars / 2 * 12_780, date: date)
             case 25:
-                add(5_000_000, "pay", "На вклад", date: date, at: at(), semantic: "saving_deposit", account: "card",
+                add(5_000_000, "other", "На вклад", date: date, at: at(), semantic: "saving_deposit", account: "salary",
                     source: "telegram")
             default:
                 break
@@ -200,7 +202,7 @@ enum DemoCopy {
             switch back {
             case 9:
                 add(14_317_481, "home", "Ремонт кухни", merchant: "OOO «STROY MARKET TASHKENT» ФИЛИАЛ ЮНУСАБАД",
-                    date: date, at: at(), source: "statement")
+                    date: date, at: at(), account: "salary", source: "statement")
                 add(85, "shopping", "Подписка", merchant: "APPLE.COM/BILL", date: date, at: at(), account: "usd",
                     currency: "USD", source: "statement")
                 add(163, "freelance", "Перевод от клиента", date: date, at: at(), type: .income, account: "usd",
