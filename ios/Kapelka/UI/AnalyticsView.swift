@@ -6,11 +6,11 @@ struct AnalyticsRequest: Equatable, Sendable {
     let kind: Record.Kind
 }
 
-/// The tab «Обзор» (#656, #814; «Аналитика» before) after the boards «Аналитика» of the Mini App and the way of Apple
-/// Card: one row on top — the period, stepped or chosen, and expenses or income; the total with what it is compared
-/// with and one insight; the categories, the first three and the rest on a tap — a row opens its operations; the bars by
-/// day; and «Дальше»: the forecast, the goals, the regular payments and «Спросить Kapelka». All but the goals and the
-/// answers from the copy on the phone, so it shows without a connection too.
+/// The tab «Обзор» (#656, #814, #933; «Аналитика» before): the period on top, stepped or chosen; what came in, what
+/// went out and what is left; the periods side by side; where the money went and where it came from — a row opens
+/// its operations; the bars of the expenses by day; and «Дальше»: the forecast, the goals, the regular payments and
+/// «Спросить Kapelka». All but the goals and the answers from the copy on the phone, so it shows without a connection
+/// too.
 struct AnalyticsView: View {
     let model: AppModel
     /// Home's summary (#814): the forecast of «Дальше». The same model as Home's, made by the root.
@@ -35,17 +35,16 @@ struct AnalyticsView: View {
         AnalyticsScreen(
             state: analytics?.state ?? .loading,
             span: analytics?.span ?? .month,
-            kind: analytics?.kind ?? .expense,
             path: $path,
             actions: AnalyticsActions(
                 span: { span in Task { await analyticsModel().show(span: span) } },
-                kind: { kind in Task { await analyticsModel().show(kind: kind) } },
+                select: { period in Task { await analyticsModel().show(period: period) } },
                 step: { delta in Task { await analyticsModel().step(delta) } },
                 refresh: {
                     await analyticsModel().refresh()
                     await goals.load()
                 },
-                category: { key in await analyticsModel().category(key) },
+                category: { key, kind in await analyticsModel().category(key, kind: kind) },
                 openSettings: openSettings,
                 openCapture: openCapture,
                 regular: { [copy = model.services.copy] in
@@ -70,7 +69,7 @@ struct AnalyticsView: View {
             guard let request, request.id != opened else { return }
             opened = request.id
             path = []
-            await analyticsModel().open(request.kind)
+            await analyticsModel().open()
         }
     }
 
@@ -91,15 +90,17 @@ struct AnalyticsView: View {
 /// A category opened from the rows.
 struct AnalyticsRoute: Hashable {
     let key: String
+    let kind: Record.Kind
 }
 
 /// What the screen asks of its model.
 struct AnalyticsActions {
     var span: (AnalyticsSpan) -> Void = { _ in }
-    var kind: (Record.Kind) -> Void = { _ in }
+    /// A column of «По месяцам» (#933).
+    var select: (AnalyticsPeriod) -> Void = { _ in }
     var step: (Int) -> Void = { _ in }
     var refresh: () async -> Void = {}
-    var category: (String) async -> AnalyticsCategoryPage? = { _ in nil }
+    var category: (String, Record.Kind) async -> AnalyticsCategoryPage? = { _, _ in nil }
     var openSettings: () -> Void = {}
     var openCapture: () -> Void = {}
     /// «Регулярные платежи» (#719) of «Дальше».
@@ -112,7 +113,6 @@ struct AnalyticsActions {
 struct AnalyticsScreen: View {
     let state: AnalyticsModel.State
     let span: AnalyticsSpan
-    let kind: Record.Kind
     @Binding var path: [AnalyticsRoute]
     var actions = AnalyticsActions()
     /// «Дальше» under the chart (#814).
@@ -124,7 +124,8 @@ struct AnalyticsScreen: View {
         NavigationStack(path: $path) {
             TabScroll {
                 VStack(alignment: .leading, spacing: PastelSpace.s) {
-                    AnalyticsControls(stepper: stepper, span: span, kind: kind, actions: actions)
+                    AnalyticsPeriodPill(stepper: stepper, span: span, actions: actions)
+                        .sensoryFeedback(.selection, trigger: span)
                     top
                 }
                 sections
@@ -133,68 +134,89 @@ struct AnalyticsScreen: View {
             .refreshable { await actions.refresh() }
             .tabFrame("Обзор", openSettings: actions.openSettings)
             .navigationDestination(for: AnalyticsRoute.self) { route in
-                AnalyticsCategoryView(key: route.key, state: state, load: actions.category, records: records)
+                AnalyticsCategoryView(
+                    key: route.key, state: state, load: { key in await actions.category(key, route.kind) }, records: records
+                )
             }
         }
     }
 
     /// The period of the page; before it is counted — the span alone, with nothing to step to.
     private var stepper: AnalyticsPage.Stepper {
-        if case let .ready(page) = state { return page.stepper }
+        if case let .ready(overview) = state { return overview.stepper }
         return AnalyticsPage.Stepper(title: span.title, canGoBack: false, canGoForward: false)
     }
 
-    /// Under the period: the total, or why there is none yet.
+    /// Under the period: what came in and went out, or why there is nothing yet.
     @ViewBuilder private var top: some View {
         switch state {
         case .loading:
             HomeNote(text: "Считаю…")
         case .noCopy:
             HomeNote(text: "Загружаю ваши записи. Нужна связь с сервером — потяните вниз, чтобы попробовать ещё раз.")
-        case let .ready(page):
-            switch page.content {
-            case let .empty(title, text, action):
+        case let .ready(overview):
+            if let summary = overview.summary {
+                AnalyticsSummaryCard(summary: summary)
+                    .simultaneousGesture(swipe)
+                    .accessibilityAction(named: "Предыдущий период") { actions.step(-1) }
+                    .accessibilityAction(named: "Следующий период") { actions.step(1) }
+            } else if let empty = overview.empty {
                 ContentUnavailableView {
-                    Label(title, systemImage: "chart.bar.xaxis")
+                    Label(empty.title, systemImage: "chart.bar.xaxis")
                 } description: {
-                    Text(text)
+                    Text(empty.text)
                 } actions: {
-                    if let action {
+                    if let action = empty.action {
                         Button(action, action: actions.openCapture)
                             .buttonStyle(PrimaryButtonStyle())
                             .frame(maxWidth: 260)
                     }
                 }
                 .padding(.top, PastelSpace.xl)
-            case let .data(hero, _, _, _, _):
-                AnalyticsHeroCard(hero: hero)
-                    .simultaneousGesture(swipe)
-                    .accessibilityAction(named: "Предыдущий период") { actions.step(-1) }
-                    .accessibilityAction(named: "Следующий период") { actions.step(1) }
             }
         }
     }
 
-    /// The sections of a counted period: the categories, then the days.
+    /// The sections of a period: the periods side by side, the expenses and the income by category, the days.
     @ViewBuilder private var sections: some View {
-        if case let .ready(page) = state, case let .data(_, chart, legend, rows, footnote) = page.content {
-            AnalyticsCategories(legend: legend, rows: rows, footnote: footnote)
-                // A new period folds the rows back to the first three
-                .id(page.period)
-            TabSection {
-                SectionHeader(chart.title)
-            } content: {
-                AnalyticsCard {
-                    AnalyticsBarChart(data: chart)
-                        // A new period is a new chart: the finger's bar of the old one goes
-                        .id(page.period)
+        if case let .ready(overview) = state {
+            if let history = overview.history {
+                TabSection {
+                    SectionHeader(history.title)
+                } content: {
+                    AnalyticsCard {
+                        AnalyticsHistoryChart(history: history, select: actions.select)
+                    }
                 }
             }
+            if case let .data(_, chart, _, rows, footnote) = overview.expenses.content {
+                AnalyticsCategories(title: "На что ушло", kind: .expense, rows: rows, footnote: footnote)
+                    // A new period folds the rows back to the first ones
+                    .id(overview.period)
+                if case let .data(_, _, _, incomeRows, incomeFootnote) = overview.income.content {
+                    AnalyticsCategories(
+                        title: "Откуда пришло", kind: .income, rows: incomeRows,
+                        footnote: incomeFootnote == footnote ? "" : incomeFootnote
+                    )
+                    .id(overview.period)
+                }
+                TabSection {
+                    SectionHeader("Траты \(chart.byMonth ? "по месяцам" : "по дням")")
+                } content: {
+                    AnalyticsCard {
+                        AnalyticsBarChart(data: chart)
+                            // A new period is a new chart: the finger's bar of the old one goes
+                            .id(overview.period)
+                    }
+                }
+            } else if case let .data(_, _, _, incomeRows, incomeFootnote) = overview.income.content {
+                AnalyticsCategories(title: "Откуда пришло", kind: .income, rows: incomeRows, footnote: incomeFootnote)
+                    .id(overview.period)
+            }
         }
     }
 
-    /// A swipe over the total steps to the period before or after, as Apple Card's chart does: the chart itself keeps
-    /// the finger for picking a bar.
+    /// A swipe over the summary steps to the period before or after, as Apple Card's chart does.
     private var swipe: some Gesture {
         DragGesture(minimumDistance: 24)
             .onEnded { value in
@@ -202,74 +224,6 @@ struct AnalyticsScreen: View {
                 guard abs(width) > 60, abs(width) > abs(value.translation.height) * 1.5 else { return }
                 actions.step(width > 0 ? -1 : 1)
             }
-    }
-}
-
-/// The one row on top (#814): the period pill «‹ Декабрь 2026 ›» — its name opens Неделя / Месяц / Год — and
-/// Расходы / Доходы beside it. With large type the kinds go under it. By the type size, not by what fits: stepping
-/// from «Май» to «Сентябрь» must not move the row — a long name scales down a little in its pill instead.
-struct AnalyticsControls: View {
-    let stepper: AnalyticsPage.Stepper
-    let span: AnalyticsSpan
-    let kind: Record.Kind
-    let actions: AnalyticsActions
-
-    @Environment(\.dynamicTypeSize) private var typeSize
-
-    var body: some View {
-        Group {
-            if typeSize > .xLarge {
-                VStack(spacing: 10) {
-                    AnalyticsPeriodPill(stepper: stepper, span: span, actions: actions)
-                    kinds
-                }
-            } else {
-                HStack(spacing: 6) {
-                    AnalyticsPeriodPill(stepper: stepper, span: span, actions: actions)
-                    kinds.fixedSize()
-                }
-            }
-        }
-        .sensoryFeedback(.selection, trigger: span)
-        .sensoryFeedback(.selection, trigger: kind)
-    }
-
-    private var kinds: some View {
-        AnalyticsKindSwitch(kind: kind, choose: actions.kind)
-    }
-}
-
-/// Расходы / Доходы as two pills in a 44 pt capsule (#814): narrower than the system's segmented control, so it fits
-/// beside the period pill on a 390 pt screen.
-struct AnalyticsKindSwitch: View {
-    let kind: Record.Kind
-    let choose: (Record.Kind) -> Void
-
-    var body: some View {
-        HStack(spacing: 0) {
-            segment("Расходы", .expense)
-            segment("Доходы", .income)
-        }
-        .padding(3)
-        .background(PastelColor.track.color, in: Capsule())
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Что показать")
-    }
-
-    private func segment(_ title: String, _ value: Record.Kind) -> some View {
-        let selected = kind == value
-        return Button { choose(value) } label: {
-            Text(title)
-                .font(.footnote.weight(selected ? .bold : .semibold))
-                .foregroundStyle((selected ? PastelColor.ink : .muted).color)
-                .lineLimit(1)
-                .padding(.horizontal, 10)
-                .frame(maxWidth: .infinity, minHeight: 38)
-                .background(selected ? PastelColor.card.color : .clear, in: Capsule())
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
@@ -336,52 +290,6 @@ struct AnalyticsPeriodPill: View {
     }
 }
 
-/// `AnalyticsHero.md`: a `primary` card — the period, the sum and «сум», the comparison, and under a line the insight.
-struct AnalyticsHeroCard: View {
-    let hero: AnalyticsPage.Hero
-
-    @ScaledMetric(relativeTo: .largeTitle) private var amountSize: CGFloat = 46
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(hero.label)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(PastelColor.onPrimaryMuted.color)
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(hero.amount)
-                    .font(.system(size: amountSize, weight: .bold).monospacedDigit())
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.5)
-                    .contentTransition(.numericText())
-                Text("сум")
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(PastelColor.onPrimaryMuted.color)
-            }
-            if let compare = hero.compare {
-                Text(compare)
-                    .font(.footnote.weight(.medium))
-                    .foregroundStyle(PastelColor.onPrimaryMuted.color)
-            }
-            if let insight = hero.insight {
-                Rectangle()
-                    .fill(PastelColor.heroTrack.color)
-                    .frame(height: 1)
-                    .padding(.top, 6)
-                    .accessibilityHidden(true)
-                Text(insight)
-                    .font(.subheadline.weight(.bold))
-                    .padding(.top, 4)
-            }
-        }
-        .foregroundStyle(PastelColor.onPrimary.color)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(20)
-        .background(PastelColor.primary.color, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-        .accessibilityElement(children: .combine)
-        .motion(.smooth, value: hero)
-    }
-}
-
 /// A white card of 24 pt corners.
 struct AnalyticsCard<Content: View>: View {
     @ViewBuilder let content: Content
@@ -394,10 +302,12 @@ struct AnalyticsCard<Content: View>: View {
     }
 }
 
-/// `CategoryBars.md`: «По категориям» with the legend of the tick and the rows — each opens the category. The first
-/// three rows show; «Все N категорий» opens the rest (#814: the ring is gone — the rows say the same).
+/// `CategoryBars.md`: «На что ушло» or «Откуда пришло» and the rows — each opens the category. The first rows show;
+/// «Все N категорий» opens the rest (#814: the ring is gone — the rows say the same; #933: the tick of the period
+/// before is gone too — its column says the change in words).
 struct AnalyticsCategories: View {
-    let legend: String?
+    let title: String
+    let kind: Record.Kind
     let rows: [AnalyticsPage.Row]
     let footnote: String
 
@@ -405,28 +315,14 @@ struct AnalyticsCategories: View {
     static let folded = 3
 
     @State private var expanded = false
-    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         TabSection {
-            SectionHeader("По категориям") {
-                // With accessibility type the legend would break the title in two: VoiceOver hears it in every row
-                if let legend, !typeSize.isAccessibilitySize {
-                    HStack(spacing: 6) {
-                        RoundedRectangle(cornerRadius: 1).fill(PastelColor.muted.color).frame(width: 2, height: 12)
-                        Text(legend)
-                    }
-                    .font(PastelText.caption)
-                    .foregroundStyle(PastelColor.muted.color)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                    .accessibilityHidden(true)
-                }
-            }
+            SectionHeader(title)
         } content: {
             VStack(spacing: 0) {
                 ForEach(shown) { row in
-                    NavigationLink(value: AnalyticsRoute(key: row.id)) {
+                    NavigationLink(value: AnalyticsRoute(key: row.id, kind: kind)) {
                         AnalyticsRowView(row: row)
                     }
                     .buttonStyle(.rowPress(cornerRadius: 16))
@@ -466,7 +362,7 @@ struct AnalyticsCategories: View {
     }
 }
 
-/// A row: the circle, the name and the sum, a 6 pt bar with the 2×12 tick of the period before, and the change or the
+/// A row: the circle, the name and the sum, a 6 pt bar, and the change or the
 /// share in a column of its own. With accessibility type the bar goes under a stacked name and sum.
 struct AnalyticsRowView: View {
     let row: AnalyticsPage.Row
@@ -519,13 +415,6 @@ struct AnalyticsRowView: View {
             ZStack(alignment: .leading) {
                 Capsule().fill(PastelColor.track.color).frame(height: 6)
                 Capsule().fill(PastelColor.ink.color).frame(width: width * row.bar, height: 6)
-                if let tick = row.tick {
-                    RoundedRectangle(cornerRadius: 1)
-                        .fill(PastelColor.muted.color)
-                        .frame(width: 2, height: 12)
-                        .overlay(RoundedRectangle(cornerRadius: 1).stroke(PastelColor.card.color, lineWidth: 2).padding(-2))
-                        .offset(x: max(0, min(width - 2, width * tick - 1)))
-                }
             }
             .frame(height: 12)
         }

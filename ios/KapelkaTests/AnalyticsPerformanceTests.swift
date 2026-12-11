@@ -28,7 +28,7 @@ struct AnalyticsPerformanceTests {
         let first = await Stopwatch.ms { await analytics.reload() }
         let again = await Stopwatch.ms { await analytics.reload() }
         #expect(analytics.books == 1)
-        guard case let .ready(page) = analytics.state, case .data = page.content else {
+        guard case let .ready(overview) = analytics.state, case .data = overview.expenses.content else {
             Issue.record("декабрь не посчитался: \(analytics.state)")
             return
         }
@@ -38,8 +38,7 @@ struct AnalyticsPerformanceTests {
         steps.append(("year", await Stopwatch.ms { await analytics.show(span: .year) }))
         steps.append(("back", await Stopwatch.ms { await analytics.step(-1) }))
         steps.append(("month", await Stopwatch.ms { await analytics.show(span: .month) }))
-        steps.append(("income", await Stopwatch.ms { await analytics.show(kind: .income) }))
-        steps.append(("expense", await Stopwatch.ms { await analytics.show(kind: .expense) }))
+        steps.append(("column", await Stopwatch.ms { await analytics.show(period: AnalyticsPeriod.containing(DayNumber.today(at: moment), span: .month).shifted(-2)) }))
         let category = await Stopwatch.ms { _ = await analytics.category("cat-food") }
         #expect(analytics.books == 1)
         #expect(probe.onMain == 0)

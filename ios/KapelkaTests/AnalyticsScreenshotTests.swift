@@ -7,8 +7,8 @@ import UIKit
 /// Where the screenshots go; without it they are not taken.
 private let screenshotsFolder = ProcessInfo.processInfo.environment["KAPELKA_SCREENSHOTS"].map { URL(fileURLWithPath: $0) }
 
-/// Screenshots of «Обзор» (#656, #814) to hold against the boards of the Mini App: «расходы» with «Дальше», «доходы»,
-/// «категория «Кафе»», «первый месяц», «первые дни», «пока пусто», a week and a year — 390 pt, light and dark, the usual type and the large. The
+/// Screenshots of «Обзор» (#656, #814, #933): the month with «Дальше», a past month, «категория «Кафе»», «первый
+/// месяц», «первые дни», «пока пусто», a week and a year — 390 pt, light and dark, the usual type and the large. The
 /// numbers are the shared examples' (`analytics-cases.json`), October 14 as on the boards. They run only when asked:
 ///
 ///   TEST_RUNNER_KAPELKA_SCREENSHOTS=/private/tmp/656-shots ios/scripts/test.sh -only-testing:KapelkaTests/AnalyticsScreenshotTests
@@ -29,32 +29,34 @@ struct AnalyticsScreenshotTests {
         return (book, try #require(DayNumber.of(analytics.today)))
     }
 
-    @Test("обзор: расходы с «Дальше», доходы, категория, первый месяц, первые дни, пусто, неделя, год")
+    @Test("обзор: месяц с «Дальше», прошлый месяц, категория, первый месяц, первые дни, пусто, неделя, год")
     func screens() async throws {
         let folder = try #require(screenshotsFolder)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let (book, today) = try Self.book("the middle of October")
         let (fresh, _) = try Self.book("the first days")
         let august = try #require(DayNumber.of("2026-08-10"))
-        let variants: [(String, AnalyticsBook, Record.Kind, AnalyticsSpan, Int)] = [
-            ("Analytics", book, .expense, .month, today),
-            ("AnalyticsIncome", book, .income, .month, today),
-            ("AnalyticsFirstMonth", book, .expense, .month, august),
-            ("AnalyticsFresh", fresh, .expense, .month, today),
-            ("AnalyticsEmpty", fresh, .income, .month, today),
-            ("AnalyticsWeek", book, .expense, .week, today),
-            ("AnalyticsYear", book, .expense, .year, today),
+        let variants: [(String, AnalyticsBook, AnalyticsSpan, Int)] = [
+            ("Analytics", book, .month, today),
+            ("AnalyticsSeptember", book, .month, try #require(DayNumber.of("2026-09-10"))),
+            ("AnalyticsFirstMonth", book, .month, august),
+            ("AnalyticsFresh", fresh, .month, today),
+            ("AnalyticsEmpty", fresh, .month, today - 30),
+            ("AnalyticsWeek", book, .week, today),
+            ("AnalyticsYear", book, .year, today),
         ]
-        for (name, book, kind, span, day) in variants {
-            let report = AnalyticsReport.make(book, kind: kind, period: .containing(day, span: span), today: today)
-            let page = AnalyticsPage.make(report)
+        for (name, book, span, day) in variants {
+            let period = AnalyticsPeriod.containing(day, span: span)
+            let overview = AnalyticsOverview.make(
+                book,
+                expenses: AnalyticsReport.make(book, kind: .expense, period: period, today: today),
+                income: AnalyticsReport.make(book, kind: .income, period: period, today: today)
+            )
             // «Дальше» on the first: the forecast and both lines
             let next = name == "Analytics" ? Self.next : AnalyticsNext()
             let actions = name == "Analytics" ? Self.nextActions : AnalyticsActions()
-            try await shots(name, height: name == "Analytics" ? 1_900 : 1_400) {
-                AnalyticsScreen(
-                    state: .ready(page), span: span, kind: kind, path: .constant([]), actions: actions, next: next
-                )
+            try await shots(name, height: name == "Analytics" ? 2_300 : 1_800) {
+                AnalyticsScreen(state: .ready(overview), span: span, path: .constant([]), actions: actions, next: next)
             }
         }
         let report = AnalyticsReport.make(book, kind: .expense, period: .containing(today, span: .month), today: today)
