@@ -50,6 +50,14 @@ struct LastPhrase: Equatable, Sendable {
         let explanation: Explanation?
         /// The record a tap opens in «Записи» (FT-254); `nil` for a line with no live record behind it.
         let record: String?
+        /// A record written (#937): the card shows its amount large and the rest under it, not one long sentence.
+        var written: Written? = nil
+
+        /// «−2 500 сум» and «TASHKENT METRO · Транспорт · Карта».
+        struct Written: Equatable, Sendable {
+            let amount: String
+            let details: String
+        }
 
         var opens: OpenTarget? {
             record.map { OpenTarget(.records, record: $0) }
@@ -331,7 +339,12 @@ struct LastPhrase: Equatable, Sendable {
                 kind: record.needsReview ? .review : .written,
                 text: "\(WrittenText.title(needsReview: record.needsReview)): \(line)",
                 explanation: record.needsReview ? explanation(of: record) : nil,
-                record: offered ? nil : record.id
+                record: offered ? nil : record.id,
+                written: Line.Written(
+                    amount: WrittenText.amount(record),
+                    details: (WrittenText.details(record) + [accountName(of: record, context.accountNames)].compactMap { $0 })
+                        .joined(separator: " · ")
+                )
             ))
             if !offered {
                 live.append(RecordsNotice.Item(id: record.id, title: title(of: record)))
@@ -404,8 +417,11 @@ struct LastPhrase: Equatable, Sendable {
     /// «кофе · Кафе · −25 000 сум · Карта»: the line of the notices (`WrittenText`) and the account — by name from the
     /// answer, by `accountId` after a repeat, or none.
     private static func text(of record: CapturedRecord, accountNames: [String: String]) -> String {
-        let account = record.accountName ?? record.accountId.flatMap { accountNames[$0] }
-        return [WrittenText.line(record), account].compactMap { $0 }.joined(separator: " · ")
+        [WrittenText.line(record), accountName(of: record, accountNames)].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    private static func accountName(of record: CapturedRecord, _ accountNames: [String: String]) -> String? {
+        record.accountName ?? record.accountId.flatMap { accountNames[$0] }
     }
 
     /// The guesses of the answer, whenever they came — a repeat from the database has none (FT-255); none — the general

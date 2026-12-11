@@ -181,6 +181,18 @@ function parseSimpleTextTransaction(text: string, date: string): AnalysisResult 
   return { transactions: [transaction] };
 }
 
+/**
+ * The AI read a simple «<label> <amount>» as one record: its note is the person's label, not the AI's retelling (#937) —
+ * «Korzinka 40000» stays «Korzinka», not «покупки в супермаркете», so the record is found in «Записи» by the word the
+ * person wrote. The AI's category, meaning and merchant stay; without a merchant of its own the label is it.
+ */
+function withPersonsLabel(parsed: AnalysisResult, simple: AnalysisResult): AnalysisResult {
+  const label = simple.transactions[0]?.description;
+  if (!label || parsed.transactions.length !== 1 || parsed.withoutAmount?.length) return parsed;
+  const [record] = parsed.transactions;
+  return { ...parsed, transactions: [{ ...record, description: label, merchant: record.merchant || label }] };
+}
+
 /** The answer to «Сколько?» (FT-123): what the person wrote and the amount read from it. */
 export interface AmountAnswer {
   /** As written: «18к нал», «45», «60$». The record keeps it. */
@@ -323,7 +335,9 @@ export class ProcessTextInputUseCase {
 
     try {
       const parsed = await ask();
-      if (parsed?.transactions?.length || parsed?.withoutAmount?.length) return { parsed, fastPath: false };
+      if (parsed?.transactions?.length || parsed?.withoutAmount?.length) {
+        return { parsed: withPersonsLabel(parsed, simple), fastPath: false };
+      }
       logger.warn('The AI read no record from a simple phrase; its label is kept');
     } catch (error) {
       logger.warn('The AI could not read a simple phrase; its label is kept', errorFields(error));

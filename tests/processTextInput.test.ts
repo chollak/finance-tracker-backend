@@ -411,6 +411,49 @@ describe('ProcessTextInputUseCase', () => {
     });
   });
 
+  it('keeps the person\'s label as the note when the AI reads a simple «label amount» (#937)', async () => {
+    const openAIService = {
+      analyzeInput: jest.fn().mockResolvedValue({
+        transactions: [{
+          intent: 'transaction', amount: 40000, category: 'Продукты', type: 'expense', semanticType: 'expense',
+          date: '2026-12-11', merchant: 'Korzinka', description: 'покупки в супермаркете',
+        }],
+      }),
+      transcribe: jest.fn(),
+    } as unknown as TranscriptionService;
+    const createTransactionUseCase = writesThrough({ execute: jest.fn().mockResolvedValue({ success: true, data: 'k-1' }) });
+
+    const useCase = new ProcessTextInputUseCase(openAIService, createTransactionUseCase);
+    await useCase.execute('Korzinka 40000', 'user1', { source: 'ios_shortcut', today: '2026-12-11' });
+
+    expect(openAIService.analyzeInput).toHaveBeenCalledTimes(1);
+    expect(createTransactionUseCase.execute).toHaveBeenCalledWith(
+      expect.objectContaining({ description: 'Korzinka', merchant: 'Korzinka', category: 'Продукты' }),
+      AUTOMATIC
+    );
+  });
+
+  it('keeps the AI\'s notes for a phrase that is not a simple «label amount» (#937)', async () => {
+    const openAIService = {
+      analyzeInput: jest.fn().mockResolvedValue({
+        transactions: [{
+          intent: 'transaction', amount: 50000, category: 'Кафе', type: 'expense', semanticType: 'expense',
+          date: '2026-12-11', description: 'обед с коллегами',
+        }],
+      }),
+      transcribe: jest.fn(),
+    } as unknown as TranscriptionService;
+    const createTransactionUseCase = writesThrough({ execute: jest.fn().mockResolvedValue({ success: true, data: 'o-1' }) });
+
+    const useCase = new ProcessTextInputUseCase(openAIService, createTransactionUseCase);
+    await useCase.execute('сегодня обедали с коллегами, вышло 50000 на всех', 'user1', { source: 'ios_shortcut', today: '2026-12-11' });
+
+    expect(createTransactionUseCase.execute).toHaveBeenCalledWith(
+      expect.objectContaining({ description: 'обед с коллегами' }),
+      AUTOMATIC
+    );
+  });
+
   it('creates multiple transactions when text has more than one entry', async () => {
     const openAIService = {
       analyzeInput: jest.fn().mockResolvedValue({

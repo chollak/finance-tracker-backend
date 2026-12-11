@@ -21,6 +21,26 @@ enum WrittenText {
         .joined(separator: " · ")
     }
 
+    /// The card's own layout (#937): the amount with its sign apart, large, and «кофе · Кафе?» under it — the note (the
+    /// person's words) and the category, as `line` names them.
+    static func amount(_ record: CapturedRecord) -> String {
+        let minor = record.type == .expense ? -record.amountMinor : record.amountMinor
+        return MoneyText.format(minor: minor, currency: record.currency, sign: .always)
+    }
+
+    static func details(_ record: CapturedRecord) -> [String] {
+        let note = record.description.trimmingCharacters(in: .whitespacesAndNewlines)
+        let category = record.category.trimmingCharacters(in: .whitespacesAndNewlines)
+        let guessed = record.assumptions.contains { assumption in
+            if case .category = assumption { true } else { false }
+        }
+        return [
+            note.isEmpty || same(note, category) ? nil : note,
+            category.isEmpty ? nil : (guessed ? "\(category)?" : category),
+        ]
+        .compactMap { $0 }
+    }
+
     /// «Записал: …», or «Записал, проверь: …» when the server is unsure of it.
     static func wrote(_ record: CapturedRecord) -> String {
         "\(title(needsReview: record.needsReview)): \(line(record))"

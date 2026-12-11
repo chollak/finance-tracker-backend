@@ -1,9 +1,11 @@
 import SwiftUI
 
 /// The answer to the last phrase on «Записать» (FT-252), compact since #908: the phrase in quotes, one headline with its
-/// sign — «Отправляю…» with a spinner that becomes the check drawn in, in the same place — and «Отменить» beside it;
-/// under it the records as short lines when there are several. The card sits right over the field, so with the keyboard
-/// up it is in sight without scrolling. A written line opens its record in «Записи».
+/// sign — «Отправляю…» with a spinner that becomes the check drawn in, in the same place; under it the records as short
+/// lines when there are several. A single record written shows its amount large and «кофе · Кафе · Карта» under it
+/// (#937), and the card's buttons — «Изменить», «Отменить» — go in a row of their own under the words: beside them the
+/// words broke a word to a line. The card sits right over the field, so with the keyboard up it is in sight without
+/// scrolling.
 struct LastPhraseCardView: View {
     let phrase: LastPhrase
     let open: (OpenTarget) -> Void
@@ -14,6 +16,8 @@ struct LastPhraseCardView: View {
     let delete: (LastPhrase.Deletion) -> Void
     /// A button of the assistant's answer (#896): its action, and whether it is «Отменить».
     var act: (JSONValue, Bool) -> Void = { _, _ in }
+    /// «Изменить» of a single record written (#937): its card over «Записать»; `nil` — no button.
+    var edit: ((String) -> Void)? = nil
 
     var body: some View {
         let headline = LastPhraseHeadline.of(phrase)
@@ -34,6 +38,7 @@ struct LastPhraseCardView: View {
                 LastPhraseExplanation(explanation: line.explanation)
                     .padding(.leading, LastPhraseSign.size + 12)
             }
+            buttons(headline)
             extras
         }
         .padding(16)
@@ -44,45 +49,95 @@ struct LastPhraseCardView: View {
         .accessibilityLabel("Последняя фраза")
     }
 
-    /// The sign, the headline and the card's «Отменить» / «Удалить» / «Убрать». A single written line opens its record.
+    /// The single record written: the one the headline is about, `nil` with several lines.
+    private func single(_ headline: LastPhraseHeadline) -> LastPhrase.Line? {
+        headline.showsLines ? nil : phrase.lines.first
+    }
+
+    /// The sign and the headline. A single written line opens its record.
     private func headlineRow(_ headline: LastPhraseHeadline) -> some View {
-        HStack(alignment: .center, spacing: 12) {
-            let single = headline.showsLines ? nil : phrase.lines.first
-            Group {
-                if let target = single?.opens {
-                    Button {
-                        open(target)
-                    } label: {
-                        headlineLabel(headline)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityHint("Открыть во вкладке «Записи»")
-                } else {
+        Group {
+            if let target = single(headline)?.opens {
+                Button {
+                    open(target)
+                } label: {
                     headlineLabel(headline)
                 }
+                .buttonStyle(.plain)
+                .accessibilityHint("Открыть во вкладке «Записи»")
+            } else {
+                headlineLabel(headline)
             }
-            if let deletion = phrase.deletion {
-                Spacer(minLength: 4)
-                Button(Self.deleteTitle(deletion)) { delete(deletion) }
-                    .buttonStyle(CardPillStyle(destructive: deletion.isFromPhone))
-                    .accessibilityLabel(Self.deleteLabel(deletion))
-                    .transition(.opacity)
+        }
+    }
+
+    /// Under the words, in a row of their own (#937): «Изменить» of a single record, then the card's «Отменить» /
+    /// «Удалить» / «Убрать».
+    @ViewBuilder
+    private func buttons(_ headline: LastPhraseHeadline) -> some View {
+        let editable = single(headline).flatMap { line in
+            line.written != nil ? line.record : nil
+        }
+        let editId = edit == nil ? nil : editable
+        if editId != nil || phrase.deletion != nil {
+            HStack(spacing: 8) {
+                if let editId, let edit {
+                    Button("Изменить") { edit(editId) }
+                        .buttonStyle(CardPillStyle(destructive: false))
+                        .accessibilityHint("Сумма, категория, счёт, дата")
+                }
+                if let deletion = phrase.deletion {
+                    Button(Self.deleteTitle(deletion)) { delete(deletion) }
+                        .buttonStyle(CardPillStyle(destructive: deletion.isFromPhone))
+                        .accessibilityLabel(Self.deleteLabel(deletion))
+                }
             }
+            .padding(.leading, LastPhraseSign.size + 12)
+            .transition(.opacity)
         }
     }
 
     private func headlineLabel(_ headline: LastPhraseHeadline) -> some View {
         HStack(spacing: 12) {
             LastPhraseSign(kind: headline.kind)
-            Text(headline.title)
-                .font(.headline.weight(.heavy))
-                .foregroundStyle((headline.kind == .deleted ? PastelColor.muted : .ink).color)
-                .fixedSize(horizontal: false, vertical: true)
-                .contentTransition(.opacity)
+            if let line = single(headline), let written = line.written {
+                writtenLabel(written, review: line.kind == .review)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(headline.title)
+            } else {
+                Text(headline.title)
+                    .font(.headline.weight(.heavy))
+                    .foregroundStyle((headline.kind == .deleted ? PastelColor.muted : .ink).color)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .contentTransition(.opacity)
+            }
             Spacer(minLength: 0)
         }
         .frame(minHeight: 44)
         .contentShape(Rectangle())
+    }
+
+    /// «−45 000 сум» large, «кофе · Кафе · Карта» under it, and «Проверьте» when the server is unsure (#937).
+    private func writtenLabel(_ written: LastPhrase.Line.Written, review: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(written.amount)
+                .font(.title2.weight(.heavy).monospacedDigit())
+                .foregroundStyle((written.amount.hasPrefix("+") ? PastelColor.income : .ink).color)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+            if !written.details.isEmpty {
+                Text(written.details)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(PastelColor.muted.color)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if review {
+                Text("Проверьте")
+                    .font(.footnote.weight(.bold))
+                    .foregroundStyle(Color.orange)
+            }
+        }
+        .transition(.opacity)
     }
 
     @ViewBuilder

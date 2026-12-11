@@ -38,6 +38,11 @@ struct LastPhraseScreenshotTests {
         )
         let repeated = try CaptureReplyBodies.reply(CaptureReplyBodies.coffeeRepeated)
         let variants: [(String, LastPhrase)] = [
+            // #937: one record — the amount large, the words under it, «Изменить» and «Отменить» in a row below
+            ("LastPhraseWritten", try Self.card("кофе 45", try CaptureReplyBodies.reply(CaptureReplyBodies.coffee))),
+            ("LastPhrasePayment", try Self.card(
+                "KORZINKA 24", try CaptureReplyBodies.reply(CaptureReplyBodies.paymentFromDocs)
+            )),
             ("LastPhraseNotWritten", try Self.card("кофе 25к, машина 1.2 млрд, такси", mixed)),
             ("LastPhraseOnlyNotWritten", try Self.card(
                 "машина 1.2 млрд", try CaptureReplyBodies.reply(CaptureReplyBodies.carOnlyNotWritten)
@@ -63,7 +68,10 @@ struct LastPhraseScreenshotTests {
         window.frame = CGRect(x: 0, y: 0, width: 390, height: 520)
         window.overrideUserInterfaceStyle = style
         let screen = VStack {
-            LastPhraseCardView(phrase: phrase, open: { _ in }, openSettings: {}, sendNow: {}, retry: { _ in }, delete: { _ in })
+            LastPhraseCardView(
+                phrase: phrase, open: { _ in }, openSettings: {}, sendNow: {}, retry: { _ in }, delete: { _ in },
+                edit: { _ in }
+            )
             Spacer(minLength: 0)
         }
         .padding(16)
