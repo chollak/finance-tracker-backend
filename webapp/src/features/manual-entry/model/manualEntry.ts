@@ -7,6 +7,7 @@ import {
   CURRENCY_UNIT,
   emptyKeypad,
   formatMinor,
+  formatMinorShort,
   keypadDisplay,
   keypadToMinor,
   MINUS,
@@ -55,7 +56,7 @@ export interface EntryContext {
 export interface EntryAccountChoice {
   id: string;
   name: string;
-  /** «1 250 000 сум», «420,00 USD». */
+  /** «1 250 000 сум», «420,00 USD»; a long one shortened, «−12,3 млн сум» (#951). */
   balance: string;
   selected: boolean;
 }
@@ -197,7 +198,7 @@ export function manualEntryModel(state: ManualEntryState, context: EntryContext)
     accounts: visibleAccounts(context.accounts).map((account) => ({
       id: account.id,
       name: account.name,
-      balance: formatMinor(account.balanceMinor, account.currency),
+      balance: formatMinorShort(account.balanceMinor, account.currency),
       selected: account.id === state.accountId,
     })),
     categories: categories.map((item) => ({ id: item.id, name: item.name, color: item.color, selected: item.id === state.categoryId })),
