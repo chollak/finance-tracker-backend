@@ -16,14 +16,13 @@ final class AnalyticsModel {
         case loading
         /// The server never answered `/api/sync`: nothing to count from yet.
         case noCopy
-        case ready(AnalyticsPage)
+        case ready(AnalyticsOverview)
     }
 
     private static let logger = Logger(subsystem: "kapelka", category: "analytics")
 
     private(set) var state: State = .loading
     private(set) var span: AnalyticsSpan = .month
-    private(set) var kind: Record.Kind = .expense
     /// The period shown; `nil` — the current one, whichever day it is.
     private(set) var period: AnalyticsPeriod?
     /// How many times the copy was made into a book, and pages counted (the tests count them).
@@ -35,7 +34,8 @@ final class AnalyticsModel {
     @ObservationIgnored private let probe: OffMainProbe?
     @ObservationIgnored private var book: AnalyticsBook?
     @ObservationIgnored private var bookVersion: CopyVersion?
-    @ObservationIgnored private var report: AnalyticsReport?
+    /// The period's expenses and income: a category opens from its kind's.
+    @ObservationIgnored private var reports: (expense: AnalyticsReport, income: AnalyticsReport)?
     /// The reads run one after another; calls during one join it with one more pass after it.
     @ObservationIgnored private var reading: Task<Void, Never>?
     @ObservationIgnored private var readAgain = false
@@ -81,9 +81,8 @@ final class AnalyticsModel {
 
     // MARK: - The choice
 
-    /// The tiles of Home (#656): this kind, the current month.
-    func open(_ kind: Record.Kind) async {
-        self.kind = kind
+    /// The tiles of Home (#656): the current month — both kinds show on one page now (#933).
+    func open() async {
         span = .month
         period = nil
         await count()
@@ -98,23 +97,26 @@ final class AnalyticsModel {
         await count()
     }
 
-    func show(kind: Record.Kind) async {
-        guard kind != self.kind else { return }
-        self.kind = kind
+    /// A column of «По месяцам» (#933): that period.
+    func show(period: AnalyticsPeriod) async {
+        guard period != currentPeriod else { return }
+        span = period.span
+        self.period = period.contains(today) ? nil : period
         await count()
     }
 
     /// The period before (−1) or after (+1), no further than the first record and today.
     func step(_ delta: Int) async {
-        guard let frame = report?.frame, delta < 0 ? frame.canGoBack : frame.canGoForward else { return }
+        guard let frame = reports?.expense.frame, delta < 0 ? frame.canGoBack : frame.canGoForward else { return }
         let next = currentPeriod.shifted(delta)
         period = next.contains(today) ? nil : next
         await count()
     }
 
-    /// One category of the period shown, ready to draw; `nil` — it is not among the rows.
-    func category(_ key: String) async -> AnalyticsCategoryPage? {
-        guard let book, let report else { return nil }
+    /// One category of the period shown, ready to draw; `nil` — it is not among the rows of its kind.
+    func category(_ key: String, kind: Record.Kind = .expense) async -> AnalyticsCategoryPage? {
+        guard let book, let reports else { return nil }
+        let report = kind == .income ? reports.income : reports.expense
         return await OffMain.run(probe) { AnalyticsCategoryPage.make(book, report: report, key: key) }
     }
 
@@ -159,18 +161,18 @@ final class AnalyticsModel {
         guard let book else { return }
         choice += 1
         let mine = choice
-        let kind = kind
         let period = currentPeriod
         let today = today
         let counted = await OffMain.run(probe) {
-            let report = AnalyticsReport.make(book, kind: kind, period: period, today: today)
-            return (report, AnalyticsPage.make(report))
+            let expense = AnalyticsReport.make(book, kind: .expense, period: period, today: today)
+            let income = AnalyticsReport.make(book, kind: .income, period: period, today: today)
+            return (expense, income, AnalyticsOverview.make(book, expenses: expense, income: income))
         }
         guard mine == choice else { return }
         pages += 1
-        report = counted.0
-        if state != .ready(counted.1) {
-            state = .ready(counted.1)
+        reports = (counted.0, counted.1)
+        if state != .ready(counted.2) {
+            state = .ready(counted.2)
         }
     }
 }

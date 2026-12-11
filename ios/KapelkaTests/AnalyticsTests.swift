@@ -187,7 +187,65 @@ struct AnalyticsTests {
         #expect(cafe.chart.bars.map(\.amountMinor).reduce(0, +) == 30_350_000)
     }
 
-    @Test("модель: копия читается вне main и один раз; плитка дохода открывает доходы месяца; шаги до первой записи")
+    @Test("обзор (#933): пришло, ушло, осталось, сравнение, по месяцам")
+    func overview() throws {
+        let (book, today) = try Self.book()
+        let period = AnalyticsPeriod.containing(today, span: .month)
+        let expenses = AnalyticsReport.make(book, kind: .expense, period: period, today: today)
+        let income = AnalyticsReport.make(book, kind: .income, period: period, today: today)
+        let overview = AnalyticsOverview.make(book, expenses: expenses, income: income)
+        let summary = try #require(overview.summary)
+        #expect(summary.label == "1–\u{2060}14\u{00A0}октября")
+        #expect(summary.income == "≈\u{00A0}3\u{00A0}855\u{00A0}000")
+        #expect(summary.expense == "≈\u{00A0}1\u{00A0}418\u{00A0}500")
+        #expect(summary.netTitle == "Осталось")
+        #expect(summary.net == "≈\u{00A0}2\u{00A0}436\u{00A0}500")
+        #expect(summary.netShare == "63% пришедшего")
+        #expect(summary.incomeNote == "В сентябре — 13\u{00A0}500\u{00A0}000\u{00A0}сум")
+        #expect(summary.compare == "Ушло на 122% больше, чем за 1–\u{2060}14\u{00A0}сентября")
+        let history = try #require(overview.history)
+        #expect(history.title == "По месяцам")
+        #expect(history.columns.map(\.label) == ["Авг", "Сен", "Окт"])
+        #expect(history.columns.map(\.isSelected) == [false, false, true])
+        #expect(history.columns.map(\.incomeMinor) == [1_000_000_000, 1_350_000_000, 385_500_000])
+        #expect(history.columns.map(\.expenseMinor) == [35_000_000, 104_000_000, 141_850_000])
+        #expect(history.scaleMinor == 1_350_000_000)
+        #expect(history.columns[1].spoken == "Сентябрь: пришло 13\u{00A0}500\u{00A0}000\u{00A0}сум, ушло 1\u{00A0}040\u{00A0}000\u{00A0}сум")
+
+        // The first month: nothing before it to set beside it — one column, no chart
+        let august = AnalyticsPeriod.containing(try #require(DayNumber.of("2026-08-10")), span: .month)
+        let first = AnalyticsOverview.make(
+            book,
+            expenses: AnalyticsReport.make(book, kind: .expense, period: august, today: today),
+            income: AnalyticsReport.make(book, kind: .income, period: august, today: today)
+        )
+        #expect(first.summary?.compare == nil)
+        #expect(first.summary?.incomeNote == nil)
+        #expect(first.history?.columns.first?.isSelected == true)
+
+        // A period long before: the columns end six later, from the first record on
+        let weeks = AnalyticsOverview.history(
+            book, frame: AnalyticsFrame(period: .containing(today, span: .week), today: today, firstDay: book.firstDay, kind: .expense)
+        )
+        #expect(weeks?.columns.count == AnalyticsOverview.historyCount)
+        #expect(weeks?.title == "По неделям")
+        #expect(weeks?.columns.last?.isSelected == true)
+    }
+
+    @Test("обзор: пустой период — без итога, с подсказкой")
+    func overviewEmpty() throws {
+        let (book, today) = try Self.book("the first days")
+        let september = AnalyticsPeriod.containing(today, span: .month).shifted(-1)
+        let overview = AnalyticsOverview.make(
+            book,
+            expenses: AnalyticsReport.make(book, kind: .expense, period: september, today: today),
+            income: AnalyticsReport.make(book, kind: .income, period: september, today: today)
+        )
+        #expect(overview.summary == nil)
+        #expect(overview.empty == .init(title: "В сентябре записей не было", text: "Выберите другой период стрелками.", action: nil))
+    }
+
+    @Test("модель: копия читается вне main и один раз; пришло и ушло на одной странице; шаги до первой записи")
     func model() async throws {
         let harness = try OfflineHarness()
         try await harness.seeded([
@@ -200,37 +258,43 @@ struct AnalyticsTests {
         await analytics.reload()
         await analytics.reload()
         #expect(analytics.books == 1)
-        guard case let .ready(page) = analytics.state else {
+        guard case let .ready(overview) = analytics.state else {
             Issue.record("не прочиталось: \(analytics.state)")
             return
         }
-        #expect(page.stepper.title == "Декабрь 2026")
-        #expect(page.content == .empty(
+        // December: only income — the summary shows it, «На что ушло» is empty
+        #expect(overview.stepper.title == "Декабрь 2026")
+        #expect(overview.summary?.income == "9\u{00A0}000\u{00A0}000")
+        #expect(overview.summary?.expense == "0")
+        #expect(overview.summary?.netTitle == "Осталось")
+        #expect(overview.expenses.content == .empty(
             title: "В декабре пока нет расходов",
             text: "Запишите первую трату — аналитика появится сразу.",
             action: "Записать трату"
         ))
+        #expect(overview.history?.columns.map(\.label) == ["Ноя", "Дек"])
 
         await analytics.step(-1)
-        guard case let .ready(november) = analytics.state, case let .data(hero, _, _, _, _) = november.content else {
+        guard case let .ready(november) = analytics.state, let summary = november.summary else {
             Issue.record("ноябрь пуст")
             return
         }
-        #expect(hero.amount == "25\u{00A0}000")
+        #expect(summary.expense == "25\u{00A0}000")
+        #expect(summary.netTitle == "Ушло больше, чем пришло")
+        #expect(november.history?.columns.map(\.isSelected) == [true, false])
         await analytics.step(-1)
         #expect(analytics.period.map { DayNumber.text($0.from) } == "2026-11-01")
 
-        await analytics.open(.income)
-        #expect(analytics.kind == .income)
+        await analytics.open()
         #expect(analytics.period == nil)
-        guard case let .ready(income) = analytics.state, case let .data(incomeHero, _, _, _, _) = income.content else {
-            Issue.record("доходы пусты")
-            return
-        }
-        #expect(incomeHero.amount == "9\u{00A0}000\u{00A0}000")
-
-        let salary = await analytics.category(CopyFixtures.salary)
+        let salary = await analytics.category(CopyFixtures.salary, kind: .income)
         #expect(salary?.days.flatMap(\.lines).map(\.id) == ["rec-2"])
+        #expect(await analytics.category(CopyFixtures.salary, kind: .expense) == nil)
+
+        // A column of «По месяцам» opens its month
+        await analytics.show(period: .month(year: 2026, month: 11))
+        #expect(analytics.period.map { DayNumber.text($0.from) } == "2026-11-01")
+        await analytics.open()
 
         await analytics.show(span: .year)
         guard case let .ready(year) = analytics.state else { return }
@@ -240,11 +304,11 @@ struct AnalyticsTests {
         try await harness.copy.edit("rec-2", [.amountMinor: .int(1_000_000_000)])
         await analytics.reload()
         #expect(analytics.books == 2)
-        guard case let .ready(edited) = analytics.state, case let .data(editedHero, _, _, _, _) = edited.content else {
+        guard case let .ready(edited) = analytics.state else {
             Issue.record("год пуст после правки")
             return
         }
-        #expect(editedHero.amount == "10\u{00A0}000\u{00A0}000")
+        #expect(edited.summary?.income == "10\u{00A0}000\u{00A0}000")
         #expect(probe.onMain == 0)
     }
 }
