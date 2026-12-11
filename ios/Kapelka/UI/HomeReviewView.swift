@@ -1,8 +1,10 @@
 import SwiftUI
 
-/// The list of «Проверить» (#657, #920: only records under «!»): the records by day as in «Записи»; «✓» at the row's end or a leading swipe «Ок» —
-/// full too — takes the row off with «Проверено · Отменить» on the bar, a tap opens the record card (#653) over Home, the trailing swipe deletes with «Вернуть». Everything goes into
-/// the copy and the queue, without a connection too. Emptied — «Всё проверено»; the card of Home is gone by then.
+/// The list of «Проверить» (#657, #920: only records under «!»; #940: one way to say «верно»): the records by day as in
+/// «Записи», each with why it is here; «✓» at the row's end or a leading swipe «Ок» takes the row off with «Проверено ·
+/// Отменить» on the bar, a tap opens the record card at its category — the usual fix — over Home, the trailing swipe
+/// deletes with «Вернуть». At the bottom one «Всё верно (N)» for the rest. Everything goes into the copy and the queue,
+/// without a connection too. Emptied — «Всё проверено»; the card of Home is gone by then.
 struct HomeReviewScreen: View {
     let review: HomeReview
     /// Without it (the screenshots) a tap and the menu do nothing.
@@ -17,57 +19,11 @@ struct HomeReviewScreen: View {
 
     var body: some View {
         List {
-            if !review.isEmpty {
-                Section {
-                    Text(HomeReview.hint)
-                        .font(.footnote.weight(.medium))
-                        .foregroundStyle(PastelColor.muted.color)
-                        .listRowBackground(Color.clear)
-                        .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
-                }
-            }
             if review.hasPayments, !unlinkedCards.isEmpty, let openSettings {
                 Section {
                     UnlinkedCardsNote(cards: unlinkedCards, link: openSettings)
                 }
                 .listRowBackground(PastelColor.pastel("butter").color)
-            }
-            if let confirm, !review.merchants.isEmpty {
-                Section {
-                    ForEach(review.merchants) { group in
-                        HomeReviewMerchantRow(group: group, busy: confirmingAll) {
-                            confirmingAll = true
-                            Task {
-                                for id in group.ids { await confirm(id) }
-                                confirmingAll = false
-                            }
-                        }
-                        // «Категория для всех» (roadmap №3): pushed, as the card's choice — no sheet over the screen
-                        if let records, let first = group.ids.first {
-                            NavigationLink {
-                                HomeReviewCategoryForAll(
-                                    group: group, categories: records.categoryChoices(for: first)
-                                ) { categoryId, remember in
-                                    await records.chooseCategoryForAll(
-                                        categoryId, ids: group.ids, merchant: remember ? group.merchant : nil
-                                    )
-                                }
-                            } label: {
-                                Text("Другая категория для всех \(group.ids.count)")
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(PastelColor.ink.color)
-                            }
-                            .disabled(confirmingAll)
-                        }
-                    }
-                } header: {
-                    Text("Одним касанием")
-                        .font(.footnote.weight(.bold))
-                        .foregroundStyle(PastelColor.muted.color)
-                        .textCase(nil)
-                        .accessibilityAddTraits(.isHeader)
-                }
-                .listRowBackground(PastelColor.card.color)
             }
             ForEach(review.days) { day in
                 Section {
@@ -94,110 +50,26 @@ struct HomeReviewScreen: View {
                 )
             }
         }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if let confirm, !review.isEmpty {
+                // «Всё верно» (#940): one button for the rest, instead of «Ок всё» up top and «Ок все» per merchant
+                Button(confirmingAll ? "Подтверждаю…" : "Всё верно (\(review.count))") {
+                    let ids = review.days.flatMap(\.rows).map(\.id)
+                    confirmingAll = true
+                    Task {
+                        for id in ids { await confirm(id) }
+                        confirmingAll = false
+                    }
+                }
+                .buttonStyle(.pastelPrimary)
+                .disabled(confirmingAll)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                .background(PastelColor.background.color.ignoresSafeArea())
+            }
+        }
         .motion(.snappy, value: review)
         .navigationTitle(HomeReview.title)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            if let confirm, review.count > 1 {
-                ToolbarItem(placement: .topBarTrailing) {
-                    // «Ок всё» (#715): one after another, as one swipe each would
-                    Button(confirmingAll ? "Подтверждаю…" : "Ок всё") {
-                        let ids = review.days.flatMap(\.rows).map(\.id)
-                        confirmingAll = true
-                        Task {
-                            for id in ids { await confirm(id) }
-                            confirmingAll = false
-                        }
-                    }
-                    .fontWeight(.bold)
-                    .disabled(confirmingAll)
-                }
-            }
-        }
-    }
-}
-
-/// Batch review (roadmap №3): a merchant met two times and more — «Korzinka · 4 записи · Продукты» with «Ок все»,
-/// one tap for all its rows; «Проверено 4 · Отменить» brings them back.
-private struct HomeReviewMerchantRow: View {
-    let group: HomeReview.MerchantGroup
-    let busy: Bool
-    let confirm: () -> Void
-
-    var body: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(group.name)
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(PastelColor.ink.color)
-                    .lineLimit(1)
-                Text(group.caption)
-                    .font(.footnote.weight(.medium))
-                    .foregroundStyle(PastelColor.muted.color)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            Button("Ок все", action: confirm)
-                .buttonStyle(.pastelSecondary)
-                .disabled(busy)
-                .accessibilityLabel("Ок все \(group.ids.count) — \(group.name)")
-        }
-        .frame(minHeight: 56)
-        .accessibilityElement(children: .contain)
-    }
-}
-
-/// «Другая категория для всех» (roadmap №3): the categories of the type; a tap moves every record of the merchant there,
-/// «?» goes too, and — on by default — the rule «магазин → категория» keeps the next payments there (roadmap №4).
-private struct HomeReviewCategoryForAll: View {
-    let group: HomeReview.MerchantGroup
-    let categories: [CopyCategory]
-    let choose: (String, Bool) async -> Void
-
-    @State private var remember = true
-    @State private var busy = false
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        List {
-            // A rule needs a merchant (#918): rows grouped by their note get none
-            if group.merchant != nil {
-                Section {
-                    Toggle("Запомнить для «\(group.name)»", isOn: $remember)
-                        .frame(minHeight: 44)
-                } footer: {
-                    Text("Новые траты в этом магазине сразу попадут в выбранную категорию.")
-                }
-            }
-            Section {
-                ForEach(CategoryTree.rows(categories)) { row in
-                    Button {
-                        busy = true
-                        Task {
-                            await choose(row.id, remember)
-                            busy = false
-                            dismiss()
-                        }
-                    } label: {
-                        HStack(spacing: 12) {
-                            Circle()
-                                .fill(PastelColor.pastel(row.category.color).color)
-                                .frame(width: row.isChild ? 22 : 28, height: row.isChild ? 22 : 28)
-                                .padding(.leading, row.isChild ? 24 : 0)
-                                .accessibilityHidden(true)
-                            Text(row.category.name)
-                                .foregroundStyle(PastelColor.ink.color)
-                            Spacer()
-                        }
-                        .frame(minHeight: 44)
-                    }
-                    .disabled(busy)
-                    .accessibilityLabel(row.parentName.map { "\($0), \(row.category.name)" } ?? row.category.name)
-                }
-            }
-        }
-        .scrollContentBackground(.hidden)
-        .background(PastelColor.background.color.ignoresSafeArea())
-        .navigationTitle("\(group.name): категория")
         .navigationBarTitleDisplayMode(.inline)
     }
 }
@@ -245,7 +117,8 @@ private struct HomeReviewRow: View {
     var body: some View {
         HStack(spacing: 8) {
             Button {
-                records?.openCard(for: row.id, place: .home)
+                // The usual fix is the category (#940): the card opens there, the rest a step back
+                records?.openCard(for: row.id, place: .home, step: .category)
             } label: {
                 VStack(alignment: .leading, spacing: 0) {
                     RecordLineView(line: row.line)
@@ -261,7 +134,7 @@ private struct HomeReviewRow: View {
                 }
             }
             .buttonStyle(.plain)
-            .accessibilityHint("Изменить запись")
+            .accessibilityHint("Выбрать категорию")
             .accessibilityAction(named: "Ок") { ok() }
             if confirm != nil {
                 // «Ок» in one tap (UI/UX audit 2026-12): the swipe alone took three and was found by few
