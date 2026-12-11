@@ -1059,6 +1059,301 @@
           }
         }
       ]
+    },
+    {
+      "name": "a refund (#934): money given back counts as a negative expense in its own category «Возврат», not as income; an ordinary income there stays income",
+      "today": "2026-10-14",
+      "usdRate": null,
+      "categories": [
+        {
+          "id": "cat-cafe",
+          "name": "Кафе",
+          "type": "expense",
+          "color": "rose",
+          "isHidden": false
+        },
+        {
+          "id": "cat-food",
+          "name": "Продукты",
+          "type": "expense",
+          "color": "mint",
+          "isHidden": false
+        },
+        {
+          "id": "cat-salary",
+          "name": "Зарплата",
+          "type": "income",
+          "color": "mint",
+          "isHidden": false
+        },
+        {
+          "id": "cat-back",
+          "name": "Возврат",
+          "type": "income",
+          "color": "sky",
+          "isHidden": false
+        }
+      ],
+      "transactions": [
+        {
+          "id": "r0",
+          "categoryId": "cat-cafe",
+          "type": "expense",
+          "semanticType": "expense",
+          "amountMinor": 30000000,
+          "currency": "UZS",
+          "date": "2026-09-05",
+          "createdAt": "2026-09-05T09:00:00.000Z",
+          "needsReview": false,
+          "isArchived": false,
+          "deletedAt": null
+        },
+        {
+          "id": "r1",
+          "categoryId": "cat-cafe",
+          "type": "expense",
+          "semanticType": "expense",
+          "amountMinor": 20000000,
+          "currency": "UZS",
+          "date": "2026-10-03",
+          "createdAt": "2026-10-03T09:00:00.000Z",
+          "needsReview": false,
+          "isArchived": false,
+          "deletedAt": null
+        },
+        {
+          "id": "r2",
+          "categoryId": "cat-cafe",
+          "type": "expense",
+          "semanticType": "expense",
+          "amountMinor": 15000000,
+          "currency": "UZS",
+          "date": "2026-10-08",
+          "createdAt": "2026-10-08T09:00:00.000Z",
+          "needsReview": false,
+          "isArchived": false,
+          "deletedAt": null
+        },
+        {
+          "id": "r3",
+          "categoryId": "cat-back",
+          "type": "income",
+          "semanticType": "reimbursement",
+          "amountMinor": 8000000,
+          "currency": "UZS",
+          "date": "2026-10-09",
+          "createdAt": "2026-10-09T09:00:00.000Z",
+          "needsReview": false,
+          "isArchived": false,
+          "deletedAt": null
+        },
+        {
+          "id": "r4",
+          "categoryId": "cat-back",
+          "type": "income",
+          "semanticType": "income",
+          "amountMinor": 5000000,
+          "currency": "UZS",
+          "date": "2026-10-10",
+          "createdAt": "2026-10-10T09:00:00.000Z",
+          "needsReview": false,
+          "isArchived": false,
+          "deletedAt": null
+        },
+        {
+          "id": "r5",
+          "categoryId": "cat-food",
+          "type": "expense",
+          "semanticType": "expense",
+          "amountMinor": 10000000,
+          "currency": "UZS",
+          "date": "2026-10-11",
+          "createdAt": "2026-10-11T09:00:00.000Z",
+          "needsReview": false,
+          "isArchived": false,
+          "deletedAt": null
+        },
+        {
+          "id": "r6",
+          "categoryId": "cat-salary",
+          "type": "income",
+          "semanticType": "income",
+          "amountMinor": 100000000,
+          "currency": "UZS",
+          "date": "2026-10-01",
+          "createdAt": "2026-10-01T09:00:00.000Z",
+          "needsReview": false,
+          "isArchived": false,
+          "deletedAt": null
+        }
+      ],
+      "queries": [
+        {
+          "month": "2026-10",
+          "type": "expense",
+          "expected": {
+            "period": {
+              "from": "2026-10-01",
+              "to": "2026-10-31",
+              "wholeMonth": false
+            },
+            "previous": {
+              "from": "2026-09-01",
+              "to": "2026-09-14",
+              "wholeMonth": false
+            },
+            "firstMonth": "2026-09",
+            "firstDays": null,
+            "comparable": true,
+            "totalMinor": 37000000,
+            "hasUsd": false,
+            "previousTotalMinor": 30000000,
+            "change": {
+              "kind": "up",
+              "percent": 23,
+              "diffMinor": 7000000
+            },
+            "categories": [
+              {
+                "categoryId": "cat-cafe",
+                "name": "Кафе",
+                "amountMinor": 35000000,
+                "count": 2,
+                "sharePercent": 78,
+                "hasUsd": false,
+                "previousMinor": 30000000,
+                "previousCount": 1,
+                "change": {
+                  "kind": "up",
+                  "percent": 17,
+                  "diffMinor": 5000000
+                }
+              },
+              {
+                "categoryId": "cat-food",
+                "name": "Продукты",
+                "amountMinor": 10000000,
+                "count": 1,
+                "sharePercent": 22,
+                "hasUsd": false,
+                "previousMinor": 0,
+                "previousCount": 0,
+                "change": {
+                  "kind": "new",
+                  "percent": null,
+                  "diffMinor": 10000000
+                }
+              },
+              {
+                "categoryId": "cat-back",
+                "name": "Возврат",
+                "amountMinor": -8000000,
+                "count": 1,
+                "sharePercent": 0,
+                "hasUsd": false,
+                "previousMinor": 0,
+                "previousCount": 0,
+                "change": {
+                  "kind": "new",
+                  "percent": null,
+                  "diffMinor": -8000000
+                }
+              }
+            ],
+            "insight": {
+              "kind": "largest",
+              "categoryId": "cat-cafe",
+              "name": "Кафе",
+              "sharePercent": 78
+            },
+            "usd": {
+              "present": false,
+              "missingRate": false,
+              "rateMinor": null,
+              "source": null
+            },
+            "records": {
+              "cat-cafe": [
+                "r2",
+                "r1"
+              ],
+              "cat-food": [
+                "r5"
+              ],
+              "cat-back": [
+                "r3"
+              ]
+            }
+          }
+        },
+        {
+          "month": "2026-10",
+          "type": "income",
+          "expected": {
+            "period": {
+              "from": "2026-10-01",
+              "to": "2026-10-31",
+              "wholeMonth": false
+            },
+            "previous": {
+              "from": "2026-09-01",
+              "to": "2026-09-30",
+              "wholeMonth": true
+            },
+            "firstMonth": "2026-09",
+            "firstDays": null,
+            "comparable": false,
+            "totalMinor": 105000000,
+            "hasUsd": false,
+            "previousTotalMinor": null,
+            "change": null,
+            "categories": [
+              {
+                "categoryId": "cat-salary",
+                "name": "Зарплата",
+                "amountMinor": 100000000,
+                "count": 1,
+                "sharePercent": 95,
+                "hasUsd": false,
+                "previousMinor": null,
+                "previousCount": null,
+                "change": null
+              },
+              {
+                "categoryId": "cat-back",
+                "name": "Возврат",
+                "amountMinor": 5000000,
+                "count": 1,
+                "sharePercent": 5,
+                "hasUsd": false,
+                "previousMinor": null,
+                "previousCount": null,
+                "change": null
+              }
+            ],
+            "insight": {
+              "kind": "largest",
+              "categoryId": "cat-salary",
+              "name": "Зарплата",
+              "sharePercent": 95
+            },
+            "usd": {
+              "present": false,
+              "missingRate": false,
+              "rateMinor": null,
+              "source": null
+            },
+            "records": {
+              "cat-salary": [
+                "r6"
+              ],
+              "cat-back": [
+                "r4"
+              ]
+            }
+          }
+        }
+      ]
     }
   ]
 }

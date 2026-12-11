@@ -1,5 +1,5 @@
 import { Transaction } from './transactionEntity';
-import { PeriodTotals, countsAs, summarizePeriod, uzsMinorOf } from './periodTotals';
+import { PeriodTotals, countsAs, summarizePeriod, countedMinorOf } from './periodTotals';
 import { MINOR_PER_MAJOR } from '../../../shared/domain/money/money';
 import { addDaysToDateOnly } from '../../../shared/domain/dates/dateOnly';
 
@@ -66,7 +66,7 @@ export function buildAskFacts(input: { records: Transaction[]; today: string; us
   for (const record of records) {
     const merchant = record.merchant?.trim();
     if (!merchant || record.date.slice(0, 10) < since || countsAs(record) !== 'expense') continue;
-    const amount = uzsMinorOf(record, usdRateMinor);
+    const amount = countedMinorOf(record, usdRateMinor);
     if (amount === null) continue;
     const entry = merchants.get(merchant) ?? { amountMinor: 0, count: 0 };
     entry.amountMinor += amount;

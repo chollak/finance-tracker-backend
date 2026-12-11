@@ -123,7 +123,7 @@ describe('analytics by the shared examples (#656)', () => {
       }, now);
       const records: Record<string, string[]> = {};
       for (const row of month.data.categories) {
-        const answer = await categories.execute({ userId: USER, categoryId: row.categoryId, query: { month: query.month } });
+        const answer = await categories.execute({ userId: USER, categoryId: row.categoryId, query: { month: query.month, type: query.type } });
         if (!answer.success) throw answer.error;
         expect([answer.data.amountMinor, answer.data.count]).toEqual([row.amountMinor, row.count]);
         records[row.categoryId] = answer.data.records.map(record => record.id ?? "");

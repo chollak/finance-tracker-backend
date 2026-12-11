@@ -30,7 +30,9 @@ export interface CategoryTotal {
  *   a rate they are left out and `usd.missingRate` says so — dollars are never added to сум as is;
  *   `leftOutUsd` counts them by how they would count.
  * - Records awaiting review are counted apart (`needsReview`), not in income or expenses.
- * - Transfers, savings, withdrawals, debts and reimbursements are `excludedMovements`.
+ * - Transfers, savings, withdrawals and debts are `excludedMovements`.
+ * - A reimbursement (#934) — money given back for a spending, colleagues' share of a lunch — makes the expenses smaller:
+ *   a negative expense in its own category, as Copilot and Monarch count refunds. It is not income.
  */
 export interface PeriodTotals {
   incomeMinor: number;
@@ -60,11 +62,26 @@ function semanticTypeOf(record: Transaction): TransactionSemanticType {
 }
 
 /**
+ * Money given back for a spending (#934, `reimbursement`): colleagues' share of a lunch. It counts as a spending taken
+ * back — a negative expense in its own category («Возврат»), never as income.
+ */
+export function isRefund(record: Transaction): boolean {
+  return semanticTypeOf(record) === 'reimbursement';
+}
+
+/** A record's amount in сум as it counts in totals: a refund takes off (#934); null for dollars without a rate. */
+export function countedMinorOf(record: Transaction, usdRateMinor: number | null): number | null {
+  const minor = uzsMinorOf(record, usdRateMinor);
+  return minor !== null && isRefund(record) ? -minor : minor;
+}
+
+/**
  * Whether a record counts as income or as a real expense in totals, by the rules above; null for records
  * awaiting review and for movements of own money (FT-120: the operations of an analytics category).
  */
 export function countsAs(record: Transaction): 'income' | 'expense' | null {
   if (record.needsReview === true) return null;
+  if (isRefund(record)) return 'expense';
   const semanticType = semanticTypeOf(record);
   if (countsAsIncome(semanticType)) return 'income';
   if (countsAsRealExpense(semanticType)) return 'expense';
@@ -73,7 +90,8 @@ export function countsAs(record: Transaction): 'income' | 'expense' | null {
 
 function byCategory(entries: Map<string, CategoryTotal>, total: number): CategoryTotal[] {
   return [...entries.values()]
-    .map(entry => ({ ...entry, percentage: percentOf(entry.amountMinor, total) }))
+    // A category refunds made negative (#934) has no share of the spending
+    .map(entry => ({ ...entry, percentage: percentOf(Math.max(0, entry.amountMinor), total) }))
     .sort((a, b) => b.amountMinor - a.amountMinor);
 }
 
@@ -101,7 +119,7 @@ export function summarizePeriod(records: Transaction[], options: { usdRateMinor:
 
   for (const record of records) {
     if (record.currency === 'USD') usdPresent = true;
-    const minor = uzsMinorOf(record, options.usdRateMinor);
+    const minor = countedMinorOf(record, options.usdRateMinor);
     if (minor === null) {
       missingRate = true;
       if (record.needsReview === true) leftOutUsd.needsReviewCount += 1;

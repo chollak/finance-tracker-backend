@@ -36,6 +36,23 @@ struct MoneyCasesTests {
         #expect(totals.needsReviewCount == expected.needsReviewCount)
     }
 
+    @Test("возврат за обед (#934): уменьшает траты месяца, не доход; регулярные и итоги его не видят")
+    func refundTakesOffSpending() throws {
+        var refund = CopyFixtures.record("back", seq: 2, amountMinor: 8_000_000, type: .income, date: "2026-12-03")
+        refund.semanticType = "reimbursement"
+        let book = MoneyBook(
+            accounts: [CopyFixtures.account(seq: 1)],
+            records: [CopyFixtures.record("lunch", seq: 1, amountMinor: 20_000_000, date: "2026-12-02"), refund],
+            moves: [], usdRateMinor: nil
+        )
+        let totals = book.month(try #require(MonthRange(containing: "2026-12-10")))
+        #expect(totals.expenseMinor == 12_000_000)
+        #expect(totals.incomeMinor == 0)
+        #expect(MoneyBook.countsAs(refund) == nil)
+        #expect(MoneyBook.countsAs(refund, refunds: true) == .expense)
+        #expect(MoneyBook.countedMinor(of: refund, usdRateMinor: nil) == -8_000_000)
+    }
+
     @Test("в файле есть все случаи договора: день открытия, «55$» на сумовом, удалённые, проверка, до FT-100")
     func fileIsTheShared() throws {
         let file = try MoneyCasesFile.load()

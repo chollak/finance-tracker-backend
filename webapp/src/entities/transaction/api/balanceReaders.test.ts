@@ -54,7 +54,7 @@ describe('what a change of records refreshes in Analytics (FT-121)', () => {
     const mine = [
       analyticsKeys.month('user-1', undefined, 'expense'),
       analyticsKeys.month('user-1', '2026-09', 'income'),
-      analyticsKeys.category('user-1', 'kf', '2026-10'),
+      analyticsKeys.category('user-1', 'kf', '2026-10', 'expense'),
     ];
     const theirs = analyticsKeys.month('user-2', undefined, 'expense');
     for (const key of [...mine, theirs]) client.setQueryData(key, {});

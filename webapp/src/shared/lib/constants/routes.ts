@@ -59,7 +59,9 @@ export const ROUTES = {
   // own screen with the days and the operations
   ANALYTICS: '/analytics',
   ANALYTICS_VIEW: (view: { month?: string; type?: 'expense' | 'income' }) => `/analytics${analyticsSearch(view)}`,
-  ANALYTICS_CATEGORY: (id: string, month?: string) => `/analytics/categories/${encodeURIComponent(id)}${analyticsSearch({ month })}`,
+  // The list it was opened from goes with it (#934): refunds make «Возврат», a category of income, a row of expenses
+  ANALYTICS_CATEGORY: (id: string, month?: string, type?: 'expense' | 'income') =>
+    `/analytics/categories/${encodeURIComponent(id)}${analyticsSearch({ month, type })}`,
 
   // The spending audit of the month before (FT-132): opened from Home's invitation and «Цели после ревизии», from «Ещё»
   // and under the month it audits in analytics
@@ -193,8 +195,10 @@ export const API_ENDPOINTS = {
   ANALYTICS: {
     MONTH: (params: { month?: string; type: 'expense' | 'income' }) =>
       `/analytics?${new URLSearchParams({ ...(params.month ? { month: params.month } : {}), type: params.type })}`,
-    CATEGORY: (id: string, month?: string) =>
-      `/analytics/categories/${encodeURIComponent(id)}${month ? `?${new URLSearchParams({ month })}` : ''}`,
+    CATEGORY: (id: string, month?: string, type?: 'expense' | 'income') => {
+      const query = new URLSearchParams({ ...(month ? { month } : {}), ...(type ? { type } : {}) }).toString();
+      return `/analytics/categories/${encodeURIComponent(id)}${query ? `?${query}` : ''}`;
+    },
   },
 
   // The spending audit and its goals (FT-131); the user comes from authentication

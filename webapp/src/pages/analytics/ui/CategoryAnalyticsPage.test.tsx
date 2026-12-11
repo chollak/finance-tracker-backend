@@ -74,7 +74,8 @@ beforeEach(() => {
   vi.mocked(apiClient.get).mockImplementation(async (url: string) => {
     if (url === '/categories') return { success: true, data: CATEGORIES } as never;
     if (url === '/accounts') return { success: true, data: ACCOUNTS } as never;
-    const read = /^\/analytics\/categories\/\w+(?:\?month=(\d{4}-\d{2}))?$/.exec(url);
+    // The list it was opened from goes with it (#934): the expenses' unless the address says income
+    const read = /^\/analytics\/categories\/\w+\?(?:month=(\d{4}-\d{2})&)?type=(expense|income)$/.exec(url);
     if (read) {
       const month = read[1] ?? null;
       asked.push(month);
@@ -274,7 +275,7 @@ describe('«Ко всем категориям» of a category opened directly (
       days: daysOf('2026-09', 30, []),
       records: [],
     };
-    await renderCategory('/analytics/categories/fr?month=2026-09');
+    await renderCategory('/analytics/categories/fr?month=2026-09&type=income');
 
     expect(document.body.querySelector('h1')?.textContent).toBe('Фриланс');
     await press('Ко всем категориям');

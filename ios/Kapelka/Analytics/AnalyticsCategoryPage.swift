@@ -74,13 +74,14 @@ extension AnalyticsCategoryPage {
             }
         }
 
-        let buckets = categoryBuckets(own, period: frame.period, rate: book.rate?.minor)
+        let buckets = categoryBuckets(own, period: frame.period, book: book)
         let scale = buckets.map(\.amountMinor).max() ?? 0
         let byDay = Dictionary(grouping: own) { DayNumber.of($0.date) ?? 0 }
         let days = byDay.keys.sorted(by: >).map { day in
             let records = byDay[day] ?? []
-            let total = records.reduce(0) { $0 + (MoneyBook.uzsMinor(of: $1, usdRateMinor: book.rate?.minor) ?? 0) }
-            let sign = kind == .income ? "+" : MoneyText.minus
+            let total = records.reduce(0) { $0 + (book.countedMinor($1) ?? 0) }
+            // A day of refunds only gives back (#934)
+            let sign = kind == .income || total < 0 ? "+" : MoneyText.minus
             return Day(
                 id: day,
                 title: AnalyticsWords.dayTitle(day, today: frame.today),
@@ -104,7 +105,7 @@ extension AnalyticsCategoryPage {
             letter: String(row.category.name.prefix(1)).uppercased(),
             color: row.category.color,
             label: words.label,
-            amount: AnalyticsWords.approx(row.hasUsd, AnalyticsWords.number(row.amountMinor)),
+            amount: AnalyticsWords.approx(row.hasUsd, AnalyticsWords.signed(row.amountMinor)),
             details: details.joined(separator: " · "),
             compare: compare,
             chart: AnalyticsPage.chart(buckets, scaleMinor: scale, frame: frame, total: row.amountMinor),
@@ -113,14 +114,14 @@ extension AnalyticsCategoryPage {
     }
 
     /// The bars of the category's own records (`daysOf`): dollars without a rate stay out, as they stay out of the sums.
-    private static func categoryBuckets(_ records: [CopyRecord], period: AnalyticsPeriod, rate: Int?) -> [AnalyticsReport.Bucket] {
+    private static func categoryBuckets(_ records: [CopyRecord], period: AnalyticsPeriod, book: AnalyticsBook) -> [AnalyticsReport.Bucket] {
         let starts: [Int] = period.span == .year
             ? (0..<12).map { AnalyticsPeriod.containing(period.from, span: .month).shifted($0).from }
             : Array(period.from...period.to)
         var amounts = [Int](repeating: 0, count: starts.count)
         var counts = [Int](repeating: 0, count: starts.count)
         for record in records {
-            guard let day = DayNumber.of(record.date), let minor = MoneyBook.uzsMinor(of: record, usdRateMinor: rate),
+            guard let day = DayNumber.of(record.date), let minor = book.countedMinor(record),
                   let slot = starts.lastIndex(where: { $0 <= day }) else { continue }
             amounts[slot] += minor
             counts[slot] += 1

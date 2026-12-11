@@ -14,7 +14,7 @@ describe('period totals keep the rules of the old analytics (#273)', () => {
     type: 'expense', semanticType: 'expense', amount: 500, amountMinor: 50_000, ...overrides,
   });
 
-  it('counts only real expenses and income: movements of own money and a reimbursement are apart', async () => {
+  it('counts only real expenses and income: movements of own money are apart, a refund takes off its category (#934)', async () => {
     const totals = await service.summarize('user-1', [
       tx({}),
       tx({ semanticType: 'own_transfer', amountMinor: 500_000 }),
@@ -22,16 +22,19 @@ describe('period totals keep the rules of the old analytics (#273)', () => {
       tx({ semanticType: 'debt', amountMinor: 200_000 }),
       tx({ semanticType: 'cash_withdrawal', amountMinor: 100_000 }),
       tx({ semanticType: 'group_payment', amountMinor: 150_000 }),
-      tx({ type: 'income', semanticType: 'reimbursement', amountMinor: 80_000 }),
+      tx({ type: 'income', semanticType: 'reimbursement', amountMinor: 20_000 }),
+      tx({ type: 'income', semanticType: 'reimbursement', category: 'Возврат', amountMinor: 8_000 }),
     ]);
 
-    expect(totals).toMatchObject({ expenseMinor: 50_000, incomeMinor: 0, recordCount: 7 });
-    expect(totals.categories.map(category => [category.category, category.amountMinor])).toEqual([['Кафе', 50_000]]);
+    // The colleagues' share of a lunch is no income: it makes the spending smaller
+    expect(totals).toMatchObject({ expenseMinor: 22_000, incomeMinor: 0, recordCount: 8 });
+    expect(totals.categories.map(category => [category.category, category.amountMinor, category.count])).toEqual([
+      ['Кафе', 30_000, 2], ['Возврат', -8_000, 1],
+    ]);
     expect(totals.excludedMovements).toEqual({
-      totalMinor: 1_330_000,
+      totalMinor: 1_250_000,
       bySemanticType: {
         own_transfer: 500_000, saving_deposit: 300_000, debt: 200_000, cash_withdrawal: 100_000, group_payment: 150_000,
-        reimbursement: 80_000,
       },
     });
   });

@@ -45,7 +45,7 @@ const CLOSED: QueryKey[] = [
   transactionKeys.recent(USER, 20),
   transactionKeys.history(USER, { ...WHOLE_HISTORY, text: 'такси' }),
   transactionKeys.totals(USER, { from: '2026-09-01', to: '2026-09-30' }),
-  analyticsKeys.category(USER, 'c-cafe', '2026-10'),
+  analyticsKeys.category(USER, 'c-cafe', '2026-10', 'expense'),
   auditKeys.goals(USER),
 ];
 

@@ -216,7 +216,7 @@ extension AnalyticsPage {
                 name: row.category.name,
                 letter: String(row.category.name.prefix(1)).uppercased(),
                 color: row.category.color,
-                amount: AnalyticsWords.approx(row.hasUsd, AnalyticsWords.number(row.amountMinor)),
+                amount: AnalyticsWords.approx(row.hasUsd, AnalyticsWords.signed(row.amountMinor)),
                 amountMinor: row.amountMinor,
                 share: share,
                 bar: row.amountMinor > 0 ? max(0.02, Double(row.amountMinor) / Double(scale)) : 0,

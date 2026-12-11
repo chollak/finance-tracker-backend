@@ -145,6 +145,11 @@ struct AnalyticsWords: Equatable, Sendable {
         HomeSummary.number(abs(minor))
     }
 
+    /// «7 684 400», «−80 000»: a category refunds made negative (#934) keeps its minus.
+    static func signed(_ minor: Int) -> String {
+        minor < 0 ? "\(MoneyText.minus)\(number(minor))" : number(minor)
+    }
+
     /// «≈ 3 795 000»: converted dollars are inside.
     static func approx(_ hasUsd: Bool, _ text: String) -> String {
         hasUsd ? "≈\u{00A0}\(text)" : text
