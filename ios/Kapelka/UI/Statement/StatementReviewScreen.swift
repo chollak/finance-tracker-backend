@@ -66,7 +66,10 @@ struct StatementReviewScreen: View {
         let note = flow.problem ?? (flow.unanswered > 0 ? "\(flow.unanswered) без ответа пока не запишу"
             : count == 0 ? "Записывать нечего: всё уже есть в Kapelka или пропущено" : nil)
         if count == 0 {
-            StatementBottom(note: note, title: "Закрыть", enabled: !flow.isBusy, action: close)
+            StatementBottom(note: note, title: "Закрыть", enabled: !flow.isBusy) {
+                flow.sendMatchedOnClose()
+                close()
+            }
         } else {
             StatementBottom(
                 note: note,

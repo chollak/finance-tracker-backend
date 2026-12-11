@@ -51,6 +51,24 @@ struct StatementCommitPlanTests {
         #expect(kept.notes["tbc:4"] == "вернул долг")
     }
 
+    @Test("«уже есть» по времени и дню уходит парами строка → запись (#919); по номеру — нет; 409 и части их учитывают")
+    func matched() throws {
+        let json = StatementBodies.review(already: [
+            #"{"operation":\#(StatementBodies.operation("tbc:0")),"accountId":"card","match":{"kind":"record","id":"r","source":"apple_pay","by":"time"}}"#,
+            #"{"operation":\#(StatementBodies.operation("tbc:1")),"accountId":"card","match":{"kind":"move","id":"m","source":null,"by":"day"}}"#,
+            #"{"operation":\#(StatementBodies.operation("tbc:2")),"accountId":"card","match":{"kind":"record","id":"x","source":"statement","by":"external_id"}}"#,
+        ])
+        let body = StatementCommitPlan.body(try StatementBodies.decode(StatementReview.self, data: json), StatementDecisions())
+        #expect(body.matched == [
+            .init(externalId: "tbc:0", kind: "record", targetId: "r"), .init(externalId: "tbc:1", kind: "move", targetId: "m"),
+        ])
+        #expect(body.count == 0)
+        #expect(!body.isEmpty)
+        #expect(body.matchedOnly.matched.count == 2)
+        #expect(body.removing("tbc:0").matched.map(\.externalId) == ["tbc:1"])
+        #expect(StatementCommitPlan.chunks(body, max: 1).map(\.matched.count) == [1, 1])
+    }
+
     @Test("новые с категорией (своей, если сменили), перемещения, отвеченные вопросы; «уже есть», «пропущено» и без ответа — нет")
     func body() throws {
         var decisions = StatementDecisions()

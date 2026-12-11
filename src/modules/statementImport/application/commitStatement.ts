@@ -69,7 +69,7 @@ export class CommitStatementUseCase {
         records.push(planned.data);
       }
 
-      const outcome = await this.store.commit(input.userId, { records, moves });
+      const outcome = await this.store.commit(input.userId, { records, moves, matched: request.data.matched });
       const written = {
         records: outcome.records.filter(item => !item.repeat).length,
         moves: outcome.moves.filter(item => !item.repeat).length,
@@ -78,6 +78,7 @@ export class CommitStatementUseCase {
         userId: input.userId,
         records: request.data.records.length,
         moves: request.data.moves.length,
+        matched: request.data.matched.length,
         writtenRecords: written.records,
         writtenMoves: written.moves,
       });

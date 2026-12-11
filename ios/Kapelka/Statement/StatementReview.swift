@@ -41,6 +41,8 @@ struct StatementReview: Decodable, Equatable, Sendable {
         let source: String?
         /// `time`, `day` or `external_id`.
         let matchedBy: String
+        /// The record's or the move's id; `nil` from a server that did not send it.
+        let targetId: String?
 
         /// «Записано раньше, удалено» (`statement-import.md`, «Порядок», 2): the journal holds it, the record is gone.
         var isDeletedSince: Bool { matchKind == "record" && matchedBy == "external_id" && source == nil }
@@ -50,6 +52,7 @@ struct StatementReview: Decodable, Equatable, Sendable {
         }
 
         private struct Match: Decodable {
+            let id: String?
             let kind: String?
             let source: String?
             let by: String?
@@ -63,6 +66,7 @@ struct StatementReview: Decodable, Equatable, Sendable {
             matchKind = match?.kind ?? "record"
             source = match?.source
             matchedBy = match?.by ?? "time"
+            targetId = match?.id
         }
     }
 

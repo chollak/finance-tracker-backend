@@ -6,6 +6,7 @@ import { SqliteTransactionRepository } from '../../transaction/infrastructure/pe
 import { CommitOutcome, CommittedItem, PlannedMove, PlannedRecord, StatementCommitStore } from '../domain/statementCommitStore';
 import { ImportedTarget } from '../domain/statementLedger';
 import { StatementConflictError } from '../domain/statementCommitErrors';
+import { CommitMatchItem } from '../domain/statementCommit';
 import { chunksOf, findImportedIn } from './SqliteStatementImportLedger';
 
 /**
@@ -38,6 +39,8 @@ class Queue {
   }
 }
 
+type Plan = { records: PlannedRecord[]; moves: PlannedMove[]; matched?: CommitMatchItem[] };
+
 interface Link {
   externalId: string;
   kind: 'record' | 'move';
@@ -57,7 +60,7 @@ export class SqliteStatementCommitStore implements StatementCommitStore {
 
   constructor(private openConnection: () => DataSource) {}
 
-  commit(userId: string, plan: { records: PlannedRecord[]; moves: PlannedMove[] }): Promise<CommitOutcome> {
+  commit(userId: string, plan: Plan): Promise<CommitOutcome> {
     return this.queue.run(async () => {
       const dataSource = await this.dataSource();
       await dataSource.query('BEGIN IMMEDIATE');
@@ -91,8 +94,12 @@ export class SqliteStatementCommitStore implements StatementCommitStore {
     return this.connection;
   }
 
-  private async write(dataSource: DataSource, userId: string, plan: { records: PlannedRecord[]; moves: PlannedMove[] }): Promise<CommitOutcome> {
-    const named = [...plan.records.map(record => record.externalId), ...plan.moves.flatMap(move => move.externalIds)];
+  private async write(dataSource: DataSource, userId: string, plan: Plan): Promise<CommitOutcome> {
+    const matched = plan.matched ?? [];
+    const named = [
+      ...plan.records.map(record => record.externalId), ...plan.moves.flatMap(move => move.externalIds),
+      ...matched.map(match => match.externalId),
+    ];
     const imported = await findImportedIn(dataSource.getRepository(StatementImport), userId, named);
     const byClientId = await this.recordsByClientId(dataSource, userId, plan.records.map(record => record.transaction.clientId!));
     const links: Link[] = [];
@@ -141,10 +148,28 @@ export class SqliteStatementCommitStore implements StatementCommitStore {
     for (const chunk of chunksOf(newMoves.map(planned => planned.move), INSERT_CHUNK)) {
       await dataSource.createQueryBuilder().insert().into(AccountMoveEntity).values(chunk).updateEntity(false).execute();
     }
+    links.push(...await this.ownMatches(dataSource, userId, matched.filter(match => !imported.has(match.externalId))));
     for (const chunk of chunksOf(links.map(link => ({ userId, ...link })), INSERT_CHUNK)) {
       await dataSource.createQueryBuilder().insert().into(StatementImport).values(chunk).updateEntity(false).execute();
     }
     return { records, moves };
+  }
+
+  /** The «уже есть» pairs (#919) whose record or move is the user's: another's id links nothing. */
+  private async ownMatches(dataSource: DataSource, userId: string, matched: CommitMatchItem[]): Promise<Link[]> {
+    const owned = new Set<string>();
+    const ids = (kind: Link['kind']) => [...new Set(matched.filter(match => match.kind === kind).map(match => match.targetId))];
+    for (const chunk of chunksOf(ids('record'))) {
+      const rows = await dataSource.getRepository(TransactionEntity).find({ select: { id: true }, where: { userId, id: In(chunk) } });
+      for (const row of rows) owned.add(`record:${row.id}`);
+    }
+    for (const chunk of chunksOf(ids('move'))) {
+      const rows = await dataSource.getRepository(AccountMoveEntity).find({ select: { id: true }, where: { userId, id: In(chunk) } });
+      for (const row of rows) owned.add(`move:${row.id}`);
+    }
+    return matched
+      .filter(match => owned.has(`${match.kind}:${match.targetId}`))
+      .map(({ externalId, kind, targetId }) => ({ externalId, kind, targetId }));
   }
 
   /** Records of the user with these client ids, deleted ones too: by client id → record id. */
