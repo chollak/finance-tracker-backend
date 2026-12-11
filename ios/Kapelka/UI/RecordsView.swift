@@ -122,7 +122,7 @@ struct RecordsView: View {
                             RecordsRowView(row: row, list: list, focus: $focusedRecord)
                         }
                     } header: {
-                        DayHeader(day: day)
+                        RecordsDayHeader(day: day)
                     }
                 }
             }
@@ -269,32 +269,30 @@ private struct RecordsRowView: View {
 /// сум on the right, 13 pt heavy — above zero `income` with «+», as income is in the rows and in the Mini App's history;
 /// the rest `muted`. With large type the net goes under the day. VoiceOver hears it as one: «Сегодня, 14 октября ·
 /// −210 400 сум».
-private struct DayHeader: View {
+struct RecordsDayHeader: View {
     let day: RecordDay
 
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
-            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
-        layout {
-            // As `DayTitle` of Home (#886)
-            Text(verbatim: day.title)
-                .fontWeight(.semibold)
-                .foregroundStyle(PastelColor.muted.color)
-            if !typeSize.isAccessibilitySize {
-                Spacer(minLength: 8)
-            }
-            if let total = day.total {
-                Text(verbatim: total.text)
-                    .fontWeight(.heavy)
-                    .monospacedDigit()
-                    .foregroundStyle((total.isIncome ? PastelColor.income : PastelColor.muted).color)
-                    // Under the day it has the whole width: two lines rather than «+16 00…» (full run 2026-12-11, #927)
-                    .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
-                    .fixedSize(horizontal: false, vertical: typeSize.isAccessibilitySize)
-                    .layoutPriority(1)
+        Group {
+            if typeSize.isAccessibilitySize {
+                stacked
+            } else {
+                // The day never gives way to its total (#946: «≈ −14 317 481 сум · ≈ +2 095 202 сум» squeezed «Среда,
+                // 2 декабря» to a letter a line): side by side while both fit whole, else the total under the day
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        title
+                            .fixedSize()
+                        Spacer(minLength: 8)
+                        if let total = day.total {
+                            totalText(total)
+                                .fixedSize()
+                        }
+                    }
+                    stacked
+                }
             }
         }
         .font(.footnote)
@@ -303,6 +301,33 @@ private struct DayHeader: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(day.header)
         .accessibilityAddTraits(.isHeader)
+    }
+
+    // As `DayTitle` of Home (#886)
+    private var title: some View {
+        Text(verbatim: day.title)
+            .fontWeight(.semibold)
+            .foregroundStyle(PastelColor.muted.color)
+    }
+
+    /// The day over its total, each with the whole width: the total wraps at « · » rather than «+16 00…» (#927).
+    private var stacked: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            title
+                .fixedSize(horizontal: false, vertical: true)
+            if let total = day.total {
+                totalText(total)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func totalText(_ total: DayTotal) -> some View {
+        Text(verbatim: total.text)
+            .fontWeight(.heavy)
+            .monospacedDigit()
+            .foregroundStyle((total.isIncome ? PastelColor.income : PastelColor.muted).color)
     }
 }
 

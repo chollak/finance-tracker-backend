@@ -53,6 +53,25 @@ struct RecordsScreenTests {
         ]
     }
 
+    /// A day of big sums both ways, dollars in each (#946): its total is longer than the day's title leaves room for.
+    private static func longTotalRecords() -> [CopyRecord] {
+        func record(_ id: String, _ amount: Int, _ category: String, _ time: String, type: Record.Kind = .expense,
+                    currency: String = "UZS", account: String = CopyFixtures.card) -> CopyRecord {
+            var record = CopyFixtures.record(
+                id, seq: 0, amountMinor: amount, type: type, categoryId: category, needsReview: false,
+                description: "Ремонт", date: "2026-10-14", accountId: account
+            )
+            record.currency = currency
+            record.createdAt = "2026-10-14T\(time).000Z"
+            return record
+        }
+        return [
+            record("l1", 1_431_748_100, "food", "08:00:00"),
+            record("l2", 100, "phone", "07:30:00", currency: "USD", account: "usd"),
+            record("l3", 16_629, "freelance", "07:00:00", type: .income, currency: "USD", account: "usd"),
+        ] + boardRecords().filter { $0.date != "2026-10-14" }
+    }
+
     private func harness(records: [CopyRecord] = boardRecords()) async throws -> (OfflineHarness, RecordsList) {
         let harness = try OfflineHarness()
         await harness.server.putAccount(CopyFixtures.card, name: "Карта")
@@ -94,6 +113,28 @@ struct RecordsScreenTests {
         let dollars = try #require(list.days[1].rows.first { $0.id == "r5" }?.line)
         #expect(dollars.amount == "+300,00\u{00A0}USD")
         #expect(dollars.isIncome)
+    }
+
+    @Test("день не сжимается длинным итогом (#946): заголовок дня — строка, а не столбик по букве")
+    func longTotalKeepsTheDay() {
+        let total = DayTotal(
+            text: "≈\u{00A0}\u{2212}14\u{00A0}317\u{00A0}481\u{00A0}сум · ≈\u{00A0}+2\u{00A0}095\u{00A0}202\u{00A0}сум",
+            isIncome: false
+        )
+        for title in ["Среда, 2 декабря", "Воскресенье, 27 сентября"] {
+            let day = RecordDay(id: "2026-12-02", title: title, total: total, rows: [])
+            for type in [DynamicTypeSize.large, .xxxLarge, .accessibility2, .accessibility5] {
+                let host = UIHostingController(rootView: RecordsDayHeader(day: day).environment(\.dynamicTypeSize, type))
+                let size = host.sizeThatFits(in: CGSize(width: 326, height: CGFloat.greatestFiniteMagnitude))
+                // Squeezed, the day took a line a letter: 16 lines and more; whole, the day and its total take a few
+                let line = UIFont.preferredFont(
+                    forTextStyle: .footnote,
+                    compatibleWith: UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(type))
+                ).lineHeight
+                #expect(size.height < line * 9, "\(title), \(type): \(size.height) pt, строка \(line) pt")
+                #expect(size.width <= 326)
+            }
+        }
     }
 
     @Test("свайп «Удалить» и VoiceOver на месте: строка — одна метка, действие «Удалить» у неё")
@@ -183,6 +224,16 @@ struct RecordsScreenTests {
                 try await shot(view, style: style, type: .accessibility2, height: 1_900,
                                to: folder.appending(path: "\(name)\(theme)Large.png"))
             }
+        }
+        // #946: a day whose total is longer than the room beside its title
+        let (_, long) = try await self.harness(records: Self.longTotalRecords())
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            let theme = style == .dark ? "Dark" : ""
+            let view = RecordsView(list: long, openSettings: {}, signIn: nil, openStatement: {})
+            try await shot(view, style: style, type: .large, height: 844,
+                           to: folder.appending(path: "HistoryLongTotal\(theme).png"))
+            try await shot(view, style: style, type: .accessibility2, height: 1_900,
+                           to: folder.appending(path: "HistoryLongTotal\(theme)Large.png"))
         }
     }
 
