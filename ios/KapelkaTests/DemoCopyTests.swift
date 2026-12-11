@@ -28,7 +28,7 @@ struct DemoCopyTests {
         let semantics = Set(page.transactions.map(\.semanticType))
         #expect(semantics.isSuperset(of: ["expense", "income", "reimbursement", "debt", "saving_deposit"]))
         #expect(page.transactions.contains { $0.currency == "USD" })
-        #expect(page.transactions.contains(where: \.needsReview))
+        #expect(page.transactions.contains { $0.needsReview })
         #expect(Set(page.moves.map(\.kind)) == ["transfer", "exchange", "adjustment"])
         #expect(page.accounts.filter(\.isHidden).count == 2)
         #expect(page.transactions.contains { ($0.merchant?.count ?? 0) > 60 })
