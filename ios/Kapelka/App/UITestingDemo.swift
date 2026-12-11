@@ -1,4 +1,4 @@
-import Foundation
+import SwiftUI
 
 /// The app for the UI tests (#843): launched with `-uiTestingDemo` it shows its tabs on a demo copy of its own — no
 /// network, nothing of the real account. Only a debug build on the simulator: a phone's build ignores the argument.
@@ -9,6 +9,13 @@ import Foundation
 /// in and configured; every request fails as without a connection.
 enum UITestingDemo {
     static let argument = "-uiTestingDemo"
+
+    /// `-uiTestingDark`: the demo in the dark theme whatever the simulator's (#948).
+    static let darkArgument = "-uiTestingDark"
+
+    static var colorScheme: ColorScheme? {
+        isActive && ProcessInfo.processInfo.arguments.contains(darkArgument) ? .dark : nil
+    }
 
     static var isActive: Bool {
         #if DEBUG && targetEnvironment(simulator)
@@ -111,76 +118,4 @@ private struct NoRefreshes: RefreshScheduling {
     func cancel(identifier: String) {}
 }
 
-/// The demo's data: three accounts, five categories and a dozen records of this month and the one before, dated from
-/// the day it runs so «Главная» and «Обзор» always have a month to show.
-private enum DemoCopy {
-    static func page(now: Date) -> SyncPage {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "Asia/Tashkent") ?? .current
-        let formatter = DateFormatter()
-        formatter.calendar = calendar
-        formatter.timeZone = calendar.timeZone
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyy-MM-dd"
-        func day(_ back: Int) -> String {
-            formatter.string(from: calendar.date(byAdding: .day, value: -back, to: now) ?? now)
-        }
-        let opening = day(60)
-        let accounts = [
-            account("card", "Карта", kind: "card", currency: "UZS", opening: 612_000_000, on: opening, order: 0),
-            account("cash", "Наличные", kind: "cash", currency: "UZS", opening: 240_000_000, on: opening, order: 1),
-            account("usd", "Доллары", kind: "card", currency: "USD", opening: 9_500, on: opening, order: 2),
-        ]
-        let categories = [
-            category("food", "Продукты", "peach"), category("taxi", "Транспорт", "sky"),
-            category("cafe", "Кафе", "rose"), category("home", "Дом", "sand"),
-            category("salary", "Зарплата", "mint", type: .income),
-        ]
-        let rows: [(String, Int, String, String, Int, Record.Kind, Bool)] = [
-            ("r1", 18_640_000, "food", "Супермаркет", 0, .expense, false),
-            ("r2", 2_400_000, "taxi", "Такси", 0, .expense, true),
-            ("r3", 2_500_000, "cafe", "Кофе с собой", 1, .expense, false),
-            ("r4", 9_800_000, "food", "Рынок", 2, .expense, false),
-            ("r5", 1_629_500_000, "salary", "Аванс", 3, .income, false),
-            ("r6", 4_200_000, "cafe", "Обед", 4, .expense, false),
-            ("r7", 747_400_000, "home", "Аренда", 6, .expense, false),
-            ("r8", 1_600_000, "taxi", "Метро", 8, .expense, false),
-            ("r9", 12_300_000, "food", "Супермаркет", 20, .expense, false),
-            ("r10", 3_100_000, "cafe", "Кофейня", 35, .expense, false),
-        ]
-        let records = rows.enumerated().map { index, row in
-            let (id, amount, category, note, back, type, needsReview) = row
-            let date = day(back)
-            return CopyRecord(
-                id: id, amountMinor: amount, type: type, semanticType: type.rawValue, needsReview: needsReview,
-                description: note, date: date, merchant: nil, categoryId: category, accountId: "card", currency: "UZS",
-                source: "telegram", clientId: nil, isArchived: false, createdAt: "\(date)T0\(index % 10):00:00.000Z",
-                updatedAt: nil, deletedAt: nil, seq: index + 1
-            )
-        }
-        return SyncPage(
-            epoch: "ui-demo",
-            cursor: records.count,
-            transactions: records,
-            accounts: accounts,
-            categories: categories,
-            settings: .object(["defaultAccountId": .string("card")]),
-            usdRate: .object(["effective": .object(["rateMinor": .number(1_285_000)])])
-        )
-    }
-
-    private static func account(
-        _ id: String, _ name: String, kind: String, currency: String, opening: Int, on date: String, order: Int
-    ) -> CopyAccount {
-        CopyAccount(
-            id: id, name: name, kind: kind, currency: currency, openingBalanceMinor: opening, openingDate: date,
-            openingAt: nil, isHidden: false, sortOrder: order, seq: 1
-        )
-    }
-
-    private static func category(_ id: String, _ name: String, _ color: String, type: Record.Kind = .expense) -> CopyCategory {
-        CopyCategory(id: id, type: type, name: name, color: color, isHidden: false, isOther: false, sortOrder: 0,
-                     presetKey: nil, seq: 1)
-    }
-}
 #endif

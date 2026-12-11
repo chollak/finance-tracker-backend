@@ -27,6 +27,8 @@ struct KapelkaApp: App {
         WindowGroup {
             // Notifications are asked from Home's «Включить уведомления» after the first record (#939), not here
             RootView(model: model)
+                // The UI tests' tour in the dark theme (#948); `nil` — the system's, always outside the demo
+                .preferredColorScheme(UITestingDemo.colorScheme)
         }
         // On screen a haptic answers, off it a notification (FT-251): the phase from the start, before any change
         .onChange(of: scenePhase, initial: true) { _, phase in

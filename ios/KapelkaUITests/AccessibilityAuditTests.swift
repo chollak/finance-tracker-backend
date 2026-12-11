@@ -2,7 +2,7 @@ import XCTest
 
 /// Apple's accessibility audit (`performAccessibilityAudit`, iOS 17) over the main screens of Kapelka (#843): «Главная»,
 /// «Записи», «Обзор», the sheet «Записать» and the settings. The app runs on its demo (`-uiTestingDemo`): no server,
-/// signed in, a dozen records of this month. What the audit finds fails the test with the element and the kind of
+/// signed in, four months of records at a real person's scale (`DemoCopy`, #948). What the audit finds fails the test with the element and the kind of
 /// issue; what is the system's and not ours is left out in `ignored`, each with its reason.
 final class AccessibilityAuditTests: XCTestCase {
     @MainActor

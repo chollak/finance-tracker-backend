@@ -27,7 +27,7 @@ permissions:
 jobs:
   test:
     runs-on: xcode-27
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
@@ -51,14 +51,15 @@ jobs:
       # job `screenshots` below puts them on the branch `ci-screenshots`, folder `pr-<number>/`.
       - name: Screenshots
         if: success() && github.event_name == 'pull_request'
-        timeout-minutes: 15
+        timeout-minutes: 25
         run: |
           mkdir -p "$RUNNER_TEMP/shots"
           git fetch -q origin main
           affected=$(ios/scripts/affected-tests.sh origin/main 2>/dev/null || true)
           all=$(cd ios/KapelkaTests && ls *ScreenshotTests.swift | sed 's/\.swift$//' | sed 's|^|-only-testing:KapelkaTests/|')
           if [ -z "$affected" ]; then suites="$all"; else suites=$(echo "$affected" | grep ScreenshotTests || true); fi
-          [ -n "$suites" ] || { echo "No screenshot suite touched"; exit 0; }
+          # The tour of every main screen on the demo at a real person's scale (#948), on every PR: light, dark, large type
+          suites="$suites -only-testing:KapelkaUITests/DemoTourTests"
           echo "$suites"
           TEST_RUNNER_KAPELKA_SCREENSHOTS="$RUNNER_TEMP/shots" KAPELKA_SKIP_BUILD=1 ios/scripts/test.sh $suites || true
           ls "$RUNNER_TEMP/shots" | wc -l
