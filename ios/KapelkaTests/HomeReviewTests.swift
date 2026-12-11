@@ -382,6 +382,39 @@ struct HomeAttentionTests {
         #expect(HomeAttentionCard.shows(review: .empty, queued: nil, soon: [Self.soon]))
         #expect(HomeAttentionCard.soonLimit == 2)
         #expect(HomeAttentionCard.shows(review: .empty, queued: nil, soon: [], statementDue: true))
+        #expect(HomeAttentionCard.shows(review: .empty, queued: nil, soon: [], opening: true))
+        #expect(HomeAttentionCard.shows(review: .empty, queued: nil, soon: [], notices: true))
+    }
+
+    private static func card(_ balances: [Int], main: Int? = nil) -> HomeSummary.Card {
+        let lines = balances.enumerated().map { index, minor in
+            HomeSummary.AccountLine(
+                id: "a\(index)", label: "Счёт \(index)", value: MoneyText.format(minor: minor, currency: "UZS"),
+                currency: "UZS", balanceMinor: minor
+            )
+        }
+        return HomeSummary.Card(
+            title: "Всего на счетах", amount: "0", unit: "сум", accountsLine: nil, accounts: lines,
+            main: main.map { lines[$0] }, missingRateNote: nil, share: .hint("")
+        )
+    }
+
+    @Test("«Сколько сейчас на счёте?» (#939): нет записей, главный счёт на нуле и не сверен")
+    func openingAccount() {
+        let none: (String) -> Bool = { _ in false }
+        #expect(HomeAttentionCard.openingAccount(card: Self.card([0, 500]), hasRecords: false, checked: none)?.id == "a0")
+        #expect(HomeAttentionCard.openingAccount(card: Self.card([500, 0], main: 1), hasRecords: false, checked: none)?.id == "a1")
+        #expect(HomeAttentionCard.openingAccount(card: Self.card([0]), hasRecords: true, checked: none) == nil)
+        #expect(HomeAttentionCard.openingAccount(card: Self.card([500]), hasRecords: false, checked: none) == nil)
+        #expect(HomeAttentionCard.openingAccount(card: Self.card([0]), hasRecords: false, checked: { $0 == "a0" }) == nil)
+        #expect(HomeAttentionCard.openingAccount(card: Self.card([]), hasRecords: false, checked: none) == nil)
+    }
+
+    @Test("«Включить уведомления» (#939): iOS ещё не спрашивал и уже есть записи")
+    func asksNotices() {
+        #expect(HomeAttentionCard.asksNotices(notDetermined: true, hasRecords: true))
+        #expect(!HomeAttentionCard.asksNotices(notDetermined: true, hasRecords: false))
+        #expect(!HomeAttentionCard.asksNotices(notDetermined: false, hasRecords: true))
     }
 
     @Test("«Сверить с банком» (#938): неделя после сверки; не сверялся — когда есть записи")

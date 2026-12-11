@@ -25,13 +25,8 @@ struct KapelkaApp: App {
 
     var body: some Scene {
         WindowGroup {
+            // Notifications are asked from Home's «Включить уведомления» after the first record (#939), not here
             RootView(model: model)
-                // Once, on the screen, after the sign-in: asked in the middle of it the question had no context (UI/UX
-                // audit 2026-12). A command or a background refresh has no screen and asks nothing
-                .task(id: model.auth.isSignedIn) {
-                    // The demo of the UI tests asks nothing: a system alert would stand over the screens (#843)
-                    if model.auth.isSignedIn, !UITestingDemo.isActive { await SystemNotices.askOnce() }
-                }
         }
         // On screen a haptic answers, off it a notification (FT-251): the phase from the start, before any change
         .onChange(of: scenePhase, initial: true) { _, phase in
