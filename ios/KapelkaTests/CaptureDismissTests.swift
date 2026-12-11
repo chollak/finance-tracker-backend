@@ -64,4 +64,22 @@ struct CaptureDismissTests {
         #expect(rows.map(\.canDelete) == [true, false, false, false])
         #expect(rows.map(\.canDismiss) == [false, false, true, true])
     }
+
+    @Test("«Исправить» — у фразы, которую сервер не записал; у оплаты и ждущей — нет (#923)")
+    func editAction() {
+        let phrase = CaptureRow(id: UUID(), kind: .notFound, status: "", text: "такси", reason: nil)
+        let refused = CaptureRow(id: UUID(), kind: .error, status: "", text: "кофе", reason: nil)
+        let payment = CaptureRow(id: UUID(), kind: .error, status: "", text: "Korzinka · 0", reason: nil, isPayment: true)
+        let waiting = CaptureRow(id: UUID(), kind: .waiting, status: "", text: "обед", reason: nil)
+
+        #expect([phrase, refused, payment, waiting].map(\.canEdit) == [true, true, false, false])
+    }
+
+    @Test("«Убрать все» — когда убрать можно две строки и больше (#923)")
+    func dismissAll() {
+        let row = { (kind: CaptureRow.Kind) in CaptureRow(id: UUID(), kind: kind, status: "", text: "", reason: nil) }
+
+        #expect(CaptureRow.offersDismissAll([row(.notFound), row(.waiting)]) == false)
+        #expect(CaptureRow.offersDismissAll([row(.notFound), row(.error), row(.waiting)]))
+    }
 }

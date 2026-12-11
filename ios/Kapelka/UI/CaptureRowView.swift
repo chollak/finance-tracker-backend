@@ -10,6 +10,8 @@ struct CaptureRowView: View {
     /// «Удалить» / «Убрать» of the row's «…» (#908): what the swipes of the list did before.
     var delete: (() -> Void)?
     var dismiss: (() -> Void)?
+    /// «Исправить» (#923): the phrase back into the field.
+    var edit: (() -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -33,7 +35,7 @@ struct CaptureRowView: View {
                     }
                 }
                 Spacer(minLength: 0)
-                if delete != nil || dismiss != nil {
+                if delete != nil || dismiss != nil || edit != nil {
                     menu
                 }
             }
@@ -62,6 +64,9 @@ struct CaptureRowView: View {
 
     private var menu: some View {
         Menu {
+            if let edit {
+                Button("Исправить", systemImage: "pencil", action: edit)
+            }
             if let delete {
                 Button("Удалить", systemImage: "trash", role: .destructive, action: delete)
             }
