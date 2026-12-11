@@ -128,11 +128,15 @@ struct RecordsScreenTests {
                 let size = host.sizeThatFits(in: CGSize(width: 326, height: CGFloat.greatestFiniteMagnitude))
                 // Squeezed, the day took a line a letter: 16 lines and more; whole, the day and its total take a few
                 let line = UIFont.preferredFont(
-                    forTextStyle: .footnote,
+                    forTextStyle: .subheadline,
                     compatibleWith: UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(type))
                 ).lineHeight
                 #expect(size.height < line * 9, "\(title), \(type): \(size.height) pt, строка \(line) pt")
                 #expect(size.width <= 326)
+                // One line (#953): «Ср, 2 декабря» and «≈ −14 317 481» side by side at the usual size
+                if type == .large {
+                    #expect(size.height < line * 1.6, "\(title), \(type): \(size.height) pt — не одна строка")
+                }
             }
         }
     }

@@ -25,6 +25,14 @@ struct DayTotal: Equatable, Sendable {
     let text: String
     /// Above zero: green with «+», as in the Mini App's history and as income is everywhere («Пастель»).
     let isIncome: Bool
+
+    /// What the day's header shows (#953): the spending alone and without «сум» — «−1 993 440», «≈ −14 317 481»; a day
+    /// of income alone — its income, «+16 295 000». The income of a day with spending is green in its rows; `text`, with
+    /// both, is read out.
+    var headline: String {
+        let first = text.components(separatedBy: " · ").first ?? text
+        return first.replacingOccurrences(of: "\u{00A0}сум", with: "")
+    }
 }
 
 /// The records of one day, under «Сегодня, 14 октября» or «Понедельник, 12 октября».
@@ -36,6 +44,20 @@ struct RecordDay: Identifiable, Equatable, Sendable {
     /// page may go on with it, and for a day with dollars while there is no rate.
     let total: DayTotal?
     let rows: [RecordRow]
+
+    /// «Чт, 3 декабря» for «Четверг, 3 декабря» (#953): the header holds the day and its spending on one line.
+    /// «Сегодня» and «Вчера» stay.
+    var shortTitle: String {
+        for (long, short) in Self.shortWeekdays where title.hasPrefix(long + ",") {
+            return short + title.dropFirst(long.count)
+        }
+        return title
+    }
+
+    private static let shortWeekdays = [
+        ("Понедельник", "Пн"), ("Вторник", "Вт"), ("Среда", "Ср"), ("Четверг", "Чт"), ("Пятница", "Пт"),
+        ("Суббота", "Сб"), ("Воскресенье", "Вс"),
+    ]
 
     /// «Сегодня, 14 октября · −210 400 сум».
     var header: String {

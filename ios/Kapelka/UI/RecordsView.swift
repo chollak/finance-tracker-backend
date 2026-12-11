@@ -272,30 +272,31 @@ private struct RecordsRowView: View {
 struct RecordsDayHeader: View {
     let day: RecordDay
 
-    @Environment(\.dynamicTypeSize) private var typeSize
-
     var body: some View {
-        Group {
-            if typeSize.isAccessibilitySize {
-                stacked
-            } else {
-                // The day never gives way to its total (#946: «≈ −14 317 481 сум · ≈ +2 095 202 сум» squeezed «Среда,
-                // 2 декабря» to a letter a line): side by side while both fit whole, else the total under the day
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        title
-                            .fixedSize()
-                        Spacer(minLength: 8)
-                        if let total = day.total {
-                            totalText(total)
-                                .fixedSize()
-                        }
-                    }
-                    stacked
+        // One quiet line (#953, variant A of the canvas «Заголовок дня»): «Чт, 3 декабря» and the day's spending,
+        // «−1 993 440», muted and light — the rows stay the loudest. The day never gives way to its total (#946):
+        // side by side while both fit whole, else the total under the day
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                title
+                    .fixedSize()
+                Spacer(minLength: 8)
+                if let total = day.total {
+                    totalText(total)
+                        .fixedSize()
                 }
             }
+            VStack(alignment: .leading, spacing: 2) {
+                title
+                    .fixedSize(horizontal: false, vertical: true)
+                if let total = day.total {
+                    totalText(total)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .font(.footnote)
+        .font(.subheadline)
         // The system's capitals of a grouped list's header: the board writes the day as it is
         .textCase(nil)
         .accessibilityElement(children: .ignore)
@@ -303,29 +304,14 @@ struct RecordsDayHeader: View {
         .accessibilityAddTraits(.isHeader)
     }
 
-    // As `DayTitle` of Home (#886)
     private var title: some View {
-        Text(verbatim: day.title)
+        Text(verbatim: day.shortTitle)
             .fontWeight(.semibold)
-            .foregroundStyle(PastelColor.muted.color)
-    }
-
-    /// The day over its total, each with the whole width: the total wraps at « · » rather than «+16 00…» (#927).
-    private var stacked: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            title
-                .fixedSize(horizontal: false, vertical: true)
-            if let total = day.total {
-                totalText(total)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
+            .foregroundStyle(PastelColor.ink.color)
     }
 
     private func totalText(_ total: DayTotal) -> some View {
-        Text(verbatim: total.text)
-            .fontWeight(.heavy)
+        Text(verbatim: total.headline)
             .monospacedDigit()
             .foregroundStyle((total.isIncome ? PastelColor.income : PastelColor.muted).color)
     }

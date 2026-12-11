@@ -178,4 +178,25 @@ struct RecordDayTotalsTests {
             "\u{2212}25\u{00A0}000\u{00A0}сум", "\u{2212}15\u{00A0}000\u{00A0}сум",
         ])
     }
+
+    @Test("заголовок дня: потрачено без «сум», доход — только в день одного дохода (#953)")
+    func headline() {
+        let nbsp = "\u{00A0}"
+        let minus = "\u{2212}"
+        #expect(DayTotal(text: "\(minus)1\(nbsp)993\(nbsp)440\(nbsp)сум · +1\(nbsp)867\(nbsp)945\(nbsp)сум", isIncome: false)
+            .headline == "\(minus)1\(nbsp)993\(nbsp)440")
+        #expect(DayTotal(text: "+16\(nbsp)295\(nbsp)000\(nbsp)сум", isIncome: true).headline == "+16\(nbsp)295\(nbsp)000")
+        #expect(DayTotal(text: "≈\(nbsp)\(minus)14\(nbsp)317\(nbsp)481\(nbsp)сум · ≈\(nbsp)+2\(nbsp)095\(nbsp)202\(nbsp)сум", isIncome: false)
+            .headline == "≈\(nbsp)\(minus)14\(nbsp)317\(nbsp)481")
+        #expect(DayTotal(text: "0\(nbsp)сум", isIncome: false).headline == "0")
+    }
+
+    @Test("заголовок дня: день недели коротко, «Сегодня» и «Вчера» как есть (#953)")
+    func shortTitle() {
+        func day(_ title: String) -> RecordDay { RecordDay(id: "2026-12-03", title: title, total: nil, rows: []) }
+        #expect(day("Четверг, 3 декабря").shortTitle == "Чт, 3 декабря")
+        #expect(day("Воскресенье, 29 ноября 2025").shortTitle == "Вс, 29 ноября 2025")
+        #expect(day("Сегодня, 11 декабря").shortTitle == "Сегодня, 11 декабря")
+        #expect(day("Вчера, 10 декабря").shortTitle == "Вчера, 10 декабря")
+    }
 }
