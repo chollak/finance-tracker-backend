@@ -35,7 +35,9 @@ struct HomeView: View {
             unlinkedCards: model.cards.filter { $0.isUnlinked }.map(\.card),
             openStatement: openStatement,
             statementReviewed: { [cards = model.services.statementCards] in cards.lastReview },
-            setPlan: { minor in await model.setMonthPlan(minor)?.message }
+            setPlan: { minor in await model.setMonthPlan(minor)?.message },
+            // The demo of the UI tests asks nothing: a system alert would stand over the screens (#843)
+            notices: UITestingDemo.isActive ? nil : .system
         )
         .sheet(item: model.records.cardBinding(.home)) { RecordCardSheet(card: $0) }
         .onAppear {
@@ -73,8 +75,12 @@ struct HomeScreen: View {
     var statementReviewed: () -> Date? = { nil }
     /// «План месяца» (roadmap №7): saved on the server, the answer is the problem to show; none in the screenshots.
     var setPlan: ((Int?) async -> String?)?
+    /// «Включить уведомления» (#939); none in the screenshots and the UI tests.
+    var notices: HomeNotices?
 
     @State private var showsReview = false
+    /// iOS has not asked about notifications yet: read when Home appears.
+    @State private var noticesUndetermined = false
     @State private var showsPlan = false
     @State private var checking: BalanceCorrection?
 
@@ -87,6 +93,7 @@ struct HomeScreen: View {
                     .motion(HomeMotion.change, value: state)
             }
             .refreshable { await refresh() }
+            .task { if let notices { noticesUndetermined = await notices.notDetermined() } }
             .tabFrame("Главная", openSettings: openSettings)
             .sheet(item: $checking) { correction in
                 BalanceCorrectionSheet(correction: correction) { adjustment in
@@ -113,17 +120,22 @@ struct HomeScreen: View {
                     }, checks: balanceChecks, openPlan: setPlan == nil ? nil : { showsPlan = true })
                     HomeTiles(income: summary.income, expense: summary.expense, note: summary.monthNote, open: openAnalytics)
                 }
+                let hasRecords = !summary.days.isEmpty
                 let statement: (() -> Void)? = openStatement.flatMap { open -> (() -> Void)? in
                     HomeAttentionCard.statementDue(
-                        lastReview: statementReviewed(), hasRecords: !summary.days.isEmpty, now: Date()
+                        lastReview: statementReviewed(), hasRecords: hasRecords, now: Date()
                     ) ? open : nil
                 }
+                let openingLine = opening(summary.card, hasRecords: hasRecords)
+                let noticesLine = enableNotices(hasRecords: hasRecords)
                 if HomeAttentionCard.shows(
-                    review: summary.review, queued: summary.queued, soon: summary.soon, statementDue: statement != nil
+                    review: summary.review, queued: summary.queued, soon: summary.soon, statementDue: statement != nil,
+                    opening: openingLine != nil, notices: noticesLine != nil
                 ) {
                     HomeAttentionCard(
                         review: summary.review, queued: summary.queued, soon: summary.soon,
-                        openReview: { showsReview = true }, openQueue: openCapture, openStatement: statement
+                        openReview: { showsReview = true }, openQueue: openCapture, openStatement: statement,
+                        opening: openingLine, enableNotices: noticesLine
                     )
                     .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
                 }
@@ -145,6 +157,37 @@ struct HomeScreen: View {
             }
         }
     }
+}
+
+extension HomeScreen {
+    /// «Сколько сейчас на счёте?» (#939): the check of the balance card, offered before anything is written.
+    fileprivate func opening(_ card: HomeSummary.Card, hasRecords: Bool) -> HomeAttentionCard.Opening? {
+        guard let balanceChecks,
+              let account = HomeAttentionCard.openingAccount(
+                  card: card, hasRecords: hasRecords, checked: { balanceChecks.adjusted[$0] != nil }
+              ) else { return nil }
+        return HomeAttentionCard.Opening(account: account.label) {
+            checking = balanceChecks.correction(for: account.target)
+        }
+    }
+
+    /// «Включить уведомления» (#939): iOS asks once; the line goes whatever the answer.
+    fileprivate func enableNotices(hasRecords: Bool) -> (() -> Void)? {
+        guard let notices, HomeAttentionCard.asksNotices(notDetermined: noticesUndetermined, hasRecords: hasRecords)
+        else { return nil }
+        return {
+            noticesUndetermined = false
+            Task { await notices.ask() }
+        }
+    }
+}
+
+/// Kapelka's notifications for Home (#939): whether iOS has asked, and the question.
+struct HomeNotices {
+    let notDetermined: @Sendable () async -> Bool
+    let ask: @Sendable () async -> Void
+
+    static let system = HomeNotices(notDetermined: SystemNotices.notDetermined, ask: SystemNotices.askOnce)
 }
 
 /// How Home moves when its data changes (#825): one soft curve for the numbers, the bars and the cards.

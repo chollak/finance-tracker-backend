@@ -11,13 +11,40 @@ struct HomeAttentionCard: View {
     let openQueue: () -> Void
     /// «Сверить с банком» (#938): a week and more since the last statement — `nil` when not due.
     var openStatement: (() -> Void)? = nil
+    /// «Сколько сейчас на счёте?» (#939): a new person's account at zero, no records yet — the bank's figure starts it.
+    var opening: Opening? = nil
+    /// «Включить уведомления» (#939): asked here, after the first record, not right after the sign-in.
+    var enableNotices: (() -> Void)? = nil
+
+    struct Opening {
+        let account: String
+        let open: () -> Void
+    }
 
     /// Payments of «Скоро» shown.
     static let soonLimit = 2
 
     /// Whether the card shows at all.
-    static func shows(review: HomeReview, queued: String?, soon: [RegularSoon], statementDue: Bool = false) -> Bool {
-        !review.isEmpty || queued != nil || !soon.isEmpty || statementDue
+    static func shows(
+        review: HomeReview, queued: String?, soon: [RegularSoon], statementDue: Bool = false, opening: Bool = false,
+        notices: Bool = false
+    ) -> Bool {
+        !review.isEmpty || queued != nil || !soon.isEmpty || statementDue || opening || notices
+    }
+
+    /// The account whose balance a new person is asked for (#939): nothing written yet, the account shown large (or the
+    /// first) at zero and not checked on this screen. Kapelka counts from it — without it the balance stays 0 till
+    /// «Сверить» is found on the card.
+    static func openingAccount(
+        card: HomeSummary.Card, hasRecords: Bool, checked: (String) -> Bool
+    ) -> HomeSummary.AccountLine? {
+        guard !hasRecords, let account = card.main ?? card.accounts.first else { return nil }
+        return account.balanceMinor == 0 && !checked(account.id) ? account : nil
+    }
+
+    /// The notifications line (#939): iOS has not asked yet and something is written — then the question has a reason.
+    static func asksNotices(notDetermined: Bool, hasRecords: Bool) -> Bool {
+        notDetermined && hasRecords
     }
 
     /// «Сверить с банком» is due (#938): a week since the last statement checked, or — never checked — once there are
@@ -32,7 +59,21 @@ struct HomeAttentionCard: View {
             SectionHeader("Нужно внимание")
         } content: {
             VStack(spacing: 0) {
+                if let opening {
+                    Button(action: opening.open) {
+                        HomeAttentionLine(
+                            icon: .symbol("creditcard", background: .track, ink: .ink),
+                            title: "Сколько сейчас на счёте?", caption: "\(opening.account) · впишите остаток из банка",
+                            chevron: true
+                        )
+                    }
+                    .buttonStyle(.rowPress)
+                    .accessibilityHint("Вписать остаток")
+                }
                 if !review.isEmpty {
+                    if opening != nil {
+                        divider
+                    }
                     Button(action: openReview) {
                         HomeAttentionLine(
                             icon: .symbol("checklist", background: .track, ink: .ink),
@@ -43,7 +84,7 @@ struct HomeAttentionCard: View {
                     .accessibilityHint("Открыть список")
                 }
                 if let queued {
-                    if !review.isEmpty {
+                    if opening != nil || !review.isEmpty {
                         divider
                     }
                     Button(action: openQueue) {
@@ -56,7 +97,7 @@ struct HomeAttentionCard: View {
                     .accessibilityHint("Открыть запись")
                 }
                 if let openStatement {
-                    if !review.isEmpty || queued != nil {
+                    if opening != nil || !review.isEmpty || queued != nil {
                         divider
                     }
                     Button(action: openStatement) {
@@ -69,8 +110,24 @@ struct HomeAttentionCard: View {
                     .buttonStyle(.rowPress)
                     .accessibilityHint("Открыть сверку по выписке")
                 }
+                if let enableNotices {
+                    if opening != nil || !review.isEmpty || queued != nil || openStatement != nil {
+                        divider
+                    }
+                    Button(action: enableNotices) {
+                        HomeAttentionLine(
+                            icon: .symbol("bell", background: .track, ink: .ink),
+                            title: "Включить уведомления", caption: "Скажем, когда оплата записана или ждёт ответа",
+                            chevron: true
+                        )
+                    }
+                    .buttonStyle(.rowPress)
+                    .accessibilityHint("iOS спросит разрешение")
+                }
                 ForEach(Array(soon.prefix(Self.soonLimit).enumerated()), id: \.element.id) { index, payment in
-                    if index > 0 || !review.isEmpty || queued != nil || openStatement != nil {
+                    let above = opening != nil || !review.isEmpty || queued != nil || openStatement != nil
+                        || enableNotices != nil
+                    if index > 0 || above {
                         divider
                     }
                     HomeAttentionLine(

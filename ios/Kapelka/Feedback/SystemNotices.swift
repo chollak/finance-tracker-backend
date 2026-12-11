@@ -1,8 +1,14 @@
 import UserNotifications
 
-/// Kapelka's notifications through iOS (FT-179, FT-253). Permission is asked once, when the app is opened, never during
-/// a payment; refused, iOS drops the notification and the record is written all the same, silently.
+/// Kapelka's notifications through iOS (FT-179, FT-253). Permission is asked from Home's «Включить уведомления» once
+/// something is written (#939), never right after the sign-in nor during a payment; refused, iOS drops the
+/// notification and the record is written all the same, silently.
 enum SystemNotices {
+    /// iOS has not asked yet: Home offers the line.
+    static func notDetermined() async -> Bool {
+        await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .notDetermined
+    }
+
     /// Shows the iOS question the first time only; later calls get the answer already given.
     static func askOnce() async {
         // A failure here only means no notifications: nothing to tell the user beyond what iOS does
