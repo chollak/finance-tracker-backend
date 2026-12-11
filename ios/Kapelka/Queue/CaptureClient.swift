@@ -4,15 +4,24 @@ import os
 /// Where to send and with what: the address of the PC in the tailnet and `SHORTCUT_CAPTURE_TOKEN`.
 struct ServerConfiguration: Equatable, Sendable {
     let baseURL: URL
-    let token: String
+    /// The Shortcut's token (`SHORTCUT_CAPTURE_TOKEN`): the owner's phone. Without it the session signs the capture in.
+    let token: String?
+    /// The session of the sign-in through Telegram (#939): any person's phone, no token to type. The server takes it on
+    /// the same routes (`allowShortcutCapture` → `writeAsSignedInUser`) and writes for the signed-in person.
+    var session: String? = nil
     /// When this build's signature expires (#450, `AppSignature`); nil for a build without a profile.
     var signatureExpires: Date? = nil
 }
 
 extension URLRequest {
-    /// The token, and the signature date with it: the server keeps the date only for the token's owner (#450).
+    /// The token, and the signature date with it: the server keeps the date only for the token's owner (#450). Without a
+    /// token — the session's cookie (#939).
     mutating func signIn(with configuration: ServerConfiguration) {
-        setValue(configuration.token, forHTTPHeaderField: "X-Shortcut-Capture-Token")
+        if let token = configuration.token {
+            setValue(token, forHTTPHeaderField: "X-Shortcut-Capture-Token")
+        } else if let session = configuration.session {
+            send(.session, value: session)
+        }
         if let expires = configuration.signatureExpires {
             setValue(AppSignature.headerValue(expires), forHTTPHeaderField: AppSignature.header)
         }
@@ -78,7 +87,8 @@ struct CaptureClient: CaptureSending {
             outcome = Self.outcome(
                 status: http.statusCode,
                 retryAfter: http.value(forHTTPHeaderField: "Retry-After"),
-                body: data
+                body: data,
+                bySession: configuration.token == nil
             )
             Self.logger.info(
                 "Capture \(capture.clientId, privacy: .public): HTTP \(http.statusCode, privacy: .public)"
@@ -132,7 +142,9 @@ struct CaptureClient: CaptureSending {
         return request
     }
 
-    static func outcome(status: Int, retryAfter: String?, body: Data) -> SendOutcome {
+    /// `bySession` (#939): a 401 / 403 says the session ended — the record waits for the sign-in (`notConfigured`: the
+    /// configuration has no session once it is gone), not «the token was refused».
+    static func outcome(status: Int, retryAfter: String?, body: Data, bySession: Bool = false) -> SendOutcome {
         switch status {
         case 200..<300:
             guard let reply = try? JSONDecoder().decode(SuccessBody.self, from: body), reply.success else {
@@ -143,7 +155,7 @@ struct CaptureClient: CaptureSending {
         case 400:
             return .rejected(ServerError(body: body)?.message ?? "Сервер не принял запись")
         case 401, 403:
-            return .tokenRefused
+            return bySession ? .notConfigured : .tokenRefused
         case 429:
             let seconds = retryAfter.flatMap(TimeInterval.init).flatMap { $0.isFinite ? $0 : nil }
             // The limiter answers before the router reads the record (`aiRateLimiter`): nothing written
@@ -170,6 +182,8 @@ private struct RequestBody: Encodable {
     let text: String
     let clientId: String
     let capturedAt: String
+    /// The token's route sets it itself; the session's takes it from here (#939).
+    let source = "ios_shortcut"
 
     init(_ capture: Capture) {
         text = capture.text

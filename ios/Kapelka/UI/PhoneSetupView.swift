@@ -30,7 +30,7 @@ struct PhoneSetupView: View {
             } header: {
                 Text("Токен")
             } footer: {
-                Text("SHORTCUT_CAPTURE_TOKEN с ПК. Хранится только в Keychain телефона.")
+                Text("Необязательно: токен владельца сервера (SHORTCUT_CAPTURE_TOKEN). Без него записи уходят со входом через Telegram. Хранится только в Keychain телефона.")
             }
             .pastelCard()
 

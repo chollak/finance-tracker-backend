@@ -271,7 +271,7 @@ struct CaptureListTests {
     @Test("ответ «Отправить очередь»: «всё отправлено»; токен и настройки — первыми, какой бы ни была причина")
     func afterSending() {
         var state = waitingQueue(.offline)
-        #expect(QueueStatus.afterSending(state, configured: false, now: Date()) == "Укажите адрес и токен в настройках Kapelka")
+        #expect(QueueStatus.afterSending(state, configured: false, now: Date()) == "Войдите в Kapelka через Telegram — записи уйдут сами")
         state.tokenRefused = true
         #expect(QueueStatus.afterSending(state, configured: true, now: Date()) == "Сервер не принял токен — проверьте токен в настройках Kapelka")
 
@@ -281,6 +281,6 @@ struct CaptureListTests {
 
         state.tokenRefused = true
         #expect(QueueStatus.afterSending(state, configured: true, now: Date()) == "Сервер не принял токен — проверьте токен в настройках Kapelka")
-        #expect(QueueStatus.afterSending(state, configured: false, now: Date()) == "Укажите адрес и токен в настройках Kapelka")
+        #expect(QueueStatus.afterSending(state, configured: false, now: Date()) == "Войдите в Kapelka через Telegram — записи уйдут сами")
     }
 }

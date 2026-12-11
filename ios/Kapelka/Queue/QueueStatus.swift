@@ -54,7 +54,7 @@ enum QueueStatus {
     static let tokenRefusedText = "Сервер не принял токен — проверьте токен в настройках Kapelka"
 
     private static func problem(_ state: QueueState, configured: Bool) -> String? {
-        if !configured { return "Укажите адрес и токен в настройках Kapelka" }
+        if !configured { return "Войдите в Kapelka через Telegram — записи уйдут сами" }
         if state.tokenRefused { return tokenRefusedText }
         return nil
     }

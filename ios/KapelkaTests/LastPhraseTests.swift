@@ -246,7 +246,7 @@ struct LastPhraseTests {
     func settings() throws {
         let capture = phrase("кофе 25к")
         let unset = try #require(card(state([capture]), configured: false))
-        #expect(texts(unset) == ["Укажите адрес и токен"])
+        #expect(texts(unset) == [LastPhrase.signInText])
         #expect(unset.lines.map(\.kind) == [.notConfigured])
         #expect(unset.opensSettings)
         #expect(!unset.offersSendNow)

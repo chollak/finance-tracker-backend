@@ -6,4 +6,8 @@ KAPELKA_BUNDLE_ID = uz.kapelka.app
 CODE_SIGN_STYLE = Automatic
 DEVELOPMENT_TEAM =
 
+// The server this build talks to (#939), set in Signing.local.xcconfig: a host only — «//» starts a comment here. Empty —
+// the address is typed in the settings, as before.
+KAPELKA_SERVER_HOST =
+
 #include? "Signing.local.xcconfig"
