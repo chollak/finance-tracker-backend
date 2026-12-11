@@ -6,6 +6,7 @@ import { TransactionModule } from '../transaction/transactionModule';
 import { UserCategorySource } from './domain/categoryPrompt';
 import { LearnedCategoryWords, MerchantRuleSource } from './domain/categoryGuess';
 import { OwnTransfers } from './domain/ownTransfers';
+import { PaymentHistory } from './domain/paymentHistory';
 
 export class VoiceProcessingModule {
   constructor(
@@ -18,7 +19,9 @@ export class VoiceProcessingModule {
     /** «Магазин → категория» (roadmap №4): the user's rules come first for a card payment and a phrase (#918). */
     private merchantRules?: MerchantRuleSource,
     /** Transfers between own accounts a phrase names (#763); without it such a phrase is refused. */
-    private ownTransfers?: OwnTransfers
+    private ownTransfers?: OwnTransfers,
+    /** What the user already looked at (#920): a card payment like it needs no «!». */
+    private paymentHistory?: PaymentHistory
   ) {}
 
   getProcessVoiceInputUseCase(): ProcessVoiceInputUseCase {
@@ -39,7 +42,8 @@ export class VoiceProcessingModule {
       this.transactionModule.getCreateTransactionUseCase(),
       this.categorySource,
       this.learnedWords,
-      this.merchantRules
+      this.merchantRules,
+      this.paymentHistory
     );
   }
 

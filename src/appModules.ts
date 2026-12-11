@@ -4,6 +4,7 @@ import { OpenAITranscriptionService } from './modules/voiceProcessing/infrastruc
 import { DailyLimitedAi } from './modules/voiceProcessing/infrastructure/dailyLimitedAi';
 import { AiDailyAllowance } from './shared/domain/ai/aiDailyLimit';
 import { VoiceProcessingModule } from './modules/voiceProcessing/voiceProcessingModule';
+import { confirmedRecordsFrom } from './modules/voiceProcessing/application/confirmedRecords';
 import { QuickCaptureModule } from './modules/quickCapture/quickCaptureModule';
 import { UserModule } from './modules/user/userModule';
 import { SubscriptionModule } from './modules/subscription/subscriptionModule';
@@ -79,7 +80,12 @@ export function createModules() {
   const voiceModule = new VoiceProcessingModule(
     openAIService, transactionModule, categoryModule.getCatalog(), transactionLearning, categoryModule.getMerchantRules(),
     // «перевёл 200к с карты на наличные» moves money between the accounts (#763), not a record
-    accountModule.ownTransfers()
+    accountModule.ownTransfers(),
+    // «Проверить» (#920): what the user already looked at — a payment like it comes without «!»
+    confirmedRecordsFrom(
+      (userId, limit) => transactionModule.getRepository().findByUserId(userId, limit),
+      userId => categoryModule.getCatalog().listForUser(userId)
+    )
   );
 
   // Shared quick-capture boundary: wraps the existing text pipeline for API/Telegram/Mini App clients

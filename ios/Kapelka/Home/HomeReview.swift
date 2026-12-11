@@ -1,14 +1,17 @@
 import Foundation
 import os
 
-/// «Проверить» of Home (#657): what the automatic parsing wrote and nobody has looked at yet — records under a question
-/// (`needsReview`, «!» in the rows) and new Apple Pay payments not looked at on this phone. One glance, «Ок» with a swipe or a fix in the
-/// card, and the card of Home goes. Counted with Home's summary, off the main thread, from the copy on the phone.
+/// «Проверить» of Home (#657, #920): only what the app is not sure of — records under a question (`needsReview`, «!» in
+/// the rows). The server puts «!» on a phrase it was unsure of, on a card payment whose category is a guess, whose
+/// account its card does not name, or whose amount the phone chose (a transit tap) — and not on a payment like one the
+/// user already looked at (the same merchant, account, amount and category). A payment with nothing doubtful is not
+/// here: «Ок» with a swipe or a fix in the card teaches the next ones. Counted with Home's summary, off the main thread,
+/// from the copy on the phone.
 struct HomeReview: Equatable, Sendable {
     /// Newest first, by day.
     let days: [RecordDay]
     let count: Int
-    /// «Новые оплаты Apple Pay и записи под вопросом».
+    /// «Оплаты и записи, в которых я не уверен».
     let caption: String
     /// Why each row is here, by record id (#715): the «!» alone did not say it.
     var reasons: [String: Reason] = [:]
@@ -30,30 +33,28 @@ struct HomeReview: Equatable, Sendable {
         }
     }
 
-    /// Why a record is in «Проверить».
+    /// Why a record is in «Проверить» (#920): in the words of the cause.
     enum Reason: Equatable, Sendable {
-        /// An Apple Pay payment under «!»: its card has no account on this phone, so the server took the default one.
-        case accountGuessed
+        /// A transit tap Wallet gave no amount for: the fare of the settings (#734).
+        case fare
+        /// An Apple Pay payment under «!»: the category is a guess or the account was taken for its card.
+        case payment
         /// «!» of a phrase: the parse was unsure — the category, the amount or the account.
         case unsure
-        /// A new Apple Pay payment, nothing doubtful: one look.
-        case newPayment
 
         var text: String {
             switch self {
-            case .accountGuessed: "Счёт выбран сам: карта не связана со счётом"
+            case .fare: "Сумма проезда из настроек — подтвердите один раз"
+            case .payment: "Проверьте категорию и счёт — запомню на следующий раз"
             case .unsure: "Не уверен в разборе: проверьте категорию и сумму"
-            case .newPayment: "Новая оплата Apple Pay"
             }
         }
-
-        var isQuestion: Bool { self != .newPayment }
     }
 
     static let empty = HomeReview(days: [], count: 0, caption: "")
 
-    /// Some payment is here because its card has no account (#715): the screen offers to link the cards.
-    var hasGuessedAccounts: Bool { reasons.values.contains(.accountGuessed) }
+    /// Some card payment is here (#715): the screen offers to link the cards that have no account.
+    var hasPayments: Bool { reasons.values.contains { $0 != .unsure } }
 
     var isEmpty: Bool { count == 0 }
 
@@ -68,14 +69,12 @@ struct HomeReview: Equatable, Sendable {
     static let title = "Проверить"
     static let hint = "Нажмите ✓ или смахните вправо — «Ок». Коснитесь записи, чтобы поправить."
     static let doneTitle = "Всё проверено"
-    static let doneText = "Здесь появятся новые оплаты Apple Pay и записи под вопросом"
+    static let doneText = "Здесь появятся записи, в которых я не уверен"
 
-    /// A new Apple Pay payment stays «new» this long: one never looked at leaves by itself.
-    static let paymentWindow: TimeInterval = 30 * 24 * 3600
     static let applePay = "apple_pay"
 
-    /// The records of the copy to look at: «?» whatever their age, and Apple Pay payments written since `seen.since`
-    /// and in the last `paymentWindow`, not looked at. Deleted and archived ones never.
+    /// The records of the copy to look at: «!» whatever their age (#920); deleted and archived ones never. `seen` is no
+    /// longer read: a payment without «!» is not asked about.
     static func make(
         _ records: [CopyRecord],
         categories: [CopyCategory],
@@ -84,21 +83,17 @@ struct HomeReview: Equatable, Sendable {
         now: Date,
         calendar: Calendar
     ) -> HomeReview {
-        let newSince = max(seen.since, Int(now.timeIntervalSince1970 - paymentWindow))
         var found: [CopyRecord] = []
         var reasons: [String: Reason] = [:]
         var payments = 0
         var unsure = 0
-        for record in records where record.isShownInHistory {
-            if record.needsReview {
-                unsure += 1
-                // A payment's «!» is the account (`recordPayment`: `reviewUnlessNamed`); its category is the merchant's
-                reasons[record.id] = record.source == applePay ? .accountGuessed : .unsure
-            } else if isNewPayment(record, since: newSince, seen: seen) {
+        for record in records where record.isShownInHistory && record.needsReview {
+            if record.source == applePay {
                 payments += 1
-                reasons[record.id] = .newPayment
+                reasons[record.id] = record.merchant == Payment.transitMerchant ? .fare : .payment
             } else {
-                continue
+                unsure += 1
+                reasons[record.id] = .unsure
             }
             found.append(record)
         }
@@ -164,16 +159,10 @@ struct HomeReview: Equatable, Sendable {
         )
     }
 
-    private static func isNewPayment(_ record: CopyRecord, since: Int, seen: ReviewSeen) -> Bool {
-        guard record.source == applePay, !seen.ids.contains(record.id),
-              let written = record.createdAt.flatMap(ServerMoment.second) else { return false }
-        return written >= since
-    }
-
     private static func caption(payments: Int, unsure: Int) -> String {
         switch (payments > 0, unsure > 0) {
-        case (true, true): "Новые оплаты Apple Pay и записи под вопросом"
-        case (true, false): "Новые оплаты Apple Pay"
+        case (true, true): "Оплаты и записи, в которых я не уверен"
+        case (true, false): "Оплаты, в которых я не уверен"
         default: "Записи под вопросом"
         }
     }
@@ -188,7 +177,7 @@ struct ReviewSeen: Codable, Equatable, Sendable {
     let since: Int
     var ids: Set<String>
 
-    /// At most so many ids are kept: the oldest go — far older than `paymentWindow` by then.
+    /// At most so many ids are kept: the oldest go — ids of payments long looked at.
     static let limit = 2_000
 }
 

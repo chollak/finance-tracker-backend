@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The list of «Проверить» (#657): the records by day as in «Записи»; «✓» at the row's end or a leading swipe «Ок» —
+/// The list of «Проверить» (#657, #920: only records under «!»): the records by day as in «Записи»; «✓» at the row's end or a leading swipe «Ок» —
 /// full too — takes the row off with «Проверено · Отменить» on the bar, a tap opens the record card (#653) over Home, the trailing swipe deletes with «Вернуть». Everything goes into
 /// the copy and the queue, without a connection too. Emptied — «Всё проверено»; the card of Home is gone by then.
 struct HomeReviewScreen: View {
@@ -26,7 +26,7 @@ struct HomeReviewScreen: View {
                         .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
                 }
             }
-            if review.hasGuessedAccounts, let openSettings {
+            if review.hasPayments, !unlinkedCards.isEmpty, let openSettings {
                 Section {
                     UnlinkedCardsNote(cards: unlinkedCards, link: openSettings)
                 }
@@ -253,7 +253,7 @@ private struct HomeReviewRow: View {
                         // Why it is here (#715), under the row, in the words of the cause
                         Text(reason.text)
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(reason.isQuestion ? Color.orange : PastelColor.muted.color)
+                            .foregroundStyle(Color.orange)
                             .padding(.leading, 52)
                             .padding(.bottom, 10)
                             .padding(.top, -4)
