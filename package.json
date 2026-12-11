@@ -34,6 +34,7 @@
     "migration:revert": "npm run build && node dist/shared/infrastructure/database/migrate.js revert",
     "sync:new-epoch": "npm run build && node dist/modules/sync/infrastructure/newEpochCommand.js",
     "seed:test": "npx ts-node scripts/seed-test-data.ts",
+    "seed:rich": "npx ts-node scripts/seed-rich-demo.ts",
     "report:quality": "npx ts-node scripts/capture-quality-report.ts",
     "eval:capture": "npx ts-node scripts/capture-eval.ts",
     "eval:assistant": "npx ts-node scripts/assistant-eval.ts",

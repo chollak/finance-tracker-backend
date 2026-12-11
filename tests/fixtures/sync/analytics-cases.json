@@ -1253,11 +1253,7 @@
                 "hasUsd": false,
                 "previousMinor": 0,
                 "previousCount": 0,
-                "change": {
-                  "kind": "new",
-                  "percent": null,
-                  "diffMinor": -8000000
-                }
+                "change": null
               }
             ],
             "insight": {
@@ -1349,6 +1345,131 @@
               ],
               "cat-back": [
                 "r4"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "refunds alone (#948): a category of refunds only last month is not a «0 · новое» row this month",
+      "today": "2026-11-10",
+      "usdRate": null,
+      "categories": [
+        {
+          "id": "cat-cafe",
+          "name": "Кафе",
+          "type": "expense",
+          "color": "rose",
+          "isHidden": false
+        },
+        {
+          "id": "cat-back",
+          "name": "Возврат",
+          "type": "income",
+          "color": "sky",
+          "isHidden": false
+        }
+      ],
+      "transactions": [
+        {
+          "id": "q1",
+          "categoryId": "cat-cafe",
+          "type": "expense",
+          "semanticType": "expense",
+          "amountMinor": 30000000,
+          "currency": "UZS",
+          "date": "2026-10-03",
+          "createdAt": "2026-10-03T09:00:00.000Z",
+          "needsReview": false,
+          "isArchived": false,
+          "deletedAt": null
+        },
+        {
+          "id": "q2",
+          "categoryId": "cat-back",
+          "type": "income",
+          "semanticType": "reimbursement",
+          "amountMinor": 8000000,
+          "currency": "UZS",
+          "date": "2026-10-05",
+          "createdAt": "2026-10-05T09:00:00.000Z",
+          "needsReview": false,
+          "isArchived": false,
+          "deletedAt": null
+        },
+        {
+          "id": "q3",
+          "categoryId": "cat-cafe",
+          "type": "expense",
+          "semanticType": "expense",
+          "amountMinor": 20000000,
+          "currency": "UZS",
+          "date": "2026-11-04",
+          "createdAt": "2026-11-04T09:00:00.000Z",
+          "needsReview": false,
+          "isArchived": false,
+          "deletedAt": null
+        }
+      ],
+      "queries": [
+        {
+          "month": "2026-11",
+          "type": "expense",
+          "expected": {
+            "period": {
+              "from": "2026-11-01",
+              "to": "2026-11-30",
+              "wholeMonth": false
+            },
+            "previous": {
+              "from": "2026-10-01",
+              "to": "2026-10-10",
+              "wholeMonth": false
+            },
+            "firstMonth": "2026-10",
+            "firstDays": null,
+            "comparable": true,
+            "totalMinor": 20000000,
+            "hasUsd": false,
+            "previousTotalMinor": 22000000,
+            "change": {
+              "kind": "down",
+              "percent": 9,
+              "diffMinor": -2000000
+            },
+            "categories": [
+              {
+                "categoryId": "cat-cafe",
+                "name": "Кафе",
+                "amountMinor": 20000000,
+                "count": 1,
+                "sharePercent": 100,
+                "hasUsd": false,
+                "previousMinor": 30000000,
+                "previousCount": 1,
+                "change": {
+                  "kind": "down",
+                  "percent": 33,
+                  "diffMinor": -10000000
+                }
+              }
+            ],
+            "insight": {
+              "kind": "largest",
+              "categoryId": "cat-cafe",
+              "name": "Кафе",
+              "sharePercent": 100
+            },
+            "usd": {
+              "present": false,
+              "missingRate": false,
+              "rateMinor": null,
+              "source": null
+            },
+            "records": {
+              "cat-cafe": [
+                "q3"
               ]
             }
           }

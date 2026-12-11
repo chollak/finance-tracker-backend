@@ -279,14 +279,16 @@ export function buildMonthAnalytics(input: {
       hasUsd: total.hasUsd,
       previousMinor,
       previousCount: comparable ? (was?.count ?? 0) : null,
-      change: previousMinor === null ? null : changeOf(total.amountMinor, previousMinor, { soFar }),
+      // A category of refunds alone (#934, «Возврат») is below zero: no spending to compare, no «новое» (#948)
+      change: previousMinor === null || total.amountMinor <= 0 ? null : changeOf(total.amountMinor, previousMinor, { soFar }),
     };
   });
 
   // Categories only of the previous period go last, the larger first
   const shown = new Set(rows.map(row => row.categoryId));
   const onlyBefore = [...before.values()]
-    .filter(total => !shown.has(keyOf(total)))
+    // Only spending that is gone: a category of refunds alone last time is no «0 · новое» now (#948)
+    .filter(total => !shown.has(keyOf(total)) && total.amountMinor > 0)
     .sort((a, b) => b.amountMinor - a.amountMinor || a.category.localeCompare(b.category, 'ru'))
     .map((total): AnalyticsCategoryRow => ({
       categoryId: keyOf(total),
