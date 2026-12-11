@@ -9,14 +9,30 @@ final class SettingsStore: @unchecked Sendable {
     private let defaults: UserDefaults
     private let tokens: KeychainTokenStore
     private let signature: @Sendable () -> Date?
+    /// The address this build comes with (#939); a saved one wins.
+    private let builtIn: URL?
+    /// The session of the sign-in through Telegram (#939): without a token the queue sends with it.
+    private let session: @Sendable () -> String?
+
+    /// `KAPELKA_SERVER_HOST` of the build (`Config/Base.xcconfig`, set in `Signing.local.xcconfig`); nil when not set.
+    static let builtInAddress: URL? = builtIn(Bundle.main.object(forInfoDictionaryKey: "KapelkaServerHost") as? String)
+
+    static func builtIn(_ host: String?) -> URL? {
+        guard let host, !host.hasPrefix("$(") else { return nil }
+        return ServerAddress.normalized(host)
+    }
 
     /// `signatureExpires` is read when first asked, not at launch (#659): the profile is a file of the bundle, and the
     /// first frame does not wait for it.
     init(
         defaults: UserDefaults = .standard,
         tokens: KeychainTokenStore = .app,
-        signatureExpires: @autoclosure @escaping @Sendable () -> Date? = AppSignature.current
+        signatureExpires: @autoclosure @escaping @Sendable () -> Date? = AppSignature.current,
+        builtIn: URL? = SettingsStore.builtInAddress,
+        session: @escaping @Sendable () -> String? = { nil }
     ) {
+        self.builtIn = builtIn
+        self.session = session
         self.defaults = defaults
         self.tokens = tokens
         signature = signatureExpires
@@ -28,16 +44,22 @@ final class SettingsStore: @unchecked Sendable {
     }
 
     var address: URL? {
-        defaults.string(forKey: Self.addressKey).flatMap(URL.init(string:))
+        defaults.string(forKey: Self.addressKey).flatMap(URL.init(string:)) ?? builtIn
+    }
+
+    /// The address came with the build: nothing to type before the sign-in (#939).
+    var hasBuiltInAddress: Bool {
+        builtIn != nil
     }
 
     var hasToken: Bool {
         savedToken != nil
     }
 
-    /// An address and a token are saved: what the screen needs to know, without the signature `configuration()` reads.
+    /// An address, and a token or the sign-in's session (#939): what the screen needs to know, without the signature
+    /// `configuration()` reads.
     var isConfigured: Bool {
-        address != nil && hasToken
+        address != nil && (hasToken || session() != nil)
     }
 
     /// For «Проверить связь» with an empty field (#283); never shown.
@@ -45,9 +67,14 @@ final class SettingsStore: @unchecked Sendable {
         try? tokens.read()
     }
 
+    /// The token's configuration — the owner's phone, as before; without a token, the session's (#939).
     func configuration() -> ServerConfiguration? {
-        guard let address, let token = try? tokens.read() else { return nil }
-        return ServerConfiguration(baseURL: address, token: token, signatureExpires: signatureExpires)
+        guard let address else { return nil }
+        if let token = try? tokens.read() {
+            return ServerConfiguration(baseURL: address, token: token, signatureExpires: signatureExpires)
+        }
+        guard let session = session() else { return nil }
+        return ServerConfiguration(baseURL: address, token: nil, session: session, signatureExpires: signatureExpires)
     }
 
     /// Checks both fields before writing either. An empty token field keeps the saved token.
@@ -55,7 +82,7 @@ final class SettingsStore: @unchecked Sendable {
         guard let address = ServerAddress.normalized(rawAddress) else { throw .badAddress }
         let token: String?
         if rawToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            guard hasToken else { throw .noToken }
+            // No token at all is fine since #939: the sign-in's session sends the queue
             token = nil
         } else {
             token = try CaptureToken.validated(rawToken)

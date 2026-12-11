@@ -191,6 +191,17 @@ final class AppModel {
         await services.queue.flush()
     }
 
+    /// Signed in or out (#939): without a token the queue goes with the session, so the sign-in configures it — what
+    /// waited for it goes now; signed out, it waits again.
+    func signInChanged() async {
+        let configured = services.settings.isConfigured
+        guard configured != isConfigured else { return }
+        isConfigured = configured
+        guard configured else { return }
+        await services.queue.settingsChanged()
+        await services.queue.flush()
+    }
+
     /// Keychain and the queue file open only after the first unlock: a launch before it is caught up here — only then
     /// (#659): a saved address and token, or a session, change after the launch only through this app, which tells the
     /// model itself. The journal marks the runs left without an end and keeps the newest of each command (#241, #243) —

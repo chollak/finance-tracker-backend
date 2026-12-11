@@ -197,7 +197,7 @@ struct LastPhraseSpeechTests {
         var speech = try opened()
         let older = try olderPhrase()
         let unset = phrase("кофе 25к", minutesLater: 1)
-        #expect(speech.news(card(state([older, unset]), configured: false), voice: .idle) == "Укажите адрес и токен")
+        #expect(speech.news(card(state([older, unset]), configured: false), voice: .idle) == LastPhrase.signInText)
 
         let next = phrase("такси 18к", minutesLater: 2)
         let refused = state([older, unset, next]) { $0.tokenRefused = true }

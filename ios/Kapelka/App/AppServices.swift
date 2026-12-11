@@ -54,7 +54,8 @@ struct AppServices: Sendable {
     private static func live() -> AppServices {
         tidyAfterLaunch()
         let journal = CommandJournal.live()
-        let settings = SettingsStore()
+        // Without a token the queue goes with the sign-in's session (#939): a new person types nothing
+        let settings = SettingsStore(session: { try? SessionKeychain.app.read(.session) })
         let cards = CardAccountStore()
         // Every request with its own X-Request-Id; a 5xx keeps it for the card (#799)
         let transport = RequestIdTransport(inner: URLSessionTransport.shared)

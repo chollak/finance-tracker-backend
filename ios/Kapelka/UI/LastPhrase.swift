@@ -129,6 +129,9 @@ struct LastPhrase: Equatable, Sendable {
         var calendar: Calendar
     }
 
+    /// The phrase waits for the sign-in through Telegram, or — on the owner's phone — for the token (#939).
+    static let signInText = "Войдите через Telegram — запись уйдёт сама"
+
     /// The phrase's `clientId`; `nil` while the microphone is still writing it to the phone.
     let id: UUID?
     /// «„кофе 25к, такси“» — what was said or typed.
@@ -270,7 +273,8 @@ struct LastPhrase: Equatable, Sendable {
         let sending = LastPhrase(id: capture.clientId, heard: heard(capture.text), lines: [sendingLine], note: note)
         // One request at a time, oldest first: one out now means this one goes in the same pass
         if state.sendingId != nil { return sending }
-        if !context.configured { return card(.notConfigured, "Укажите адрес и токен", settings: true) }
+        // #939: a new person has no token — the sign-in through Telegram sends the phrase
+        if !context.configured { return card(.notConfigured, LastPhrase.signInText, settings: true) }
         if state.tokenRefused { return card(.tokenRefused, "Сервер не принял токен", settings: true) }
         if let notBefore = state.notBefore, notBefore > context.now {
             let time = RussianDate.formatter("HH:mm", context.calendar).string(from: notBefore)

@@ -59,7 +59,7 @@ final class SettingsStoreTests {
     }
 
     private func makeStore() throws -> SettingsStore {
-        SettingsStore(defaults: try #require(UserDefaults(suiteName: suite)), tokens: tokens)
+        SettingsStore(defaults: try #require(UserDefaults(suiteName: suite)), tokens: tokens, builtIn: nil)
     }
 
     @Test("адрес — в настройках приложения, токен — только в Keychain")
@@ -126,14 +126,13 @@ final class SettingsStoreTests {
         #expect(store.configuration()?.baseURL.absoluteString == "http://localhost:3177")
     }
 
-    @Test("без адреса или без токена отправлять некуда")
+    @Test("без адреса или без токена и входа отправлять некуда; адрес без токена сохраняется (#939)")
     func incompleteSettings() throws {
         let store = try makeStore()
         #expect(store.configuration() == nil)
 
-        #expect(throws: SettingsError.noToken) {
-            try store.save(address: "kapelka-pc.example-tailnet.ts.net", token: "")
-        }
+        try store.save(address: "kapelka-pc.example-tailnet.ts.net", token: "")
+        #expect(store.address?.absoluteString == "https://kapelka-pc.example-tailnet.ts.net")
         #expect(store.configuration() == nil)
         #expect(throws: SettingsError.badAddress) { try store.save(address: "два слова", token: TestSettings.token) }
         #expect(try tokens.read() == nil)

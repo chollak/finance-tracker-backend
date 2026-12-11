@@ -7,3 +7,7 @@ DEVELOPMENT_TEAM = ABCDE12345
 // Optional: a bundle id of your own if Xcode says uz.kapelka.app is taken. Keep it the same between installs —
 // a new id is a new app, and the queue and the token of the old one stay behind.
 // KAPELKA_BUNDLE_ID = uz.yourname.kapelka
+
+// Optional (#939): the server's host, built into the app — a new person only signs in through Telegram, no address or
+// token to type. The host alone, without https:// («//» starts a comment in this file).
+// KAPELKA_SERVER_HOST = kapelka.example.ts.net

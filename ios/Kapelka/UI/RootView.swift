@@ -56,7 +56,11 @@ struct RootView: View {
         .onAppear {
             // The window of the cover and the lock over everything, sheets included (#834)
             PrivacyShield.shared.install(lock: AppLock.shared)
-            navigation.appeared(isConfigured: model.isConfigured, isSignedIn: model.auth.isSignedIn)
+            // With an address — built in (#939) or typed — the sign-in on Home is the first step, not the settings
+            navigation.appeared(
+                isConfigured: model.isConfigured || model.services.settings.address != nil,
+                isSignedIn: model.auth.isSignedIn
+            )
             screenChanged()
         }
         .onChange(of: navigation.listenPending) { screenChanged() }
@@ -74,6 +78,7 @@ struct RootView: View {
         // Signed in: the list is read with the new session (#454); the waiting edits go (`OfflineCopy.afterSignIn`)
         .onChange(of: model.auth.isSignedIn) {
             showsSignIn = false
+            Task { await model.signInChanged() }
             if model.auth.isSignedIn, navigation.recordsOnScreen(scenePhase: scenePhase) {
                 model.records.startRefresh()
             }
