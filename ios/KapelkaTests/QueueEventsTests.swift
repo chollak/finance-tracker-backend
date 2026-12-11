@@ -272,4 +272,30 @@ struct QueueEventsTests {
         #expect(!QueueEvents.needsReview(saved))
         #expect(QueueEvents.needsReview(unsure))
     }
+
+    @Test("перевод фразой и правка ассистента — копия подтягивается с сервера; запись или «не нашёл» — нет (#927)")
+    func changedOffCopy() throws {
+        let transferBody = """
+            {"success":true,"data":{"status":"saved","text":"перевёл 100000 с карты на наличные","source":"ios",\
+            "transactions":[],"ack":{"title":"Перевёл","summary":"Карта → Наличные · 100 000 сум","actions":[]}}}
+            """
+        let phrase = pending("перевёл 100000 с карты на наличные")
+        let moved = try sent(phrase, body: transferBody)
+        #expect(QueueEvents.changedOffCopy(previous: state([phrase]), now: state([moved])))
+        // Told once: the same answer on the next update is not news
+        #expect(QueueEvents.changedOffCopy(previous: state([moved]), now: state([moved])) == false)
+
+        let coffee = pending()
+        let written = try sent(coffee, body: CaptureReplyBodies.coffee)
+        #expect(QueueEvents.changedOffCopy(previous: state([coffee]), now: state([written])) == false)
+
+        let car = pending("машина 1.2 млрд")
+        let refused = try sent(car, body: CaptureReplyBodies.carOnlyNotWritten)
+        #expect(QueueEvents.changedOffCopy(previous: state([car]), now: state([refused])) == false)
+
+        // A question of the assistant changed nothing yet
+        let command = pending("удали вчерашнее такси")
+        let asked = try sent(command, body: CaptureReplyBodies.deleteTaxiCommand)
+        #expect(QueueEvents.changedOffCopy(previous: state([command]), now: state([asked])) == false)
+    }
 }

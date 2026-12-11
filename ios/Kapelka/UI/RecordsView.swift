@@ -291,7 +291,9 @@ private struct DayHeader: View {
                     .fontWeight(.heavy)
                     .monospacedDigit()
                     .foregroundStyle((total.isIncome ? PastelColor.income : PastelColor.muted).color)
-                    .lineLimit(1)
+                    // Under the day it has the whole width: two lines rather than «+16 00…» (full run 2026-12-11, #927)
+                    .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
+                    .fixedSize(horizontal: false, vertical: typeSize.isAccessibilitySize)
                     .layoutPriority(1)
             }
         }

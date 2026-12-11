@@ -177,7 +177,7 @@ extension HomeSummary {
             card: shown,
             income: Tile(label: "Доход за \(monthName)", value: number(totals.incomeMinor, sign: true, unit: true)),
             expense: Tile(label: "Расход за \(monthName)", value: number(-totals.expenseMinor, sign: true, unit: true)),
-            monthNote: totals.missingRate ? "Доллары не вошли в итоги месяца: курса пока нет" : nil,
+            monthNote: monthNote(input, month: month, missingRate: totals.missingRate),
             queued: input.queued > 0 ? "\(input.queued) в очереди" : nil,
             days: days(input.records, categories: input.categories, accounts: input.accounts, now: now),
             review: HomeReview.make(
@@ -191,10 +191,35 @@ extension HomeSummary {
             forecast: MonthForecast.make(
                 totalMinor: balances.totalMinor, spentMinor: totals.expenseMinor, upcomingMinor: upcomingMinor,
                 dayOfMonth: dayOfMonth, daysInMonth: daysInMonth, monthName: HomeWords.monthPrepositional[month.month - 1],
-                lastDay: "\(daysInMonth) \(HomeWords.monthGenitive[month.month - 1])"
+                lastDay: "\(daysInMonth) \(HomeWords.monthGenitive[month.month - 1])",
+                firstRecordedDay: firstRecordedDay(input.records, month: month)
             ),
             recap: dayOfMonth <= MonthRecap.days ? recap(book, month: month, categories: input.categories) : nil
         )
+    }
+
+    /// Under the month's tiles: dollars without a rate, and records of the month from before their account was opened
+    /// (#927) — in «Расход за …», not in the balance, which otherwise looks wrong.
+    static func monthNote(_ input: HomeInput, month: MonthRange, missingRate: Bool) -> String? {
+        var notes: [String] = []
+        if missingRate { notes.append("Доллары не вошли в итоги месяца: курса пока нет") }
+        let accounts = Dictionary(input.accounts.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let before = input.records.lazy.compactMap { record -> CopyAccount? in
+            guard !record.isDeleted, !record.isArchived, let id = record.accountId, let account = accounts[id], !account.isHidden,
+                  record.date.prefix(10) >= month.from, record.date.prefix(10) <= month.to,
+                  !MoneyBook.countsInBalance(account, date: record.date, createdAt: record.createdAt) else { return nil }
+            return account
+        }.first
+        if let account = before {
+            notes.append("Записи до \(StatementText.day(account.openingDate)) в остаток «\(account.name)» не входят: счёт открыт с этого дня")
+        }
+        return notes.isEmpty ? nil : notes.joined(separator: "\n")
+    }
+
+    /// The day of `month` the first record is on (#927); 1 when recording began before it.
+    private static func firstRecordedDay(_ records: [CopyRecord], month: MonthRange) -> Int {
+        guard let first = records.lazy.map({ String($0.date.prefix(10)) }).min(), first > month.from else { return 1 }
+        return Int(first.suffix(2)) ?? 1
     }
 
     /// The month before `month` summed up, against the one before it.

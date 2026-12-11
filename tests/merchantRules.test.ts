@@ -132,6 +132,14 @@ describe('merchant rules (roadmap №4)', () => {
       );
       expect(withoutRule).toMatchObject({ id: 'food', by: 'history' });
     });
+
+    it('a merchant the dictionary names is a guess by its words: «YANDEX GO» is «Транспорт» (#927)', () => {
+      const categories = [category('cafe', 'Кафе', 'cafe'), category('road', 'Транспорт', 'transport')];
+      const context = { categories, learnedMerchants: new Map<string, string>(), history: new Map() };
+      expect(guessCategory({ merchant: 'YANDEX GO', type: 'expense', kind: 'purchase' }, context))
+        .toMatchObject({ id: 'road', by: 'words', sure: false });
+      expect(guessCategory({ merchant: 'ZZQX LLC', type: 'expense', kind: 'purchase' }, context)).toBeNull();
+    });
   });
   describe('matching a merchant (#918)', () => {
     const rules = new Map([['korzinka', 'food'], ['korzinka smart', 'snacks'], ['yandex', 'taxi'], ['zzqx', 'cafe']]);

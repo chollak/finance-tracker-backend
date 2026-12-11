@@ -154,7 +154,7 @@ TBC пишет id операции банка («ID транзакции», 10 �
 | Группа | Элемент |
 |---|---|
 | `already` | `{ operation, accountId, match: { kind: record \| move, id, source, by: time \| day \| external_id } }` |
-| `new` | `{ operation, accountId, type: expense \| income, category: { id, name, color, by: lesson \| history \| kind, sure } }` |
+| `new` | `{ operation, accountId, type: expense \| income, category: { id, name, color, by: lesson \| history \| words \| kind, sure } }` |
 | `transfer` | `{ operations, fromAccountId, toAccountId, amountMinor, currency, occurredAt, reason: pair \| cash_withdrawal \| deposit }` |
 | `ask` | `{ operation, accountId, reason, category }` — `category` — подсказка или `null` |
 | `skip` | `{ operation, reason: pending \| not_completed \| bank_statement_copy \| duplicate }` |
@@ -575,3 +575,7 @@ UTC, два одинаковых кофе с разными id банка, не�
 шапка из 5 строк, хвостовые табы); значения выдуманы. Настоящие файлы разработка не видит: после правки разбора их
 прогоняет штаб на копии, без записи. Если банк переименует колонку — дополнить списки в `tbcStatement.ts` /
 `paymeStatement.ts` и фикстуру.
+
+**Категория по словам (#927).** Без правила, урока и истории магазин выписки, который словарь фраз называет одной
+категорией («YANDEX GO», «TASHKENT METRO» → «Транспорт»), идёт в «Новые» догадкой (`by: "words"`, `sure: false`), а не в
+«Нужен ответ».

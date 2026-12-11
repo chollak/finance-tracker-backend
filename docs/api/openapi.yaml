@@ -1981,7 +1981,7 @@ components:
         id: { type: string }
         name: { type: string }
         color: { type: string }
-        by: { type: string, enum: [lesson, history, kind] }
+        by: { type: string, enum: [lesson, history, words, kind] }
         sure: { type: boolean }
     StatementGroupSummary:
       type: object

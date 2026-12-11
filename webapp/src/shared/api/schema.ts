@@ -2525,7 +2525,7 @@ export interface components {
         CategoryColor: "peach" | "rose" | "sky" | "sand" | "lilac" | "mint" | "butter" | "mist";
         CategoryGuess: {
             /** @enum {string} */
-            by: "lesson" | "history" | "kind";
+            by: "lesson" | "history" | "words" | "kind";
             color: string;
             id: string;
             name: string;

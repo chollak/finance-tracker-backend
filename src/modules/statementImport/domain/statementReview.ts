@@ -43,7 +43,7 @@ export interface CategoryGuess {
   id: string;
   name: string;
   color: string;
-  by: 'lesson' | 'history' | 'kind';
+  by: 'lesson' | 'history' | 'words' | 'kind';
   sure: boolean;
 }
 

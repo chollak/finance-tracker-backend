@@ -17,10 +17,13 @@ struct MonthForecast: Equatable, Sendable {
     /// in it; `upcomingMinor` — regular payments in сум still expected this month.
     static func make(
         totalMinor: Int, spentMinor: Int, upcomingMinor: Int, dayOfMonth: Int, daysInMonth: Int, monthName: String,
-        lastDay: String
+        lastDay: String, firstRecordedDay: Int = 1
     ) -> MonthForecast? {
-        guard dayOfMonth >= minDays, daysInMonth >= dayOfMonth else { return nil }
-        let perDay = spentMinor / dayOfMonth
+        // The pace of the days recorded (#927): someone who began on the 11th has not spent nothing for ten days — the
+        // same days as «В среднем … в день» of «Обзор» counts
+        let recorded = dayOfMonth - min(max(firstRecordedDay, 1), dayOfMonth) + 1
+        guard recorded >= minDays, daysInMonth >= dayOfMonth else { return nil }
+        let perDay = spentMinor / recorded
         let rest = daysInMonth - dayOfMonth
         let end = totalMinor - perDay * rest - upcomingMinor
         let amount = MoneyText.format(minor: abs(end), currency: "UZS")
