@@ -15,24 +15,6 @@ struct HomeReview: Equatable, Sendable {
     let caption: String
     /// Why each row is here, by record id (#715): the «!» alone did not say it.
     var reasons: [String: Reason] = [:]
-    /// Two rows and more of one merchant (roadmap №3): «Ок» for all of them at once, the largest first.
-    var merchants: [MerchantGroup] = []
-
-    /// The rows of one merchant (or one note), with the category the last of them got.
-    struct MerchantGroup: Equatable, Sendable, Identifiable {
-        let id: String
-        let name: String
-        let category: String?
-        let ids: [String]
-        /// The merchant the rows share; `nil` — grouped by their note, no rule «магазин → категория» for it (#918).
-        var merchant: String? = nil
-
-        /// «4 записи · Продукты».
-        var caption: String {
-            [WrittenText.records(ids.count), category].compactMap { $0 }.joined(separator: " · ")
-        }
-    }
-
     /// Why a record is in «Проверить» (#920): in the words of the cause.
     enum Reason: Equatable, Sendable {
         /// A transit tap Wallet gave no amount for: the fare of the settings (#734).
@@ -67,7 +49,6 @@ struct HomeReview: Equatable, Sendable {
     }
 
     static let title = "Проверить"
-    static let hint = "Нажмите ✓ или смахните вправо — «Ок». Коснитесь записи, чтобы поправить."
     static let doneTitle = "Всё проверено"
     static let doneText = "Здесь появятся записи, в которых я не уверен"
 
@@ -108,35 +89,8 @@ struct HomeReview: Equatable, Sendable {
             days: RecordDays.grouped(items, now: now, calendar: calendar, lastDayComplete: true, usdRateMinor: nil),
             count: found.count,
             caption: caption(payments: payments, unsure: unsure),
-            reasons: reasons,
-            merchants: merchants(found, categories: byId)
+            reasons: reasons
         )
-    }
-
-    /// The rows of one merchant, two and more; the newest record names the group.
-    static func merchants(_ records: [CopyRecord], categories: [String: CopyCategory]) -> [MerchantGroup] {
-        var groups: [String: [CopyRecord]] = [:]
-        var order: [String] = []
-        for record in records {
-            let merchant = (record.merchant ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            let label = merchant.isEmpty ? record.description.trimmingCharacters(in: .whitespacesAndNewlines) : merchant
-            guard !label.isEmpty else { continue }
-            let key = label.lowercased().split(whereSeparator: \.isWhitespace).joined(separator: " ")
-            if groups[key] == nil { order.append(key) }
-            groups[key, default: []].append(record)
-        }
-        return order.compactMap { key -> MerchantGroup? in
-            guard let list = groups[key], list.count > 1 else { return nil }
-            let sorted = list.sorted { ($0.date, $0.createdAt ?? "") > ($1.date, $1.createdAt ?? "") }
-            let newest = sorted[0]
-            let merchant = (newest.merchant ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            return MerchantGroup(
-                id: key, name: merchant.isEmpty ? newest.description.trimmingCharacters(in: .whitespacesAndNewlines) : merchant,
-                category: newest.categoryId.flatMap { categories[$0]?.name }, ids: sorted.map(\.id),
-                merchant: merchant.contains(where: \.isLetter) ? merchant : nil
-            )
-        }
-        .sorted { ($0.ids.count, $1.name) > ($1.ids.count, $0.name) }
     }
 
     /// The same without a record «Ок» took away a moment ago: the row goes at once, the count with it.
@@ -147,15 +101,8 @@ struct HomeReview: Equatable, Sendable {
             return rows.isEmpty ? nil : RecordDay(id: day.id, title: day.title, total: nil, rows: rows)
         }
         let count = days.reduce(0) { $0 + $1.rows.count }
-        let merchants = merchants.compactMap { group -> MerchantGroup? in
-            let left = group.ids.filter { !ids.contains($0) }
-            return left.count > 1
-                ? MerchantGroup(id: group.id, name: group.name, category: group.category, ids: left, merchant: group.merchant)
-                : nil
-        }
         return count == 0 ? .empty : HomeReview(
-            days: days, count: count, caption: caption, reasons: reasons.filter { !ids.contains($0.key) },
-            merchants: merchants
+            days: days, count: count, caption: caption, reasons: reasons.filter { !ids.contains($0.key) }
         )
     }
 

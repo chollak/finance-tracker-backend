@@ -59,29 +59,6 @@ struct MerchantRulesTests {
         #expect(list.card?.ruleMerchant == nil)
     }
 
-    @Test("«Категория для всех»: все записи магазина в одну категорию, «?» снят, правило сохранено")
-    func categoryForAll() async throws {
-        let harness = try OfflineHarness()
-        try await harness.seeded([
-            CopyFixtures.record("k1", seq: 0, needsReview: true, merchant: "KORZINKA 24"),
-            CopyFixtures.record("k2", seq: 0, categoryId: CopyFixtures.cafe, needsReview: true, merchant: "KORZINKA 7"),
-        ])
-        defer { withExtendedLifetime(harness) {} }
-        let timer = ManualTimer()
-        let list = harness.makeList(wait: timer.onMain)
-        await list.reload()
-        let sent = Sent()
-        list.merchantRules = Self.rules(sent)
-
-        await list.chooseCategoryForAll(CopyFixtures.cafe, ids: ["k1", "k2"], merchant: "KORZINKA")
-
-        #expect(list.record(id: "k1")?.categoryId == CopyFixtures.cafe)
-        #expect(list.record(id: "k1")?.needsReview == false)
-        #expect(list.record(id: "k2")?.needsReview == false)
-        #expect(sent.puts.first?.0 == "KORZINKA")
-        #expect(list.notice?.message?.hasPrefix("«Кафе» — 2 записи") == true)
-    }
-
     @Test("список правил: имя категории, скрытая — «категория скрыта»; удаление, не вышло — правило возвращается")
     func list() async {
         let sent = Sent()
