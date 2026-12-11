@@ -51,6 +51,11 @@ final class HomeModel {
     /// The last «Проверить» of «Сверка по выписке» (#897): the weekly reminder waits a week after it.
     private let statementReviewed: @Sendable () -> Date?
     @ObservationIgnored private var reminded: [RegularReminder]?
+    /// The reminders being planned, apart from the reads (#930): `UNUserNotificationCenter` does not answer while the
+    /// system asks for notifications, and Home waited on it — no read after the first, the balance frozen until a restart.
+    @ObservationIgnored private var reminding: Task<Void, Never>?
+    /// The newest plan asked for while `reminding` runs: planned after it, the ones before it skipped.
+    @ObservationIgnored private var nextReminders: (payments: [RegularPayment], now: Date)?
     @ObservationIgnored private let probe: OffMainProbe?
     @ObservationIgnored private var queued = 0
     @ObservationIgnored private var operations: [RecordOperation] = []
@@ -176,10 +181,25 @@ final class HomeModel {
             builds += 1
             counted = source
             show(.ready(summary))
-            await remind(summary.regular.filter(source.regular.reminds), now: now)
+            remindLater(summary.regular.filter(source.regular.reminds), now: now)
         } catch {
             // Before the first unlock the copy cannot be opened: what is on screen stays
             Self.logger.error("Home not read: \(String(describing: error), privacy: .public)")
+        }
+    }
+
+    /// The reminders planned off the read (#930): one plan at a time, the newest asked for next — a system that does not
+    /// answer holds only the reminders, never Home.
+    private func remindLater(_ payments: [RegularPayment], now: Date) {
+        guard reminders != nil else { return }
+        nextReminders = (payments, now)
+        guard reminding == nil else { return }
+        reminding = Task { [weak self] in
+            while let self, let next = self.nextReminders {
+                self.nextReminders = nil
+                await self.remind(next.payments, now: next.now)
+            }
+            self?.reminding = nil
         }
     }
 

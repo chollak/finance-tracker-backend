@@ -20,6 +20,9 @@ struct AnalyticsNextSection: View {
     var records: RecordsList?
 
     @State private var showsGoals = false
+    /// «Спросить Kapelka» in a sheet over the tabs (#930): pushed into the tab, its field stood over «Записать…» of the
+    /// tab bar — two fields one over the other.
+    @State private var showsAsk = false
 
     var body: some View {
         if hasContent {
@@ -71,14 +74,28 @@ struct AnalyticsNextSection: View {
                 Divider().padding(.leading, 68)
             }
             if let ask = actions.ask {
-                NavigationLink {
-                    AskView(service: ask)
-                } label: {
+                Button { showsAsk = true } label: {
                     AnalyticsNextLine(
                         symbol: "questionmark.bubble", title: "Спросить Kapelka", detail: "Ответ по вашим записям"
                     )
                 }
                 .buttonStyle(.rowPress)
+                .sheet(isPresented: $showsAsk) {
+                    NavigationStack {
+                        AskView(service: ask)
+                            .toolbar {
+                                ToolbarItem(placement: .topBarLeading) {
+                                    Button { showsAsk = false } label: {
+                                        Image(systemName: "xmark")
+                                            .font(.body.weight(.bold))
+                                            .foregroundStyle(PastelColor.ink.color)
+                                    }
+                                    .accessibilityLabel("Закрыть")
+                                }
+                            }
+                    }
+                    .presentationDragIndicator(.visible)
+                }
             }
         }
         .background(PastelColor.card.color, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
