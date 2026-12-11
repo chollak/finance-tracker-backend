@@ -53,17 +53,32 @@ struct AnalyticsSummaryCard: View {
 
     private var scale: Int { max(1, summary.incomeMinor, summary.expenseMinor) }
 
+    private func amountText(_ amount: String) -> some View {
+        Text(amount)
+            .font(.title3.weight(.bold).monospacedDigit())
+            .contentTransition(.numericText())
+    }
+
     private func line(_ title: String, _ amount: String, minor: Int, note: String?) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(title)
-                    .font(.body.weight(.semibold))
-                Spacer(minLength: 8)
-                Text(amount)
-                    .font(.title3.weight(.bold).monospacedDigit())
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-                    .contentTransition(.numericText())
+            // Side by side while both fit whole, else the amount under the title: beside it «Пришло» broke into «При /
+            // шло» on an SE with the largest type (#957)
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(title)
+                        .font(.body.weight(.semibold))
+                        .fixedSize()
+                    Spacer(minLength: 8)
+                    amountText(amount)
+                        .fixedSize()
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.body.weight(.semibold))
+                    amountText(amount)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
+                }
             }
             GeometryReader { geometry in
                 ZStack(alignment: .leading) {

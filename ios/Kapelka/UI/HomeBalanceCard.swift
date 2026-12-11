@@ -105,7 +105,8 @@ struct HomeBalanceCard: View {
                         .monospacedDigit()
                         .contentTransition(.numericText())
                         .lineLimit(1)
-                        .minimumScaleFactor(0.6)
+                        // Whole on an SE with the largest type (#957): «42 508… сум» lost its digits at 0.6
+                        .minimumScaleFactor(typeSize.isAccessibilitySize ? 0.4 : 0.6)
                     chevron
                 }
             }

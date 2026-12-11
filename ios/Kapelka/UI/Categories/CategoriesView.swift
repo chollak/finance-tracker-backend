@@ -72,23 +72,16 @@ private struct CategoryRowLabel: View {
     let row: CategoryTree.Row
     let letters: String
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     var body: some View {
         let category = row.category
         HStack(spacing: 12) {
-            Circle()
-                .fill(PastelColor.pastel(category.color).color)
-                .frame(width: row.isChild ? 22 : 28, height: row.isChild ? 22 : 28)
-                .overlay {
-                    Text(letters)
-                        .font(.caption.weight(.heavy))
-                        .minimumScaleFactor(0.6)
-                        .lineLimit(1)
-                        .padding(2)
-                        .foregroundStyle(PastelColor.pastelInk.color)
-                }
-                .padding(.leading, row.isChild ? 24 : 0)
-                .opacity(category.isHidden ? 0.4 : 1)
-                .accessibilityHidden(true)
+            // At the accessibility sizes the name takes the width: beside the circle «Продукты» broke into «Продукт /
+            // ы» on an SE (#957)
+            if !typeSize.isAccessibilitySize {
+                circle(category)
+            }
             Text(category.name)
                 .foregroundStyle((category.isHidden ? PastelColor.muted : PastelColor.ink).color)
             if category.isHidden {
@@ -97,8 +90,26 @@ private struct CategoryRowLabel: View {
                     .foregroundStyle(PastelColor.muted.color)
             }
         }
+        .padding(.leading, typeSize.isAccessibilitySize && row.isChild ? 24 : 0)
         .accessibilityElement(children: .combine)
         .accessibilityLabel([row.parentName, category.name, category.isHidden ? "скрыта" : nil].compactMap { $0 }.joined(separator: ", "))
+    }
+
+    private func circle(_ category: CopyCategory) -> some View {
+        Circle()
+            .fill(PastelColor.pastel(category.color).color)
+            .frame(width: row.isChild ? 22 : 28, height: row.isChild ? 22 : 28)
+            .overlay {
+                Text(letters)
+                    .font(.caption.weight(.heavy))
+                    .minimumScaleFactor(0.6)
+                    .lineLimit(1)
+                    .padding(2)
+                    .foregroundStyle(PastelColor.pastelInk.color)
+            }
+            .padding(.leading, row.isChild ? 24 : 0)
+            .opacity(category.isHidden ? 0.4 : 1)
+            .accessibilityHidden(true)
     }
 }
 
