@@ -402,5 +402,16 @@ struct HomeAttentionTests {
         #expect(HomeAttentionCard.shows(review: .empty, queued: "2 в очереди", soon: []))
         #expect(HomeAttentionCard.shows(review: .empty, queued: nil, soon: [Self.soon]))
         #expect(HomeAttentionCard.soonLimit == 2)
+        #expect(HomeAttentionCard.shows(review: .empty, queued: nil, soon: [], statementDue: true))
+    }
+
+    @Test("«Сверить с банком» (#938): неделя после сверки; не сверялся — когда есть записи")
+    func statementDue() {
+        let now = Date(timeIntervalSince1970: 1_796_000_000)
+        let day: TimeInterval = 24 * 60 * 60
+        #expect(!HomeAttentionCard.statementDue(lastReview: now - 6 * day, hasRecords: true, now: now))
+        #expect(HomeAttentionCard.statementDue(lastReview: now - 7 * day, hasRecords: true, now: now))
+        #expect(HomeAttentionCard.statementDue(lastReview: nil, hasRecords: true, now: now))
+        #expect(!HomeAttentionCard.statementDue(lastReview: nil, hasRecords: false, now: now))
     }
 }

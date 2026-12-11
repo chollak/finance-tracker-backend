@@ -9,13 +9,22 @@ struct HomeAttentionCard: View {
     let soon: [RegularSoon]
     let openReview: () -> Void
     let openQueue: () -> Void
+    /// «Сверить с банком» (#938): a week and more since the last statement — `nil` when not due.
+    var openStatement: (() -> Void)? = nil
 
     /// Payments of «Скоро» shown.
     static let soonLimit = 2
 
     /// Whether the card shows at all.
-    static func shows(review: HomeReview, queued: String?, soon: [RegularSoon]) -> Bool {
-        !review.isEmpty || queued != nil || !soon.isEmpty
+    static func shows(review: HomeReview, queued: String?, soon: [RegularSoon], statementDue: Bool = false) -> Bool {
+        !review.isEmpty || queued != nil || !soon.isEmpty || statementDue
+    }
+
+    /// «Сверить с банком» is due (#938): a week since the last statement checked, or — never checked — once there are
+    /// records to check. The weekly reminder (#897) says the same on Sunday evening; the line waits here till it is done.
+    static func statementDue(lastReview: Date?, hasRecords: Bool, now: Date) -> Bool {
+        guard let lastReview else { return hasRecords }
+        return now.timeIntervalSince(lastReview) >= 7 * 24 * 60 * 60
     }
 
     var body: some View {
@@ -46,8 +55,22 @@ struct HomeAttentionCard: View {
                     .buttonStyle(.rowPress)
                     .accessibilityHint("Открыть запись")
                 }
+                if let openStatement {
+                    if !review.isEmpty || queued != nil {
+                        divider
+                    }
+                    Button(action: openStatement) {
+                        HomeAttentionLine(
+                            icon: .symbol("doc.text.magnifyingglass", background: .track, ink: .ink),
+                            title: "Сверить с банком", caption: "Выписка найдёт переводы и оплаты мимо Apple Pay",
+                            chevron: true
+                        )
+                    }
+                    .buttonStyle(.rowPress)
+                    .accessibilityHint("Открыть сверку по выписке")
+                }
                 ForEach(Array(soon.prefix(Self.soonLimit).enumerated()), id: \.element.id) { index, payment in
-                    if index > 0 || !review.isEmpty || queued != nil {
+                    if index > 0 || !review.isEmpty || queued != nil || openStatement != nil {
                         divider
                     }
                     HomeAttentionLine(

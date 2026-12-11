@@ -95,7 +95,7 @@ struct StatementDivider: View {
 enum StatementMark: Equatable {
     /// The category's letter on its pastel.
     case letter(String, color: String)
-    /// A dashed «?»: the category is a guess, or the row waits for an answer.
+    /// A dashed «?»: the row waits for an answer (a guessed category shows its letter, #938).
     case question
     /// A symbol on `track`: a file, a card, a move.
     case symbol(String)
