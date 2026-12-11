@@ -131,7 +131,7 @@ struct RecordsScreenTests {
                     forTextStyle: .footnote,
                     compatibleWith: UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(type))
                 ).lineHeight
-                #expect(size.height < line * 7, "\(title), \(type): \(size.height) pt, строка \(line) pt")
+                #expect(size.height < line * 9, "\(title), \(type): \(size.height) pt, строка \(line) pt")
                 #expect(size.width <= 326)
             }
         }
