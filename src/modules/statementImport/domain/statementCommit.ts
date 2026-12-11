@@ -34,9 +34,22 @@ export interface CommitMoveItem {
   note: string | null;
 }
 
+/**
+ * An operation the review found already written (#919) — «Уже есть», a record or a move of the user — and the user
+ * accepted: the ledger keeps the pair, so that record closes no other operation of a later statement (a purchase of the
+ * same amount a day later used to find it by posting, #645) and the operation is «уже есть» by its id next time.
+ */
+export interface CommitMatchItem {
+  externalId: string;
+  kind: 'record' | 'move';
+  targetId: string;
+}
+
 export interface CommitRequest {
   records: CommitRecordItem[];
   moves: CommitMoveItem[];
+  /** Optional for older clients. */
+  matched: CommitMatchItem[];
 }
 
 /**
@@ -163,6 +176,16 @@ function moveOf(value: unknown, at: string): Result<CommitMoveItem, ValidationEr
   });
 }
 
+function matchOf(value: unknown, at: string): Result<CommitMatchItem, ValidationError> {
+  if (!isObject(value)) return fail(`${at} must be an object`, at);
+  const externalId = externalIdOf(value.externalId, `${at}.externalId`);
+  if (!externalId.success) return externalId;
+  if (value.kind !== 'record' && value.kind !== 'move') return fail(`${at}.kind must be "record" or "move"`, `${at}.kind`);
+  const targetId = idOf(value.targetId, `${at}.targetId`);
+  if (!targetId.success) return targetId;
+  return ResultHelper.success({ externalId: externalId.data, kind: value.kind, targetId: targetId.data });
+}
+
 function itemsOf<T>(value: unknown, field: string, read: (item: unknown, at: string) => Result<T, ValidationError>): Result<T[], ValidationError> {
   if (value === undefined) return ResultHelper.success([]);
   if (!Array.isArray(value)) return fail(`${field} must be an array`, field);
@@ -185,16 +208,21 @@ export function parseCommitRequest(body: unknown): Result<CommitRequest, Validat
   if (!records.success) return records;
   const moves = itemsOf(body.moves, 'moves', moveOf);
   if (!moves.success) return moves;
+  const matched = itemsOf(body.matched, 'matched', matchOf);
+  if (!matched.success) return matched;
 
-  const count = records.data.length + moves.data.length;
-  if (count === 0) return fail('Nothing to write: records and moves are empty', 'records');
-  if (count > COMMIT_MAX_ITEMS) return fail(`At most ${COMMIT_MAX_ITEMS} records and moves at once`, 'records');
+  const count = records.data.length + moves.data.length + matched.data.length;
+  if (count === 0) return fail('Nothing to write: records, moves and matched are empty', 'records');
+  if (count > COMMIT_MAX_ITEMS) return fail(`At most ${COMMIT_MAX_ITEMS} records, moves and matched at once`, 'records');
 
   const seen = new Set<string>();
-  const named = [...records.data.map(record => record.externalId), ...moves.data.flatMap(move => move.externalIds)];
+  const named = [
+    ...records.data.map(record => record.externalId), ...moves.data.flatMap(move => move.externalIds),
+    ...matched.data.map(match => match.externalId),
+  ];
   for (const externalId of named) {
     if (seen.has(externalId)) return fail(`The operation ${externalId} is named twice`, 'externalId');
     seen.add(externalId);
   }
-  return ResultHelper.success({ records: records.data, moves: moves.data });
+  return ResultHelper.success({ records: records.data, moves: moves.data, matched: matched.data });
 }

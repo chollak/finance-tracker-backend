@@ -3,6 +3,7 @@ import { Transaction } from '../../transaction/domain/transactionEntity';
 import { AccountMove } from '../../account/domain/accountMove';
 import { Currency } from '../../account/domain/account';
 import { ImportKind } from './statementLedger';
+import { CommitMatchItem } from './statementCommit';
 
 /** A record checked and resolved — category, account, currency — with its `clientId`, ready to insert. */
 export interface PlannedRecord {
@@ -37,7 +38,11 @@ export interface CommitOutcome {
  * having written nothing.
  */
 export interface StatementCommitStore {
-  commit(userId: string, plan: { records: PlannedRecord[]; moves: PlannedMove[] }): Promise<CommitOutcome>;
+  /**
+   * `matched` (#919): «уже есть» pairs linked too — an operation linked before, or a target that is not the user's, is
+   * left as it is.
+   */
+  commit(userId: string, plan: { records: PlannedRecord[]; moves: PlannedMove[]; matched?: CommitMatchItem[] }): Promise<CommitOutcome>;
 }
 
 /** An account as the commit checks it. */

@@ -458,6 +458,52 @@ describe('statement commit (#626)', () => {
     expect((await module.getImportLedger().findImported('user-1', ['tbc:4000000001'])).get('tbc:4000000001')).toEqual({ kind: 'record', targetId: earlier.data });
   });
 
+  it('links the «уже есть» pairs the user accepted (#919), so the record closes no purchase of the next day', async () => {
+    const tbc = await card();
+    await card('user-2');
+    const metro = { userId: 'user-1', accountId: tbc.id, amount: 2500, type: 'expense' as const, category: 'Транспорт', description: 'Проезд', date: '2026-11-08' };
+    const paid = await records.create.execute({ ...metro, merchant: 'Проезд' });
+    const stranger = await records.create.execute({ ...metro, userId: 'user-2', accountId: (await card('user-2')).id });
+    if (!paid.success || !stranger.success) throw new Error('not written');
+
+    const result = await commit.execute({
+      userId: 'user-1',
+      body: { matched: [
+        { externalId: 'tbc:4000000020', kind: 'record', targetId: paid.data },
+        { externalId: 'tbc:4000000021', kind: 'record', targetId: stranger.data },
+      ] },
+    });
+
+    if (!result.success) throw result.error;
+    expect(result.data.written).toEqual({ records: 0, moves: 0 });
+    const links = await module.getImportLedger().findImported('user-1', ['tbc:4000000020', 'tbc:4000000021']);
+    expect([...links]).toEqual([['tbc:4000000020', { kind: 'record', targetId: paid.data }]]);
+
+    // The next statement: the same fare a day later is new, not the yesterday's record by its posting (#645)
+    const nextDay = {
+      source: 'tbc' as const, externalId: 'tbc:4000000022', cardLast4: '4821', occurredAt: '2026-11-09T08:00:00+05:00',
+      amountMinor: sum(2500), currency: 'UZS', direction: 'debit' as const, kind: 'purchase' as const, merchant: 'METRO',
+      pending: false, status: 'completed' as const, statusLabel: '',
+    };
+    const data = {
+      accounts: await accounts.getBook().listForUser('user-1'), records: await records.repository.findByUserId('user-1'), moves: [],
+      categories: await records.catalog.listForUser('user-1'), learnedMerchants: new Map<string, string>(),
+    };
+    const request = { operations: [nextDay], cards: [{ cardLast4: '4821', accountId: tbc.id }] };
+    expect(reviewStatement(request, { ...data, links: new Map() }).already).toHaveLength(1);
+    expect(reviewStatement(request, { ...data, links }).already).toEqual([]);
+  });
+
+  it('refuses a match of another kind and counts it against the limit of a commit', async () => {
+    const bad = await commit.execute({ userId: 'user-1', body: { matched: [{ externalId: 'tbc:4000000020', kind: 'transfer', targetId: 'x' }] } });
+    expect(bad.success).toBe(false);
+    const twice = await commit.execute({
+      userId: 'user-1',
+      body: { matched: [{ externalId: 'tbc:4000000020', kind: 'record', targetId: 'x' }, { externalId: 'tbc:4000000020', kind: 'record', targetId: 'y' }] },
+    });
+    expect(twice.success).toBe(false);
+  });
+
   it('a receipt shared to the app (#629) is written as `receipt`, its move as any, and sharing it again writes nothing', async () => {
     const tbc = await card();
     const humo = await account('Humo', 'card');

@@ -584,6 +584,20 @@ final class StatementFlow {
         Task { await synced() }
     }
 
+    /// «Закрыть» with nothing to write (#919): the pairs of «Уже есть» still go, once and quietly — a failure only means a
+    /// later statement may ask about them again. Not awaited: the screen closes at once.
+    func sendMatchedOnClose() {
+        guard actionCount == 0, !isBusy else { return }
+        let matched = self.body.matchedOnly
+        guard !matched.isEmpty else { return }
+        let client = client
+        Task {
+            for part in StatementCommitPlan.chunks(matched) {
+                _ = try? await client.commit(part)
+            }
+        }
+    }
+
     /// Gives each payment without an amount the receipt's, once. A payment that is not such any more — sent or deleted
     /// while the review was open — leaves the payments: its operation is back in the list as the review says, and the
     /// commit waits for the user to look at it (`false`), rather than losing it silently.

@@ -84,19 +84,35 @@ struct StatementCommitBody: Encodable, Equatable, Sendable {
         let note: String?
     }
 
+    /// «Уже есть» the user accepted (#919): the server keeps the pair, so the record found closes no other operation of a
+    /// later statement — a purchase of the same amount a day later used to find yesterday's record.
+    struct Matched: Encodable, Equatable, Sendable {
+        let externalId: String
+        /// `record` or `move`.
+        let kind: String
+        let targetId: String
+    }
+
     var records: [Record] = []
     var moves: [Move] = []
+    var matched: [Matched] = []
 
+    /// What is written: «Записать N».
     var count: Int { records.count + moves.count }
-    var isEmpty: Bool { count == 0 }
+    /// Nothing to send, not even the pairs of «Уже есть».
+    var isEmpty: Bool { count == 0 && matched.isEmpty }
 
     /// Without the item that names `externalId`: the server answered that the operation was taken otherwise before (409).
     func removing(_ externalId: String) -> StatementCommitBody {
         StatementCommitBody(
             records: records.filter { $0.externalId != externalId },
-            moves: moves.filter { !$0.externalIds.contains(externalId) }
+            moves: moves.filter { !$0.externalIds.contains(externalId) },
+            matched: matched.filter { $0.externalId != externalId }
         )
     }
+
+    /// Only the pairs of «Уже есть»: sent when «Закрыть» leaves nothing to write.
+    var matchedOnly: StatementCommitBody { StatementCommitBody(matched: matched) }
 }
 
 /// Builds the commit from the review and the user's answers (`statement-import.md`, «Запись принятого»): every row of
@@ -110,6 +126,11 @@ enum StatementCommitPlan {
 
     static func body(_ review: StatementReview, _ decisions: StatementDecisions) -> StatementCommitBody {
         var body = StatementCommitBody()
+        // Found by time or by day — one found by its id is in the server's journal already
+        for item in review.already where item.matchedBy != "external_id" {
+            guard let targetId = item.targetId, item.matchKind == "record" || item.matchKind == "move" else { continue }
+            body.matched.append(.init(externalId: item.operation.externalId, kind: item.matchKind, targetId: targetId))
+        }
         for item in review.new where decisions.answers[item.operation.externalId] != .skip {
             body.records.append(record(
                 item.operation, type: item.type, accountId: item.accountId,
@@ -150,12 +171,13 @@ enum StatementCommitPlan {
     /// Requests of at most `maxItems` each, records first: a year of three cards is a few thousand operations. Each
     /// request is written whole or not at all, and a repeat writes nothing twice, so the parts may go one by one.
     static func chunks(_ body: StatementCommitBody, max: Int = maxItems) -> [StatementCommitBody] {
-        let items = body.records.map { Item.record($0) } + body.moves.map { Item.move($0) }
+        let items = body.records.map { Item.record($0) } + body.moves.map { Item.move($0) } + body.matched.map { Item.matched($0) }
         return stride(from: 0, to: items.count, by: max).map { start in
             let part = items[start..<min(start + max, items.count)]
             return StatementCommitBody(
                 records: part.compactMap { if case let .record(record) = $0 { record } else { nil } },
-                moves: part.compactMap { if case let .move(move) = $0 { move } else { nil } }
+                moves: part.compactMap { if case let .move(move) = $0 { move } else { nil } },
+                matched: part.compactMap { if case let .matched(match) = $0 { match } else { nil } }
             )
         }
     }
@@ -163,6 +185,7 @@ enum StatementCommitPlan {
     private enum Item {
         case record(StatementCommitBody.Record)
         case move(StatementCommitBody.Move)
+        case matched(StatementCommitBody.Matched)
     }
 
     private static func record(

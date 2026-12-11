@@ -63,6 +63,13 @@
 - Снимки: `TEST_RUNNER_KAPELKA_SCREENSHOTS=/private/tmp/628-shots ios/scripts/test.sh -only-testing:KapelkaTests/StatementScreenshotTests`;
   лист сверки остатка — `-only-testing:KapelkaTests/BalanceScreenshotTests`.
 
+## Пары «Уже есть» (#919)
+
+`StatementCommitPlan.body` кладёт в `matched` каждую строку «Уже есть», найденную по времени или дню (`targetId` — id
+записи или перевода из ответа сверки). Они уходят с «Записать», а если записывать нечего — тихо с «Закрыть»
+(`StatementFlow.sendMatchedOnClose`). Сервер запоминает пару, и вчерашняя запись больше не «закрывает» сегодняшнюю
+такую же трату.
+
 ## Комментарий и новая категория в шторке строки (#711, #712)
 
 Шторка строки «Новые» и «Нужен ответ» под категориями (или счётом перемещения) — поле «Комментарий»: «Готово» сохраняет
