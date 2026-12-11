@@ -12,6 +12,9 @@ struct AnalyticsBarChart: View {
     @State private var selected: Date?
     @ScaledMetric(relativeTo: .body) private var chartHeight: CGFloat = 180
 
+    /// A month of days: a label every 7th day, not under each bar.
+    private var weekly: Bool { !data.byMonth && data.bars.count > 10 }
+
     var body: some View {
         let picked = selected.flatMap(data.bar(near:))
         VStack(alignment: .leading, spacing: 10) {
@@ -43,10 +46,12 @@ struct AnalyticsBarChart: View {
             .chartXAxis {
                 // Marks on whole days, each label under its own bar: `.automatic` put «7, 14…» between bars, about three
                 // days off (UX audit 2026-12-06)
+                // Centred on the mark's interval: one month or one day. Every 7th day is a week's interval, and its label
+                // stood in the middle of the week — the bar of the 11th over «8» (full run 2026-12-11, #927)
                 AxisMarks(values: data.byMonth
                     ? .stride(by: .month)
-                    : .stride(by: .day, count: data.bars.count > 10 ? 7 : 1)) { _ in
-                    AxisValueLabel(format: data.byMonth ? .dateTime.month(.narrow) : .dateTime.day(), centered: true)
+                    : .stride(by: .day, count: weekly ? 7 : 1)) { _ in
+                    AxisValueLabel(format: data.byMonth ? .dateTime.month(.narrow) : .dateTime.day(), centered: !weekly)
                 }
             }
             .chartXSelection(value: $selected)

@@ -95,6 +95,11 @@ final class AppModel {
                     || previous.map({ ReadyRecordsOverlay.waiting($0.captures) }) != ReadyRecordsOverlay.waiting(state.captures) {
                     Task { await self?.records.queueChanged() }
                 }
+                // A transfer a phrase made (#763) or a change of the assistant (#896) is on the server only — no record of
+                // the answer lays it over the copy: the copy comes up to the server, so the balances show it (#927)
+                if QueueEvents.changedOffCopy(previous: previous, now: state) {
+                    Task { [sync = self?.services.copy.sync] in _ = await sync?.sync() }
+                }
                 previous = state
                 self?.queueState = state
                 self?.card.queueChanged(state)

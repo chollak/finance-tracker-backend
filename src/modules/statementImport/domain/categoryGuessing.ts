@@ -1,6 +1,7 @@
 import { Category } from '../../category/domain/category';
 import { merchantKey } from '../../voiceProcessing/domain/lessonWords';
 import { matchMerchantRule } from '../../voiceProcessing/domain/merchantRuleMatch';
+import { categoryNamedBy } from '../../voiceProcessing/domain/categoryGuess';
 import { CategoryGuess } from './statementReview';
 import { StatementOperationKind } from './statementOperation';
 
@@ -11,7 +12,9 @@ import { StatementOperationKind } from './statementOperation';
  * 2. `history` — the category of the user's own records at this merchant (by `merchantKey`), and of the records this
  *    statement found already written for rows of this merchant — the bank names a shop its own way, Apple Pay its own.
  *    Sure when at least two records agree and none says otherwise; one record, or records that differ, is a guess;
- * 3. `kind` — cashback and interest go to their starter categories surely; money back for a purchase to «Возврат» as
+ * 3. `words` — a spending whose merchant names one category by the dictionary of the phrases (#927): «YANDEX GO» is
+ *    «Транспорт», «TASHKENT METRO» too. A guess: the bank's name of a shop may say more than it is;
+ * 4. `kind` — cashback and interest go to their starter categories surely; money back for a purchase to «Возврат» as
  *    a guess.
  * Only visible categories are guessed. Nothing found — the user is asked.
  */
@@ -66,6 +69,9 @@ export function guessCategory(input: GuessInput, context: GuessContext): Categor
 
     const fromHistory = historyGuess(context.history.get(historyKey(key, input.type)), visible);
     if (fromHistory) return fromHistory;
+
+    const named = input.type === 'expense' ? categoryNamedBy(input.merchant, visible, new Map()) : null;
+    if (named) return guessOf(named, 'words', false);
   }
   const byKind = input.type === 'income' ? KIND_PRESETS[input.kind] : undefined;
   const preset = byKind ? visible.find(category => category.presetKey === byKind.presetKey) : undefined;

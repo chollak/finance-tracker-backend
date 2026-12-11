@@ -61,7 +61,8 @@ struct RecordsNoticeView: View {
                 actionRow(confirmed.label, button: "Отменить", busy: confirmed.isUndoing, action: undoConfirmed)
             }
             if let undo = notice.undo {
-                actionRow(undo.label, button: "Вернуть", busy: undo.isRestoring, action: restore)
+                // «Отменить», as every undo of the app and the rule of «Пастель» (#927)
+                actionRow(undo.label, button: "Отменить", busy: undo.isRestoring, action: restore)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

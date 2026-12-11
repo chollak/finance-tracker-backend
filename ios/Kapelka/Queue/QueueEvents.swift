@@ -86,6 +86,20 @@ enum QueueEvents {
     }
 }
 
+extension QueueEvents {
+    /// A phrase just answered that changed the server without a record (#927): a transfer between own accounts (#763)
+    /// or the assistant's change (#896). Balances and «Записи» only see it once the copy comes up to the server.
+    static func changedOffCopy(previous: QueueState?, now: QueueState) -> Bool {
+        let answeredBefore = Set((previous?.captures ?? []).filter { $0.state == .sent }.map(\.clientId))
+        return now.captures.contains { capture in
+            guard capture.state == .sent, !answeredBefore.contains(capture.clientId), let reply = capture.reply,
+                  reply.records.isEmpty else { return false }
+            if let assistant = reply.assistant { return assistant.done != nil }
+            return reply.status != .noTransaction
+        }
+    }
+}
+
 extension CaptureReply {
     /// The records still on the server. A repeat after a deletion keeps the deleted one with `deletedAt` (FT-255);
     /// it is not counted as written.

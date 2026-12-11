@@ -63,6 +63,21 @@ struct HomeSummaryTests {
         #expect(HomeSummary.balances(input).accounts.first { $0.id == "card" }?.balanceMinor == 97_500_000)
     }
 
+    @Test("записи месяца до открытия счёта — в «Расходе», не в остатке, и это сказано под плитками (#927)")
+    func recordsBeforeOpening() {
+        var input = HomeInput()
+        input.accounts = [CopyAccount(
+            id: "card", name: "Карта", kind: "card", currency: "UZS", openingBalanceMinor: 100_000_000,
+            openingDate: "2026-12-11", openingAt: nil, isHidden: false, sortOrder: 0, seq: 1
+        )]
+        input.records = [Self.record("after", 2_500_000, date: "2026-12-12")]
+        #expect(HomeSummary.make(input, now: Self.now).monthNote == nil)
+
+        input.records.append(Self.record("before", 12_000_000, date: "2026-12-10"))
+        #expect(HomeSummary.make(input, now: Self.now).monthNote
+            == "Записи до 11 дек в остаток «Карта» не входят: счёт открыт с этого дня")
+    }
+
     @Test("один видимый счёт — без строки итога; без курса долларовый счёт в итог не входит и это сказано")
     func oneAccountAndMissingRate() {
         var input = HomeInput()

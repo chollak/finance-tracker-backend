@@ -114,6 +114,20 @@ struct MonthForecastTests {
             totalMinor: 0, spentMinor: 1, upcomingMinor: 0, dayOfMonth: 4, daysInMonth: 31, monthName: "", lastDay: ""
         ) == nil)
     }
+
+    @Test("темп — по дням с первой записи, как «В среднем в день» в «Обзоре» (#927)")
+    func forecastFromFirstRecord() throws {
+        // Recording began on the 11th: 1 500 000 over 5 days is 300 000 a day, not 1 500 000 / 15
+        let forecast = try #require(MonthForecast.make(
+            totalMinor: 500_000_000, spentMinor: 150_000_000, upcomingMinor: 0, dayOfMonth: 15,
+            daysInMonth: 31, monthName: "декабре", lastDay: "31 декабря", firstRecordedDay: 11
+        ))
+        #expect(forecast.detail.contains("300\u{00A0}000\u{00A0}сум в день"))
+        #expect(MonthForecast.make(
+            totalMinor: 0, spentMinor: 1, upcomingMinor: 0, dayOfMonth: 15, daysInMonth: 31, monthName: "", lastDay: "",
+            firstRecordedDay: 12
+        ) == nil)
+    }
 }
 
 @Suite("Итоги месяца (роадмап №5)")
