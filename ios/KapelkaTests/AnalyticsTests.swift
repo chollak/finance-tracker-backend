@@ -311,4 +311,15 @@ struct AnalyticsTests {
         #expect(edited.summary?.income == "10\u{00A0}000\u{00A0}000")
         #expect(probe.onMain == 0)
     }
+
+    @Test("рост втрое и больше — «в N раз», а не «↑ 1442%» (#970)")
+    func times() {
+        #expect(AnalyticsWords.arrow(up: true, 1442) == "↑ в 15 раз")
+        #expect(AnalyticsWords.arrow(up: true, 250) == "↑ в 3,5 раза")
+        #expect(AnalyticsWords.arrow(up: true, 199) == "↑ 199%")
+        #expect(AnalyticsWords.arrow(up: false, 80) == "↓ 80%")
+        #expect(AnalyticsWords.times(2100) == "в 22 раза")
+        #expect(AnalyticsWords.times(2000) == "в 21 раз")
+        #expect(AnalyticsWords.times(1100) == "в 12 раз")
+    }
 }

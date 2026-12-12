@@ -83,8 +83,22 @@ export const som = (minor: number) => formatMinor(Math.abs(minor), 'UZS');
 /** «на 714 400 сум больше», «на 90 000 сум меньше». */
 export const diffWords = (diffMinor: number) => `на ${som(diffMinor)} ${diffMinor >= 0 ? 'больше' : 'меньше'}`;
 
-/** «↑ 40%», «↓ 15%». */
-export const arrow = (direction: 'up' | 'down', percent: number) => `${direction === 'up' ? '↑' : '↓'} ${percent}%`;
+/** From this growth on a change reads in times, not percents (#970): «↑ 1442%» looked like a mistake. */
+export const TIMES_FROM_PERCENT = 200;
+
+/** «в 3 раза», «в 3,5 раза», «в 15 раз», «в 22 раза» — growth of `percent` (≥ 200) as a ratio; whole from 10. */
+export function times(percent: number): string {
+  const ratio = 1 + percent / 100;
+  const whole = ratio >= 10 ? Math.round(ratio) : Math.round(ratio * 10) / 10;
+  if (!Number.isInteger(whole)) return `в ${String(whole).replace('.', ',')} раза`;
+  const tens = whole % 100;
+  const ones = whole % 10;
+  return `в ${whole} ${ones >= 2 && ones <= 4 && (tens < 12 || tens > 14) ? 'раза' : 'раз'}`;
+}
+
+/** «↑ 40%», «↓ 15%»; from +200% — «↑ в 15 раз» (#970). */
+export const arrow = (direction: 'up' | 'down', percent: number) =>
+  direction === 'up' && percent >= TIMES_FROM_PERCENT ? `↑ ${times(percent)}` : `${direction === 'up' ? '↑' : '↓'} ${percent}%`;
 
 /** «1 день», «3 дня», «5 дней». */
 export function plural(count: number, one: string, few: string, many: string): string {

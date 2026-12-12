@@ -1,3 +1,4 @@
+import { arrow, times } from './periodWords';
 import { describe, expect, it } from 'vitest';
 import type { MonthAnalytics } from '@/entities/analytics';
 import type { PastelColor } from '@/shared/lib/pastel/categoryColors';
@@ -251,5 +252,22 @@ describe('the month stepper (MonthStepper.md)', () => {
 
   it('is hidden while there is one month only', () => {
     expect(monthStepper('2026-10', FIRST_DAYS)).toBeNull();
+  });
+});
+
+describe('growth in times from +200% (#970)', () => {
+  it('says «в N раз» instead of «1442%», percents below', () => {
+    expect(arrow('up', 1442)).toBe('↑ в 15 раз');
+    expect(arrow('up', 250)).toBe('↑ в 3,5 раза');
+    expect(arrow('up', 200)).toBe('↑ в 3 раза');
+    expect(arrow('up', 199)).toBe('↑ 199%');
+    expect(arrow('down', 80)).toBe('↓ 80%');
+  });
+
+  it('declines «раз» by the number', () => {
+    expect(times(2100)).toBe('в 22 раза');
+    expect(times(1900)).toBe('в 20 раз');
+    expect(times(2000)).toBe('в 21 раз');
+    expect(times(1100)).toBe('в 12 раз');
   });
 });

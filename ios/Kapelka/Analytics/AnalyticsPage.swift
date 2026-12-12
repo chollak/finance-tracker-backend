@@ -243,7 +243,10 @@ extension AnalyticsPage {
     /// The change in words, for VoiceOver: «на 40% больше, чем за 1–14 сентября».
     static func changeWords(_ change: AnalyticsReport.Change, _ previous: AnalyticsWords.Previous) -> String {
         switch change.kind {
-        case .up: "на \(change.percent ?? 0)% больше, \(previous.than)"
+        case .up:
+            (change.percent ?? 0) >= AnalyticsWords.timesFromPercent
+                ? "\(AnalyticsWords.times(change.percent ?? 0)) больше, \(previous.than)"
+                : "на \(change.percent ?? 0)% больше, \(previous.than)"
         case .down: "на \(change.percent ?? 0)% меньше, \(previous.than)"
         case .same: "столько же, \(previous.like)"
         case .new: "\(previous.inside) не было"
