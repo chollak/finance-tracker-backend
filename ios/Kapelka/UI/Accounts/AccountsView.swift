@@ -78,8 +78,10 @@ private struct AccountRowLabel: View {
                         .accessibilityHidden(true)
                     names
                     Spacer(minLength: 8)
+                    // One line, as every other row (#964): «1 291 000 / сум» broke beside a long name — the name wraps
                     balance
-                        .multilineTextAlignment(.trailing)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                 }
             }
         }

@@ -66,6 +66,13 @@ struct RegularPaymentsTests {
         #expect(RegularPayments.monthLater("2026-12-05") == "2027-01-05")
     }
 
+    @Test("день уже прошёл — «ждали», сегодня и позже — «следующий» (#964)")
+    func nextWord() {
+        #expect(RegularPaymentRow.next("2026-12-07", today: "2026-12-12") == "ждали ~7 декабря")
+        #expect(RegularPaymentRow.next("2026-12-12", today: "2026-12-12") == "следующий ~12 декабря")
+        #expect(RegularPaymentRow.next("2027-01-05", today: "2026-12-12") == "следующий ~5 января")
+    }
+
     @Test("итог в сумах; доллары не пропадают молча — «и ещё 10,99 USD»")
     func otherCurrencies() {
         func payment(_ id: String, _ currency: String, _ amount: Int) -> RegularPayment {
