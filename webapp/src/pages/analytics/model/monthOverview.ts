@@ -5,6 +5,8 @@ import { shiftMonth } from '@/shared/lib/dates';
 import { lowerFirst } from '@/shared/lib/text';
 import {
   arrow,
+  TIMES_FROM_PERCENT,
+  times,
   capitalize,
   diffWords,
   monthHeading,
@@ -109,7 +111,9 @@ function changeMeta(change: AnalyticsChange): string {
 function changeWords(change: AnalyticsChange, previous: PreviousWords): string {
   switch (change.kind) {
     case 'up':
-      return `на ${change.percent}% больше, ${previous.than}`;
+      return (change.percent ?? 0) >= TIMES_FROM_PERCENT
+        ? `${times(change.percent ?? 0)} больше, ${previous.than}`
+        : `на ${change.percent}% больше, ${previous.than}`;
     case 'down':
       return `на ${change.percent}% меньше, ${previous.than}`;
     case 'same':

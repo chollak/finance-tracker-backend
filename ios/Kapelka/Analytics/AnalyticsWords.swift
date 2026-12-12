@@ -160,9 +160,25 @@ struct AnalyticsWords: Equatable, Sendable {
         "на \(som(minor)) \(minor >= 0 ? "больше" : "меньше")"
     }
 
-    /// «↑ 40%», «↓ 15%».
+    /// From this growth on a change reads in times, not percents (#970): «↑ 1442%» looked like a mistake.
+    static let timesFromPercent = 200
+
+    /// «↑ 40%», «↓ 15%»; from +200% — «↑ в 15 раз» (#970).
     static func arrow(up: Bool, _ percent: Int) -> String {
-        "\(up ? "↑" : "↓") \(percent)%"
+        up && percent >= timesFromPercent ? "↑ \(times(percent))" : "\(up ? "↑" : "↓") \(percent)%"
+    }
+
+    /// «в 3 раза», «в 3,5 раза», «в 15 раз», «в 22 раза»: growth of `percent` (≥ 200) as a ratio, whole from 10.
+    static func times(_ percent: Int) -> String {
+        let ratio = 1 + Double(percent) / 100
+        let rounded = ratio >= 10 ? ratio.rounded() : (ratio * 10).rounded() / 10
+        if rounded != rounded.rounded() {
+            return "в \(String(format: "%.1f", rounded).replacingOccurrences(of: ".", with: ",")) раза"
+        }
+        let whole = Int(rounded)
+        let tens = whole % 100
+        let ones = whole % 10
+        return "в \(whole) \((2...4).contains(ones) && !(12...14).contains(tens) ? "раза" : "раз")"
     }
 
     /// The button under the first rows of «По категориям» (#814): «Все 4 категории», «Все 12 категорий».

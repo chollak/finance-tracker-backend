@@ -161,6 +161,8 @@ extension AnalyticsOverview {
         }
         switch change.kind {
         case .same: return "Ушло почти столько же, \(previous.like)"
+        case .up where (change.percent ?? 0) >= AnalyticsWords.timesFromPercent:
+            return "Ушло \(AnalyticsWords.times(change.percent ?? 0)) больше, \(previous.than)"
         default: return "Ушло на \(change.percent ?? 0)% \(more ? "больше" : "меньше"), \(previous.than)"
         }
     }
