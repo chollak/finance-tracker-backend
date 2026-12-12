@@ -92,13 +92,13 @@ final class DemoTourTests: XCTestCase {
             if tap(firstHittable(app.buttons.matching(label(containing: "Saderat")))) {
                 sleep(1)
                 try shot(app, "Tour01HomeBalanceCheck", suffix)
-                dismiss(app)
+                close(app)
             }
         }
         if tap(app.buttons["Задать план месяца"].firstMatch) {
             sleep(1)
             try shot(app, "Tour01HomePlan", suffix)
-            dismiss(app)
+            close(app)
         }
         app.swipeUp()
         try shot(app, "Tour02HomeBelow", suffix)
@@ -284,6 +284,13 @@ final class DemoTourTests: XCTestCase {
     @MainActor
     private func dismiss(_ app: XCUIApplication) {
         app.swipeDown(velocity: .fast)
+        sleep(1)
+    }
+
+    /// A sheet with «Отмена» closes by it: a swipe down left the plan of the month open over the rest of the tour.
+    @MainActor
+    private func close(_ app: XCUIApplication) {
+        if !tap(app.buttons["Отмена"].firstMatch) { dismiss(app) }
         sleep(1)
     }
 
