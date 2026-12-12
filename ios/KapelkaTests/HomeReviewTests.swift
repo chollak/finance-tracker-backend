@@ -70,6 +70,20 @@ struct HomeReviewTests {
         )
     }
 
+    @Test("одна причина у всех — над списком один раз, разные — в каждой строке (#968)")
+    func sharedReason() {
+        let none = ReviewSeen(owner: "1", since: 0, ids: [])
+        let phrases = Self.review(
+            [CopyFixtures.record("a", seq: 0, needsReview: true), CopyFixtures.record("b", seq: 0, needsReview: true)],
+            seen: none
+        )
+        #expect(phrases.sharedReason == .unsure)
+        let mixed = Self.review([CopyFixtures.record("a", seq: 0, needsReview: true), Self.payment("p")], seen: none)
+        #expect(mixed.sharedReason == nil)
+        let one = Self.review([CopyFixtures.record("a", seq: 0, needsReview: true)], seen: none)
+        #expect(one.sharedReason == nil)
+    }
+
     @Test("причина в строке: проезд — сумма из настроек, оплата — категория и счёт, фраза — не уверен (#715, #920)")
     func reasons() {
         let review = Self.review(

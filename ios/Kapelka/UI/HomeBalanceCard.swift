@@ -252,21 +252,24 @@ struct HomeBalanceCard: View {
         case let .share(lead, percent, tail, bar):
             shareLine(bar: bar, text: Text("\(lead) ") + Text(percent).fontWeight(.heavy).foregroundColor(PastelColor.onPrimary.color) + Text(" \(tail)"))
         case let .over(lead, amount):
-            shareLine(bar: 100, text: Text("\(lead)\u{00A0}") + Text(amount).fontWeight(.heavy).foregroundColor(PastelColor.onPrimary.color))
+            // No bar over the income (#968): a full mint bar read «всё хорошо» beside an overspend
+            shareLine(bar: nil, text: Text("\(lead)\u{00A0}") + Text(amount).fontWeight(.heavy).foregroundColor(PastelColor.onPrimary.color))
         }
     }
 
-    private func shareLine(bar: Int, text: Text) -> some View {
+    private func shareLine(bar: Int?, text: Text) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            GeometryReader { geometry in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(PastelColor.heroTrack.color)
-                    Capsule().fill(PastelColor.heroFill.color)
-                        .frame(width: geometry.size.width * CGFloat(bar) / 100)
+            if let bar {
+                GeometryReader { geometry in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(PastelColor.heroTrack.color)
+                        Capsule().fill(PastelColor.heroFill.color)
+                            .frame(width: geometry.size.width * CGFloat(bar) / 100)
+                    }
                 }
+                .frame(height: 8)
+                .accessibilityHidden(true)
             }
-            .frame(height: 8)
-            .accessibilityHidden(true)
             text
                 .font(.footnote.weight(.medium))
                 .foregroundStyle(PastelColor.onPrimaryMuted.color)
