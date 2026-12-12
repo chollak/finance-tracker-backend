@@ -25,14 +25,17 @@ struct ChipButtonStyle: ButtonStyle {
     }
 }
 
-/// The filters over the history (#483, #817): one row of pills — «Месяц», «Категория», «Счёт» — each a menu with
-/// «Все …» first; a chosen value names its pill. They narrow together with the search.
+/// The filters over the history (#483, #817, #959): one row of pills — «Расходы» and «Доходы», each on or off with a
+/// tap, then «Месяц», «Категория», «Счёт», each a menu with «Все …» first; a chosen value names its pill. They narrow
+/// together with the search.
 struct RecordsFilterChips: View {
     let list: RecordsList
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
+                kindChip(.expense, "Расходы")
+                kindChip(.income, "Доходы")
                 monthMenu
                 categoryMenu
                 if !list.accountChips.isEmpty {
@@ -42,6 +45,14 @@ struct RecordsFilterChips: View {
         }
         // The pills start where the days' cards start (#886): the list's own margin is enough
         .scrollClipDisabled()
+    }
+
+    private func kindChip(_ kind: Record.Kind, _ title: String) -> some View {
+        let isOn = list.query.kind == kind
+        return Button(title) { list.toggleKind(kind) }
+            .buttonStyle(ChipButtonStyle(isOn: isOn))
+            .accessibilityAddTraits(isOn ? .isSelected : [])
+            .accessibilityHint(isOn ? "Показать все записи" : "Показать только \(title.lowercased())")
     }
 
     private var monthMenu: some View {
@@ -60,7 +71,7 @@ struct RecordsFilterChips: View {
     private var categoryMenu: some View {
         Menu {
             Button("Все категории") { list.query.categoryId = nil }
-            ForEach(list.categoryGroups) { group in
+            ForEach(list.offeredCategoryGroups) { group in
                 Section(group.title) {
                     ForEach(group.categories) { category in
                         choice(category.name, isOn: list.query.categoryId == category.id) {

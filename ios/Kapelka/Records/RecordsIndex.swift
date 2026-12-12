@@ -71,6 +71,7 @@ struct RecordsIndex: Sendable {
                 && (filter.accountId == nil || entry.record.accountId == filter.accountId)
                 && (filter.categoryId == nil || entry.record.categoryId == filter.categoryId)
                 && (filter.month.map { entry.record.date.hasPrefix($0) } ?? true)
+                && (filter.kind == nil || entry.record.type == filter.kind)
                 && (filter.search?.matches(searchText: entry.searchText, wholeAmount: entry.wholeAmount) ?? true)
         }
         guard !cancelled else { return nil }
@@ -96,15 +97,17 @@ struct RecordsFilter: Equatable, Sendable {
     let accountId: String?
     let categoryId: String?
     let month: String?
+    let kind: Record.Kind?
 
     init(_ query: RecordsQuery) {
         search = RecordsSearch(query.text)
         accountId = query.accountId
         categoryId = query.categoryId
         month = query.month
+        kind = query.kind
     }
 
-    var isEmpty: Bool { search == nil && accountId == nil && categoryId == nil && month == nil }
+    var isEmpty: Bool { search == nil && accountId == nil && categoryId == nil && month == nil && kind == nil }
 }
 
 /// The list for one filter, ready for the screen.

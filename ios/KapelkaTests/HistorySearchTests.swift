@@ -103,6 +103,38 @@ struct HistorySearchTests {
         #expect(list.categoryGroups.last?.categories.map(\.name) == ["Зарплата"])
     }
 
+    @Test("«Доходы» и «Расходы» (#959): только записи этого вида; повторное нажатие снимает; категория другого вида снимается")
+    func filteredByKind() async throws {
+        let harness = try OfflineHarness()
+        await harness.server.putCategory("cat-transport", name: "Транспорт")
+        try await harness.seeded(Self.records + [
+            CopyFixtures.record("salary", seq: 0, amountMinor: 1_200_000_000, type: .income, categoryId: CopyFixtures.salary, description: "Аванс", date: "2026-10-14"),
+        ])
+        let list = harness.makeList()
+        await list.reload()
+        defer { withExtendedLifetime(harness) {} }
+
+        list.toggleKind(.income)
+        await list.searchSettled()
+        #expect(list.query.kind == .income)
+        #expect(list.days.flatMap(\.rows).map(\.id) == ["salary"])
+        #expect(list.summary == "1 запись · +12\u{00A0}000\u{00A0}000\u{00A0}сум")
+        #expect(list.offeredCategoryGroups.map(\.title) == ["Доходы"])
+
+        list.query.categoryId = CopyFixtures.food
+        list.toggleKind(.expense)
+        await list.searchSettled()
+        #expect(list.query.categoryId == CopyFixtures.food)
+        #expect(list.days.flatMap(\.rows).map(\.id) == ["market"])
+
+        list.toggleKind(.income)
+        #expect(list.query.categoryId == nil)
+        list.toggleKind(.income)
+        await list.searchSettled()
+        #expect(list.query.kind == nil)
+        #expect(list.days.flatMap(\.rows).count == 6)
+    }
+
     @Test("месяц (#817): только его записи, вместе с поиском, категорией и счётом; меню — месяцы с записями, новые сверху")
     func filteredByMonth() async throws {
         let harness = try OfflineHarness()

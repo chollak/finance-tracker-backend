@@ -10,9 +10,26 @@ struct RecordsQuery: Equatable, Sendable {
     var categoryId: String?
     /// A calendar month, `YYYY-MM` (#817).
     var month: String?
+    /// Only spending or only income (#959): the chips «Расходы» and «Доходы».
+    var kind: Record.Kind?
 
     /// No search and no filter: the whole history.
-    var isEmpty: Bool { RecordsSearch(text) == nil && accountId == nil && categoryId == nil && month == nil }
+    var isEmpty: Bool {
+        RecordsSearch(text) == nil && accountId == nil && categoryId == nil && month == nil && kind == nil
+    }
+
+    /// «Расходы» or «Доходы» on, or off when it was on. A chosen category of the other kind is let go: together they
+    /// would show nothing.
+    mutating func toggle(_ kind: Record.Kind, categoryKind: (String) -> Record.Kind?) {
+        if self.kind == kind {
+            self.kind = nil
+            return
+        }
+        self.kind = kind
+        if let categoryId, let other = categoryKind(categoryId), other != kind {
+            self.categoryId = nil
+        }
+    }
 }
 
 /// A search as the server reads it (`parseHistorySearch`): «Такси наличные» → two words; «25 000» → the amount
@@ -101,6 +118,8 @@ struct MonthChip: Equatable, Identifiable, Sendable {
 /// «Другое» last; a kind without categories is left out (the Mini App's `categoryFilterGroups`).
 struct CategoryFilterGroup: Equatable, Identifiable, Sendable {
     let title: String
+    /// Its categories' kind: with «Расходы» or «Доходы» on, only that group is offered (#959).
+    let kind: Record.Kind
     let categories: [RecordCategory]
 
     var id: String { title }
@@ -132,7 +151,7 @@ enum RecordsFilters {
                 .filter { $0.type == kind && !$0.isHidden }
                 .sorted { ($0.isOther ? 1 : 0, $0.sortOrder, $0.id) < ($1.isOther ? 1 : 0, $1.sortOrder, $1.id) }
                 .map(RecordCategory.init(copy:))
-            return ofKind.isEmpty ? nil : CategoryFilterGroup(title: title, categories: ofKind)
+            return ofKind.isEmpty ? nil : CategoryFilterGroup(title: title, kind: kind, categories: ofKind)
         }
     }
 
