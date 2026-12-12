@@ -157,7 +157,7 @@ export function ComposerView({
               maxLength={MAX_CAPTURE_TEXT_LENGTH}
               enterKeyHint="send"
               readOnly={sending}
-              className="h-touch min-w-0 flex-1 truncate bg-transparent text-[15px] font-medium text-ink outline-none placeholder:text-ink-muted"
+              className="h-touch min-w-0 flex-1 truncate bg-transparent text-[16px] font-medium text-ink outline-none placeholder:text-ink-muted"
             />
           </label>
           <span

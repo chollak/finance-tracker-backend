@@ -181,7 +181,7 @@ describe('balance card', () => {
     expect(text(board())).toContain(`В ${monthNameIn(MONTH)} потрачено 47% дохода`);
   });
 
-  it('says by how much the expenses are over the income instead of a share past 100%, the bar full (#368)', () => {
+  it('says by how much the expenses are over the income instead of a share past 100%, with no bar (#368, #966)', () => {
     const html = home({ accounts: ACCOUNTS, totals: totals(500_000_000, 625_000_000) });
 
     // «на» is tied to the amount by a non-breaking space, so a wrapped line does not end with it
@@ -189,7 +189,8 @@ describe('balance card', () => {
     // the month is on the tiles below; without it the line stays one at 390px (#412)
     expect(text(html)).not.toContain(`В ${monthNameIn(MONTH)} расходы`);
     expect(text(html)).not.toContain('%');
-    expect(html).toContain('width:100%');
+    // a full mint bar read «всё хорошо» beside an overspend (#966)
+    expect(html).not.toContain('bg-hero-fill');
   });
 
   it('names that amount in dollars when Home is shown in dollars', () => {

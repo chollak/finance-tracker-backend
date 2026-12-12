@@ -50,7 +50,7 @@ function SearchField({ value, onChange }: { value: string; onChange: (value: str
           }}
           placeholder="Такси, кафе, 25 000…"
           className={cn(
-            'h-touch min-w-0 flex-1 appearance-none bg-transparent text-[15px] font-semibold text-ink outline-none placeholder:text-ink-muted',
+            'h-touch min-w-0 flex-1 appearance-none bg-transparent text-[16px] font-semibold text-ink outline-none placeholder:text-ink-muted',
             '[&::-webkit-search-cancel-button]:appearance-none'
           )}
         />

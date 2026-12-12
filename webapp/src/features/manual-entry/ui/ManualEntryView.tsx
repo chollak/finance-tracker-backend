@@ -187,11 +187,12 @@ export function ManualEntryView({
               {accounts === 'failed' ? (
                 <ReadFailed layout="row" text="Не получилось загрузить счета" onRetry={onRetry} offlineLine={false} />
               ) : accounts === 'loading' ? (
-                <div aria-busy="true" className="grid grid-cols-3 gap-2">
-                  {[0, 1, 2].map((index) => <SkeletonBlock key={index} className="h-control" radius="tile" />)}
+                <div aria-busy="true" className="grid grid-cols-2 gap-2">
+                  {[0, 1].map((index) => <SkeletonBlock key={index} className="h-control" radius="tile" />)}
                 </div>
               ) : (
-                <div role="radiogroup" aria-label="Счёт" className="grid grid-cols-3 gap-2">
+                // Two columns (#966): in three «Карта TBC …» and «ЗП Davr Ba…» lost the part that tells them apart
+                <div role="radiogroup" aria-label="Счёт" className="grid grid-cols-2 gap-2">
                   {model.accounts.map((account) => (
                     <button
                       key={account.id}
@@ -318,7 +319,7 @@ function NoteRow({
           placeholder="Например, супермаркет"
           maxLength={500}
           enterKeyHint="done"
-          className="type-body h-touch min-w-0 flex-1 bg-transparent text-ink outline-none placeholder:text-ink-muted"
+          className="h-touch min-w-0 flex-1 bg-transparent text-[16px] font-medium leading-[1.45] text-ink outline-none placeholder:text-ink-muted"
         />
       </label>
       {focused && (

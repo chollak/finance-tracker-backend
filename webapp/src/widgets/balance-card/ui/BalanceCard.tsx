@@ -149,9 +149,12 @@ export function BalanceCardView({
       )}
       {share && share.kind !== 'hint' && (
         <div className="mt-2.5 flex flex-col gap-2">
-          <div aria-hidden="true" className="h-2 overflow-hidden rounded-pill bg-hero-track">
-            <div className="h-full rounded-pill bg-hero-fill" style={{ width: `${share.barPercent}%` }} />
-          </div>
+          {/* Over the income — no bar (#966): a full mint bar read «всё хорошо» beside «Расходы больше дохода» */}
+          {share.kind === 'share' && (
+            <div aria-hidden="true" className="h-2 overflow-hidden rounded-pill bg-hero-track">
+              <div className="h-full rounded-pill bg-hero-fill" style={{ width: `${share.barPercent}%` }} />
+            </div>
+          )}
           {/* A 20px line, as the skeleton of Home draws it; a longer one wraps to a second, never cut */}
           <span className="text-[13px] font-medium leading-5 text-on-primary-muted">
             {share.kind === 'share' ? (
