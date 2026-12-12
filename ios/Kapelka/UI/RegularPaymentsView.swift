@@ -93,7 +93,7 @@ struct RegularPaymentDetailView: View {
                     Text(MoneyText.format(minor: payment.amountMinor, currency: payment.currency))
                         .font(.title.weight(.heavy).monospacedDigit())
                         .foregroundStyle(PastelColor.ink.color)
-                    Text("обычно раз в месяц · следующий ~\(RegularPaymentRow.day(payment.nextDay))")
+                    Text("обычно раз в месяц · \(RegularPaymentRow.next(payment.nextDay, today: TashkentDay.of(Date())))")
                         .font(.footnote.weight(.medium))
                         .foregroundStyle(PastelColor.muted.color)
                         .fixedSize(horizontal: false, vertical: true)
@@ -155,6 +155,8 @@ struct RegularPaymentDetailView: View {
 
 struct RegularPaymentRow: View {
     let payment: RegularPayment
+    /// Today in Tashkent, `YYYY-MM-DD`: a next day already gone reads «ждали», not «следующий» (#964).
+    var today = TashkentDay.of(Date())
 
     var body: some View {
         HStack(spacing: 12) {
@@ -185,7 +187,7 @@ struct RegularPaymentRow: View {
     }
 
     private var caption: String {
-        var parts = [payment.categoryName, "следующий ~\(Self.day(payment.nextDay))"].compactMap { $0 }
+        var parts = [payment.categoryName, Self.next(payment.nextDay, today: today)].compactMap { $0 }
         if payment.rose {
             parts.append("в последний раз \(MoneyText.format(minor: payment.lastMinor, currency: payment.currency))")
         }
@@ -194,6 +196,12 @@ struct RegularPaymentRow: View {
 
     private static let months = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября",
                                  "октября", "ноября", "декабря"]
+
+    /// «следующий ~15 января»; a day before today — «ждали ~7 декабря»: the payment did not come, and a past date
+    /// called «следующий» read as a mistake (#964, design-skills audit). Both days are `YYYY-MM-DD`.
+    static func next(_ nextDay: String, today: String) -> String {
+        (nextDay < today ? "ждали ~" : "следующий ~") + day(nextDay)
+    }
 
     /// «15 декабря».
     static func day(_ text: String) -> String {
