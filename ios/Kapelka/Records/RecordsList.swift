@@ -183,6 +183,17 @@ final class RecordsList {
         query.month.flatMap(RecordsFilters.monthTitle)
     }
 
+    /// «Расходы» or «Доходы» on or off (#959).
+    func toggleKind(_ kind: Record.Kind) {
+        let categories = history.categories
+        query.toggle(kind) { id in categories.first { $0.id == id }?.type }
+    }
+
+    /// The category menu's groups: with «Расходы» or «Доходы» on, only that one.
+    var offeredCategoryGroups: [CategoryFilterGroup] {
+        categoryGroups.filter { query.kind == nil || $0.kind == query.kind }
+    }
+
     /// The search and the filters off.
     func resetQuery() {
         query = RecordsQuery()
