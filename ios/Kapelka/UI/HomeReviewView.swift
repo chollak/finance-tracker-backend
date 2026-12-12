@@ -25,10 +25,23 @@ struct HomeReviewScreen: View {
                 }
                 .listRowBackground(PastelColor.pastel("butter").color)
             }
+            if let shared = review.sharedReason {
+                // One reason for all (#968): said once here, not under every row
+                Section {
+                    Label(shared.text, systemImage: "exclamationmark.circle")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(PastelColor.muted.color)
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
+                }
+            }
             ForEach(review.days) { day in
                 Section {
                     ForEach(day.rows) { row in
-                        HomeReviewRow(row: row, reason: review.reasons[row.id], records: records, confirm: confirm)
+                        HomeReviewRow(
+                            row: row, reason: review.sharedReason == nil ? review.reasons[row.id] : nil,
+                            records: records, confirm: confirm
+                        )
                     }
                 } header: {
                     Text(verbatim: day.title)

@@ -16,7 +16,7 @@ struct HomeReview: Equatable, Sendable {
     /// Why each row is here, by record id (#715): the «!» alone did not say it.
     var reasons: [String: Reason] = [:]
     /// Why a record is in «Проверить» (#920): in the words of the cause.
-    enum Reason: Equatable, Sendable {
+    enum Reason: Hashable, Sendable {
         /// A transit tap Wallet gave no amount for: the fare of the settings (#734).
         case fare
         /// An Apple Pay payment under «!»: the category is a guess or the account was taken for its card.
@@ -34,6 +34,14 @@ struct HomeReview: Equatable, Sendable {
     }
 
     static let empty = HomeReview(days: [], count: 0, caption: "")
+
+    /// The one reason of every row, said once over the list (#968, design-skills audit): the same orange line under each
+    /// row was noise and cut the caption to «Перевод с к…». `nil` when the rows are here for different reasons.
+    var sharedReason: Reason? {
+        let distinct = Set(reasons.values)
+        guard count > 1, reasons.count == count, distinct.count == 1 else { return nil }
+        return distinct.first
+    }
 
     /// Some card payment is here (#715): the screen offers to link the cards that have no account.
     var hasPayments: Bool { reasons.values.contains { $0 != .unsure } }
