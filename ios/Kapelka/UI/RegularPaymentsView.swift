@@ -194,17 +194,17 @@ struct RegularPaymentRow: View {
         return parts.joined(separator: " · ")
     }
 
-    private static let months = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября",
+    private nonisolated static let months = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября",
                                  "октября", "ноября", "декабря"]
 
     /// «следующий ~15 января»; a day before today — «ждали ~7 декабря»: the payment did not come, and a past date
     /// called «следующий» read as a mistake (#964, design-skills audit). Both days are `YYYY-MM-DD`.
-    static func next(_ nextDay: String, today: String) -> String {
+    nonisolated static func next(_ nextDay: String, today: String) -> String {
         (nextDay < today ? "ждали ~" : "следующий ~") + day(nextDay)
     }
 
     /// «15 декабря».
-    static func day(_ text: String) -> String {
+    nonisolated static func day(_ text: String) -> String {
         let parts = text.split(separator: "-").compactMap { Int($0) }
         guard parts.count == 3, (1...12).contains(parts[1]) else { return text }
         return "\(parts[2]) \(months[parts[1] - 1])"
