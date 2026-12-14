@@ -139,6 +139,7 @@ enum StatementText {
         case "not_completed": skip.operation.statusLabel.isEmpty ? "не прошла" : skip.operation.statusLabel.lowercased()
         case "bank_statement_copy": "повтор строки выписки TBC"
         case "duplicate": "этот файл загружен дважды"
+        case "foreign_amount": "сумма в валюте, не в сумах — запишите вручную"
         default: "не войдёт в запись"
         }
     }

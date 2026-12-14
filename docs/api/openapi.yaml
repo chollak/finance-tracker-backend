@@ -2065,7 +2065,7 @@ components:
             required: [operation, reason]
             properties:
               operation: { $ref: '#/components/schemas/StatementOperation' }
-              reason: { type: string, enum: [pending, not_completed, bank_statement_copy, duplicate] }
+              reason: { type: string, enum: [pending, not_completed, bank_statement_copy, duplicate, foreign_amount] }
         summary:
           type: object
           additionalProperties: false

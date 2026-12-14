@@ -63,12 +63,20 @@ function directionOf(cells: CellValue[], columns: Columns, value: number): State
 const TRANSFER_SUPPLIER = /^перевод (с|на) карт/;
 
 /**
+ * A payment into the bank's deposit: the supplier «TBC DEPOSITS», the category «вклады» (#972). Payme writes «Оплата
+ * услуг на терминалах…» for it, as for any payment, yet the money stays the user's — a move to the deposit account.
+ */
+const DEPOSIT_SUPPLIER = /\bdeposits?\b|депозит|вклад/;
+
+/**
  * The kind by «Комментарий к платежу» — what the payment was — and only then by «Категория»: «Покупка» in the category
  * «перевод» is a purchase. A supplier «Перевод с карты» is a transfer first, whatever the comment: Payme writes
  * «Оплата услуг на терминалах, …» for the debit of a card-to-card transfer.
  */
 function kindOf(cells: CellValue[], columns: Columns, direction: StatementDirection): StatementOperationKind {
-  if (TRANSFER_SUPPLIER.test(normalizeText(cellAt(cells, columns.supplier)))) return 'card_transfer';
+  const supplier = normalizeText(cellAt(cells, columns.supplier));
+  if (TRANSFER_SUPPLIER.test(supplier)) return 'card_transfer';
+  if (DEPOSIT_SUPPLIER.test(`${supplier} ${normalizeText(cellAt(cells, columns.category))}`)) return 'deposit_transfer';
   const named =
     kindOfWords(cellText(cellAt(cells, columns.comment))) ?? kindOfWords(cellText(cellAt(cells, columns.category)));
   if (named) return named;

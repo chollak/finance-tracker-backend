@@ -2949,7 +2949,7 @@ export interface components {
             skip: {
                 operation: components["schemas"]["StatementOperation"];
                 /** @enum {string} */
-                reason: "pending" | "not_completed" | "bank_statement_copy" | "duplicate";
+                reason: "pending" | "not_completed" | "bank_statement_copy" | "duplicate" | "foreign_amount";
             }[];
             summary: {
                 already: {

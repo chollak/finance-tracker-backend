@@ -156,7 +156,7 @@ describe('reviewStatement (#625)', () => {
       const posted = () => op({ occurredAt: '2026-11-23T00:16:00+05:00' });
 
       it('finds the Apple Pay record of the purchase two days before the posting', () => {
-        expect(MATCH_WINDOW.postingDays).toBe(3);
+        expect(MATCH_WINDOW.recordPostingDays).toBe(5);
         const review = reviewStatement({ operations: [posted()], cards: CARDS }, data({ records: [record('r1')] }));
         expect(review.already[0]?.match).toEqual({ kind: 'record', id: 'r1', source: 'apple_pay', by: 'day' });
         expect(review.new).toEqual([]);
@@ -168,11 +168,28 @@ describe('reviewStatement (#625)', () => {
         expect(review.already[0]?.match.id).toBe('r1');
       });
 
-      it('up to three days before the posting, not four', () => {
-        const at3 = record('r1', { date: '2026-11-20', createdAt: at('2026-11-20T10:01:00+05:00') });
-        const at4 = record('r1', { date: '2026-11-19', createdAt: at('2026-11-19T10:01:00+05:00') });
-        expect(reviewStatement({ operations: [posted()], cards: CARDS }, data({ records: [at3] })).already).toHaveLength(1);
-        expect(reviewStatement({ operations: [posted()], cards: CARDS }, data({ records: [at4] })).already).toEqual([]);
+      it('up to five days before the posting, not six: a Visa purchase of Saturday is posted on Wednesday (#972)', () => {
+        const at5 = record('r1', { date: '2026-11-18', createdAt: at('2026-11-18T10:01:00+05:00') });
+        const at6 = record('r1', { date: '2026-11-17', createdAt: at('2026-11-17T10:01:00+05:00') });
+        expect(reviewStatement({ operations: [posted()], cards: CARDS }, data({ records: [at5] })).already).toHaveLength(1);
+        expect(reviewStatement({ operations: [posted()], cards: CARDS }, data({ records: [at6] })).already).toEqual([]);
+      });
+
+      it('never an Apple Pay record written hours after the posting: a later purchase, posted a night later (#972)', () => {
+        // The posting of the 21st's ride at 00:16 on the 23rd; the ride of the 23rd itself at 09:00 is another one
+        const later = record('r1', { date: '2026-11-23', createdAt: at('2026-11-23T09:00:00+05:00') });
+        const own = record('r2', { date: '2026-11-21', createdAt: at('2026-11-21T09:00:00+05:00') });
+        const ride = reviewStatement({ operations: [posted()], cards: CARDS }, data({ records: [later, own] }));
+        expect(ride.already.map(item => item.match.id)).toEqual(['r2']);
+        const alone = reviewStatement({ operations: [posted()], cards: CARDS }, data({ records: [later] }));
+        expect(alone.already).toEqual([]);
+        expect(alone.new).toHaveLength(1);
+      });
+
+      it('a record typed by hand later that day is still the purchase: it is written whenever the user gets to it', () => {
+        const typed = record('r1', { source: 'telegram', date: '2026-11-23', createdAt: at('2026-11-23T21:00:00+05:00') });
+        const review = reviewStatement({ operations: [posted()], cards: CARDS }, data({ records: [typed] }));
+        expect(review.already[0]?.match.id).toBe('r1');
       });
 
       it('two equal purchases at one shop on days further apart than the posting are not glued', () => {

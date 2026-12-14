@@ -218,6 +218,66 @@ def payme():
     write("payme-cheques.xlsx", "Filtered_Cheques", rows)
 
 
+# A Payme export of three cards with every case a real one of December 2026 showed (#972), each value made up: the
+# savings card «Копилка» (7101), a Visa card of the bank (7103) and the salary card (7102). The rows are not in order of
+# time, as Payme writes them: a Visa purchase is dated by its posting, just after midnight one to five days later.
+SAVINGS = ("860012******7101", "Копилка демо")
+VISA = ("446613******7103", "Demo Bank")
+SALARY = ("986034******7102", "Зарплатная демо")
+SERVICES = "Оплата услуг на терминалах, инфокиосках и банкоматах"
+
+PAYME_THREE_CARDS_ROWS = [
+    # 1. A payment into the deposit from the salary card: Payme calls it a payment for services
+    payme_row("14-12-2026", "14:11:41", "Списание", "DEMO DEPOSITS", 1500000, "вклады", "", *SALARY, SERVICES,
+              "DEMO DEPOSITS"),
+    # 2. A purchase by the Visa card, paid with Apple Pay that minute
+    payme_row("14-12-2026", "14:20:07", "Списание", "OOO DEMO CAFE", 58000, "общепит", "", *VISA, "Покупка"),
+    # 3. Salary → Visa: the debit says «Перевод с карты» with the comment of a payment, the credit is the bank's
+    payme_row("14-12-2026", "14:04:58", "Списание", "Перевод с карты", 700000, "перевод", "", *SALARY, SERVICES),
+    payme_row("14-12-2026", "14:04:50", "Поступление", "JSCB DEMO Bank", 700000, "прочее", "", *VISA,
+              "Получение платежа на счет"),
+    # 4. Visa → savings through the bank's own app
+    payme_row("14-12-2026", "11:01:15", "Поступление", "Перевод на карту", 30000, "перевод", "", *SAVINGS,
+              "Перевод средств с карты"),
+    payme_row("14-12-2026", "11:01:07", "Списание", "JSCB DEMO Bank", 30000, "прочее", "", *VISA,
+              "Списание со счёта"),
+    # 5. A transfer to a person by card number from the savings card: a spending or a move — asked
+    payme_row("14-12-2026", "10:15:00", "Списание", "Перевод с карты", 8000, "перевод", "", *SAVINGS,
+              "Перевод средств на карту"),
+    # 6. A purchase of a supplier with no name: no category to guess
+    payme_row("14-12-2026", "14:09:03", "Списание", "Внешний поставщик", 54321, "услуги", "", *VISA, "Покупка"),
+    # 7. The posting of the metro ride of the 11th, at 00:27 of the 13th; the ride of the 13th is posted later
+    payme_row("13-12-2026", "00:27:15", "Списание", "OOO DEMO TRANSIT", 2500, "транспорт", "", *VISA, "Покупка"),
+    # 8. Visa → savings, of which the move was written once, by the savings card's row only
+    payme_row("09-12-2026", "12:23:43", "Поступление", "Перевод на карту", 400000, "перевод", "", *SAVINGS,
+              "Перевод средств с карты"),
+    payme_row("09-12-2026", "12:23:35", "Списание", "JSCB DEMO Bank", 400000, "прочее", "", *VISA,
+              "Списание со счёта"),
+    # 9. A Saturday purchase, posted on Wednesday
+    payme_row("09-12-2026", "00:20:20", "Списание", "DEMO RETAIL", 20300, "магазин", "", *VISA, "Покупка"),
+    # 10. A payment abroad: Payme gives it in dollars and names no money
+    payme_row("08-12-2026", "00:10:02", "Списание", "demohosting", 155.76, "интернет", "", *VISA, "Покупка"),
+    # 11. A bill in сум with тийины: in сум, whatever the тийины
+    payme_row("09-12-2026", "12:23:56", "Списание", "DEMO MUNIS", 803617.02, "магазин", "", *SAVINGS, SERVICES),
+    # 12. Savings → Visa between own cards in Payme: two rows of the same second
+    payme_row("04-12-2026", "11:16:42", "Поступление", "Demo D.", 2000, "перевод", "Отправитель:\nDemo D.\t", *VISA,
+              ""),
+    payme_row("04-12-2026", "11:16:42", "Списание", "Demo D.", 2000, "перевод", "Получатель:\nDemo D.\t", *SAVINGS,
+              ""),
+    # 13. Salary → Visa, the two banks a тийин apart (#643)
+    payme_row("01-12-2026", "12:49:50", "Списание", "Перевод с карты", 1234567.07, "перевод", "", *SALARY, SERVICES),
+    payme_row("01-12-2026", "12:49:43", "Поступление", "JSCB DEMO Bank", 1234567.06, "прочее", "", *VISA,
+              "Получение платежа на счет"),
+]
+
+
+def payme_three_cards():
+    rows = {1: PAYME_HEADER}
+    for offset, row in enumerate(PAYME_THREE_CARDS_ROWS):
+        rows[2 + offset] = row
+    write("payme-three-cards.xlsx", "Filtered_Cheques", rows)
+
+
 def unknown():
     write("unknown-workbook.xlsx", "Лист1", {1: ["Что-то", "Совсем", "Другое"], 2: [1, 2, 3]})
 
@@ -225,4 +285,5 @@ def unknown():
 if __name__ == "__main__":
     tbc()
     payme()
+    payme_three_cards()
     unknown()
