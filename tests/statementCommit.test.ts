@@ -399,7 +399,7 @@ describe('statement commit (#626)', () => {
   });
 
   it('refuses a dollar account and a move dated before an account was opened', async () => {
-    const { body, humo } = await statement();
+    const { body } = await statement();
     const dollars = await account('Доллары', 'cash', { currency: 'USD' });
 
     const toDollars = await commit.execute({ userId: 'user-1', body: { records: [{ ...body.records[0], accountId: dollars.id }] } });
