@@ -11,6 +11,11 @@ struct StatementBook: Equatable, Sendable {
         accounts.filter { !$0.account.isHidden && $0.account.currency == "UZS" }
     }
 
+    /// The accounts a transfer of the review can name: in сум, hidden too — the server moves money to a hidden deposit (#974).
+    var movable: [AccountBalance] {
+        accounts.filter { $0.account.currency == "UZS" }
+    }
+
     func account(_ id: String?) -> CopyAccount? {
         accounts.first { $0.id == id }?.account
     }
@@ -434,7 +439,8 @@ final class StatementFlow {
         for card in lostCards { choices[card] = nil }
         let lostAnswers = decisions.answers.filter { $0.value.accountIds.contains { !usable.contains($0) } }.map(\.key)
         for id in lostAnswers { decisions.answers[id] = nil }
-        let lostTransfer = review?.transfer.contains { !usable.contains($0.fromAccountId) || !usable.contains($0.toAccountId) } ?? false
+        let movable = Set(book.movable.map(\.id))
+        let lostTransfer = review?.transfer.contains { !movable.contains($0.fromAccountId) || !movable.contains($0.toAccountId) } ?? false
         if step == .review, !lostCards.isEmpty || lostTransfer {
             step = .files
         }
@@ -445,7 +451,7 @@ final class StatementFlow {
                 ? "Счёт в одном ответе скрыт, удалён или не в сумах — ответьте на вопрос ещё раз"
                 : "Счета в \(lostAnswers.count) ответах скрыты, удалены или не в сумах — ответьте на вопросы ещё раз"
         } else if lostTransfer {
-            problem = "Счёт перевода между счетами скрыт или не в сумах — нажмите «Проверить» ещё раз"
+            problem = "Счёт перевода между счетами удалён или не в сумах — нажмите «Проверить» ещё раз"
         } else {
             problem = failure.message
         }

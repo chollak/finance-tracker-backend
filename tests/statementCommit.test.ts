@@ -398,22 +398,30 @@ describe('statement commit (#626)', () => {
     expect(await count('statement_imports')).toBe(0);
   });
 
-  it('refuses a hidden account, a dollar account and a move dated before an account was opened', async () => {
-    const { body, humo } = await statement();
+  it('refuses a dollar account and a move dated before an account was opened', async () => {
+    const { body } = await statement();
     const dollars = await account('Доллары', 'cash', { currency: 'USD' });
 
     const toDollars = await commit.execute({ userId: 'user-1', body: { records: [{ ...body.records[0], accountId: dollars.id }] } });
     const moveToDollars = await commit.execute({ userId: 'user-1', body: { moves: [{ ...body.moves[0], toAccountId: dollars.id }] } });
     const early = await commit.execute({ userId: 'user-1', body: { moves: [{ ...body.moves[0], occurredAt: '2026-09-30T10:00:00+05:00' }] } });
-    await db.dataSource.query(`UPDATE accounts SET is_hidden = 1 WHERE id = ?`, [humo.id]);
-    const hidden = await commit.execute({ userId: 'user-1', body: { moves: [body.moves[0]] } });
 
-    for (const refused of [toDollars, moveToDollars, early, hidden]) {
+    for (const refused of [toDollars, moveToDollars, early]) {
       expect(refused.success).toBe(false);
       expect(!refused.success && refused.error).toMatchObject({ code: 'VALIDATION_ERROR' });
     }
     expect(await count('transactions')).toBe(0);
     expect(await count('account_moves')).toBe(0);
+  });
+
+  it('writes a move to a hidden account: a deposit hidden from the home screen still takes the money (#974)', async () => {
+    const { body, humo } = await statement();
+    await db.dataSource.query(`UPDATE accounts SET is_hidden = 1 WHERE id = ?`, [humo.id]);
+
+    const result = await commit.execute({ userId: 'user-1', body: { moves: [body.moves[0]] } });
+
+    expect(result.success).toBe(true);
+    expect(await count('account_moves')).toBe(1);
   });
 
   it('refuses a body that is not a commit before looking anything up', async () => {
