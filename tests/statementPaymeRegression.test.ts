@@ -80,13 +80,18 @@ const HALF_MOVE: AccountMove = {
   createdAt: new Date(local('2026-12-09T12:23:43')), deletedAt: null,
 };
 
-function review(): { operations: StatementOperation[]; result: StatementReview } {
+/** The payment abroad, written in сум from the bank's own statement the day before Payme's posting. */
+const HOSTING_IN_SUM: Transaction = {
+  ...applePay('r-hosting', 191912700, '2026-12-07T11:10:56', 'demohosting'), source: 'statement', description: 'сервер',
+};
+
+function review(records: Transaction[] = RECORDS): { operations: StatementOperation[]; result: StatementReview } {
   const operations = operationsOf();
   const savingsHalf = operations.find(op => op.cardLast4 === '7101' && op.amountMinor === 40000000)!;
   const links = new Map<string, ImportedTarget>([[savingsHalf.externalId, { kind: 'move', targetId: 'm-half' }]]);
   const result = reviewStatement(
     { operations, cards: CARDS },
-    { accounts: ACCOUNTS, records: RECORDS, moves: [HALF_MOVE], categories: CATEGORIES, learnedMerchants: new Map(), links },
+    { accounts: ACCOUNTS, records, moves: [HALF_MOVE], categories: CATEGORIES, learnedMerchants: new Map(), links },
   );
   return { operations, result };
 }
@@ -151,7 +156,7 @@ describe('a Payme export of three cards, as the app reviews it (#972)', () => {
       '7103 -400000 JSCB DEMO Bank → already move m-half',
       // Four days after a Saturday purchase
       '7103 -20300 DEMO RETAIL → already record r-retail',
-      // Dollars, not сум: left out rather than written as 155,76 сум
+      // Dollars, not сум: left out rather than written as 155,76 сум (found by its shop when written in сум, below)
       '7103 -155.76 demohosting → skip foreign_amount',
       // A bill with тийины is in сум all the same
       '7101 -803617.02 DEMO MUNIS → ask no_category',
@@ -161,6 +166,15 @@ describe('a Payme export of three cards, as the app reviews it (#972)', () => {
       '7102 -1234567.07 Перевод с карты → move a-salary → a-visa (pair)',
       '7103 +1234567.06 JSCB DEMO Bank → move a-salary → a-visa (pair)',
     ]);
+  });
+
+  it('finds the payment abroad by its shop when it is written in сум: already, not left out', () => {
+    const rows = groupsOf(review([...RECORDS, HOSTING_IN_SUM]));
+    expect(rows.filter(row => row.includes('demohosting'))).toEqual(['7103 -155.76 demohosting → already record r-hosting']);
+    // Another shop's record of that amount day is not it
+    const other = { ...HOSTING_IN_SUM, id: 'r-other', merchant: 'Demo Market' };
+    expect(groupsOf(review([...RECORDS, other])).filter(row => row.includes('demohosting')))
+      .toEqual(['7103 -155.76 demohosting → skip foreign_amount']);
   });
 
   it('leaves the ride of the 13th free for its own posting a night or two later', () => {

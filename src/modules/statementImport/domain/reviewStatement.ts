@@ -68,10 +68,13 @@ export function reviewStatement(request: StatementReviewRequest, data: ReviewDat
     if (!row.account) decisions.set(row.index, { group: 'ask', accountId: null, reason: 'no_account', category: null });
     else if (row.account.currency !== row.operation.currency) {
       decisions.set(row.index, { group: 'ask', accountId: row.account.id, reason: 'currency', category: null });
-    } else if (inForeignMoney(row.operation)) decisions.set(row.index, { group: 'skip', reason: 'foreign_amount' });
+    }
   }
+  const foreign = open(rows, decisions).filter(row => inForeignMoney(row.operation));
+  for (const row of foreign) decisions.set(row.index, { group: 'skip', reason: 'foreign_amount' });
   matchMoves(open(rows, decisions), decisions, data.moves, used);
   const history = matchRecords(open(rows, decisions), decisions, data.records, used);
+  matchForeignByMerchant(foreign, decisions, data.records, used);
   pairTransfers(open(rows, decisions), decisions);
   const context = {
     categories: data.categories, learnedMerchants: data.learnedMerchants, merchantRules: data.merchantRules ?? new Map(), history,
@@ -317,6 +320,30 @@ function matchRecords(rows: readonly Row[], decisions: Map<number, Decision>, re
 function paidLater(row: Row, record: Transaction): boolean {
   if (record.source !== APPLE_PAY_SOURCE || !record.createdAt) return false;
   return Date.parse(record.createdAt) - row.moment.ms > MATCH_WINDOW.afterMs;
+}
+
+/**
+ * A purchase in foreign money (see `inForeignMoney`) has no amount in сум to match, so its record is found by the shop:
+ * an expense of the same account at the same merchant (`merchantKey`), dated the row's day or up to
+ * `MATCH_WINDOW.recordPostingDays` before it — the same purchase written in сум from the bank's statement or by hand
+ * (#972: «hostingercom» 155,76 in Payme, 1,9 млн сум from TBC). The closest day goes first; without one, it stays left out.
+ */
+function matchForeignByMerchant(rows: readonly Row[], decisions: Map<number, Decision>, records: readonly Transaction[], used: Used): void {
+  for (const row of rows) {
+    const key = merchantKey(row.operation.merchant);
+    const daysBefore = (record: Transaction) => dayNumber(row.moment.day) - dayNumber(record.date.slice(0, 10));
+    const found = records
+      .filter(record => record.id && !used.records.has(record.id) && record.type === 'expense'
+        && record.accountId === row.account?.id && key !== '' && merchantKey(record.merchant ?? '') === key
+        && daysBefore(record) >= 0 && daysBefore(record) <= MATCH_WINDOW.recordPostingDays)
+      .sort((a, b) => daysBefore(a) - daysBefore(b))[0];
+    if (!found?.id) continue;
+    used.records.add(found.id);
+    decisions.set(row.index, {
+      group: 'already', accountId: row.account?.id ?? null,
+      match: { kind: 'record', id: found.id, source: found.source ?? null, by: 'day' },
+    });
+  }
 }
 
 /** Records the bank's files wrote (#626, #629): each is written after its operation happened, never before. */
