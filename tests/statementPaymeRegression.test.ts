@@ -40,7 +40,8 @@ const ACCOUNTS: Account[] = [
   account('a-visa', 'Карта Visa'),
   account('a-salary', 'ЗП'),
   account('a-cash', 'Наличные', { kind: 'cash' }),
-  account('a-deposit', 'Вклад банка'),
+  // Hidden from the home screen, still where a deposit payment goes
+  account('a-deposit', 'Вклад банка', { isHidden: true }),
 ];
 
 const CARDS = [
@@ -139,7 +140,7 @@ describe('a Payme export of three cards, as the app reviews it (#972)', () => {
 
   it('puts every row where it belongs', () => {
     expect(groupsOf(review())).toEqual([
-      // A payment into the deposit is a move to the deposit account
+      // A payment into the deposit is a move to the deposit account, hidden or not
       '7102 -1500000 DEMO DEPOSITS → move a-salary → a-deposit (deposit)',
       '7103 -58000 OOO DEMO CAFE → already record r-cafe',
       '7102 -700000 Перевод с карты → move a-salary → a-visa (pair)',
@@ -174,18 +175,6 @@ describe('a Payme export of three cards, as the app reviews it (#972)', () => {
     const other = { ...HOSTING_IN_SUM, id: 'r-other', merchant: 'Demo Market' };
     expect(groupsOf(review([...RECORDS, other])).filter(row => row.includes('demohosting')))
       .toEqual(['7103 -155.76 demohosting → skip foreign_amount']);
-  });
-
-  it('asks where a deposit payment went when the deposit account is hidden: a move to it would not be written', () => {
-    const operations = operationsOf();
-    const accounts = ACCOUNTS.map(item => (item.id === 'a-deposit' ? { ...item, isHidden: true } : item));
-    const result = reviewStatement(
-      { operations, cards: CARDS },
-      { accounts, records: RECORDS, moves: [], categories: CATEGORIES, learnedMerchants: new Map(), links: new Map() },
-    );
-    const deposit = operations.find(op => op.kind === 'deposit_transfer')!;
-    expect(result.ask.find(item => item.operation === deposit)?.reason).toBe('no_counterpart');
-    expect(result.transfer.some(item => item.toAccountId === 'a-deposit' || item.fromAccountId === 'a-deposit')).toBe(false);
   });
 
   it('leaves the ride of the 13th free for its own posting a night or two later', () => {

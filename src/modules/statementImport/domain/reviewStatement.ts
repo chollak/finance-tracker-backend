@@ -407,9 +407,12 @@ function transferOf(operations: StatementOperation[], fromAccountId: string, toA
   return { operations, fromAccountId, toAccountId, amountMinor: first.amountMinor, currency: first.currency, occurredAt: first.occurredAt, reason };
 }
 
-/** The one visible account of the currency that fits; null when there is none or more than one. */
-function onlyAccount(accounts: readonly Account[], except: Account, fits: (account: Account) => boolean): Account | null {
-  const found = accounts.filter(account => !account.isHidden && account.id !== except.id && account.currency === except.currency && fits(account));
+/** The one visible account of the currency that fits (hidden ones too with `hidden`); null when there is none or more than one. */
+function onlyAccount(
+  accounts: readonly Account[], except: Account, fits: (account: Account) => boolean, options: { hidden?: boolean } = {},
+): Account | null {
+  const found = accounts.filter(account =>
+    (options.hidden || !account.isHidden) && account.id !== except.id && account.currency === except.currency && fits(account));
   return found.length === 1 ? found[0] : null;
 }
 
@@ -425,9 +428,9 @@ function decide(row: Row, accounts: readonly Account[], context: Parameters<type
     return cash ? { group: 'transfer', transfer: transferOf([operation], account.id, cash.id, 'cash_withdrawal') } : ask('no_counterpart');
   }
   if (operation.kind === 'deposit_transfer') {
-    // Only a visible one: the commit, like any move, refuses a hidden account (#972 — a move to the hidden «Вклад»
-    // sent the review back to its first step); with the deposit hidden the user is asked
-    const deposit = onlyAccount(accounts, account, candidate => DEPOSIT_NAME.test(candidate.name));
+    // A deposit account is often hidden from the home screen (#972): it is still where the money went
+    const deposit = onlyAccount(accounts, account, candidate => DEPOSIT_NAME.test(candidate.name))
+      ?? onlyAccount(accounts, account, candidate => DEPOSIT_NAME.test(candidate.name), { hidden: true });
     if (!deposit) return ask('no_counterpart');
     const [from, to] = debit ? [account.id, deposit.id] : [deposit.id, account.id];
     return { group: 'transfer', transfer: transferOf([operation], from, to, 'deposit') };

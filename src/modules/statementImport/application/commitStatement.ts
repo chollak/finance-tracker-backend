@@ -99,12 +99,14 @@ export class CommitStatementUseCase {
     }
   }
 
-  /** A transfer as `CreateMoveUseCase` checks one: the user's visible accounts, one currency — сум, as the statement's. */
+  /**
+   * A transfer as `CreateMoveUseCase` checks one: the user's accounts, one currency — сум, as the statement's. A hidden
+   * one takes it too (#974): hiding is about the home screen, and money paid into a hidden deposit still went there.
+   */
   private planMove(userId: string, item: CommitMoveItem, accounts: StatementAccount[], at: string): Result<PlannedMove, AppError> {
     const pick = (accountId: string, field: string): Result<StatementAccount, AppError> => {
       const account = accounts.find(candidate => candidate.id === accountId);
       if (!account) return ResultHelper.failure(new NotFoundError('Account', accountId));
-      if (account.isHidden) return ResultHelper.failure(new ValidationError(`Account «${account.name}» is hidden`, field));
       if (account.currency !== 'UZS') {
         return ResultHelper.failure(new ValidationError(`The amount is in UZS, the account «${account.name}» is in ${account.currency}`, field));
       }
