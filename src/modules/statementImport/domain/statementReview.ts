@@ -102,9 +102,10 @@ export interface AskItem {
  * - `not_completed` — declined, cancelled, refunded: the money may not have moved (`statusLabel` says what);
  * - `bank_statement_copy` — a Payme row repeating a row of the card's bank statement (same direction and amount, the
  *   bank row up to a few days earlier): Payme dates it by its posting rather than the purchase;
- * - `duplicate` — the same operation (`externalId`) sent twice: the same file loaded twice.
+ * - `duplicate` — the same operation (`externalId`) sent twice: the same file loaded twice;
+ * - `foreign_amount` — a Payme purchase abroad whose amount is in the money of the purchase, not in сум (#972).
  */
-export type SkipReason = 'pending' | 'not_completed' | 'bank_statement_copy' | 'duplicate';
+export type SkipReason = 'pending' | 'not_completed' | 'bank_statement_copy' | 'duplicate' | 'foreign_amount';
 
 export interface SkipItem {
   operation: StatementOperation;

@@ -1,7 +1,7 @@
 import { Account } from '../../account/domain/account';
 import { AccountMove } from '../../account/domain/accountMove';
 import { Category } from '../../category/domain/category';
-import { RECEIPT_SOURCE, RecordSource, STATEMENT_SOURCE } from '../../transaction/domain/recordSource';
+import { APPLE_PAY_SOURCE, RECEIPT_SOURCE, RecordSource, STATEMENT_SOURCE } from '../../transaction/domain/recordSource';
 import { Transaction } from '../../transaction/domain/transactionEntity';
 import { merchantKey } from '../../voiceProcessing/domain/lessonWords';
 import { addDaysToDateOnly } from '../../../shared/domain/dates/dateOnly';
@@ -70,8 +70,11 @@ export function reviewStatement(request: StatementReviewRequest, data: ReviewDat
       decisions.set(row.index, { group: 'ask', accountId: row.account.id, reason: 'currency', category: null });
     }
   }
+  const foreign = open(rows, decisions).filter(row => inForeignMoney(row.operation));
+  for (const row of foreign) decisions.set(row.index, { group: 'skip', reason: 'foreign_amount' });
   matchMoves(open(rows, decisions), decisions, data.moves, used);
   const history = matchRecords(open(rows, decisions), decisions, data.records, used);
+  matchForeignByMerchant(foreign, decisions, data.records, used);
   pairTransfers(open(rows, decisions), decisions);
   const context = {
     categories: data.categories, learnedMerchants: data.learnedMerchants, merchantRules: data.merchantRules ?? new Map(), history,
@@ -82,6 +85,19 @@ export function reviewStatement(request: StatementReviewRequest, data: ReviewDat
 }
 
 const open = (rows: readonly Row[], decisions: Map<number, Decision>) => rows.filter(row => !decisions.has(row.index));
+
+/** Below this many сум with тийины, a Payme purchase is in the money of the purchase, not in сум (#972). */
+const FOREIGN_AMOUNT_BELOW_MINOR = 1000_00;
+
+/**
+ * A purchase abroad by Visa: Payme gives its amount in the money of the purchase (155,76 for $155.76) and names no
+ * money at all, so the row would be written as 155,76 сум. No purchase in сум is that small with тийины; the row is left
+ * out — the bank's own statement (TBC) has it in сум, or the user writes it by hand.
+ */
+function inForeignMoney(operation: StatementOperation): boolean {
+  return operation.source === 'payme' && operation.kind === 'purchase' && operation.currency === 'UZS'
+    && operation.amountMinor < FOREIGN_AMOUNT_BELOW_MINOR && operation.amountMinor % 100 !== 0;
+}
 
 /** The rows of a step by the index of their operation. */
 function indexOf(rows: readonly Row[]): (index: number) => Row {
@@ -109,7 +125,7 @@ function indexOf(rows: readonly Row[]): (index: number) => Row {
  * posting of a purchase the bank statement does not hold (bought before it began) or a purchase of its own — the user
  * is asked. Further away it is the card's own row, matched as any other.
  *
- * Returns the records and moves the ledger holds: they close no other row.
+ * Returns the records and moves the ledger holds: they close no other row (a move — no other row of its side).
  */
 function leaveOut(rows: readonly Row[], decisions: Map<number, Decision>, data: ReviewData): Used {
   const seen = new Set<string>();
@@ -121,7 +137,11 @@ function leaveOut(rows: readonly Row[], decisions: Map<number, Decision>, data: 
   }
 
   const used: Used = { records: new Set(), moves: new Set() };
-  for (const link of data.links.values()) (link.kind === 'record' ? used.records : used.moves).add(link.targetId);
+  const directionOf = new Map(live.map(row => [row.operation.externalId, row.operation.direction]));
+  for (const [externalId, link] of data.links) {
+    if (link.kind === 'record') used.records.add(link.targetId);
+    else for (const side of sidesOf(directionOf.get(externalId))) used.moves.add(`${link.targetId}:${side}`);
+  }
   // A record deleted since is still written by the ledger: already, with no source to name
   const sources = new Map(data.records.map(record => [record.id, record.source ?? null]));
   const alreadyBy = (row: Row, link: ImportedTarget) => decisions.set(row.index, {
@@ -192,22 +212,33 @@ function bankPeriods(rows: readonly Row[]): Map<string, { from: string; to: stri
   return periods;
 }
 
-/** What records and moves are taken: by an earlier commit or by an operation of this statement. */
+/**
+ * What records and moves are taken: by an earlier commit or by an operation of this statement. A move is taken by its
+ * side — `<id>:from`, `<id>:to`: a move written for one row of a pair of own cards (the user answered «Перемещение» on
+ * it, #972) still closes the other card's row of that pair.
+ */
 interface Used {
   records: Set<string>;
   moves: Set<string>;
 }
 
+type MoveSide = 'from' | 'to';
+
+/** The side of a move a row of that direction is; both when the row is not known. */
+const sidesOf = (direction: StatementOperation['direction'] | undefined): MoveSide[] =>
+  direction === 'debit' ? ['from'] : direction === 'credit' ? ['to'] : ['from', 'to'];
+
 const by = (closeness: { by: MatchedBy }) => closeness.by;
 
 /** Transfers, withdrawals and deposit moves the user already wrote as a move: each side of a move closes one row. */
 function matchMoves(rows: readonly Row[], decisions: Map<number, Decision>, moves: readonly AccountMove[], used: Used): void {
-  const live = moves.filter(move => move.kind !== 'adjustment' && !move.deletedAt && !used.moves.has(move.id));
+  const live = moves.filter(move => move.kind !== 'adjustment' && !move.deletedAt);
   const edges: Edge[] = [];
   for (const row of rows) {
     if (!MOVE_LIKE.has(row.operation.kind)) continue;
     for (const move of live) {
       const debit = row.operation.direction === 'debit';
+      if (used.moves.has(`${move.id}:${debit ? 'from' : 'to'}`)) continue;
       const accountId = debit ? move.fromAccountId : move.toAccountId;
       const amount = debit ? move.fromAmountMinor : move.toAmountMinor;
       if (accountId !== row.account?.id || amount === null) continue;
@@ -247,7 +278,7 @@ function keysOf(row: Row): string[] {
 
 /**
  * Records already written for the operations — the same account, direction and amount, close in time, or dated up to
- * `MATCH_WINDOW.postingDays` days before a row the bank dated by its posting (#645) — and the history
+ * `MATCH_WINDOW.recordPostingDays` days before a row the bank dated by its posting (#645) — and the history
  * of categories by merchant for the guess: the user's records, plus each row found here under the bank's own name.
  */
 function matchRecords(rows: readonly Row[], decisions: Map<number, Decision>, records: readonly Transaction[], used: Used): MerchantHistory {
@@ -280,6 +311,41 @@ function matchRecords(rows: readonly Row[], decisions: Map<number, Decision>, re
   return history;
 }
 
+/**
+ * An Apple Pay record is written at the moment of the payment (FT-176): one written later than the bank's row, past the
+ * window, is a later payment, not this one (#972). Payme dates a TBC card's purchase by its posting at 00:10–01:00, so
+ * without this the night's posting found that day's metro ride or coffee written at 9:00 — and the ride's own posting,
+ * a night or two later, was left «new» and written twice. A record typed by hand may be written hours after the payment.
+ */
+function paidLater(row: Row, record: Transaction): boolean {
+  if (record.source !== APPLE_PAY_SOURCE || !record.createdAt) return false;
+  return Date.parse(record.createdAt) - row.moment.ms > MATCH_WINDOW.afterMs;
+}
+
+/**
+ * A purchase in foreign money (see `inForeignMoney`) has no amount in сум to match, so its record is found by the shop:
+ * an expense of the same account at the same merchant (`merchantKey`), dated the row's day or up to
+ * `MATCH_WINDOW.recordPostingDays` before it — the same purchase written in сум from the bank's statement or by hand
+ * (#972: «hostingercom» 155,76 in Payme, 1,9 млн сум from TBC). The closest day goes first; without one, it stays left out.
+ */
+function matchForeignByMerchant(rows: readonly Row[], decisions: Map<number, Decision>, records: readonly Transaction[], used: Used): void {
+  for (const row of rows) {
+    const key = merchantKey(row.operation.merchant);
+    const daysBefore = (record: Transaction) => dayNumber(row.moment.day) - dayNumber(record.date.slice(0, 10));
+    const found = records
+      .filter(record => record.id && !used.records.has(record.id) && record.type === 'expense'
+        && record.accountId === row.account?.id && key !== '' && merchantKey(record.merchant ?? '') === key
+        && daysBefore(record) >= 0 && daysBefore(record) <= MATCH_WINDOW.recordPostingDays)
+      .sort((a, b) => daysBefore(a) - daysBefore(b))[0];
+    if (!found?.id) continue;
+    used.records.add(found.id);
+    decisions.set(row.index, {
+      group: 'already', accountId: row.account?.id ?? null,
+      match: { kind: 'record', id: found.id, source: found.source ?? null, by: 'day' },
+    });
+  }
+}
+
 /** Records the bank's files wrote (#626, #629): each is written after its operation happened, never before. */
 const FROM_THE_BANK: ReadonlySet<string> = new Set([STATEMENT_SOURCE, RECEIPT_SOURCE]);
 
@@ -291,7 +357,10 @@ const FROM_THE_BANK: ReadonlySet<string> = new Set([STATEMENT_SOURCE, RECEIPT_SO
  */
 function recordClosenessOf(row: Row, record: Transaction): Closeness | null {
   const moment = { date: record.date, createdAt: record.createdAt ?? null };
-  if (row.operation.source !== 'receipt') return closenessOf(row.moment, moment) ?? postedLaterOf(row.moment, moment);
+  if (row.operation.source !== 'receipt') {
+    if (paidLater(row, record)) return null;
+    return closenessOf(row.moment, moment) ?? postedLaterOf(row.moment, moment);
+  }
   const written = record.createdAt ? Date.parse(record.createdAt) : NaN;
   const writtenBefore = written < row.moment.ms - MATCH_WINDOW.beforeMs;
   if (writtenBefore && FROM_THE_BANK.has(record.source ?? '')) return null;
@@ -338,9 +407,12 @@ function transferOf(operations: StatementOperation[], fromAccountId: string, toA
   return { operations, fromAccountId, toAccountId, amountMinor: first.amountMinor, currency: first.currency, occurredAt: first.occurredAt, reason };
 }
 
-/** The one visible account of the currency that fits; null when there is none or more than one. */
-function onlyAccount(accounts: readonly Account[], except: Account, fits: (account: Account) => boolean): Account | null {
-  const found = accounts.filter(account => !account.isHidden && account.id !== except.id && account.currency === except.currency && fits(account));
+/** The one visible account of the currency that fits (hidden ones too with `hidden`); null when there is none or more than one. */
+function onlyAccount(
+  accounts: readonly Account[], except: Account, fits: (account: Account) => boolean, options: { hidden?: boolean } = {},
+): Account | null {
+  const found = accounts.filter(account =>
+    (options.hidden || !account.isHidden) && account.id !== except.id && account.currency === except.currency && fits(account));
   return found.length === 1 ? found[0] : null;
 }
 
@@ -356,7 +428,9 @@ function decide(row: Row, accounts: readonly Account[], context: Parameters<type
     return cash ? { group: 'transfer', transfer: transferOf([operation], account.id, cash.id, 'cash_withdrawal') } : ask('no_counterpart');
   }
   if (operation.kind === 'deposit_transfer') {
-    const deposit = onlyAccount(accounts, account, candidate => DEPOSIT_NAME.test(candidate.name));
+    // A deposit account is often hidden from the home screen (#972): it is still where the money went
+    const deposit = onlyAccount(accounts, account, candidate => DEPOSIT_NAME.test(candidate.name))
+      ?? onlyAccount(accounts, account, candidate => DEPOSIT_NAME.test(candidate.name), { hidden: true });
     if (!deposit) return ask('no_counterpart');
     const [from, to] = debit ? [account.id, deposit.id] : [deposit.id, account.id];
     return { group: 'transfer', transfer: transferOf([operation], from, to, 'deposit') };
