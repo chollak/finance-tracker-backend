@@ -15,6 +15,9 @@ export default defineConfig({
     preloadFonts(),
     VitePWA({
       registerType: 'autoUpdate',
+      // Registered by the app itself (src/app/registerServiceWorker.ts), with a `.catch`: the plugin's registerSW.js
+      // had none, so a network blip became an alert (#980)
+      injectRegister: false,
       includeAssets: ['icons/*.png', 'icons/*.svg'],
       // The app's only manifest (FT-257), in its own module: the tests read the object, not this file (#217)
       manifest: pwaManifest,

@@ -77,7 +77,7 @@ From `tests/httpHardening.test.ts` (#272), on `createHttpApp` over the real `bui
 From `tests/webAppCacheHeaders.test.ts` (#380), on `createHttpApp` over a folder shaped like `public/webapp`:
 
 - `/assets/*-<hash>.*` (js, css, woff2; a hash with `-` and `_` too; GET and HEAD) — `public, max-age=31536000, immutable`
-- `/`, `/index.html`, a client route, `manifest.webmanifest`, `sw.js`, `registerSW.js`, `workbox-*.js`, icons, a file
+- `/`, `/index.html`, a client route, `manifest.webmanifest`, `sw.js`, `workbox-*.js`, icons, a file
   in `assets/` without a hash — `public, max-age=0`
 - a file of `/assets/` that is not in the build (an old chunk, `/assets/`, a nested path) — `404` with `no-store` and no
   `ETag`, not `index.html`; client routes, `/assetsfoo` and `/webapp/assets/…` are still `index.html`
