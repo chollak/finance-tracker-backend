@@ -1,5 +1,3 @@
-import { APPLE_PAY_SOURCE } from '../../transaction/domain/recordSource';
-
 /**
  * A fare the phone chose (#734, #982): an Apple Pay payment Wallet gave neither amount nor merchant, written as
  * «Проезд» with the fare of the iOS settings. Wallet gives the same 0 and nothing to a shop purchase whose data it has
@@ -29,9 +27,6 @@ export interface FareRow {
   /** The bank's moment. */
   occurredAt: string;
 }
-
-export const isGuessedFare = (record: { source?: string | null; merchant?: string | null; type?: string }) =>
-  record.source === APPLE_PAY_SOURCE && record.merchant === GUESSED_FARE_MERCHANT && (record.type ?? 'expense') === 'expense';
 
 /**
  * Pairs expense rows of a statement with guessed fares of the same account written within `GUESSED_FARE_WINDOW_MS` of
