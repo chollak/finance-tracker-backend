@@ -99,6 +99,8 @@ final class StatementFlow {
         var filled: [Capture] = []
         /// Receipt operations that are payments waiting in the queue: not written again.
         var waiting = 0
+        /// Questions left without an answer, by account (#976): the bank's balance already holds them, Kapelka's not yet.
+        var unanswered: [String: Int] = [:]
     }
 
     private(set) var step: Step = .files
@@ -504,6 +506,17 @@ final class StatementFlow {
         }.count
     }
 
+    /// The questions without an answer by the account of their card (#976): «Совпадает с банком?» warns of them.
+    var unansweredByAccount: [String: Int] {
+        var counts: [String: Int] = [:]
+        for item in review?.ask ?? [] where decisions.answers[item.operation.externalId] == nil
+            && !covered.contains(item.operation.externalId) {
+            guard let accountId = item.accountId else { continue }
+            counts[accountId, default: 0] += 1
+        }
+        return counts
+    }
+
     // MARK: - Apple Pay payments of a receipt (#629)
 
     /// The payments the user did not call «другая».
@@ -584,7 +597,10 @@ final class StatementFlow {
                 }
             }
         }
-        done = Done(committed: committed, takenOtherwise: takenOtherwise, filled: filled, waiting: waiting)
+        done = Done(
+            committed: committed, takenOtherwise: takenOtherwise, filled: filled, waiting: waiting,
+            unanswered: unansweredByAccount
+        )
         step = .done
         let synced = synced
         Task { await synced() }

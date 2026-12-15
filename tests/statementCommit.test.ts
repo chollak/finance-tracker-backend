@@ -33,7 +33,7 @@ describe('statement commit (#626)', () => {
     db = await migrated.open();
     records = recordsOn(db.dataSource);
     accounts = new AccountModule(records.accountRepository, undefined, records.moveRepository);
-    module = StatementImportModule.create({ commit: commitSourcesFrom(records.create, accounts.getBook()) }, db.dataSource);
+    module = StatementImportModule.create({ commit: commitSourcesFrom(records.create, accounts.getBook(), userId => accounts.movesOfUser(userId)) }, db.dataSource);
     commit = module.getCommitStatementUseCase()!;
   });
 
@@ -98,9 +98,9 @@ describe('statement commit (#626)', () => {
     });
     // Exactly the declared fields: not the owner, the opening balance or the order of the account
     expect(result.data.accounts).toEqual([
-      { id: tbc.id, name: 'Карта', currency: 'UZS', balanceMinor: sum(-17000 + 5000 - 500000 - 100000) },
-      { id: humo.id, name: 'Humo', currency: 'UZS', balanceMinor: sum(-40000 + 500000) },
-      { id: cash.id, name: 'Наличные', currency: 'UZS', balanceMinor: sum(100000) },
+      { id: tbc.id, name: 'Карта', currency: 'UZS', balanceMinor: sum(-17000 + 5000 - 500000 - 100000), earlierAdjustments: [] },
+      { id: humo.id, name: 'Humo', currency: 'UZS', balanceMinor: sum(-40000 + 500000), earlierAdjustments: [] },
+      { id: cash.id, name: 'Наличные', currency: 'UZS', balanceMinor: sum(100000), earlierAdjustments: [] },
     ]);
 
     const written = await records.repository.findByUserId('user-1');
@@ -165,7 +165,7 @@ describe('statement commit (#626)', () => {
 
   it('two connections at once, as two processes would, still write once', async () => {
     const { body } = await statement();
-    const other = StatementImportModule.create({ commit: commitSourcesFrom(records.create, accounts.getBook()) }, db.dataSource);
+    const other = StatementImportModule.create({ commit: commitSourcesFrom(records.create, accounts.getBook(), userId => accounts.movesOfUser(userId)) }, db.dataSource);
     try {
       const results = await Promise.all([commit.execute({ userId: 'user-1', body }), other.getCommitStatementUseCase()!.execute({ userId: 'user-1', body })]);
       expect(results.every(result => result.success)).toBe(true);
@@ -298,7 +298,7 @@ describe('statement commit (#626)', () => {
 
     if (!morning.success) throw morning.error;
     expect(await balance(opened.id)).toBe(sum(1000000));
-    expect(morning.data.accounts).toEqual([{ id: opened.id, name: 'Узкард', currency: 'UZS', balanceMinor: sum(1000000) }]);
+    expect(morning.data.accounts).toEqual([{ id: opened.id, name: 'Узкард', currency: 'UZS', balanceMinor: sum(1000000), earlierAdjustments: [] }]);
     // The record keeps the moment of the bank as its own: the one rule of FT-163 decides, as for every record
     const [stored] = await db.dataSource.query(`SELECT createdAt AS created_at FROM transactions WHERE client_id = 'stmt-tbc-4000000001'`);
     expect(new Date(`${stored.created_at.replace(' ', 'T')}Z`).toISOString()).toBe('2026-11-08T03:30:00.000Z');
@@ -422,6 +422,37 @@ describe('statement commit (#626)', () => {
 
     expect(result.success).toBe(true);
     expect(await count('account_moves')).toBe(1);
+  });
+
+  it('names the adjustments written after an operation it writes now: the balance typed then already held it (#976)', async () => {
+    const { body, tbc, humo } = await statement();
+    const adjustment = (id: string, accountId: string, createdAt: string, amountMinor: number) => records.moveRepository.create({
+      id, userId: 'user-1', kind: 'adjustment', fromAccountId: null, toAccountId: accountId, fromAmountMinor: null,
+      toAmountMinor: amountMinor, dealRateMinor: null, cbuRateMinor: null, date: createdAt.slice(0, 10), note: null,
+      createdAt: new Date(createdAt), deletedAt: null,
+    });
+    // After the metro of the 8th — counted twice now; before it — not; another account's; a deleted one
+    await adjustment('adj-after', tbc.id, '2026-11-08T20:00:00.000Z', sum(-17000));
+    await adjustment('adj-later', tbc.id, '2026-11-13T08:00:00.000Z', sum(500));
+    await adjustment('adj-before', tbc.id, '2026-11-07T20:00:00.000Z', sum(-300));
+    await adjustment('adj-humo-before', humo.id, '2026-11-09T01:00:00.000Z', sum(100));
+    const deleted = await adjustment('adj-deleted', tbc.id, '2026-11-09T20:00:00.000Z', sum(-1));
+    await records.moveRepository.setDeletedAt(deleted.id, new Date());
+
+    const first = await commit.execute({ userId: 'user-1', body });
+    const again = await commit.execute({ userId: 'user-1', body });
+
+    if (!first.success) throw first.error;
+    const byId = new Map(first.data.accounts.map(account => [account.id, account.earlierAdjustments]));
+    expect(byId.get(tbc.id)).toEqual([
+      { id: 'adj-later', date: '2026-11-13', amountMinor: sum(500), createdAt: '2026-11-13T08:00:00.000Z' },
+      { id: 'adj-after', date: '2026-11-08', amountMinor: sum(-17000), createdAt: '2026-11-08T20:00:00.000Z' },
+    ]);
+    // Humo's first operation is the purchase of the 9th at 05:00 UTC: its adjustment of 01:00 came before it
+    expect(byId.get(humo.id)).toEqual([]);
+    // Sent again: nothing written now, nothing counted twice by it
+    if (!again.success) throw again.error;
+    expect(again.data.accounts.every(account => account.earlierAdjustments.length === 0)).toBe(true);
   });
 
   it('refuses a body that is not a commit before looking anything up', async () => {

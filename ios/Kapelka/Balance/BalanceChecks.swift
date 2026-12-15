@@ -35,9 +35,29 @@ final class BalanceChecks {
         }
     }
 
-    /// The balance shown for the account: the one typed once checked.
+    /// Earlier adjustments taken back here (#976), by id, with their account.
+    private(set) var returned: [String: (accountId: String, amountMinor: Int)] = [:]
+
+    /// The balance shown for the account: the one typed once checked; less the earlier adjustments taken back.
     func balance(of accountId: String, counted: Int) -> Int {
-        adjusted[accountId]?.balanceMinor ?? counted
+        adjusted[accountId]?.balanceMinor
+            ?? counted - returned.values.filter { $0.accountId == accountId }.reduce(0) { $0 + $1.amountMinor }
+    }
+
+    /// An earlier adjustment taken back (#976): written after an operation the statement wrote only now, it may count
+    /// it twice. Deleted on the server as «Вернуть» deletes one of this screen.
+    func undoEarlier(_ adjustment: StatementCommitted.EarlierAdjustment, of accountId: String) async {
+        guard returned[adjustment.id] == nil, !undoing.contains(adjustment.id) else { return }
+        undoing.insert(adjustment.id)
+        defer { undoing.remove(adjustment.id) }
+        do {
+            try await adjuster.undo(adjustment.id)
+            returned[adjustment.id] = (accountId, adjustment.amountMinor)
+            problems[accountId] = nil
+        } catch {
+            problems[accountId] = error.message
+            warningCount += 1
+        }
     }
 
     /// «Сверено · корректировка +50 000 сум», «Сверено · совпадает»; `nil` — not checked here.

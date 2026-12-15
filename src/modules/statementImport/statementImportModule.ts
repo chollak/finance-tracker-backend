@@ -2,6 +2,7 @@ import { DataSource } from 'typeorm';
 import { ResultHelper } from '../../shared/domain/types/Result';
 import { CreateTransactionUseCase } from '../transaction/application/createTransaction';
 import { AccountBook } from '../account/application/accountBook';
+import { AccountMove } from '../account/domain/accountMove';
 import { AppDataSource, createWriteDataSource } from '../../shared/infrastructure/database/database.config';
 import { CommitStatementUseCase } from './application/commitStatement';
 import { ParseReceiptUseCase } from './application/parseReceipt';
@@ -19,7 +20,9 @@ import { XlsxWorkbookReader } from './infrastructure/xlsxWorkbookReader';
  * What the commit reads, from the modules it reads it of: a record is prepared as every writer's is, and accounts and
  * balances are the account book's (`createModules()` wires it; tests wire their own data source the same way).
  */
-export function commitSourcesFrom(createTransaction: CreateTransactionUseCase, book: AccountBook): StatementCommitSources {
+export function commitSourcesFrom(
+  createTransaction: CreateTransactionUseCase, book: AccountBook, moves?: (userId: string) => Promise<AccountMove[]>,
+): StatementCommitSources {
   return {
     prepareRecord: async record => {
       const prepared = await createTransaction.prepare(record);
@@ -27,6 +30,7 @@ export function commitSourcesFrom(createTransaction: CreateTransactionUseCase, b
     },
     accounts: userId => book.listForUser(userId),
     balances: async userId => (await book.summary(userId)).accounts,
+    ...(moves ? { moves } : {}),
   };
 }
 

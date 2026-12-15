@@ -365,7 +365,7 @@ describe('the app as createModules() assembles it (#294)', () => {
       for (const sameRoute of ['/statements/commit/', '/Statements/Commit']) {
         expect((await ok('POST', sameRoute, { records })).written).toEqual({ records: 0, moves: 0 });
       }
-      expect(first.accounts).toEqual([{ id: card.id, name: 'Карта', currency: 'UZS', balanceMinor: card.balanceMinor - 60000 }]);
+      expect(first.accounts).toEqual([{ id: card.id, name: 'Карта', currency: 'UZS', balanceMinor: card.balanceMinor - 60000, earlierAdjustments: [] }]);
       // Any other path keeps the API's limit
       expect((await call('POST', '/transactions', { amount: 1, type: 'expense', description: 'M'.repeat(150 * 1024) })).status).toBe(413);
       // Without sign-in the body is not read

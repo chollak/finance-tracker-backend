@@ -166,6 +166,12 @@ struct StatementDoneScreen: View {
                                 .font(.footnote.weight(.semibold))
                                 .foregroundStyle(PastelColor.income.color)
                         }
+                        if let count = done.unanswered[account.id], count > 0, !isChecked(account.id) {
+                            Text(StatementText.unanswered(count))
+                                .font(.footnote.weight(.medium))
+                                .foregroundStyle(.red)
+                        }
+                        earlier(of: account)
                         if let opened = openedLater(account.id) {
                             Text("Остаток в Kapelka считается с \(StatementText.day(opened)) — траты раньше этого дня в него не входят")
                                 .font(.footnote.weight(.medium))
@@ -177,6 +183,39 @@ struct StatementDoneScreen: View {
                 }
                 .padding(.vertical, 12)
                 .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
+            }
+        }
+    }
+
+    /// Checked on this screen: «Да» or an adjustment written.
+    private func isChecked(_ accountId: String) -> Bool {
+        matched.contains(accountId) || checks?.adjusted[accountId] != nil
+    }
+
+    /// The account's adjustments written after an operation written now (#976), each with «Вернуть её» — until the
+    /// account is checked here: a new adjustment already holds the balance as the bank has it, and taking an old one
+    /// back after it would put the balance off again.
+    @ViewBuilder private func earlier(of account: StatementCommitted.Account) -> some View {
+        if let checks {
+            ForEach(account.earlierAdjustments) { adjustment in
+                if checks.returned[adjustment.id] != nil {
+                    Text("Корректировка \(StatementText.day(adjustment.date)) возвращена — теперь сверьте остаток")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(PastelColor.ink.color)
+                } else if !isChecked(account.id) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(StatementText.earlierAdjustment(
+                            day: adjustment.date,
+                            amount: MoneyText.format(minor: adjustment.amountMinor, currency: account.currency, sign: .always)
+                        ))
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(.red)
+                        Button("Вернуть её") { Task { await checks.undoEarlier(adjustment, of: account.id) } }
+                            .buttonStyle(.pastelSecondary)
+                            .disabled(checks.undoing.contains(adjustment.id))
+                            .accessibilityHint("Удалит старую корректировку, остаток изменится на её сумму")
+                    }
+                }
             }
         }
     }

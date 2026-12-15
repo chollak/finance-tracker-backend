@@ -316,6 +316,38 @@ struct BalanceCorrectionTests {
         #expect(checks.warningCount == 2)
     }
 
+    @Test("старая корректировка возвращается (#976): удаляется на сервере, остаток счёта меньше на её сумму, второй раз не идёт")
+    @MainActor
+    func undoEarlier() async {
+        let deleted = DeletedMoves()
+        let checks = BalanceChecks(adjuster: BalanceAdjuster(
+            adjust: { _, _ throws(BalanceFailure) in throw .refused },
+            undo: { id throws(BalanceFailure) in await deleted.add(id) }
+        ))
+        let adjustment = StatementCommitted.EarlierAdjustment(id: "adj", date: "2026-12-05", amountMinor: -1_250_000)
+        await checks.undoEarlier(adjustment, of: "cash")
+        await checks.undoEarlier(adjustment, of: "cash")
+        #expect(await deleted.ids == ["adj"])
+        #expect(checks.balance(of: "cash", counted: 3_000_000) == 4_250_000)
+        #expect(checks.balance(of: "tbc", counted: 10) == 10)
+        // Checked after it: the typed balance
+        checks.saved(BalanceAdjustment(moveId: "new", balanceMinor: 7, differenceMinor: 1), for: "cash")
+        #expect(checks.balance(of: "cash", counted: 3_000_000) == 7)
+    }
+
+    @Test("старую корректировку вернуть не вышло — причина у счёта, хаптика предупреждения")
+    @MainActor
+    func undoEarlierFails() async {
+        let checks = BalanceChecks(adjuster: BalanceAdjuster(
+            adjust: { _, _ throws(BalanceFailure) in throw .refused },
+            undo: { _ throws(BalanceFailure) in throw .later(.offline) }
+        ))
+        await checks.undoEarlier(.init(id: "adj", date: "2026-12-05", amountMinor: 5), of: "card")
+        #expect(checks.returned.isEmpty)
+        #expect(checks.problems["card"] != nil)
+        #expect(checks.warningCount == 1)
+    }
+
     @Test("скрытый счёт — понятная причина, а не «Сервер не принял»")
     func hiddenMessage() {
         #expect(BalanceFailure.accountHidden.message == "Счёт скрыт — сверить остаток можно только у видимого счёта")
@@ -507,4 +539,13 @@ private func waitUntil(_ condition: @Sendable () -> Bool) async throws {
         try await Task.sleep(for: .milliseconds(10))
     }
     #expect(condition())
+}
+
+/// The moves «Вернуть» deleted, in order (#976).
+private actor DeletedMoves {
+    private(set) var ids: [String] = []
+
+    func add(_ id: String) {
+        ids.append(id)
+    }
 }
