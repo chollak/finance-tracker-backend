@@ -533,6 +533,81 @@ describe('statement commit (#626)', () => {
     expect(reviewStatement(request, { ...data, links }).already).toEqual([]);
   });
 
+  describe('a fare the phone chose (#982)', () => {
+    /** An Apple Pay «Проезд» the phone wrote with the fare of the settings, at `at` (UTC). */
+    async function guessedFare(accountId: string, at: string, extra: { merchant?: string } = {}) {
+      const written = await records.create.execute({
+        userId: 'user-1', accountId, amount: 2500, type: 'expense', category: 'Транспорт', description: 'Проезд',
+        merchant: extra.merchant ?? 'Проезд', date: at.slice(0, 10), needsReview: true,
+      });
+      if (!written.success) throw written.error;
+      await db.dataSource.query(`UPDATE transactions SET source = 'apple_pay', "createdAt" = ? WHERE id = ?`, [at.replace('T', ' ').replace('Z', ''), written.data]);
+      return written.data;
+    }
+    const shop = (accountId: string, categoryId: string, occurredAt: string, externalId = 'tbc:4000000030') => ({
+      externalId, type: 'expense', amountMinor: sum(31000), accountId, categoryId, occurredAt, merchant: 'YTT DEMO SHOP',
+    });
+
+    it('becomes the bank\'s purchase of that moment: one record of 31 000, linked, out of «Проверить»', async () => {
+      const tbc = await card();
+      const fare = await guessedFare(tbc.id, '2026-12-15T11:46:28Z');
+      const shopping = await category('shopping');
+
+      const result = await commit.execute({ userId: 'user-1', body: { records: [shop(tbc.id, shopping, '2026-12-15T16:45:00+05:00')] } });
+
+      if (!result.success) throw result.error;
+      expect(result.data.records).toEqual([{ externalId: 'tbc:4000000030', kind: 'record', id: fare, repeat: false }]);
+      expect(result.data.written.records).toBe(1);
+      const all = await records.repository.findByUserId('user-1');
+      expect(all).toHaveLength(1);
+      expect(all[0]).toMatchObject({
+        id: fare, amountMinor: sum(31000), merchant: 'YTT DEMO SHOP', categoryId: shopping, needsReview: false, source: 'apple_pay',
+      });
+      expect(result.data.accounts[0].balanceMinor).toBe(sum(-31000));
+      expect((await module.getImportLedger().findImported('user-1', ['tbc:4000000030'])).get('tbc:4000000030')).toEqual({ kind: 'record', targetId: fare });
+
+      const again = await commit.execute({ userId: 'user-1', body: { records: [shop(tbc.id, shopping, '2026-12-15T16:45:00+05:00')] } });
+      expect(again.success && again.data.records[0]).toEqual({ externalId: 'tbc:4000000030', kind: 'record', id: fare, repeat: true });
+      expect(await count('transactions')).toBe(1);
+    });
+
+    it('stays as it is past ten minutes, on another account, with a merchant from Wallet, or matched as «уже есть»', async () => {
+      const tbc = await card();
+      const humo = await account('Humo', 'card');
+      const shopping = await category('shopping');
+      const later = await guessedFare(tbc.id, '2026-12-15T12:00:00Z');
+      const otherCard = await guessedFare(humo.id, '2026-12-15T11:46:00Z');
+      const walletSaid = await guessedFare(tbc.id, '2026-12-15T11:45:30Z', { merchant: 'Ooo Avtomatlashtirilgan T' });
+      const accepted = await guessedFare(tbc.id, '2026-12-15T11:44:00Z');
+
+      const result = await commit.execute({ userId: 'user-1', body: {
+        records: [shop(tbc.id, shopping, '2026-12-15T16:45:00+05:00')],
+        matched: [{ externalId: 'tbc:4000000031', kind: 'record', targetId: accepted }],
+      } });
+
+      if (!result.success) throw result.error;
+      expect([later, otherCard, walletSaid, accepted]).not.toContain(result.data.records[0].id);
+      expect(await count('transactions')).toBe(5);
+      const fares = (await records.repository.findByUserId('user-1')).filter(record => record.id !== result.data.records[0].id);
+      expect(fares.every(record => record.amountMinor === sum(2500))).toBe(true);
+    });
+
+    it('the closest of two purchases takes it, the other is written new', async () => {
+      const tbc = await card();
+      const fare = await guessedFare(tbc.id, '2026-12-15T11:46:00Z');
+      const shopping = await category('shopping');
+
+      const result = await commit.execute({ userId: 'user-1', body: { records: [
+        shop(tbc.id, shopping, '2026-12-15T16:40:00+05:00', 'tbc:4000000032'),
+        shop(tbc.id, shopping, '2026-12-15T16:45:00+05:00', 'tbc:4000000033'),
+      ] } });
+
+      if (!result.success) throw result.error;
+      expect(result.data.records.map(item => item.id === fare)).toEqual([false, true]);
+      expect(await count('transactions')).toBe(2);
+    });
+  });
+
   it('refuses a match of another kind and counts it against the limit of a commit', async () => {
     const bad = await commit.execute({ userId: 'user-1', body: { matched: [{ externalId: 'tbc:4000000020', kind: 'transfer', targetId: 'x' }] } });
     expect(bad.success).toBe(false);

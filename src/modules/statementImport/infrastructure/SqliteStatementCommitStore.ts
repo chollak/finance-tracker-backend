@@ -1,4 +1,4 @@
-import { DataSource, In } from 'typeorm';
+import { DataSource, In, IsNull } from 'typeorm';
 import { AccountMove as AccountMoveEntity } from '../../../shared/infrastructure/database/entities/AccountMove';
 import { StatementImport } from '../../../shared/infrastructure/database/entities/StatementImport';
 import { Transaction as TransactionEntity } from '../../../shared/infrastructure/database/entities/Transaction';
@@ -8,6 +8,8 @@ import { ImportedTarget } from '../domain/statementLedger';
 import { StatementConflictError } from '../domain/statementCommitErrors';
 import { CommitMatchItem } from '../domain/statementCommit';
 import { chunksOf, findImportedIn } from './SqliteStatementImportLedger';
+import { APPLE_PAY_SOURCE } from '../../transaction/domain/recordSource';
+import { GUESSED_FARE_MERCHANT, pairGuessedFares } from '../domain/guessedFare';
 
 /**
  * The move an earlier commit made of these operations, or undefined if none was written. An operation written as a
@@ -114,7 +116,9 @@ export class SqliteStatementCommitStore implements StatementCommitStore {
       links.push({ externalId: planned.externalId, kind: 'record', targetId: recordId });
       return { kind: 'record', targetId: recordId };
     });
-    const newRecords = plan.records.filter((_, index) => !earlierRecords[index]);
+    // A fare the phone chose at the bank's moment (#982) becomes the bank's row: written over, not written twice
+    const fares = await this.guessedFaresFor(dataSource, userId, plan, earlierRecords);
+    const newRecords = plan.records.filter((_, index) => !earlierRecords[index] && !fares.has(index));
 
     const newMoves: PlannedMove[] = [];
     const moves: CommittedItem[] = plan.moves.map(planned => {
@@ -138,7 +142,17 @@ export class SqliteStatementCommitStore implements StatementCommitStore {
     }
     const newRecordIds = new Map(newRecords.map((planned, index) => [planned.externalId, recordIds[index]]));
     links.push(...newRecords.map(planned => ({ externalId: planned.externalId, kind: 'record' as const, targetId: newRecordIds.get(planned.externalId)! })));
+    for (const [index, recordId] of fares) {
+      const { transaction } = plan.records[index];
+      await repository.update(recordId, {
+        amountMinor: transaction.amountMinor, categoryId: transaction.categoryId, merchant: transaction.merchant ?? '',
+        description: transaction.description, date: transaction.date, needsReview: false,
+      });
+      links.push({ externalId: plan.records[index].externalId, kind: 'record', targetId: recordId });
+    }
     const records: CommittedItem[] = plan.records.map((planned, index) => {
+      const fare = fares.get(index);
+      if (fare) return { externalIds: [planned.externalId], kind: 'record', id: fare, repeat: false };
       const earlier = earlierRecords[index];
       return earlier
         ? { externalIds: [planned.externalId], kind: earlier.kind, id: earlier.targetId, repeat: true }
@@ -153,6 +167,32 @@ export class SqliteStatementCommitStore implements StatementCommitStore {
       await dataSource.createQueryBuilder().insert().into(StatementImport).values(chunk).updateEntity(false).execute();
     }
     return { records, moves };
+  }
+
+  /**
+   * The guessed fares (#982) the commit's new expenses write over: the user's «Проезд» of Apple Pay on the same account
+   * within minutes of the bank's moment, not linked to an operation by an earlier commit nor by this one's «уже есть».
+   * Index in `plan.records` → the record's id.
+   */
+  private async guessedFaresFor(
+    dataSource: DataSource, userId: string, plan: Plan, earlierRecords: ReadonlyArray<ImportedTarget | undefined>,
+  ): Promise<Map<number, string>> {
+    const rows = plan.records
+      .map((planned, index) => ({ planned, index }))
+      .filter(({ planned, index }) => !earlierRecords[index] && planned.transaction.type === 'expense' && planned.transaction.accountId)
+      .map(({ planned, index }) => ({ index, accountId: planned.transaction.accountId!, occurredAt: planned.transaction.createdAt! }));
+    if (rows.length === 0) return new Map();
+    const fares = await dataSource.getRepository(TransactionEntity).find({
+      select: { id: true, accountId: true, createdAt: true },
+      where: { userId, source: APPLE_PAY_SOURCE, merchant: GUESSED_FARE_MERCHANT, type: 'expense', isArchived: false, deletedAt: IsNull() },
+    });
+    if (fares.length === 0) return new Map();
+    const taken = new Set((plan.matched ?? []).filter(match => match.kind === 'record').map(match => match.targetId));
+    for (const chunk of chunksOf(fares.map(fare => fare.id))) {
+      const linked = await dataSource.getRepository(StatementImport).find({ select: { targetId: true }, where: { userId, kind: 'record', targetId: In(chunk) } });
+      for (const link of linked) taken.add(link.targetId);
+    }
+    return pairGuessedFares(rows, fares.filter(fare => !taken.has(fare.id)));
   }
 
   /** The «уже есть» pairs (#919) whose record or move is the user's: another's id links nothing. */
