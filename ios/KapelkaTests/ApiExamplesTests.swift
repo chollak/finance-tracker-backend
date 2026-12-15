@@ -126,6 +126,9 @@ struct ApiExamplesTests {
         #expect(committed.expense.amountMinor == total("expense")["amountMinor"] as? Int)
         #expect(committed.moves.amountMinor == total("moves")["amountMinor"] as? Int)
         #expect(committed.accounts.count == (json["accounts"] as? [Any])?.count)
+        // #976: the adjustments that may count an operation twice, each read
+        let adjustments = (json["accounts"] as? [[String: Any]] ?? []).map { ($0["earlierAdjustments"] as? [Any])?.count ?? 0 }
+        #expect(committed.accounts.map(\.earlierAdjustments.count) == adjustments)
     }
 
     @Test("«Спросить Kapelka»: ответ и день фактов", arguments: try ApiExamples.load("AskAnswer"))

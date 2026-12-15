@@ -2864,6 +2864,13 @@ export interface components {
             accounts: {
                 balanceMinor: number;
                 currency: components["schemas"]["Currency"];
+                /** @description Корректировки счёта, записанные после операции, которую этот коммит записал впервые (#976): остаток, введённый тогда, уже учитывал её. Новые сверху. */
+                earlierAdjustments: {
+                    amountMinor: number;
+                    createdAt: string;
+                    date: string;
+                    id: string;
+                }[];
                 id: string;
                 name: string;
             }[];

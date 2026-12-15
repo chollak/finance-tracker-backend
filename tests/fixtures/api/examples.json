@@ -721,13 +721,22 @@
           "id": "acc-card",
           "name": "Карта",
           "currency": "UZS",
-          "balanceMinor": 120000000
+          "balanceMinor": 120000000,
+          "earlierAdjustments": [
+            {
+              "id": "move-adjust",
+              "date": "2026-11-20",
+              "amountMinor": -1250000,
+              "createdAt": "2026-11-20T09:00:00.000Z"
+            }
+          ]
         },
         {
           "id": "acc-cash",
           "name": "Наличные",
           "currency": "UZS",
-          "balanceMinor": 50000000
+          "balanceMinor": 50000000,
+          "earlierAdjustments": []
         }
       ]
     }

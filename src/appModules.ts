@@ -128,7 +128,9 @@ export function createModules() {
   // Bank statements: a TBC statement or a Payme export read into operations (#624); what the user accepted of one,
   // checked as every record and move is and written once (#626)
   const statementImportModule = StatementImportModule.create({
-    commit: commitSourcesFrom(transactionModule.getCreateTransactionUseCase(), accountModule.getBook()),
+    commit: commitSourcesFrom(
+      transactionModule.getCreateTransactionUseCase(), accountModule.getBook(), userId => accountModule.movesOfUser(userId),
+    ),
     // Its review (#625) reads the user's accounts, records, moves and categories, and what corrections taught (FT-184)
     review: {
       accounts: userId => accountModule.getRepository().findByUserId(userId),

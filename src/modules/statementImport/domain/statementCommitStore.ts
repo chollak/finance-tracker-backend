@@ -62,6 +62,25 @@ export interface StatementAccountBalance {
   balanceMinor: number;
 }
 
+/**
+ * An adjustment of the account written after an operation this commit wrote had happened (#976): the balance typed then
+ * already held that operation, so now it may count twice. The screen offers to take the adjustment back.
+ */
+export interface EarlierAdjustment {
+  id: string;
+  /** The day it is booked on, `YYYY-MM-DD`. */
+  date: string;
+  /** The signed difference it wrote. */
+  amountMinor: number;
+  /** When it was written, ISO. */
+  createdAt: string;
+}
+
+/** The commit's answer for an account: its balance and the adjustments the commit may have made wrong (#976). */
+export interface CommittedAccount extends StatementAccountBalance {
+  earlierAdjustments: EarlierAdjustment[];
+}
+
 /** What the commit reads of the other modules (#626), wired in `createModules()`. */
 export interface StatementCommitSources {
   /**
@@ -73,4 +92,6 @@ export interface StatementCommitSources {
   accounts(userId: string): Promise<StatementAccount[]>;
   /** Every account of the user with its balance, in the user's order. */
   balances(userId: string): Promise<StatementAccountBalance[]>;
+  /** The user's moves that are not deleted (#976: its adjustments); none when not wired. */
+  moves?(userId: string): Promise<AccountMove[]>;
 }

@@ -254,22 +254,35 @@ struct StatementCommitted: Decodable, Equatable, Sendable {
         }
     }
 
+    /// An adjustment of the account written after an operation the commit wrote had happened (#976): the balance typed
+    /// then already held it, so it may count twice now.
+    struct EarlierAdjustment: Decodable, Equatable, Sendable, Identifiable {
+        let id: String
+        /// `YYYY-MM-DD`.
+        let date: String
+        /// The signed difference it wrote.
+        let amountMinor: Int
+    }
+
     /// An account named in the request with its balance after it.
     struct Account: Decodable, Equatable, Sendable, Identifiable {
         let id: String
         let name: String
         let currency: String
         let balanceMinor: Int
+        /// Newest first; none from a server before #976.
+        let earlierAdjustments: [EarlierAdjustment]
 
-        init(id: String, name: String, currency: String = "UZS", balanceMinor: Int) {
+        init(id: String, name: String, currency: String = "UZS", balanceMinor: Int, earlierAdjustments: [EarlierAdjustment] = []) {
             self.id = id
             self.name = name
             self.currency = currency
             self.balanceMinor = balanceMinor
+            self.earlierAdjustments = earlierAdjustments
         }
 
         private enum CodingKeys: String, CodingKey {
-            case id, name, currency, balanceMinor
+            case id, name, currency, balanceMinor, earlierAdjustments
         }
 
         init(from decoder: any Decoder) throws {
@@ -278,6 +291,8 @@ struct StatementCommitted: Decodable, Equatable, Sendable {
             name = try container.decodeIfPresent(String.self, forKey: .name) ?? ""
             currency = try container.decodeIfPresent(String.self, forKey: .currency) ?? "UZS"
             balanceMinor = try container.decode(Int.self, forKey: .balanceMinor)
+            earlierAdjustments = (try? container.decodeIfPresent(LossyList<EarlierAdjustment>.self, forKey: .earlierAdjustments))?
+                .elements ?? []
         }
     }
 
@@ -327,7 +342,16 @@ struct StatementCommitted: Decodable, Equatable, Sendable {
         sum.income = Total(count: income.count + other.income.count, amountMinor: income.amountMinor + other.income.amountMinor)
         sum.moves = Total(count: moves.count + other.moves.count, amountMinor: moves.amountMinor + other.moves.amountMinor)
         let later = Dictionary(other.accounts.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
-        let kept = accounts.map { later[$0.id] ?? $0 }
+        // The last balance; the adjustments of every part — each part names those after its own first operation
+        let kept = accounts.map { account in
+            guard let last = later[account.id] else { return account }
+            let adjustments = last.earlierAdjustments
+                + account.earlierAdjustments.filter { earlier in !last.earlierAdjustments.contains { $0.id == earlier.id } }
+            return Account(
+                id: last.id, name: last.name, currency: last.currency, balanceMinor: last.balanceMinor,
+                earlierAdjustments: adjustments
+            )
+        }
         sum.accounts = kept + other.accounts.filter { account in !kept.contains { $0.id == account.id } }
         return sum
     }

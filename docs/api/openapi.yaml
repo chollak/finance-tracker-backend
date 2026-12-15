@@ -2143,12 +2143,26 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [id, name, currency, balanceMinor]
+            required: [id, name, currency, balanceMinor, earlierAdjustments]
             properties:
               id: { type: string }
               name: { type: string }
               currency: { $ref: '#/components/schemas/Currency' }
               balanceMinor: { type: integer }
+              earlierAdjustments:
+                type: array
+                description: >-
+                  Корректировки счёта, записанные после операции, которую этот коммит записал впервые (#976): остаток,
+                  введённый тогда, уже учитывал её. Новые сверху.
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [id, date, amountMinor, createdAt]
+                  properties:
+                    id: { type: string }
+                    date: { type: string }
+                    amountMinor: { type: integer }
+                    createdAt: { type: string }
     PendingLogin:
       type: object
       additionalProperties: false

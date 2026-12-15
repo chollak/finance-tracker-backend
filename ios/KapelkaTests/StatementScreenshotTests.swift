@@ -140,6 +140,17 @@ struct StatementScreenshotTests {
             }
             return committed
         }(), takenOtherwise: 0)
+        // #976: an old adjustment written after operations written now, and a question left without an answer
+        let guarded = StatementFlow.Done(committed: {
+            var committed = done.committed
+            committed.accounts = committed.accounts.enumerated().map { index, account in
+                index == 1 ? StatementCommitted.Account(
+                    id: account.id, name: account.name, balanceMinor: account.balanceMinor,
+                    earlierAdjustments: [.init(id: "adj", date: "2026-11-20", amountMinor: -1_250_000)]
+                ) : account
+            }
+            return committed
+        }(), takenOtherwise: 0, unanswered: [Self.book.accounts[0].id: 1])
         let transferAsk = review.ask[0]
         let incomeAsk = review.ask[2]
 
@@ -159,6 +170,10 @@ struct StatementScreenshotTests {
                 question: .new(review.new[1], categoryId: nil, skipped: false), book: Self.book, done: { _ in }, close: {}))),
             ("StatementDone", 844, AnyView(StatementDoneScreen(
                 done: done, subtitle: "Выписка TBC и Payme · 18 ноя – 2 дек", firstDay: "2026-11-18", book: Self.book,
+                checks: BalanceChecks(adjuster: BalanceAdjuster(
+                    adjust: { _, _ throws(BalanceFailure) in throw .refused }, undo: { _ in })), close: {}))),
+            ("StatementDoneGuard", 1_100, AnyView(StatementDoneScreen(
+                done: guarded, subtitle: "Выписка TBC и Payme · 18 ноя – 2 дек", firstDay: "2026-11-18", book: Self.book,
                 checks: BalanceChecks(adjuster: BalanceAdjuster(
                     adjust: { _, _ throws(BalanceFailure) in throw .refused }, undo: { _ in })), close: {}))),
         ]

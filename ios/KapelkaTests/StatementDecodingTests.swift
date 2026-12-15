@@ -101,6 +101,27 @@ struct StatementDecodingTests {
         #expect(bare.accounts.isEmpty)
     }
 
+    @Test("корректировки, сделанные после записанных операций (#976): читаются; части складываются без повторов")
+    func earlierAdjustments() throws {
+        func body(_ adjustments: String) -> String {
+            #"{"data":{"accounts":[{"id":"card","name":"Карта","currency":"UZS","balanceMinor":5,"earlierAdjustments":["#
+                + adjustments + "]}]}}"
+        }
+        let first = try StatementBodies.decode(StatementCommitted.self, data: body(
+            #"{"id":"a2","date":"2026-12-05","amountMinor":-1250000,"createdAt":"x"},{"id":"broken"}"#
+        ))
+        #expect(first.accounts.first?.earlierAdjustments == [
+            StatementCommitted.EarlierAdjustment(id: "a2", date: "2026-12-05", amountMinor: -1_250_000),
+        ])
+        let second = try StatementBodies.decode(StatementCommitted.self, data: body(
+            #"{"id":"a3","date":"2026-12-12","amountMinor":100,"createdAt":"x"},{"id":"a2","date":"2026-12-05","amountMinor":-1250000,"createdAt":"x"}"#
+        ))
+        #expect(first.adding(second).accounts.first?.earlierAdjustments.map(\.id) == ["a3", "a2"])
+        // A server before #976
+        let old = try StatementBodies.decode(StatementCommitted.self, data: StatementBodies.committed(balance: 1))
+        #expect(old.accounts.first?.earlierAdjustments == [])
+    }
+
     @Test("ответы с ошибкой: причина разбора, 409 с операцией, 413, чужой счёт, вход", arguments: [
         (400, #"{"success":false,"error":{"code":"STATEMENT_UNREADABLE","message":"x","context":{"reason":"unknown_format"}}}"#,
          StatementFailure.unreadable(reason: "unknown_format")),

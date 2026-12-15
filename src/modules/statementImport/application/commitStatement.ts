@@ -4,17 +4,20 @@ import { AppError, NotFoundError, StorageError, ValidationError } from '../../..
 import { getLogger, LogCategory } from '../../../shared/application/logging';
 import { fromMinor, sumMinor } from '../../../shared/domain/money/money';
 import { Transaction } from '../../transaction/domain/transactionEntity';
+import { AccountMove } from '../../account/domain/accountMove';
 import { RECEIPT_SOURCE, STATEMENT_SOURCE } from '../../transaction/domain/recordSource';
 import { StatementConflictError } from '../domain/statementCommitErrors';
 import {
   CommitMoveItem, CommitRecordItem, CommitRequest, isReceiptExternalId, parseCommitRequest, statementClientId,
 } from '../domain/statementCommit';
 import {
+  CommitOutcome,
+  CommittedAccount,
   CommittedItem,
+  EarlierAdjustment,
   PlannedMove,
   PlannedRecord,
   StatementAccount,
-  StatementAccountBalance,
   StatementCommitSources,
   StatementCommitStore,
 } from '../domain/statementCommitStore';
@@ -35,8 +38,11 @@ export interface CommitStatementResult {
   written: { records: number; moves: number };
   /** Over every item of the request, written now or before — a commit sent twice answers the same. */
   summary: { expense: Total; income: Total; moves: Total };
-  /** The accounts the request names, with their balances after it, in the user's order — for «Сверьте остаток». */
-  accounts: StatementAccountBalance[];
+  /**
+   * The accounts the request names, with their balances after it, in the user's order — for «Сверьте остаток» — and the
+   * adjustments of each written after an operation this commit wrote (#976).
+   */
+  accounts: CommittedAccount[];
 }
 
 const totalOf = (amounts: number[]): Total => ({ count: amounts.length, amountMinor: sumMinor(amounts) });
@@ -69,6 +75,7 @@ export class CommitStatementUseCase {
         records.push(planned.data);
       }
 
+      const startedAt = new Date();
       const outcome = await this.store.commit(input.userId, { records, moves, matched: request.data.matched });
       const written = {
         records: outcome.records.filter(item => !item.repeat).length,
@@ -87,7 +94,7 @@ export class CommitStatementUseCase {
         moves: outcome.moves.map(({ externalIds, kind, id, repeat }) => ({ externalIds, kind, id, repeat })),
         written,
         summary: summaryOf(request.data),
-        accounts: await this.balancesOf(input.userId, request.data),
+        accounts: await this.accountsOf(input.userId, request.data, firstWrittenOf(request.data, outcome), startedAt),
       });
     } catch (error) {
       if (error instanceof StatementConflictError) {
@@ -161,15 +168,60 @@ export class CommitStatementUseCase {
     });
   }
 
-  private async balancesOf(userId: string, request: CommitRequest): Promise<StatementAccountBalance[]> {
+  private async accountsOf(
+    userId: string, request: CommitRequest, firstWritten: Map<string, number>, startedAt: Date,
+  ): Promise<CommittedAccount[]> {
     const named = new Set([
       ...request.records.map(record => record.accountId),
       ...request.moves.flatMap(move => [move.fromAccountId, move.toAccountId]),
     ]);
+    const adjustments = firstWritten.size > 0 && this.sources.moves
+      ? (await this.sources.moves(userId)).filter(move => move.kind === 'adjustment' && move.deletedAt === null)
+      : [];
     return (await this.sources.balances(userId))
       .filter(account => named.has(account.id))
-      .map(({ id, name, currency, balanceMinor }) => ({ id, name, currency, balanceMinor }));
+      .map(({ id, name, currency, balanceMinor }) => ({
+        id, name, currency, balanceMinor,
+        earlierAdjustments: earlierAdjustmentsOf(adjustments, id, firstWritten.get(id), startedAt),
+      }));
   }
+}
+
+/**
+ * The moment of the earliest operation this commit wrote, per account it touches (#976). A repeat — written before —
+ * changes no balance now, so it does not count.
+ */
+function firstWrittenOf(request: CommitRequest, outcome: CommitOutcome): Map<string, number> {
+  const first = new Map<string, number>();
+  const note = (accountId: string, occurredAt: string) => {
+    const ms = Date.parse(occurredAt);
+    if (Number.isNaN(ms)) return;
+    const known = first.get(accountId);
+    if (known === undefined || ms < known) first.set(accountId, ms);
+  };
+  request.records.forEach((record, index) => {
+    if (outcome.records[index]?.repeat === false) note(record.accountId, record.occurredAt);
+  });
+  request.moves.forEach((move, index) => {
+    if (outcome.moves[index]?.repeat !== false) return;
+    note(move.fromAccountId, move.occurredAt);
+    note(move.toAccountId, move.occurredAt);
+  });
+  return first;
+}
+
+/**
+ * The account's adjustments written after `from` and before this commit, newest first: the balance typed for each
+ * already held an operation written only now.
+ */
+function earlierAdjustmentsOf(
+  adjustments: AccountMove[], accountId: string, from: number | undefined, startedAt: Date,
+): EarlierAdjustment[] {
+  if (from === undefined) return [];
+  return adjustments
+    .filter(move => move.toAccountId === accountId && move.createdAt.getTime() > from && move.createdAt < startedAt)
+    .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+    .map(move => ({ id: move.id, date: move.date, amountMinor: move.toAmountMinor, createdAt: move.createdAt.toISOString() }));
 }
 
 function summaryOf(request: CommitRequest): CommitStatementResult['summary'] {

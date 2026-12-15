@@ -40,6 +40,18 @@ enum StatementText {
         "\(count) \(RussianPlural.form(count, one: "операцию", few: "операции", many: "операций"))"
     }
 
+    /// «1 вопрос без ответа — в банке операция уже есть: ответьте и сверьте потом» (#976).
+    static func unanswered(_ count: Int) -> String {
+        let questions = "\(count) \(RussianPlural.form(count, one: "вопрос", few: "вопроса", many: "вопросов"))"
+        let what = count == 1 ? "операция уже есть" : "эти операции уже есть"
+        return "\(questions) без ответа — в банке \(what). Сверка сейчас учтёт \(count == 1 ? "её" : "их") дважды: ответьте и сверьте потом"
+    }
+
+    /// «Корректировка 5 дек −12 500 сум сделана после записанных сейчас операций — они могли учесться дважды» (#976).
+    static func earlierAdjustment(day date: String, amount: String) -> String {
+        "Корректировка \(day(date)) \(amount) сделана после записанных сейчас операций — они могли учесться дважды"
+    }
+
     static func rows(_ count: Int) -> String {
         "\(count) \(RussianPlural.form(count, one: "строка", few: "строки", many: "строк"))"
     }

@@ -157,6 +157,8 @@ struct StatementFlowTests {
         #expect(flow.step == .done)
         #expect(flow.done?.takenOtherwise == 1)
         #expect(flow.done?.committed.expense.count == 1)
+        // The question left without an answer, by its card's account: «Совпадает с банком?» warns of it (#976)
+        #expect(flow.done?.unanswered == ["card": 1])
         let requests = await transport.requests
         #expect(requests.map { $0.url?.path() } == ["/api/statements/parse", "/api/statements/review",
                                                     "/api/statements/commit", "/api/statements/commit"])
