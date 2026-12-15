@@ -406,8 +406,9 @@ One expense (`type` and `semanticType` `expense`), through the same `CreateTrans
 - **«Проверить» (#920)** — `needsReview: true` also when the category is a guess (the AI's or «Другое»). The user's
   records without «!» teach it: a payment at a merchant (`merchantKey`) where the newest such record is takes its
   category, sure; a payment the same as one of them — merchant, account, amount, category and currency — comes with
-  `needsReview: false` whatever else would flag it (the phone's fare, the account by default), except dollars on a сум
-  account.
+  `needsReview: false` whatever else would flag it (the account by default), except dollars on a сум account and the
+  fare the phone chose (`needsReview: true` in the request, #982): Wallet gave it no merchant and no amount, so a shop
+  tap whose data Wallet had not yet got looks the same as the metro — it asks every time.
 - **Merchant** in `merchant`; the note (`description`) is the merchant, or «Оплата Apple Pay» without one;
   `originalText` is the merchant, and without one it is empty — the note is the server's words, not the payment's, and
   a correction must not teach them (FT-184); `originalParsing` holds the category the record went to (not the AI's raw name) and its id (`categoryId`, FT-184: what

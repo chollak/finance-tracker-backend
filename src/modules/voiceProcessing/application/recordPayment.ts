@@ -104,8 +104,10 @@ export class RecordPaymentUseCase {
         category = resolved.category;
         // The same payment as one the user already looked at — merchant, account, amount, category — needs no look
         // again (#920): the daily fare on the same card. Dollars on a сум account are asked always
+        // A fare the phone chose (#982) is never «the same payment»: Wallet gave neither amount nor merchant, so a shop
+        // tap Wallet had no data for yet looks exactly like the metro — it asks every time
         const sameCurrency = !resolved.account || resolved.account.currency === input.currency;
-        if (transaction.needsReview && sameCurrency && confirmed.some(record =>
+        if (transaction.needsReview && input.needsReview !== true && sameCurrency && confirmed.some(record =>
           record.accountId === resolved.account?.id && record.amountMinor === input.amountMinor
           && record.categoryId === resolved.category?.id && record.currency === input.currency)) {
           transaction.needsReview = false;

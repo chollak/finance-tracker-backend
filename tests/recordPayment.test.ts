@@ -346,15 +346,25 @@ describe('a payment from Apple Pay (FT-176)', () => {
       expect(openAI.categoryOfMerchant).toHaveBeenCalledTimes(1);
     });
 
-    it('the fare the phone chose asks once; the same fare on the same card after an «Ок» does not, another amount does', async () => {
+    it('the fare the phone chose asks every time (#982): a shop tap without Wallet data looks the same as the metro', async () => {
       await records.book.listForUser(USER);
       const fare = { merchant: 'Проезд', needsReview: true };
       const first = (await payNow(fare)).transactions[0];
       expect(first.needsReview).toBe(true);
       await confirm(first.id);
 
-      expect((await payNow(fare)).transactions[0].needsReview).toBe(false);
-      expect((await payNow({ ...fare, amountMinor: 300_000 })).transactions[0].needsReview).toBe(true);
+      expect((await payNow(fare)).transactions[0].needsReview).toBe(true);
+    });
+
+    it('the same fare Wallet gave with its merchant asks once, after an «Ок» no more', async () => {
+      await records.book.listForUser(USER);
+      const transit = { merchant: 'Ooo Avtomatlashtirilgan T' };
+      openAI.categoryOfMerchant.mockResolvedValue('Транспорт');
+      const first = (await payNow(transit)).transactions[0];
+      expect(first.needsReview).toBe(true);
+      await confirm(first.id);
+
+      expect((await payNow(transit)).transactions[0].needsReview).toBe(false);
     });
 
     it('the account guessed for a card without one asks until a payment like it was looked at', async () => {
