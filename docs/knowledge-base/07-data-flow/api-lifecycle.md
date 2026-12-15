@@ -98,8 +98,8 @@ API (`buildServer` из [`expressServer.ts`](../../../src/delivery/web/express/e
 
 Кэш файлов webapp (#380): то, что Vite кладёт в `assets/` с хэшем в имени (`index-BLbtmfHV.js`), —
 `Cache-Control: public, max-age=31536000, immutable`: новая версия — новое имя, старое можно держать навсегда. Всё
-остальное — `public, max-age=0` по умолчанию express.static: `index.html`, `manifest.webmanifest`, `sw.js`,
-`registerSW.js`, `workbox-*.js`, иконки, файл в `assets/` без хэша. После обновления телефон спрашивает `index.html` (ETag),
+остальное — `public, max-age=0` по умолчанию express.static: `index.html`, `manifest.webmanifest`, `sw.js`
+(регистрирует его сама webapp, #980), `workbox-*.js`, иконки, файл в `assets/` без хэша. После обновления телефон спрашивает `index.html` (ETag),
 получает новый и по нему — только изменившиеся файлы. Файла из `assets/`, которого нет в сборке (чанк прошлой версии), —
 `404` с `no-store`, а не `index.html` с 200: иначе сервис-воркер (CacheFirst для `.js`) сохранил бы HTML под именем
 чанка. Остальные пути, как и раньше, — страницы webapp, её `index.html`. Чтобы сервер не отдал недописанный файл, который
