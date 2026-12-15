@@ -48,6 +48,12 @@ function fold(text: string): string {
   return text.toLowerCase().split(/\s+/).filter(Boolean).join(' ');
 }
 
+/** The group a record of a regular payment falls in — the `id` of its `RegularPayment`; null without a merchant or note. */
+export function regularKeyOf(record: Transaction): string | null {
+  const label = labelOf(record);
+  return label ? `${fold(label)}|${record.currency ?? 'UZS'}` : null;
+}
+
 /** The same day a month later; the 31st of a short month becomes its last day. */
 export function monthLater(day: string): string {
   const [year, month, date] = day.slice(0, 10).split('-').map(Number);
@@ -71,9 +77,8 @@ export function findRegularPayments(records: Transaction[], today: string): Regu
     if (!countsAsRealExpense(normalizeSemanticType(record.semanticType, record.type))) continue;
     const amount = minorOf(record);
     if (!(amount > 0) || todayNumber - dayNumber(record.date) > REGULAR_LOOKBACK_DAYS) continue;
-    const label = labelOf(record);
-    if (!label) continue;
-    const key = `${fold(label)}|${record.currency ?? 'UZS'}`;
+    const key = regularKeyOf(record);
+    if (!key) continue;
     const list = groups.get(key) ?? [];
     list.push(record);
     groups.set(key, list);

@@ -2,6 +2,7 @@ import { Transaction } from './transactionEntity';
 import { PeriodTotals, countsAs, summarizePeriod, countedMinorOf } from './periodTotals';
 import { MINOR_PER_MAJOR } from '../../../shared/domain/money/money';
 import { addDaysToDateOnly } from '../../../shared/domain/dates/dateOnly';
+import { AskAccount, buildPaydayFacts } from './paydayFacts';
 
 /** «Спросить Kapelka» (roadmap №9): a question is at most this many characters. */
 export const QUESTION_LIMIT = 300;
@@ -47,10 +48,16 @@ function monthLine(month: string, totals: PeriodTotals, throughDay: string | nul
 /**
  * What the model may answer from: monthly totals by the one rule of every total (FT-103), the largest categories of
  * each month and the merchants of the last 90 days. Amounts are whole сум; dollars are converted at the rate, or left
- * out without one. Nothing else of the records leaves the server — no notes, no phrases.
+ * out without one. With the accounts (#978) also the balances, the salaries and what can be put aside until the next
+ * one (`buildPaydayFacts`). Nothing else of the records leaves the server — no notes, no phrases.
  */
-export function buildAskFacts(input: { records: Transaction[]; today: string; usdRateMinor: number | null }): string {
-  const { records, today, usdRateMinor } = input;
+export function buildAskFacts(input: {
+  records: Transaction[];
+  today: string;
+  usdRateMinor: number | null;
+  accounts?: AskAccount[];
+}): string {
+  const { records, today, usdRateMinor, accounts } = input;
   const lines = [`Сегодня ${today}. Суммы — в сумах.`];
 
   for (let back = ASK_MONTHS - 1; back >= 0; back--) {
@@ -80,5 +87,6 @@ export function buildAskFacts(input: { records: Transaction[]; today: string; us
   if (usdRateMinor === null && records.some(record => record.currency === 'USD')) {
     lines.push('Записи в долларах не посчитаны: нет курса.');
   }
+  if (accounts) lines.push(...buildPaydayFacts({ records, accounts, today, usdRateMinor }));
   return lines.join('\n');
 }

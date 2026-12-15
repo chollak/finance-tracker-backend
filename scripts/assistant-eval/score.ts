@@ -6,7 +6,8 @@ import { AssistantTurn, RecordChanges, RecordTarget } from '../../src/modules/tr
 export interface AssistantPhrase {
   phrase: string;
   expect:
-    | { kind: 'answer' }
+    /** `mentions`: one of them must stand in the answer, spaces aside («7 200 000», «7,2 млн») (#978). */
+    | { kind: 'answer'; mentions?: string[] }
     | { kind: 'change'; target: RecordTarget; changes: RecordChanges }
     | { kind: 'delete'; target: RecordTarget };
 }
@@ -31,6 +32,11 @@ function lower(text: string): string {
  */
 export function turnDifferences(expected: AssistantPhrase['expect'], got: AssistantTurn, today?: string): string[] {
   if (expected.kind !== got.kind) return [`kind ${got.kind}`];
+  if (expected.kind === 'answer' && got.kind === 'answer') {
+    const flat = (text: string) => lower(text).replace(/\s+/g, '');
+    const mentions = expected.mentions ?? [];
+    return mentions.length === 0 || mentions.some(mention => flat(got.text).includes(flat(mention))) ? [] : ['mentions'];
+  }
   if (expected.kind === 'answer' || got.kind === 'answer') return [];
   const out: string[] = [];
   const target = got.target;
