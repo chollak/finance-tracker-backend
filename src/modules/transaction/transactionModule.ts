@@ -12,7 +12,7 @@ import { CategoryResolver } from './domain/categoryResolver';
 import { AccountResolver } from './domain/accountResolver';
 import { CategoryLessons } from './domain/categoryLessons';
 import { PeriodTotalsService, UsdRateSource } from './application/periodTotalsService';
-import { AskKapelkaUseCase, QuestionAnswerer } from './application/askKapelka';
+import { AskAccountSource, AskKapelkaUseCase, QuestionAnswerer } from './application/askKapelka';
 import { AssistantCommands } from './application/assistantCommands';
 import { GetSoonPaymentsUseCase } from './application/getSoonPayments';
 import { Transaction } from './domain/transactionEntity';
@@ -33,6 +33,8 @@ export interface TransactionModulePorts {
   usdRates?: UsdRateSource;
   subscriptions?: UsageCounting;
   questionAnswerer?: QuestionAnswerer;
+  /** The accounts «Спросить Kapelka» counts what can be put aside from (#978). */
+  askAccounts?: AskAccountSource;
 }
 
 export class TransactionModule {
@@ -42,6 +44,7 @@ export class TransactionModule {
   private accountResolver?: AccountResolver;
   private categoryLessons?: CategoryLessons;
   private questionAnswerer?: QuestionAnswerer;
+  private askAccounts?: AskAccountSource;
   private periodTotals: PeriodTotalsService;
   /** One queue for every edit of a record, whichever use case makes it (#491). */
   private recordEdits = new KeyedQueue();
@@ -53,6 +56,7 @@ export class TransactionModule {
     this.accountResolver = ports.accountResolver;
     this.categoryLessons = ports.categoryLessons;
     this.questionAnswerer = ports.questionAnswerer;
+    this.askAccounts = ports.askAccounts;
     this.periodTotals = new PeriodTotalsService(ports.usdRates);
     this.deleteTransactionUseCase = new DeleteTransactionUseCase(repository, ports.subscriptions);
     this.restoreTransactionUseCase = new RestoreTransactionUseCase(repository, ports.subscriptions);
@@ -114,7 +118,7 @@ export class TransactionModule {
     const commands = new AssistantCommands(
       this.repository, this.getUpdateTransactionUseCase(), this.deleteTransactionUseCase, this.restoreTransactionUseCase
     );
-    return new AskKapelkaUseCase(this.repository, this.periodTotals, this.questionAnswerer, commands);
+    return new AskKapelkaUseCase(this.repository, this.periodTotals, this.questionAnswerer, commands, undefined, this.askAccounts);
   }
 
   /** «Скоро» on Home of the Mini App (#789): the regular payments of the next days. */

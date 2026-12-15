@@ -13,6 +13,18 @@ import { SavingsGoalBook } from './application/savingsGoals';
 import { SqliteSavingsGoalRepository } from './infrastructure/SqliteSavingsGoalRepository';
 import { RepositoryFactory } from '../../shared/infrastructure/database/repositoryFactory';
 import { StorageError } from '../../shared/domain/errors/AppError';
+import { convertUsdToUzsMinor } from '../../shared/domain/money/money';
+
+/** A visible account as «Спросить Kapelka» reads it (#978): the balance, in сум too, and whether a goal saves on it. */
+export interface AccountForAsk {
+  id: string;
+  name: string;
+  currency: string;
+  balanceMinor: number;
+  /** Dollars at the effective rate; null without one. */
+  uzsMinor: number | null;
+  goal: boolean;
+}
 
 /**
  * What the accounts read from other modules, given in createModules(): the default account from settings,
@@ -61,6 +73,25 @@ export class AccountModule {
   /** The tests: goals on their own database. */
   setSavingsGoals(goals: SavingsGoalBook): void {
     this.savingsGoals = goals;
+  }
+
+  /** The visible accounts with balances, and which of them a savings goal saves on (#978). */
+  async accountsForAsk(userId: string): Promise<AccountForAsk[]> {
+    const summary = await this.book.summary(userId);
+    const goals = await this.getSavingsGoals().list(userId);
+    const goalAccounts = new Set(goals.success ? goals.data.map(goal => goal.accountId) : []);
+    return summary.accounts
+      .filter(account => !account.isHidden)
+      .map(account => ({
+        id: account.id,
+        name: account.name,
+        currency: account.currency,
+        balanceMinor: account.balanceMinor,
+        uzsMinor: account.currency === 'UZS'
+          ? account.balanceMinor
+          : summary.rate ? convertUsdToUzsMinor(account.balanceMinor, summary.rate.rateMinor) : null,
+        goal: goalAccounts.has(account.id),
+      }));
   }
 
   getBook(): AccountBook {

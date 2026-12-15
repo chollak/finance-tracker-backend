@@ -74,6 +74,8 @@ export function createModules() {
     subscriptions: { subscriptionModule, userModule },
     // «Спросить Kapelka» (roadmap №9): the AI answers a question from the facts the server counts
     questionAnswerer: openAIService,
+    // «сколько положить на вклад до зарплаты» (#978): balances, and the accounts money is put aside on
+    askAccounts: userId => accountModule.accountsForAsk(userId),
   });
 
   // Learned patterns: a category they give is not the AI's guess (FT-138)

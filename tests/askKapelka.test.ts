@@ -97,6 +97,26 @@ describe('«Спросить Kapelka» (roadmap №9)', () => {
       expect(answerer.calls[0].facts).toContain('Korzinka 50 000');
     });
 
+    it('gives the balances and what can be put aside when the accounts are read (#978)', async () => {
+      const { repository } = repositoryOf([record({ date: '2026-12-02', amountMinor: 5_000_000 })]);
+      const answerer = new FakeAnswerer();
+      const accounts = async () => [{ id: 'a', name: 'Карта', currency: 'UZS', balanceMinor: 300_000_000, uzsMinor: 300_000_000, goal: false }];
+      await new AskKapelkaUseCase(repository, new PeriodTotalsService(), answerer, commands, now, accounts)
+        .execute({ userId: 'u1', question: 'Сколько положить на вклад?' });
+      expect(answerer.calls[0].facts).toContain('Остатки счетов сейчас: Карта 3 000 000 сум.');
+      expect(answerer.calls[0].facts).toContain('можно отложить');
+    });
+
+    it('answers from the months alone when the accounts are not read', async () => {
+      const { repository } = repositoryOf([record({ date: '2026-12-02', amountMinor: 5_000_000 })]);
+      const answerer = new FakeAnswerer();
+      const broken = async () => { throw new Error('database is locked'); };
+      const result = await new AskKapelkaUseCase(repository, new PeriodTotalsService(), answerer, commands, now, broken)
+        .execute({ userId: 'u1', question: 'Сколько положить на вклад?' });
+      expect(result.success).toBe(true);
+      expect(answerer.calls[0].facts).not.toContain('Остатки счетов');
+    });
+
     it('does not ask the AI without records', async () => {
       const answerer = new FakeAnswerer();
       const result = await new AskKapelkaUseCase(repositoryOf([]).repository, new PeriodTotalsService(), answerer, commands, now)

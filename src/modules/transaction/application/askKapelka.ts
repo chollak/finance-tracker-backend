@@ -7,6 +7,7 @@ import { ASK_MONTHS, buildAskFacts, cleanQuestion, monthStart, QUESTION_LIMIT } 
 import { PeriodTotalsService } from './periodTotalsService';
 import { AssistantAction, AssistantOutcome, AssistantRequest, AssistantTurn, looksLikeRecordCommand } from '../domain/assistantCommand';
 import { AssistantCommands } from './assistantCommands';
+import { AskAccount } from '../domain/paydayFacts';
 
 const logger = getLogger(LogCategory.TRANSACTION);
 
@@ -24,6 +25,12 @@ export interface AskAnswer extends AssistantOutcome {
   asOf: string;
 }
 
+/**
+ * The user's visible accounts with balances, money put aside marked (#978): «сколько положить на вклад до зарплаты».
+ * Read from the account module in createModules().
+ */
+export type AskAccountSource = (userId: string) => Promise<AskAccount[]>;
+
 /** The answer when there are no records in the months the facts cover: nothing to ask the AI about. */
 export const NO_RECORDS_ANSWER = 'Пока нет записей за последние полгода — спросить не о чем.';
 
@@ -39,8 +46,20 @@ export class AskKapelkaUseCase {
     private periodTotals: PeriodTotalsService,
     private answerer: QuestionAnswerer,
     private commands: AssistantCommands,
-    private now: () => Date = () => new Date()
+    private now: () => Date = () => new Date(),
+    private accounts?: AskAccountSource
   ) {}
+
+  /** The accounts for the facts; without them — not given or not read — the facts are the months alone. */
+  private async accountsOf(userId: string): Promise<AskAccount[] | undefined> {
+    if (!this.accounts) return undefined;
+    try {
+      return await this.accounts(userId);
+    } catch (error) {
+      logger.warn('Accounts not read for a question', { error: (error as Error).message });
+      return undefined;
+    }
+  }
 
   async execute(input: { userId: string; question: unknown }): Promise<Result<AskAnswer>> {
     const question = cleanQuestion(input.question);
@@ -52,7 +71,8 @@ export class AskKapelkaUseCase {
       const records = await this.repository.getByUserIdAndDateRange(input.userId, monthStart(today, ASK_MONTHS - 1), today);
       if (records.length === 0) return ResultHelper.success({ answer: NO_RECORDS_ANSWER, asOf: today });
       const usdRateMinor = await this.periodTotals.usdRateFor(input.userId, records);
-      const facts = buildAskFacts({ records, today, usdRateMinor });
+      const accounts = await this.accountsOf(input.userId);
+      const facts = buildAskFacts({ records, today, usdRateMinor, accounts });
       const turn = await this.answerer.assist({ question, facts, today, userId: input.userId });
       if (turn.kind !== 'answer') {
         const reply = await this.commands.run(turn, records, input.userId, today);
@@ -61,7 +81,9 @@ export class AskKapelkaUseCase {
         return ResultHelper.success({ answer: text, asOf: today, ...outcome });
       }
       const answer = turn.text.trim();
-      logger.info('Answered a question', { recordCount: records.length, questionLength: question.length, answerLength: answer.length });
+      logger.info('Answered a question', {
+        recordCount: records.length, accountCount: accounts?.length ?? 0, questionLength: question.length, answerLength: answer.length,
+      });
       return ResultHelper.success({ answer, asOf: today });
     } catch (error) {
       if (error instanceof AppError) return ResultHelper.failure(error);

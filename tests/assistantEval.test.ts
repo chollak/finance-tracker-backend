@@ -37,4 +37,12 @@ describe('assistant phrase set (#896)', () => {
       '2026-12-08',
     )).toEqual([]);
   });
+
+  it('scores an answer by a number it must mention (#978)', () => {
+    const expected = { kind: 'answer' as const, mentions: ['7 200 000', '7,2 млн'] };
+    expect(turnDifferences(expected, { kind: 'answer', text: 'Можно отложить 7\u00a0200 000 сум.' })).toEqual([]);
+    expect(turnDifferences(expected, { kind: 'answer', text: 'Примерно 7,2 млн.' })).toEqual([]);
+    expect(turnDifferences(expected, { kind: 'answer', text: 'Около 7 280 000 сум.' })).toEqual(['mentions']);
+    expect(turnDifferences({ kind: 'answer' }, { kind: 'answer', text: 'что угодно' })).toEqual([]);
+  });
 });
