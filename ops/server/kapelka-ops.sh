@@ -46,7 +46,10 @@ LOCAL_BACKUPS="$HOME/backups/local"
 PRE_DEPLOY_KEEP=5
 # A nightly backup older than this is a problem (a day plus the slack of a late run)
 BACKUP_MAX_AGE_HOURS=26
-DISK_MAX_PERCENT=85
+DISK_MAX_PERCENT="${KAPELKA_DISK_MAX_PERCENT:-85}"
+# Several projects share this 4 GB server: less than this free means swapping soon
+MEMORY_MIN_AVAILABLE_MB=400
+MEMINFO="${KAPELKA_MEMINFO:-/proc/meminfo}"
 # Non-secret settings that env-set may change; the values are checked against VALUE_RE
 ENV_SET_KEYS="ENABLE_TELEGRAM_POLLING OPENAI_MODEL WHISPER_MODEL OPENAI_REASONING_EFFORT LOG_LEVEL FREE_LIMITS_ENABLED OPENAI_TIMEOUT_MS OPENAI_MAX_RETRIES ADMIN_ALERTS AI_DAILY_LIMIT ALICE_SKILL_ACCOUNT"
 VALUE_RE='^[A-Za-z0-9._-]{1,64}$'
@@ -282,7 +285,7 @@ action_status() {
   commit="$(short_head)"
   branch="$(git symbolic-ref --quiet --short HEAD || echo detached)"
   disk="$(df -P "$APP_DIR" | awk 'NR==2 {gsub("%","",$5); print $5}')"
-  avail="$(awk '/MemAvailable/ {print int($2/1024)}' /proc/meminfo 2>/dev/null || echo "?")"
+  avail="$(awk '/MemAvailable/ {print int($2/1024)}' "$MEMINFO" 2>/dev/null || echo "?")"
   if [ -f "$STATE_DIR/last-offsite-backup" ]; then
     backup_age=$((($(date +%s) - $(cat "$STATE_DIR/last-offsite-backup")) / 3600))
   elif offsite_backup_configured; then
@@ -331,6 +334,10 @@ action_check() {
   [ "$(value branch)" = "main" ] || problems="$problems\n- копия не на main (после отката?)"
   [ "$(value disk_used_percent)" -lt "$DISK_MAX_PERCENT" ] 2>/dev/null ||
     problems="$problems\n- диск занят на $(value disk_used_percent)%"
+  # «?» (no meminfo) is not a number: the comparison fails and nothing is reported
+  if [ "$(value memory_available_mb)" -lt "$MEMORY_MIN_AVAILABLE_MB" ] 2>/dev/null; then
+    problems="$problems\n- свободной памяти осталось $(value memory_available_mb) МБ"
+  fi
   local age
   age="$(value offsite_backup_age_hours)"
   if [ "$age" = "never" ] || [ "$age" -gt "$BACKUP_MAX_AGE_HOURS" ] 2>/dev/null; then

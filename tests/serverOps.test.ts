@@ -133,6 +133,8 @@ function run(args: string[], extraEnv: Record<string, string> = {}, input?: stri
         encoding: 'utf8',
         env: {
           PATH: process.env.PATH ?? '',
+          // Not the disk of the machine that runs the tests
+          KAPELKA_DISK_MAX_PERCENT: '101',
           HOME: root,
           KAPELKA_SYSTEMCTL: path.join(root, 'stub-systemctl'),
           KAPELKA_NPM: path.join(root, 'stub-npm'),
@@ -330,6 +332,26 @@ describe('check', () => {
     expect(result.code).toBe(1);
     expect(result.out).toContain('boot=disabled');
     expect(result.out).toContain('служба не в автозапуске (disabled)');
+  });
+
+  it('reports a server that is running out of memory', async () => {
+    localBackup(1);
+    const meminfo = path.join(root, 'meminfo');
+    fs.writeFileSync(meminfo, 'MemTotal: 4009984 kB\nMemAvailable: 204800 kB\n');
+    const result = await run(['check'], { KAPELKA_MEMINFO: meminfo });
+
+    expect(result.code).toBe(1);
+    expect(result.out).toContain('свободной памяти осталось 200 МБ');
+  });
+
+  it('is quiet about memory when there is enough of it', async () => {
+    localBackup(1);
+    const meminfo = path.join(root, 'meminfo');
+    fs.writeFileSync(meminfo, 'MemAvailable: 2097152 kB\n');
+    const result = await run(['check'], { KAPELKA_MEMINFO: meminfo });
+
+    expect(result.out).toContain('memory_available_mb=2048');
+    expect(result.out).not.toContain('свободной памяти');
   });
 
   it('lists the problems and fails when the health route does not answer 200', async () => {

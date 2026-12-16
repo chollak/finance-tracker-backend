@@ -163,8 +163,10 @@ step_firewall() {
   ufw allow 41641/udp >/dev/null
   ufw --force enable >/dev/null
 
-  # Tailscale SSH does not use sshd. sshd stays for an emergency key login over the tailnet only (ufw), no passwords
-  cat >/etc/ssh/sshd_config.d/60-kapelka.conf <<'CONF'
+  # Tailscale SSH does not use sshd. sshd stays for an emergency key login over the tailnet only (ufw), no passwords.
+  # sshd keeps the first value it reads: 10- goes before the 50-cloud-init.conf of Hostinger, which turns passwords on
+  rm -f /etc/ssh/sshd_config.d/60-kapelka.conf
+  cat >/etc/ssh/sshd_config.d/10-kapelka.conf <<'CONF'
 PasswordAuthentication no
 KbdInteractiveAuthentication no
 PermitRootLogin prohibit-password
