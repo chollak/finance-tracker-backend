@@ -194,27 +194,43 @@ private struct RequestBody: Encodable {
 
 /// The fields of a payment (`docs/QUICK_CAPTURE_API.md`, «Payment request»). A `nil` key is not sent at all.
 private struct PaymentBody: Encodable {
-    let amount: String
-    let currency: String
+    let amount: String?
+    let currency: String?
     let merchant: String?
     let accountName: String?
     let clientId: String
     let capturedAt: String
-    /// `true` only for a transit tap with the fare of the settings (#734); otherwise not sent.
+    /// `true` only for a transit tap with the fare of the settings, saved by the app before #986; otherwise not sent.
     let needsReview: Bool?
+    /// No amount to write (#986): the server writes 0 for «Проверить», with this reason.
+    let pendingReason: String?
+    /// Wallet's amount in another currency, «12,50 EUR», for the record's note (#986).
+    let walletAmount: String?
 
-    /// Throws for a payment that stays on the phone: one never goes out without an amount and its currency.
+    /// Throws for a payment that stays on the phone: one never goes out without an amount and its currency, unless
+    /// it says why it has none (#986).
     init(_ capture: Capture, _ payment: Payment, accountName: String?) throws(PaymentNotSendable) {
-        guard let amount = payment.amount, let currency = payment.currency.flatMap(PaymentCurrency.init(rawValue:)) else {
-            throw PaymentNotSendable()
+        if let reason = payment.pendingReason {
+            amount = nil
+            currency = nil
+            pendingReason = reason.rawValue
+            let wallet = payment.walletAmount.trimmingCharacters(in: .whitespacesAndNewlines)
+            walletAmount = reason == .foreignCurrency && !wallet.isEmpty ? String(wallet.prefix(40)) : nil
+            needsReview = nil
+        } else {
+            guard let amount = payment.amount, let currency = payment.currency.flatMap(PaymentCurrency.init(rawValue:)) else {
+                throw PaymentNotSendable()
+            }
+            self.amount = amount
+            self.currency = currency.rawValue
+            pendingReason = nil
+            walletAmount = nil
+            needsReview = payment.amountGuessed == true ? true : nil
         }
-        self.amount = amount
-        self.currency = currency.rawValue
         merchant = payment.merchant
         self.accountName = accountName
         clientId = capture.clientId.uuidString.lowercased()
         capturedAt = CapturedAt.string(capture)
-        needsReview = payment.amountGuessed == true ? true : nil
     }
 }
 

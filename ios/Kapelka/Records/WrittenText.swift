@@ -15,7 +15,8 @@ enum WrittenText {
         return [
             note.isEmpty || same(note, category) ? nil : note,
             category.isEmpty ? nil : (guessed ? "\(category)?" : category),
-            MoneyText.format(minor: minor, currency: record.currency, sign: .always),
+            // Apple Pay gave no amount (#986): written with 0, for the user to fill in
+            record.amountMinor == 0 ? "без суммы" : MoneyText.format(minor: minor, currency: record.currency, sign: .always),
         ]
         .compactMap { $0 }
         .joined(separator: " · ")

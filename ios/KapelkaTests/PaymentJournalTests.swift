@@ -94,14 +94,14 @@ final class PaymentJournalTests {
         #expect(Array(run.texts.dropFirst(2)) == ["отправка: не настроено", "уведомление поставлено"])
     }
 
-    @Test("не отправляется (другая валюта) — причина вместо отправки, уведомление поставлено")
+    @Test("не отправляется (сумма больше предела) — причина вместо отправки, уведомление поставлено")
     func refusedOnPhone() async throws {
-        let (run, harness) = try await recordedRun(input: PaymentInput(amount: "10,00 €", merchant: "Shop", card: "Карта"))
+        let (run, harness) = try await recordedRun(input: PaymentInput(amount: "2\u{00A0}000\u{00A0}000\u{00A0}000,00\u{00A0}UZS", merchant: "Shop", card: "Карта"))
 
         #expect(run.texts == [
             "начало",
-            "в очереди · \(try clientId(harness)) · Shop · 10,00 €",
-            "не отправляется: валюта EUR — Kapelka пишет только сумы и доллары, запишите оплату вручную",
+            "в очереди · \(try clientId(harness)) · Shop · 2\u{00A0}000\u{00A0}000\u{00A0}000,00\u{00A0}UZS",
+            "не отправляется: больше 1 000 000 000 — сервер такую запись не берёт",
             "уведомление поставлено",
         ])
         #expect(await harness.transport.requests.isEmpty)

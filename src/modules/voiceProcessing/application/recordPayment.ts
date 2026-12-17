@@ -12,6 +12,8 @@ import { categoryNamedBy, categoryNamedIn, CategoryOfRecord, LearnedCategoryWord
 import { merchantKey } from '../domain/lessonWords';
 import { ConfirmedRecord, PaymentHistory } from '../domain/paymentHistory';
 import { CaptureAssumption, DetectedTransaction } from '../domain/processedTransaction';
+import { PaymentPendingReason } from '../../quickCapture/domain/paymentCapture';
+import { DEFAULT_TIME_ZONE } from '../../../shared/domain/dates/dateOnly';
 import { analysisContextFor, learnedWordsFor, recordCategoriesFor } from './captureSources';
 
 const logger = getLogger(LogCategory.TRANSACTION);
@@ -34,7 +36,32 @@ export interface RecordPaymentInput {
   date: string;
   /** The phone chose the amount (a transit tap without one from Wallet): the record awaits review. */
   needsReview?: boolean;
+  /** No amount to write (#986): the record has 0, awaits review, and its note says why and when. */
+  pendingReason?: PaymentPendingReason;
+  /** For `foreign_currency`: Wallet's amount as text, «12,50 EUR». */
+  walletAmount?: string;
+  /** When the payment was made: its time goes into the note of a pending one. */
+  paidAt?: Date;
 }
+
+/**
+ * The note of a payment with no amount to write (#986): the reason, the amount Wallet gave in another currency, and the
+ * time of the payment in Tashkent — the user fills the amount in later, from the bank, and needs the moment to find it.
+ * «Apple Pay не прислал сумму · 09:47», «Валюта не UZS: 12,50 EUR · 09:47».
+ */
+export function pendingPaymentNote(reason: PaymentPendingReason, paidAt: Date, walletAmount?: string): string {
+  const time = new Intl.DateTimeFormat('ru-RU', {
+    timeZone: DEFAULT_TIME_ZONE, hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).format(paidAt);
+  const head = reason === 'no_amount'
+    ? PENDING_NOTE_NO_AMOUNT
+    : walletAmount ? `${PENDING_NOTE_FOREIGN}: ${walletAmount}` : PENDING_NOTE_FOREIGN;
+  return `${head} · ${time}`;
+}
+
+/** The first words of the note of a pending payment: the phone tells the reason by them (#986). */
+export const PENDING_NOTE_NO_AMOUNT = 'Apple Pay не прислал сумму';
+export const PENDING_NOTE_FOREIGN = 'Валюта не UZS';
 
 /**
  * How the category was chosen: by the user's rule for this merchant (roadmap №4) or a correction of a payment at this
@@ -68,7 +95,10 @@ export class RecordPaymentUseCase {
     const learned = await learnedWordsFor(this.learnedWords, input.userId);
     const confirmed = await this.confirmedAt(input.merchant, input.userId);
     const choice = await this.categoryOf(input.merchant, input.userId, learned, confirmed);
-    const note = input.merchant ?? NOTE_WITHOUT_MERCHANT;
+    const pending = input.pendingReason !== undefined;
+    const note = input.pendingReason
+      ? pendingPaymentNote(input.pendingReason, input.paidAt ?? new Date(), input.walletAmount)
+      : input.merchant ?? NOTE_WITHOUT_MERCHANT;
     const amount = fromMinor(input.amountMinor);
     const transaction: Transaction = {
       date: input.date,
@@ -83,7 +113,7 @@ export class RecordPaymentUseCase {
       type: 'expense',
       semanticType: 'expense',
       // «!» (#920): the phone chose the amount (a transit tap), or the category is a guess; the account adds its own
-      needsReview: input.needsReview === true || isGuess(choice),
+      needsReview: pending || input.needsReview === true || isGuess(choice),
       userId: input.userId,
       userName: input.userName,
       merchant: input.merchant,
@@ -99,6 +129,7 @@ export class RecordPaymentUseCase {
       // Typed by hand on the phone, so only the whole name counts: «Humo Black» is not «Humo» (FT-176 review)
       accountHint: { name: input.accountName, reviewUnlessNamed: true },
       allowCurrencyMismatch: true,
+      amountPending: pending,
       onResolved: resolved => {
         account = resolved.account;
         category = resolved.category;
@@ -107,7 +138,7 @@ export class RecordPaymentUseCase {
         // A fare the phone chose (#982) is never «the same payment»: Wallet gave neither amount nor merchant, so a shop
         // tap Wallet had no data for yet looks exactly like the metro — it asks every time
         const sameCurrency = !resolved.account || resolved.account.currency === input.currency;
-        if (transaction.needsReview && input.needsReview !== true && sameCurrency && confirmed.some(record =>
+        if (transaction.needsReview && input.needsReview !== true && !pending && sameCurrency && confirmed.some(record =>
           record.accountId === resolved.account?.id && record.amountMinor === input.amountMinor
           && record.categoryId === resolved.category?.id && record.currency === input.currency)) {
           transaction.needsReview = false;

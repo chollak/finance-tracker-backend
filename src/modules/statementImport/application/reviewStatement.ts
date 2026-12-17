@@ -25,15 +25,18 @@ export class ReviewStatementUseCase {
     const foreign = request.cards.find(card => !accounts.some(account => account.id === card.accountId));
     if (foreign) return ResultHelper.failure(new NotFoundError('Account', foreign.accountId));
 
-    const [records, moves, categories, learnedMerchants, merchantRules, links] = await Promise.all([
+    const [records, moves, categories, learnedMerchants, merchantRules, links, linkedSources] = await Promise.all([
       this.sources.records(input.userId),
       this.sources.moves(input.userId),
       this.sources.categories(input.userId),
       this.learnedMerchants(input.userId),
       this.merchantRules(input.userId),
       this.ledger.findImported(input.userId, request.operations.map(operation => operation.externalId)),
+      this.ledger.linkedRecordSources?.(input.userId) ?? Promise.resolve(new Map<string, Set<string>>()),
     ]);
-    const review = reviewStatement(request, { accounts, records, moves, categories, learnedMerchants, merchantRules, links });
+    const review = reviewStatement(request, {
+      accounts, records, moves, categories, learnedMerchants, merchantRules, links, linkedSources,
+    });
     const { summary } = review;
     logger.info('Statement reviewed', {
       operations: summary.operations,

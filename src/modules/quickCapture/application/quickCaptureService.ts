@@ -108,6 +108,8 @@ export class QuickCaptureService {
       accountName: request.accountName,
       clientId: request.clientId,
       ...(request.needsReview ? { needsReview: true } : {}),
+      ...(request.pendingReason ? { pendingReason: request.pendingReason, paidAt: request.capturedAt ?? this.now() } : {}),
+      ...(request.walletAmount ? { walletAmount: request.walletAmount } : {}),
       // Checked after the repeat, as for a phrase (FT-175)
       date: request.capturedAt ? this.dayOfCapturedAt(request.capturedAt) : todayDateOnly(this.now()),
     });
@@ -121,6 +123,7 @@ export class QuickCaptureService {
       merchant: Boolean(request.merchant),
       accountName: Boolean(request.accountName),
       needsReview: Boolean(request.needsReview),
+      pendingReason: request.pendingReason ?? null,
     });
     return result;
   }

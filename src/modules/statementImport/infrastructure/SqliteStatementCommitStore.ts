@@ -170,7 +170,8 @@ export class SqliteStatementCommitStore implements StatementCommitStore {
   }
 
   /**
-   * The guessed fares (#982) the commit's new expenses write over: the user's «Проезд» of Apple Pay on the same account
+   * The guessed fares (#982) and payments written with 0 (#986) the commit's new expenses write over: the user's
+   * «Проезд» of Apple Pay, or its record with no amount, on the same account
    * within minutes of the bank's moment, not linked to an operation by an earlier commit nor by this one's «уже есть».
    * Index in `plan.records` → the record's id.
    */
@@ -184,7 +185,11 @@ export class SqliteStatementCommitStore implements StatementCommitStore {
     if (rows.length === 0) return new Map();
     const fares = await dataSource.getRepository(TransactionEntity).find({
       select: { id: true, accountId: true, createdAt: true },
-      where: { userId, source: APPLE_PAY_SOURCE, merchant: GUESSED_FARE_MERCHANT, type: 'expense', isArchived: false, deletedAt: IsNull() },
+      // A payment written with 0 (#986) awaits the bank's amount the same way, whatever its merchant
+      where: [GUESSED_FARE_MERCHANT, null].map(merchant => ({
+        userId, source: APPLE_PAY_SOURCE, type: 'expense' as const, isArchived: false, deletedAt: IsNull(),
+        ...(merchant ? { merchant } : { amountMinor: 0 }),
+      })),
     });
     if (fares.length === 0) return new Map();
     const taken = new Set((plan.matched ?? []).filter(match => match.kind === 'record').map(match => match.targetId));

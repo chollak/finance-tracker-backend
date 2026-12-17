@@ -1,6 +1,7 @@
 import { StatementImportModule } from '../src/modules/statementImport/statementImportModule';
 import { createStatementRoutes } from '../src/modules/statementImport/presentation/statementController';
 import { StatementReviewSources } from '../src/modules/statementImport/domain/reviewSources';
+import { StatementImportLedger } from '../src/modules/statementImport/domain/statementLedger';
 import { REVIEW_LIMITS } from '../src/modules/statementImport/domain/reviewRequest';
 import { Account } from '../src/modules/account/domain/account';
 import { UserModule } from '../src/modules/user/userModule';
@@ -48,6 +49,7 @@ describe('POST /api/statements/review (#625)', () => {
     const module = StatementImportModule.create({ review: sources });
     // No database here: nothing was written by an earlier commit (#626)
     jest.spyOn(module.getImportLedger(), 'findImported').mockResolvedValue(new Map());
+    jest.spyOn(module.getImportLedger() as Required<StatementImportLedger>, 'linkedRecordSources').mockResolvedValue(new Map());
     server = await startTestServer({ '/statements': createStatementRoutes(module, userModule) });
   });
 
