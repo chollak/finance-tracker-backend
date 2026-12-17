@@ -79,6 +79,8 @@ extension Payment {
         func pending(_ reason: PendingReason) -> (payment: Payment, problem: String?) {
             (Payment(walletAmount: wallet, amount: nil, currency: nil, merchant: merchant, card: card, pendingReason: reason), nil)
         }
+        // 0 or nothing is no amount whatever the currency says — read first: a tap with no code and no card currency too
+        if givesNoAmount(input) { return pending(.noAmount) }
         switch read {
         case let .amount(amount, currency):
             // Dollars on a card the settings keep in сум (or name no currency for): the bank charges сум, not this
@@ -93,6 +95,12 @@ extension Payment {
             let payment = Payment(walletAmount: wallet, amount: nil, currency: nil, merchant: merchant, card: card)
             return (payment, problem.reason(wallet: wallet))
         }
+    }
+
+    /// Wallet gave 0 or nothing: read before the currency, so a tap with no code and no card currency is one too.
+    private static func givesNoAmount(_ input: PaymentInput) -> Bool {
+        if let number = input.amountNumber { return number == 0 }
+        return !(input.amount ?? "").contains { ("1"..."9").contains($0) }
     }
 
     /// The amount for the list and how it reads: the number with «Код валюты» when the automation gives one, else the

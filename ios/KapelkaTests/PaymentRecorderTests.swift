@@ -259,7 +259,8 @@ final class PaymentRecorderTests {
         let (recorder, _) = try makeRecorder(harness)
 
         try await recorder.record(Self.mazzali)
-        try await recorder.record(PaymentInput(amount: "10,00 €", merchant: "Shop"))
+        // Refused on the phone: no currency anywhere
+        try await recorder.record(PaymentInput(amount: "4.50", merchant: "Shop"))
 
         let ids = try harness.store.load().captures.map(\.clientId.uuidString)
         #expect(await notices.ids == ids)

@@ -96,12 +96,9 @@ struct PaymentQueueTests {
     }
 
     @Test(
-        "не уходит, но видна в списке с причиной: другая валюта, ноль, непонятная сумма, нет суммы или валюты",
+        "не уходит, но видна в списке с причиной: непонятная сумма, нет валюты, слишком большая (0 и другая валюта — #986)",
         arguments: [
-            ("10,00 €", "валюта EUR"),
-            ("0,00 UZS", "сумму 0"),
             ("28 000,000 UZS", "не понял сумму «28 000,000 UZS»"),
-            ("", "не передал сумму"),
             ("28 000,00", "нет валюты"),
             ("2 000 000 000 UZS", "больше 1 000 000 000"),
         ]
@@ -151,7 +148,7 @@ struct PaymentQueueTests {
     func numberBeforeText() async throws {
         let harness = try QueueHarness()
         let queue = harness.makeQueue()
-        _ = try await queue.addPayment(PaymentInput(amount: "10,00 €", amountNumber: 4.5, amountCurrency: "USD", merchant: "Shop"))
+        _ = try await queue.addPayment(PaymentInput(amount: "10,00 €", amountNumber: 4.5, amountCurrency: "USD", currency: .usd, merchant: "Shop"))
         await queue.flush()
 
         let body = try #require(try await harness.transport.paymentBodies().first)
@@ -160,10 +157,8 @@ struct PaymentQueueTests {
     }
 
     @Test(
-        "числом не уходит то же, что и текстом: 0 (Wallet не знал суммы), другая валюта, нет валюты (#398)",
+        "числом не уходит то же, что и текстом: нет валюты, слишком большая (#398; 0 и другая валюта — #986)",
         arguments: [
-            (0.0, "UZS", "сумму 0", "0,00\u{00A0}UZS"),
-            (10, "EUR", "валюта EUR", "10,00\u{00A0}EUR"),
             (4.5, "", "нет валюты", "4,50"),
             (2_000_000_000, "UZS", "больше 1 000 000 000", "2\u{00A0}000\u{00A0}000\u{00A0}000,00\u{00A0}UZS"),
         ]
@@ -283,7 +278,7 @@ struct PaymentQueueTests {
     @Test("оплата, не ушедшая с телефона, после перезапуска так и не уходит")
     func refusedSurvivesRestart() async throws {
         let harness = try QueueHarness()
-        _ = try await harness.makeQueue().addPayment(PaymentInput(amount: "10,00 €", merchant: "Shop"))
+        _ = try await harness.makeQueue().addPayment(PaymentInput(amount: "28 000,000 UZS", merchant: "Shop"))
 
         let restarted = harness.makeQueue()
         await restarted.flush()
@@ -291,7 +286,22 @@ struct PaymentQueueTests {
         #expect(await harness.transport.requests.isEmpty)
         let saved = try #require(try harness.store.load().captures.first)
         #expect(saved.state == .rejected)
-        #expect(saved.payment?.walletAmount == "10,00 €")
+        #expect(saved.payment?.walletAmount == "28 000,000 UZS")
+    }
+
+    @Test("0 и другая валюта уходят на проверку: без суммы, с причиной, сумма Wallet для заметки (#986)")
+    func pendingGoesOut() async throws {
+        let harness = try QueueHarness()
+        let queue = harness.makeQueue()
+        _ = try await queue.addPayment(PaymentInput(amount: "0,00 UZS", merchant: "Shop", card: "TBC Uzbekistan"))
+        _ = try await queue.addPayment(PaymentInput(amountNumber: 10, amountCurrency: "EUR", merchant: "Shop", card: "TBC Uzbekistan"))
+        await queue.flush()
+
+        let bodies = try await harness.transport.paymentBodies()
+        #expect(bodies.map(\.pendingReason) == ["no_amount", "foreign_currency"])
+        #expect(bodies.map(\.amount) == [nil, nil])
+        #expect(bodies.map(\.walletAmount) == [nil, "10,00\u{00A0}EUR"])
+        #expect(try harness.store.load().captures.map(\.state) == [.sent, .sent])
     }
 
     @Test("файл прошлой версии без оплат читается: записи остаются фразами")

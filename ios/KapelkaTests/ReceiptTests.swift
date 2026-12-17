@@ -77,13 +77,26 @@ struct ReceiptTests {
         try JSONDecoder().decode(StatementOperation.self, from: Data(json.utf8))
     }
 
-    private static let zeroPayment = PaymentInput(amountNumber: 0, amountCurrency: "UZS", merchant: "DEMO SERVICE", card: "Uzum Visa")
+    /// A payment Wallet gave 0, kept on the phone by the app before #986: a receipt still fills it in. Since #986 such a
+    /// payment goes to the server with 0, and the receipt's commit writes over it there (`guessedFare.ts`).
+    private static func legacyZero(_ harness: QueueHarness) throws -> Capture {
+        var capture = Capture(
+            clientId: UUID(), text: "", capturedAt: harness.clock.now, timeZoneIdentifier: "Asia/Tashkent",
+            payment: Payment(walletAmount: "0,00\u{00A0}UZS", amount: nil, currency: nil, merchant: "DEMO SERVICE", card: "Uzum Visa")
+        )
+        capture.state = .rejected
+        capture.rejection = WalletAmount.Problem.zero.reason(wallet: "")
+        var state = try harness.store.load()
+        state.captures.append(capture)
+        try harness.store.save(state)
+        return capture
+    }
 
     @Test("оплата с суммой 0 той же карты в пределах минут — та самая; чужая карта и далёкое время — нет")
     func zeroAmountMatch() async throws {
         let harness = try QueueHarness()
+        let zero = try Self.legacyZero(harness)
         let queue = harness.makeQueue()
-        let zero = try await queue.addPayment(Self.zeroPayment)
         #expect(ReceiptPayments.isZero(zero))
         let captures = await queue.state().captures
         let account: (String) -> String? = { $0 == "Uzum Visa" ? "uzum" : nil }
@@ -120,8 +133,8 @@ struct ReceiptTests {
     @Test("сумма чека — в ту же оплату: тот же clientId и время, ждёт и уходит на /payment")
     func fillAmount() async throws {
         let harness = try QueueHarness()
+        let zero = try Self.legacyZero(harness)
         let queue = harness.makeQueue()
-        let zero = try await queue.addPayment(Self.zeroPayment)
 
         let filled = try #require(try await queue.fillAmount(zero.clientId, amountMinor: 250_050))
         #expect(filled.clientId == zero.clientId)
