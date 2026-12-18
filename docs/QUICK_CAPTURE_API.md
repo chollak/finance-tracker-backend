@@ -352,19 +352,22 @@ X-Shortcut-Capture-Token: <SHORTCUT_CAPTURE_TOKEN>
 
 | Field | Type | Required | Behavior |
 |---|---|---|---|
-| `amount` | `string` | yes | Major units: digits with an optional dot and one or two decimals — `"25000"`, `"25000.00"`, `"4.5"`, `"4.50"`, `"0.99"`. No sign, spaces, grouping, comma, exponent, currency or leading zero. A third decimal is refused, not rounded. Never read as thousands: `"500"` with `UZS` is 500 сум. Сумы are whole (FT-185, design-system «В сумах дробей нет»): with `UZS` the tiyin round to the nearest сум, half up — `"1234.50"` is 1 235 сум, `"28000.00"` 28 000, and `"0.49"` rounds to nothing and is refused; dollars keep their cents. At least 0.01 (in сум, 0.50 after rounding) and at most 1 000 000 000, the limit of every record. A JSON number is refused. |
-| `currency` | `"UZS" \| "USD"` | yes | Exactly these, upper case. Another currency is refused; the app does not send it and shows it in its list (FT-179). |
+| `amount` | `string` | yes, unless `pendingReason` | Major units: digits with an optional dot and one or two decimals — `"25000"`, `"25000.00"`, `"4.5"`, `"4.50"`, `"0.99"`. No sign, spaces, grouping, comma, exponent, currency or leading zero. A third decimal is refused, not rounded. Never read as thousands: `"500"` with `UZS` is 500 сум. Сумы are whole (FT-185, design-system «В сумах дробей нет»): with `UZS` the tiyin round to the nearest сум, half up — `"1234.50"` is 1 235 сум, `"28000.00"` 28 000, and `"0.49"` rounds to nothing and is refused; dollars keep their cents. At least 0.01 (in сум, 0.50 after rounding) and at most 1 000 000 000, the limit of every record. A JSON number is refused. |
+| `currency` | `"UZS" \| "USD"` | yes, unless `pendingReason` | Exactly these, upper case. Another currency is refused; the app does not send it and shows it in its list (FT-179). |
 | `merchant` | `string` | no | As Wallet names it, up to 200 characters once runs of spaces are made one. Chooses the category. Blank or `null` is none. |
 | `accountName` | `string` | no | The Kapelka account the phone maps the card to (FT-179 settings), up to 100 characters. Blank or `null` is none. |
 | `clientId` | `string` | **yes** | One per payment, the same on every retry: letters, digits and `-`, up to 64 (a UUID). |
 | `capturedAt` | `string` | no — send it | When the payment was made (the automation ran), in the format of [Time of input](#time-of-input-capturedat). The record is dated by its Tashkent day, with the same limits: older than 30 days — `400`, more than 24 hours ahead — the server's day. Without it — the server's today. |
-| `needsReview` | `boolean` | no | `true` — the phone chose the amount, not Wallet: an Express Transit tap (metro, bus) Wallet gave no amount and no merchant for, written with the fare from the app's settings and the merchant «Проезд». The record awaits review («Проверить») whatever its account. `false`, `null` or absent — as usual. Any other value is refused: `needsReview must be true or false`. |
+| `pendingReason` | `"no_amount" \| "foreign_currency"` | no | #986: there is no amount to write. `no_amount` — Wallet gave 0 or nothing (the Shortcut ran before the bank's data: a shop or an Express Transit tap, metro and bus, alike); `foreign_currency` — Wallet's amount is in a currency the card does not hold. The record is written with **0 сум**, `needsReview: true`, on the card's account, and its note says why and when: «Apple Pay не прислал сумму · 09:47», «Валюта не UZS: 12,50 EUR · 09:47» (Tashkent time of `capturedAt`). `amount` must then be absent or `"0"`, `currency` is ignored. The commit of a statement writes the bank's row of that moment over it (`guessedFare.ts`). Any other value — `400`. |
+| `walletAmount` | `string` | no | With `foreign_currency`: Wallet's amount as text, «12,50 EUR», up to 40 characters, for the note. |
+| `needsReview` | `boolean` | no | `true` — the phone chose the amount, not Wallet. Until #986 the app sent it for an Express Transit tap written with the fare from its settings and the merchant «Проезд»; now such a tap comes with `pendingReason`. The record awaits review («Проверить») whatever its account. `false`, `null` or absent — as usual. Any other value is refused: `needsReview must be true or false`. |
 | `userName` | `string` | no | Accepted, not stored: no record keeps a name (#438). |
 
 `userId`, `source` and `text` in the body are ignored: the owner comes from auth (a Shortcut token writes for
 `SHORTCUT_CAPTURE_OWNER`), the source is always `apple_pay`. Unknown fields are ignored.
 
-Validation order: `amount` format → `amount` range → `currency` → `merchant` → `accountName` → `clientId` →
+With `pendingReason`: `pendingReason` → `amount` (absent or `"0"`) → `walletAmount` → `merchant` → … as below.
+Validation order otherwise: `amount` format → `amount` range → `currency` → `merchant` → `accountName` → `clientId` →
 `capturedAt` format → `needsReview`. The limits of `capturedAt` are checked after a repeat of the `clientId` is answered.
 
 ### What is written

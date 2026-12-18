@@ -2,7 +2,9 @@
  * A fare the phone chose (#734, #982): an Apple Pay payment Wallet gave neither amount nor merchant, written as
  * «Проезд» with the fare of the iOS settings. Wallet gives the same 0 and nothing to a shop purchase whose data it has
  * not yet got (15.12: 31 000 at a shop became «Проезд −2 500»), so the bank's row of that moment is the truth: a commit
- * of a statement writes it over such a record instead of a second one (`pairGuessedFares`).
+ * of a statement writes it over such a record instead of a second one (`pairGuessedFares`). Since #986 the phone no
+ * longer guesses: such a payment is written with 0 for review, and the bank's row fills it in the same way; «Проезд»
+ * records written before stay paired too.
  */
 export const GUESSED_FARE_MERCHANT = 'Проезд';
 

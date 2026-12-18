@@ -14,10 +14,6 @@ struct PaymentInput: Equatable, Sendable {
     var merchant: String?
     /// The card's name in Wallet.
     var card: String?
-    /// The fare of a transit tap, in hundredths of a сум (settings, «Проезд без суммы»): an Express Transit tap — metro,
-    /// bus — runs the automation before the bank knows the amount, so Wallet gives neither amount nor merchant
-    /// (2026-12-07, TBC). `nil` — such a payment stays on the phone.
-    var transitFareMinor: Int?
 }
 
 /// A card payment in the queue (FT-179). It goes out as fields to `POST /api/quick-capture/payment`, never as a phrase:
@@ -32,22 +28,33 @@ struct Payment: Codable, Equatable, Sendable {
     let merchant: String?
     /// The card's name in Wallet; the settings map it to a Kapelka account when it is sent.
     let card: String?
-    /// `true` — the phone chose the amount, not Wallet: a transit tap with the fare of the settings. The server puts it
-    /// in «Проверить» (`needsReview`). Absent in every payment saved before.
+    /// `true` — the phone chose the amount, not Wallet: a transit tap with the fare of the settings (#734, until #986).
+    /// Kept for a payment of the old app still in the queue; nothing sets it now.
     var amountGuessed: Bool? = nil
+    /// There is no amount to write (#986): the server writes the payment with 0 for «Проверить», with this reason.
+    var pendingReason: PendingReason? = nil
+
+    /// Why a payment goes without an amount (#986, `pendingReason` of the contract).
+    enum PendingReason: String, Codable, Sendable {
+        /// Wallet gave 0 or nothing: the Shortcut ran before the bank's data — a shop and a metro tap alike.
+        case noAmount = "no_amount"
+        /// Wallet's amount is in a currency the card does not hold: the user writes it in сум from the bank.
+        case foreignCurrency = "foreign_currency"
+    }
 }
 
 extension Payment {
     /// The server's limit on `merchant`, in UTF-16 units like JavaScript's `length`.
     static let merchantLimit = 200
 
-    /// The merchant of a transit tap written with the fare: the server's dictionary reads it as «Транспорт».
+    /// The merchant of a transit tap written with the fare until #986: such records may still wait in «Проверить».
     static let transitMerchant = "Проезд"
 
     /// What Wallet gave, for the list and a refusal: «Ooo Mazzali Super Food · 28 000,00 UZS»; without an amount (run
     /// by Siri, not Wallet) only the merchant.
     var line: String {
-        let amount = walletAmount.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Wallet's «0,00 UZS» is no amount (#986): only the merchant
+        let amount = pendingReason == .noAmount ? "" : walletAmount.trimmingCharacters(in: .whitespacesAndNewlines)
         return [merchant ?? "Оплата Apple Pay", amount.isEmpty ? nil : amount].compactMap { $0 }.joined(separator: " · ")
     }
 
@@ -62,45 +69,32 @@ extension Payment {
         return whole * 100 + (Int(fraction.padding(toLength: 2, withPad: "0", startingAt: 0)) ?? 0)
     }
 
-    /// The payment as it goes into the queue, and why it stays on the phone when it cannot be sent.
+    /// The payment as it goes into the queue, and why it stays on the phone when it cannot be sent. Wallet gave no amount
+    /// (0 or none), or one in another currency than the card's (#986): it goes all the same, for «Проверить», with the
+    /// reason — never with a guessed amount; the card and the moment go with it, so the user can fill it in later.
     static func from(_ input: PaymentInput) -> (payment: Payment, problem: String?) {
         let (wallet, read) = amount(of: input)
         let merchant = tidy(input.merchant).map { limited($0, to: merchantLimit) }
         let card = tidy(input.card)
+        func pending(_ reason: PendingReason) -> (payment: Payment, problem: String?) {
+            (Payment(walletAmount: wallet, amount: nil, currency: nil, merchant: merchant, card: card, pendingReason: reason), nil)
+        }
+        // 0 or nothing is no amount whatever the currency says — read first: a tap with no code and no card currency too
+        if givesNoAmount(input) { return pending(.noAmount) }
         switch read {
         case let .amount(amount, currency):
+            // Dollars on a card the settings keep in сум (or name no currency for): the bank charges сум, not this
+            if currency != .uzs, input.currency != currency { return pending(.foreignCurrency) }
             let payment = Payment(walletAmount: wallet, amount: amount, currency: currency.rawValue, merchant: merchant, card: card)
             return (payment, nil)
+        case .problem(.zero), .problem(.missing):
+            return pending(.noAmount)
+        case .problem(.otherCurrency):
+            return pending(.foreignCurrency)
         case let .problem(problem):
-            if let transit = transit(input, merchant: merchant, card: card) {
-                return (transit, nil)
-            }
-            var code: String?
-            if case let .otherCurrency(other) = problem {
-                code = other
-            }
-            let payment = Payment(walletAmount: wallet, amount: nil, currency: code, merchant: merchant, card: card)
+            let payment = Payment(walletAmount: wallet, amount: nil, currency: nil, merchant: merchant, card: card)
             return (payment, problem.reason(wallet: wallet))
         }
-    }
-
-    /// A transit tap (#734): Wallet gave no amount (0 or none) and no merchant, and the settings name a fare. It is
-    /// written with the fare in сум and goes to «Проверить», so the trip is not lost. A payment with a merchant, in
-    /// dollars or with another code stays on the phone as before.
-    private static func transit(_ input: PaymentInput, merchant: String?, card: String?) -> Payment? {
-        guard givesNoAmount(input), merchant == nil,
-              let fare = input.transitFareMinor, fare > 0, input.currency != .usd
-        else { return nil }
-        let code = (input.amountCurrency ?? "").trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-        guard code.isEmpty || code == PaymentCurrency.uzs.rawValue else { return nil }
-        return Payment(
-            walletAmount: WalletAmount.text(number: Double(fare) / 100, code: PaymentCurrency.uzs.rawValue),
-            amount: "\(fare / 100).\(String(format: "%02d", fare % 100))",
-            currency: PaymentCurrency.uzs.rawValue,
-            merchant: transitMerchant,
-            card: card,
-            amountGuessed: true
-        )
     }
 
     /// Wallet gave 0 or nothing: read before the currency, so a tap with no code and no card currency is one too.

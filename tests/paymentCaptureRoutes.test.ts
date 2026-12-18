@@ -141,6 +141,46 @@ describe('POST /api/quick-capture/payment (FT-176)', () => {
     expect(JSON.stringify(refused.body)).toContain('needsReview must be true or false');
   });
 
+  describe('a payment with no amount to write (#986)', () => {
+    const PENDING = { clientId: CLIENT_ID, capturedAt: new Date(Date.now() - 60_000).toISOString().replace(/\.\d+Z$/, 'Z') };
+    const time = (iso: string) => new Intl.DateTimeFormat('ru-RU', { timeZone: 'Asia/Tashkent', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso));
+
+    it('Wallet gave no amount: written with 0 for review, its note says why and when, no guess of a fare', async () => {
+      const res = await pay({ ...PENDING, pendingReason: 'no_amount' });
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.status).toBe('needs_review');
+      expect(res.body.data.transactions[0]).toMatchObject({
+        amountMinor: 0, currency: 'UZS', needsReview: true, category: 'Другое',
+        description: `Apple Pay не прислал сумму · ${time(PENDING.capturedAt)}`,
+      });
+      expect(await written()).toEqual([expect.objectContaining({ amountMinor: 0, currency: 'UZS', source: 'apple_pay' })]);
+      expect(openAI.categoryOfMerchant).not.toHaveBeenCalled();
+    });
+
+    it('another currency: written with 0 for review, Wallet\'s amount in the note, the merchant kept', async () => {
+      const res = await pay({ ...PENDING, pendingReason: 'foreign_currency', walletAmount: '12,50 EUR', merchant: 'ZARA', amount: '0' });
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.transactions[0]).toMatchObject({
+        amountMinor: 0, needsReview: true, merchant: 'ZARA', description: `Валюта не UZS: 12,50 EUR · ${time(PENDING.capturedAt)}`,
+      });
+    });
+
+    it('refuses another reason, an amount with a reason, and a long walletAmount', async () => {
+      expect((await pay({ ...PENDING, pendingReason: 'guess' })).status).toBe(400);
+      const withAmount = await pay({ ...PENDING, clientId: 'c-2', pendingReason: 'no_amount', amount: '2500' });
+      expect(withAmount.status).toBe(400);
+      expect(JSON.stringify(withAmount.body)).toContain('pendingReason has no amount');
+      expect((await pay({ ...PENDING, clientId: 'c-3', pendingReason: 'foreign_currency', walletAmount: 'x'.repeat(41) })).status).toBe(400);
+      expect(await written()).toEqual([]);
+    });
+
+    it('a record with 0 is still refused without a reason', async () => {
+      expect((await pay({ ...PAYMENT, amount: '0' })).status).toBe(400);
+    });
+  });
+
   it('ignores the userId, source and text the body names', async () => {
     const res = await pay({ ...PAYMENT, userId: OTHER_ALLOWED, source: 'miniapp', text: 'кофе 500' });
 

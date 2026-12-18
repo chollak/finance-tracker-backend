@@ -162,6 +162,20 @@ describe('reviewStatement (#625)', () => {
         expect(review.new).toEqual([]);
       });
 
+      it('never a record an earlier load linked to another row of the same file kind (17.12.2026)', () => {
+        // The gas paid on the 17th through Payme found the gas of the 15th, already linked to its own Payme row
+        const payme = () => op({ source: 'payme', externalId: 'payme:abc:1', occurredAt: '2026-11-23T09:36:00+05:00' });
+        const earlier = record('r1', { source: 'statement' });
+        const fromPayme = reviewStatement({ operations: [payme()], cards: CARDS },
+          data({ records: [earlier], linkedSources: new Map([['r1', new Set(['payme'])]]) }));
+        expect(fromPayme.already).toEqual([]);
+        expect(fromPayme.new).toHaveLength(1);
+        // A record a TBC row wrote is still the same purchase for its Payme copy
+        const fromTbc = reviewStatement({ operations: [payme()], cards: CARDS },
+          data({ records: [earlier], linkedSources: new Map([['r1', new Set(['tbc'])]]) }));
+        expect(fromTbc.already[0]?.match.id).toBe('r1');
+      });
+
       it('finds a record entered later for the day of the purchase (backdated)', () => {
         const backdated = record('r1', { source: 'telegram', createdAt: at('2026-11-25T19:00:00+05:00') });
         const review = reviewStatement({ operations: [posted()], cards: CARDS }, data({ records: [backdated] }));

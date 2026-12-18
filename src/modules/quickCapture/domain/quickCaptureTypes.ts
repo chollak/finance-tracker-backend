@@ -4,6 +4,7 @@ import { CaptureAssumption, CapturedTransfer, ItemWithoutAmount, NotWrittenItem 
 import { RecordCurrency, RecordSource } from '../../transaction/domain/recordSource';
 import { AssistantOutcome } from '../../transaction/domain/assistantCommand';
 import { Result } from '../../../shared/domain/types/Result';
+import { PaymentPendingReason } from './paymentCapture';
 
 /**
  * Quick Capture is the shared application boundary every client (Telegram, Mini App,
@@ -71,6 +72,13 @@ export interface PaymentCaptureRequest {
    * app's settings. The record awaits review («Проверить»).
    */
   needsReview?: boolean;
+  /**
+   * There is no amount to write (#986): the record is written with 0, awaits review and says why. `amountMinor` is 0 and
+   * `currency` is `UZS` then.
+   */
+  pendingReason?: PaymentPendingReason;
+  /** For `foreign_currency`: the amount as Wallet gave it, «12,50 EUR», for the note. */
+  walletAmount?: string;
 }
 
 /** How long the strings of a ready record may be: the ids the phone takes from its copy, the note, the merchant. */

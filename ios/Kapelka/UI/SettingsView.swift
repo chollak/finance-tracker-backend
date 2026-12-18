@@ -151,8 +151,6 @@ struct SettingsScreen<Account: View>: View {
             CardAccountsSection(form: cards)
                 .pastelCard()
 
-            TransitFareSection()
-                .pastelCard()
             // «Вход по Face ID» (#834)
             AppLockSection(lock: AppLock.shared)
                 .pastelCard()

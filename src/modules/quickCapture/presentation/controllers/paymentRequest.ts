@@ -5,7 +5,7 @@ import { wholeSumMinor } from '../../../../shared/domain/money/money';
 import { isRecordCurrency } from '../../../transaction/domain/recordSource';
 import { isClientId } from '../../../transaction/domain/clientId';
 import { parseCapturedAt } from '../../domain/capturedAt';
-import { PAYMENT_NAME_LIMITS, paymentAmountMinor, paymentName } from '../../domain/paymentCapture';
+import { isPaymentPendingReason, PAYMENT_NAME_LIMITS, paymentAmountMinor, paymentName } from '../../domain/paymentCapture';
 import { PaymentCaptureRequest } from '../../domain/quickCaptureTypes';
 
 /** The fields of a payment the body carries; who it is for comes from the auth middleware. */
@@ -33,6 +33,7 @@ function optionalName(value: unknown, field: string, limit: number): Result<stri
  * service, after a repeat is answered (FT-175).
  */
 export function readPayment(body: Record<string, unknown>): Result<PaymentFields, ValidationError> {
+  if (body.pendingReason !== undefined && body.pendingReason !== null) return readPendingPayment(body);
   const asWritten = paymentAmountMinor(body.amount);
   if (asWritten === null) return refused(AMOUNT_FORMAT, 'amount');
   // Сумы are whole (FT-185): «1234.50» UZS is 1 235 сум, and «0.49» is no сум at all, refused by the range below
@@ -43,6 +44,52 @@ export function readPayment(body: Record<string, unknown>): Result<PaymentFields
   const { currency } = body;
   if (!isRecordCurrency(currency)) return refused('currency must be UZS or USD', 'currency');
 
+  const common = readCommon(body);
+  if (!common.success) return common;
+
+  const { needsReview } = body;
+  if (needsReview !== undefined && needsReview !== null && typeof needsReview !== 'boolean') {
+    return refused('needsReview must be true or false', 'needsReview');
+  }
+
+  return ResultHelper.success({
+    amountMinor,
+    currency,
+    ...common.data,
+    ...(needsReview === true ? { needsReview: true } : {}),
+  });
+}
+
+/**
+ * A payment with no amount to write (#986): `pendingReason`, and no amount but 0. Written in сум with 0; the amount
+ * Wallet gave in another currency comes as `walletAmount`, text for the note.
+ */
+function readPendingPayment(body: Record<string, unknown>): Result<PaymentFields, ValidationError> {
+  const { pendingReason } = body;
+  if (!isPaymentPendingReason(pendingReason)) {
+    return refused('pendingReason must be no_amount or foreign_currency', 'pendingReason');
+  }
+  if (body.amount !== undefined && body.amount !== null && paymentAmountMinor(body.amount) !== 0) {
+    return refused('a payment with pendingReason has no amount, or "0"', 'amount');
+  }
+  const walletAmount = optionalName(body.walletAmount, 'walletAmount', PAYMENT_NAME_LIMITS.walletAmount);
+  if (!walletAmount.success) return walletAmount;
+  const common = readCommon(body);
+  if (!common.success) return common;
+  return ResultHelper.success({
+    amountMinor: 0,
+    currency: 'UZS',
+    ...common.data,
+    pendingReason,
+    needsReview: true,
+    ...(walletAmount.data ? { walletAmount: walletAmount.data } : {}),
+  });
+}
+
+type CommonFields = Pick<PaymentFields, 'merchant' | 'accountName' | 'clientId' | 'capturedAt'>;
+
+/** Merchant, account, client id and moment: the same for every payment. */
+function readCommon(body: Record<string, unknown>): Result<CommonFields, ValidationError> {
   const merchant = optionalName(body.merchant, 'merchant', PAYMENT_NAME_LIMITS.merchant);
   if (!merchant.success) return merchant;
   const accountName = optionalName(body.accountName, 'accountName', PAYMENT_NAME_LIMITS.accountName);
@@ -58,18 +105,10 @@ export function readPayment(body: Record<string, unknown>): Result<PaymentFields
     return refused('capturedAt must be an ISO 8601 time with seconds and a time zone, like 2026-10-27T09:15:00+05:00', 'capturedAt');
   }
 
-  const { needsReview } = body;
-  if (needsReview !== undefined && needsReview !== null && typeof needsReview !== 'boolean') {
-    return refused('needsReview must be true or false', 'needsReview');
-  }
-
   return ResultHelper.success({
-    amountMinor,
-    currency,
     clientId,
     ...(merchant.data ? { merchant: merchant.data } : {}),
     ...(accountName.data ? { accountName: accountName.data } : {}),
     ...(capturedAt ? { capturedAt } : {}),
-    ...(needsReview === true ? { needsReview: true } : {}),
   });
 }

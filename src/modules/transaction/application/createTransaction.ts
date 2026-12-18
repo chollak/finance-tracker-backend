@@ -40,6 +40,11 @@ export interface CreateTransactionOptions {
    * writers get a validation error instead.
    */
   allowCurrencyMismatch?: boolean;
+  /**
+   * An Apple Pay payment Wallet gave no amount for, or an amount in another currency (#986): written with 0, for the
+   * user to fill in from «Проверить». No other writer may store 0.
+   */
+  amountPending?: boolean;
   /** Told where the record went, for the parse response's assumptions. */
   onResolved?: (resolved: { category?: ResolvedCategory; account?: ResolvedAccount }) => void;
   /**
@@ -131,7 +136,9 @@ export class CreateTransactionUseCase {
 
     // Writers send amountMinor (integer minor units) or the legacy amount in сум (FT-097):
     // the bot quick-add, the AI parser, debts and old webapp forms still send `amount`.
-    const amountMinor = Validators.moneyAmount(transaction);
+    const amountMinor = options.amountPending && transaction.amountMinor === 0
+      ? ResultHelper.success(0)
+      : Validators.moneyAmount(transaction);
     if (!amountMinor.success) {
       return ResultHelper.failure(new ValidationError(amountMinor.error.message, 'amount'));
     }

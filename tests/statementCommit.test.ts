@@ -592,6 +592,24 @@ describe('statement commit (#626)', () => {
       expect(fares.every(record => record.amountMinor === sum(2500))).toBe(true);
     });
 
+    it('a payment written with 0 (#986), any merchant, is filled in by the bank\'s row of that moment', async () => {
+      const tbc = await card();
+      const pending = await guessedFare(tbc.id, '2026-12-17T07:35:57Z', { merchant: 'ZARA' });
+      await db.dataSource.query(`UPDATE transactions SET amount_minor = 0, description = 'Apple Pay не прислал сумму · 12:35' WHERE id = ?`, [pending]);
+      const shopping = await category('shopping');
+
+      const result = await commit.execute({ userId: 'user-1', body: { records: [shop(tbc.id, shopping, '2026-12-17T12:33:50+05:00')] } });
+
+      if (!result.success) throw result.error;
+      expect(result.data.records[0].id).toBe(pending);
+      const all = await records.repository.findByUserId('user-1');
+      expect(all).toHaveLength(1);
+      expect(all[0]).toMatchObject({ amountMinor: sum(31000), merchant: 'YTT DEMO SHOP', categoryId: shopping, needsReview: false });
+      // The review leaves it out for other TBC rows from now on (17.12.2026)
+      const linked = await module.getImportLedger().linkedRecordSources!('user-1');
+      expect(linked.get(pending)).toEqual(new Set(['tbc']));
+    });
+
     it('the closest of two purchases takes it, the other is written new', async () => {
       const tbc = await card();
       const fare = await guessedFare(tbc.id, '2026-12-15T11:46:00Z');

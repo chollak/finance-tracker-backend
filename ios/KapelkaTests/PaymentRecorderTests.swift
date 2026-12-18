@@ -109,38 +109,44 @@ final class PaymentRecorderTests {
         #expect(await notices.places == [.capture, .capture])
     }
 
-    @Test("другая валюта — не отправляется, в уведомлении причина")
+    @Test("другая валюта — уходит на проверку с суммой Wallet, без суммы для записи (#986)")
     func otherCurrency() async throws {
         let harness = try QueueHarness()
         let (recorder, _) = try makeRecorder(harness)
 
         try await recorder.record(PaymentInput(amount: "10,00 €", merchant: "Shop", card: "Visa"))
 
-        #expect(await notices.texts == [
-            "Не записал: Shop · 10,00 €\nВалюта EUR — Kapelka пишет только сумы и доллары, запишите оплату вручную",
-        ])
-        #expect(await notices.places == [.capture])
-        #expect(await harness.transport.requests.isEmpty)
+        let body = try #require(try await harness.transport.paymentBodies().first)
+        #expect(body.amount == nil)
+        #expect(body.currency == nil)
+        #expect(body.pendingReason == "foreign_currency")
+        #expect(body.walletAmount == "10,00 €")
+        #expect(body.merchant == "Shop")
+        #expect(try harness.store.load().captures.map(\.state) == [.sent])
     }
 
-    @Test("«Проезд без суммы» выключен, Wallet не дал ни магазина, ни суммы — уведомление говорит, что это за оплата")
-    func nothingFromWallet() async throws {
-        let harness = try QueueHarness()
-        let (recorder, _) = try makeRecorder(harness)
-        try #require(UserDefaults(suiteName: suite)).set(0, forKey: CardAccountStore.transitFareKey)
-
-        try await recorder.record(PaymentInput())
-
-        #expect(await notices.texts == ["Не записал: Оплата Apple Pay\nWallet не передал сумму — запишите оплату вручную"])
-        #expect(await harness.transport.requests.isEmpty)
+    @Test("доллары по карте в сумах — на проверку; по долларовой карте — как есть (#986)")
+    func dollarsOnSumCard() {
+        let onSum = Payment.from(PaymentInput(amountNumber: 4.5, amountCurrency: "USD", currency: .uzs, merchant: "Hostinger"))
+        #expect(onSum.problem == nil)
+        #expect(onSum.payment.pendingReason == .foreignCurrency)
+        #expect(onSum.payment.amount == nil)
+        #expect(onSum.payment.walletAmount == "4,50\u{00A0}USD")
+        let unknownCard = Payment.from(PaymentInput(amountNumber: 4.5, amountCurrency: "USD", merchant: "Hostinger"))
+        #expect(unknownCard.payment.pendingReason == .foreignCurrency)
+        let onDollars = Payment.from(PaymentInput(amountNumber: 4.5, amountCurrency: "USD", currency: .usd, merchant: "Hostinger"))
+        #expect(onDollars.payment.pendingReason == nil)
+        #expect(onDollars.payment.amount == "4.50")
+        #expect(onDollars.payment.currency == "USD")
     }
 
-    /// 2026-12-07: метро и автобус по Apple Pay (TBC, «Avtomatlashtirilgan T», 2 500 сум) — автоматизация «Транзакция»
-    /// бежит до того, как банк знает сумму: Wallet даёт 0 и пустой магазин. Такая поездка не теряется (#734).
-    @Test("проезд: Wallet дал 0 без магазина — запись «Проезд» с суммой из настроек, сервер ставит «Проверить»")
-    func transitTap() async throws {
+    /// 2026-12-07: метро и автобус по Apple Pay (Express Transit) — автоматизация «Транзакция» бежит до того, как банк
+    /// знает сумму: Wallet даёт 0 и пустой магазин. 15 и 17.12 так же пришла покупка в магазине — угаданный «Проезд
+    /// 2 500» врал. С #986 сумма не угадывается: запись уходит на проверку с причиной, картой и временем.
+    @Test("Wallet не дал суммы — запись уходит на проверку без суммы, с картой; «Проезд» не подставляется (#986)")
+    func noAmountGoesForReview() async throws {
         let harness = try QueueHarness(transport: FakeTransport([
-            .http(200, body: ServerReply.saved(status: "needs_review", title: "Нужно проверить", summary: "Проезд · 2 500 сум · Транспорт")),
+            .http(200, body: ServerReply.saved(status: "needs_review", title: "Нужно проверить", summary: "Apple Pay не прислал сумму · 09:47 · без суммы")),
         ]))
         let (recorder, _) = try makeRecorder(harness)
 
@@ -148,35 +154,35 @@ final class PaymentRecorderTests {
 
         let requests = await harness.transport.requests
         #expect(requests.map { $0.url?.path() } == ["/api/quick-capture/payment"])
-        let body = try #require(requests.first?.httpBody.flatMap { try JSONSerialization.jsonObject(with: $0) as? [String: Any] })
-        #expect(body["amount"] as? String == "2500.00")
-        #expect(body["currency"] as? String == "UZS")
-        #expect(body["merchant"] as? String == "Проезд")
-        #expect(body["needsReview"] as? Bool == true)
+        let body = try #require(try await harness.transport.paymentBodies().first)
+        #expect(body.pendingReason == "no_amount")
+        #expect(body.amount == nil)
+        #expect(body.merchant == nil)
+        #expect(try await harness.transport.bodyKeys().first?.contains("needsReview") == false)
         #expect(try harness.store.load().captures.map(\.state) == [.sent])
     }
 
-    @Test("проезд: сумма из настроек; оплата с магазином или в долларах без суммы остаётся на телефоне")
-    func transitFareOnlyForTransit() throws {
-        let fare = 3_000_00
-        let tap = Payment.from(PaymentInput(amountNumber: 0, transitFareMinor: fare))
-        #expect(tap.problem == nil)
-        #expect(tap.payment.amount == "3000.00")
-        #expect(tap.payment.amountGuessed == true)
-        #expect(tap.payment.line == "Проезд · 3\u{00A0}000,00\u{00A0}UZS")
-        // With Wallet's code too, and with the old text field «0,00 UZS»
-        #expect(Payment.from(PaymentInput(amountNumber: 0, amountCurrency: "UZS", transitFareMinor: fare)).payment.amount == "3000.00")
-        #expect(Payment.from(PaymentInput(amount: "0,00\u{00A0}UZS", transitFareMinor: fare)).payment.amount == "3000.00")
-
-        let shop = Payment.from(PaymentInput(amountNumber: 0, amountCurrency: "UZS", merchant: "KORZINKA 24", transitFareMinor: fare))
-        #expect(shop.problem == "Wallet передал сумму 0 — запишите оплату вручную")
-        let dollars = Payment.from(PaymentInput(amountNumber: 0, currency: .usd, transitFareMinor: fare))
-        #expect(dollars.problem != nil)
-        let euro = Payment.from(PaymentInput(amountNumber: 0, amountCurrency: "EUR", transitFareMinor: fare))
-        #expect(euro.problem != nil)
-        let usual = Payment.from(PaymentInput(amountNumber: 28_000, amountCurrency: "UZS", merchant: "Shop", transitFareMinor: fare))
+    @Test("без суммы — 0, пусто, старый текст «0,00 UZS», с магазином или без — всё на проверку (#986)")
+    func noAmountCases() {
+        let inputs = [
+            PaymentInput(amountNumber: 0),
+            PaymentInput(amountNumber: 0, amountCurrency: "UZS"),
+            PaymentInput(amount: "0,00\u{00A0}UZS"),
+            PaymentInput(),
+            PaymentInput(amountNumber: 0, amountCurrency: "UZS", merchant: "KORZINKA 24"),
+            PaymentInput(amountNumber: 0, currency: .usd),
+        ]
+        for input in inputs {
+            let read = Payment.from(input)
+            #expect(read.problem == nil)
+            #expect(read.payment.pendingReason == .noAmount)
+            #expect(read.payment.amount == nil)
+            #expect(read.payment.amountGuessed == nil)
+        }
+        #expect(Payment.from(PaymentInput(amountNumber: 0, merchant: "KORZINKA 24")).payment.line == "KORZINKA 24")
+        let usual = Payment.from(PaymentInput(amountNumber: 28_000, amountCurrency: "UZS", merchant: "Shop"))
         #expect(usual.payment.amount == "28000.00")
-        #expect(usual.payment.amountGuessed == nil)
+        #expect(usual.payment.pendingReason == nil)
     }
 
     @Test("сервер отказал (400) — команда молчит: «Не записал: …» даёт проход (FT-253)")
@@ -253,7 +259,8 @@ final class PaymentRecorderTests {
         let (recorder, _) = try makeRecorder(harness)
 
         try await recorder.record(Self.mazzali)
-        try await recorder.record(PaymentInput(amount: "10,00 €", merchant: "Shop"))
+        // Refused on the phone: no currency anywhere
+        try await recorder.record(PaymentInput(amount: "4.50", merchant: "Shop"))
 
         let ids = try harness.store.load().captures.map(\.clientId.uuidString)
         #expect(await notices.ids == ids)

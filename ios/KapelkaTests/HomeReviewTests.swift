@@ -101,6 +101,20 @@ struct HomeReviewTests {
         #expect(!left.hasPayments)
     }
 
+    @Test("оплата без суммы — «Apple Pay не прислал сумму», в другой валюте — «Валюта не UZS» (#986)")
+    func pendingReasons() {
+        var noAmount = Self.payment("zero", merchant: "")
+        noAmount.amountMinor = 0
+        noAmount.description = "Apple Pay не прислал сумму · 09:47"
+        var foreign = Self.payment("eur", merchant: "ZARA")
+        foreign.amountMinor = 0
+        foreign.description = "Валюта не UZS: 12,50 EUR · 13:05"
+        let review = Self.review([noAmount, foreign], seen: ReviewSeen(owner: "1", since: 0, ids: []))
+        #expect(review.reasons == ["zero": .noAmount, "eur": .foreignCurrency])
+        #expect(HomeReview.Reason.noAmount.text == "Apple Pay не прислал сумму — впишите её")
+        #expect(HomeReview.Reason.foreignCurrency.text == "Валюта не UZS — впишите сумму в сумах")
+    }
+
     @Test("строка «Ок» уходит сразу, пустой день — с ней")
     func withoutRow() {
         let review = Self.review(

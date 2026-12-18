@@ -20,4 +20,16 @@ export interface ImportedTarget {
 export interface StatementImportLedger {
   /** The ones of `externalIds` written before, by external id; an id not written is not in the map. */
   findImported(userId: string, externalIds: readonly string[]): Promise<Map<string, ImportedTarget>>;
+  /**
+   * The records operations were written as or matched to, by record id: the sources of those operations (`payme`,
+   * `tbc`… — `statementSourceOf`). A Payme row is never the record of another Payme row (17.12.2026: a row of the 17th
+   * found a record a Payme row of the 14th had written, by the posting rule) — the review leaves such records out.
+   */
+  linkedRecordSources?(userId: string): Promise<Map<string, Set<string>>>;
+}
+
+/** The file an operation came from, by its external id: `payme:…` → `payme`, `tbc:…` → `tbc`. */
+export function statementSourceOf(externalId: string): string {
+  const colon = externalId.indexOf(':');
+  return colon < 0 ? externalId : externalId.slice(0, colon);
 }

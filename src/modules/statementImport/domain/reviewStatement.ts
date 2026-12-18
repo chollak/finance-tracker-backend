@@ -7,7 +7,7 @@ import { merchantKey } from '../../voiceProcessing/domain/lessonWords';
 import { addDaysToDateOnly } from '../../../shared/domain/dates/dateOnly';
 import { addToHistory, guessCategory, MerchantHistory, RecordType } from './categoryGuessing';
 import { amountGapOf, assignClosest, Closeness, closenessOf, Edge, MATCH_WINDOW, OperationMoment, postedLaterOf } from './operationMatching';
-import { ImportedTarget } from './statementLedger';
+import { ImportedTarget, statementSourceOf } from './statementLedger';
 import { StatementOperation, StatementOperationKind } from './statementOperation';
 import {
   AlreadyItem, AskItem, AskReason, CategoryGuess, GroupSummary, MatchedBy, NewItem, SkipItem, SkipReason, StatementReview,
@@ -24,6 +24,8 @@ export interface ReviewData {
   /** The user's rules «магазин → категория» (roadmap №4), `merchantKey` → category id; empty without any. */
   merchantRules?: ReadonlyMap<string, string>;
   links: ReadonlyMap<string, ImportedTarget>;
+  /** Record id → the sources of the operations the ledger links to it (`linkedRecordSources`); none — empty. */
+  linkedSources?: ReadonlyMap<string, ReadonlySet<string>>;
 }
 
 /** Rows that may be a move between accounts: found among moves before records. */
@@ -73,8 +75,9 @@ export function reviewStatement(request: StatementReviewRequest, data: ReviewDat
   const foreign = open(rows, decisions).filter(row => inForeignMoney(row.operation));
   for (const row of foreign) decisions.set(row.index, { group: 'skip', reason: 'foreign_amount' });
   matchMoves(open(rows, decisions), decisions, data.moves, used);
-  const history = matchRecords(open(rows, decisions), decisions, data.records, used);
-  matchForeignByMerchant(foreign, decisions, data.records, used);
+  const linked = data.linkedSources ?? new Map<string, ReadonlySet<string>>();
+  const history = matchRecords(open(rows, decisions), decisions, data.records, used, linked);
+  matchForeignByMerchant(foreign, decisions, data.records, used, linked);
   pairTransfers(open(rows, decisions), decisions);
   const context = {
     categories: data.categories, learnedMerchants: data.learnedMerchants, merchantRules: data.merchantRules ?? new Map(), history,
@@ -256,6 +259,18 @@ function matchMoves(rows: readonly Row[], decisions: Map<number, Decision>, move
   }
 }
 
+type LinkedSources = ReadonlyMap<string, ReadonlySet<string>>;
+
+/**
+ * A record an earlier load linked to another operation of the same kind of file: a Payme row is never the record of
+ * another Payme row, a TBC row — of another TBC row (17.12.2026: Payme's gas payment of the 17th found the one of the
+ * 15th by the posting rule, «уже есть», and was never written). A record a TBC row wrote is still found by its Payme
+ * copy: that is the same purchase in another file.
+ */
+function linkedFromSameFile(linked: LinkedSources, record: Transaction, row: Row): boolean {
+  return Boolean(record.id && linked.get(record.id)?.has(statementSourceOf(row.operation.externalId)));
+}
+
 const typeOf = (operation: StatementOperation): RecordType => (operation.direction === 'debit' ? 'expense' : 'income');
 
 /** What must be equal for a record to be the operation: a statement of thousands of rows looks up only these. */
@@ -281,7 +296,9 @@ function keysOf(row: Row): string[] {
  * `MATCH_WINDOW.recordPostingDays` days before a row the bank dated by its posting (#645) — and the history
  * of categories by merchant for the guess: the user's records, plus each row found here under the bank's own name.
  */
-function matchRecords(rows: readonly Row[], decisions: Map<number, Decision>, records: readonly Transaction[], used: Used): MerchantHistory {
+function matchRecords(
+  rows: readonly Row[], decisions: Map<number, Decision>, records: readonly Transaction[], used: Used, linked: LinkedSources,
+): MerchantHistory {
   const candidates = new Map<string, Transaction[]>();
   for (const record of records) {
     if (!record.id || used.records.has(record.id)) continue;
@@ -291,6 +308,7 @@ function matchRecords(rows: readonly Row[], decisions: Map<number, Decision>, re
   const edges: Edge[] = [];
   for (const row of rows) {
     for (const record of keysOf(row).flatMap(key => candidates.get(key) ?? [])) {
+      if (linkedFromSameFile(linked, record, row)) continue;
       const closeness = recordClosenessOf(row, record);
       if (closeness) edges.push({ operation: row.index, candidate: record.id!, closeness });
     }
@@ -328,12 +346,14 @@ function paidLater(row: Row, record: Transaction): boolean {
  * `MATCH_WINDOW.recordPostingDays` before it — the same purchase written in сум from the bank's statement or by hand
  * (#972: «hostingercom» 155,76 in Payme, 1,9 млн сум from TBC). The closest day goes first; without one, it stays left out.
  */
-function matchForeignByMerchant(rows: readonly Row[], decisions: Map<number, Decision>, records: readonly Transaction[], used: Used): void {
+function matchForeignByMerchant(
+  rows: readonly Row[], decisions: Map<number, Decision>, records: readonly Transaction[], used: Used, linked: LinkedSources,
+): void {
   for (const row of rows) {
     const key = merchantKey(row.operation.merchant);
     const daysBefore = (record: Transaction) => dayNumber(row.moment.day) - dayNumber(record.date.slice(0, 10));
     const found = records
-      .filter(record => record.id && !used.records.has(record.id) && record.type === 'expense'
+      .filter(record => record.id && !used.records.has(record.id) && !linkedFromSameFile(linked, record, row) && record.type === 'expense'
         && record.accountId === row.account?.id && key !== '' && merchantKey(record.merchant ?? '') === key
         && daysBefore(record) >= 0 && daysBefore(record) <= MATCH_WINDOW.recordPostingDays)
       .sort((a, b) => daysBefore(a) - daysBefore(b))[0];

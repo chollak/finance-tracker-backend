@@ -32,12 +32,15 @@ actor FakeTransport: HTTPTransport {
 
     /// The body of `POST /api/quick-capture/payment`.
     struct SentPayment: Decodable, Equatable {
-        let amount: String
-        let currency: String
+        /// `nil` for a payment with `pendingReason` (#986).
+        let amount: String?
+        let currency: String?
         let merchant: String?
         let accountName: String?
         let clientId: String
         let capturedAt: String
+        var pendingReason: String? = nil
+        var walletAmount: String? = nil
     }
 
     private var replies: [Reply]

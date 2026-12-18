@@ -17,8 +17,12 @@ struct HomeReview: Equatable, Sendable {
     var reasons: [String: Reason] = [:]
     /// Why a record is in «Проверить» (#920): in the words of the cause.
     enum Reason: Hashable, Sendable {
-        /// A transit tap Wallet gave no amount for: the fare of the settings (#734).
+        /// A transit tap Wallet gave no amount for, written with the fare of the settings before #986.
         case fare
+        /// Apple Pay gave no amount (#986): written with 0, the user fills it in.
+        case noAmount
+        /// Wallet's amount was in another currency (#986): written with 0, the user writes it in сум.
+        case foreignCurrency
         /// An Apple Pay payment under «!»: the category is a guess or the account was taken for its card.
         case payment
         /// «!» of a phrase: the parse was unsure — the category, the amount or the account.
@@ -27,6 +31,8 @@ struct HomeReview: Equatable, Sendable {
         var text: String {
             switch self {
             case .fare: "Сумма проезда из настроек — подтвердите один раз"
+            case .noAmount: "Apple Pay не прислал сумму — впишите её"
+            case .foreignCurrency: "Валюта не UZS — впишите сумму в сумах"
             case .payment: "Проверьте категорию и счёт — запомню на следующий раз"
             case .unsure: "Не уверен в разборе: проверьте категорию и сумму"
             }
@@ -79,7 +85,7 @@ struct HomeReview: Equatable, Sendable {
         for record in records where record.isShownInHistory && record.needsReview {
             if record.source == applePay {
                 payments += 1
-                reasons[record.id] = record.merchant == Payment.transitMerchant ? .fare : .payment
+                reasons[record.id] = paymentReason(record)
             } else {
                 unsure += 1
                 reasons[record.id] = .unsure
@@ -100,6 +106,18 @@ struct HomeReview: Equatable, Sendable {
             reasons: reasons
         )
     }
+
+    /// Why an Apple Pay payment is here: written with 0 (#986) — by the note the server gave it —, the fare of the old
+    /// app, or a guess of its category or account.
+    static func paymentReason(_ record: CopyRecord) -> Reason {
+        if record.amountMinor == 0 {
+            return record.description.hasPrefix(foreignNote) ? .foreignCurrency : .noAmount
+        }
+        return record.merchant == Payment.transitMerchant ? .fare : .payment
+    }
+
+    /// The first words of the server's note of a payment in another currency (`PENDING_NOTE_FOREIGN`, #986).
+    static let foreignNote = "Валюта не UZS"
 
     /// The same without a record «Ок» took away a moment ago: the row goes at once, the count with it.
     func without(_ ids: Set<String>) -> HomeReview {
