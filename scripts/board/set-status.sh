@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Двигает карточку issue на доске Kapelka (Project 1 chollak) в колонку Status.
 # Вызывает .github/workflows/board.yml; токен с доступом к доске — в GH_TOKEN (секрет PROJECT_TOKEN).
-# Использование: set-status.sh <номер issue> <Очередь|В работе|Проверка|Backlog>
-# Карточку не создаёт: на доску попадают только issues с меткой board (Auto-add). Закрытые не трогает —
-# «Готово» ставят встроенные workflows доски. Публичный журнал: только номер и колонка.
+# Использование: set-status.sh <номер issue> <Очередь|В работе|Проверка|Backlog|Готово>
+# Карточку не создаёт: на доску попадают только issues с меткой board (Auto-add). «Готово» — только закрытой issue,
+# остальные колонки — только открытой (#988). Публичный журнал: только номер и колонка.
 set -euo pipefail
 
 REPO_OWNER="${REPO_OWNER:-chollak}"
@@ -19,6 +19,7 @@ case "$status" in
   Очередь) option=5029825f ;;
   "В работе") option=47fc9ee4 ;;
   Проверка) option=eac6ee8d ;;
+  Готово) option=$(bash "$(dirname "$0")/done-option.sh") ;;
   *) echo "Неизвестная колонка: $status" >&2; exit 2 ;;
 esac
 
@@ -31,7 +32,8 @@ read -r state item current < <(gh api graphql \
   2>/dev/null || echo "- - -")
 
 if [ "$state" = "-" ] || [ -z "$state" ]; then echo "#$number: не issue или нет доступа — пропуск"; exit 0; fi
-if [ "$state" != "OPEN" ]; then echo "#$number: закрыта — пропуск"; exit 0; fi
+if [ "$status" = "Готово" ] && [ "$state" = "OPEN" ]; then echo "#$number: открыта — «Готово» только закрытой, пропуск"; exit 0; fi
+if [ "$status" != "Готово" ] && [ "$state" != "OPEN" ]; then echo "#$number: закрыта — пропуск"; exit 0; fi
 if [ "$item" = "-" ]; then echo "#$number: не на доске — пропуск"; exit 0; fi
 if [ "$current" = "$option" ]; then echo "#$number: уже «$status»"; exit 0; fi
 

@@ -3,12 +3,18 @@ name: Board
 # Доска Kapelka сама следует за работой (Шукур 2026-12-07: «доска всегда актуальная»):
 # - ветка claude/<N>-<slug> создана → #N «В работе»;
 # - PR открыт или снят из черновика → каждая «Closes #N» из описания → «Проверка»; PR в черновике → «В работе»;
-# - PR закрыт без мержа → «В работе»; мерж и закрытие issue → «Готово» делают встроенные workflows доски;
+# - PR закрыт без мержа → «В работе»; issue закрыта → «Готово» (после встроенных workflows доски, #988);
+# - после каждого прогона и раз в день — проход: закрытая issue не в «Готово» → «Готово» (встроенный
+#   «PR linked → В работе» двигает и закрытые, а при мерже гоняется с «Item closed», #988);
 # - вручную (workflow_dispatch: issue + колонка) — так треды Claude двигают карточку через REST, без GraphQL.
 # Токен с доступом к доске — секрет PROJECT_TOKEN (classic, scope project). Журнал публичный: номер и колонка.
 
 on:
   create:
+  issues:
+    types: [closed]
+  schedule:
+    - cron: '17 3 * * *'
   pull_request:
     types: [opened, reopened, ready_for_review, converted_to_draft, closed]
   workflow_dispatch:
@@ -20,7 +26,7 @@ on:
         description: Колонка
         required: true
         type: choice
-        options: [Очередь, В работе, Проверка, Backlog]
+        options: [Очередь, В работе, Проверка, Backlog, Готово]
 
 permissions:
   contents: read
@@ -28,7 +34,7 @@ permissions:
 concurrency:
   # A manual run is named by its issue first: its event.ref is main for all of them, and one group per ref would cancel
   # every waiting run but the last
-  group: board-${{ github.event.inputs.issue || github.event.pull_request.number || github.event.ref }}
+  group: board-${{ github.event.inputs.issue || github.event.pull_request.number || github.event.issue.number || github.event.ref || github.event_name }}
   cancel-in-progress: false
 
 jobs:
@@ -55,12 +61,17 @@ jobs:
           PR_DRAFT: ${{ github.event.pull_request.draft }}
           INPUT_ISSUE: ${{ github.event.inputs.issue }}
           INPUT_STATUS: ${{ github.event.inputs.status }}
+          ISSUE: ${{ github.event.issue.number }}
         run: |
           if [ -z "$GH_TOKEN" ]; then echo "Нет секрета PROJECT_TOKEN — доска не двигается"; exit 0; fi
           set_status() { bash scripts/board/set-status.sh "$1" "$2"; }
           case "$EVENT" in
             workflow_dispatch)
               set_status "$INPUT_ISSUE" "$INPUT_STATUS" ;;
+            issues)
+              # Встроенные workflows доски срабатывают на то же закрытие; «Готово» ставим после них
+              sleep 30
+              set_status "$ISSUE" "Готово" ;;
             create)
               n=$(printf '%s' "$REF" | sed -nE 's#^claude/([0-9]+)-.*#\1#p')
               if [ -n "$n" ]; then set_status "$n" "В работе"; else echo "Ветка без номера issue — пропуск"; fi ;;
@@ -73,3 +84,8 @@ jobs:
               if [ -z "$issues" ]; then echo "В описании PR нет Closes #N — пропуск"; exit 0; fi
               for n in $issues; do set_status "$n" "$target"; done ;;
           esac
+      - name: Closed issues to «Готово»
+        if: always()
+        run: |
+          if [ -z "$GH_TOKEN" ]; then exit 0; fi
+          bash scripts/board/sweep-closed.sh
