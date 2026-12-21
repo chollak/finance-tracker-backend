@@ -25,3 +25,11 @@ while IFS=$'\t' read -r item number; do
   moved=$((moved + 1))
 done <<< "$stuck"
 echo "Закрытых не в «Готово» поправлено: $moved"
+
+# Открытые карточки по колонкам — для сверки доски из облака (только номера)
+gh api graphql --paginate \
+  -f query='query($p:ID!,$endCursor:String){node(id:$p){... on ProjectV2{items(first:100,after:$endCursor){pageInfo{hasNextPage endCursor} nodes{fieldValueByName(name:"Status"){... on ProjectV2ItemFieldSingleSelectValue{name}}} content{... on Issue{number state}}}}}}}' \
+  -f p="$PROJECT_ID" \
+  --jq '.data.node.items.nodes[] | select(.content.state == "OPEN") | "\(.fieldValueByName.name // "без колонки")\t#\(.content.number)"' \
+  | sort | awk -F'\t' '{a[$1] = a[$1] " " $2} END {for (k in a) print "Открыты в «" k "»:" a[k]}'
+
