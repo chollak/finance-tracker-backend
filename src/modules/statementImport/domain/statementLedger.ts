@@ -21,11 +21,11 @@ export interface StatementImportLedger {
   /** The ones of `externalIds` written before, by external id; an id not written is not in the map. */
   findImported(userId: string, externalIds: readonly string[]): Promise<Map<string, ImportedTarget>>;
   /**
-   * The records operations were written as or matched to, by record id: the sources of those operations (`payme`,
-   * `tbc`… — `statementSourceOf`). A Payme row is never the record of another Payme row (17.12.2026: a row of the 17th
-   * found a record a Payme row of the 14th had written, by the posting rule) — the review leaves such records out.
+   * The records operations were written as or matched to, by record id: the external ids of those operations. A record
+   * of one Payme row is not another Payme row's (17.12.2026: a row of the 17th found a record a Payme row of the 14th
+   * had written, by the posting rule) — unless the new row is the posting that replaced the old one (#990).
    */
-  linkedRecordSources?(userId: string): Promise<Map<string, Set<string>>>;
+  linkedRecordOperations?(userId: string): Promise<Map<string, Set<string>>>;
 }
 
 /** The file an operation came from, by its external id: `payme:…` → `payme`, `tbc:…` → `tbc`. */

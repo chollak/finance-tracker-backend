@@ -6,7 +6,7 @@ import { Transaction } from '../../transaction/domain/transactionEntity';
 import { merchantKey } from '../../voiceProcessing/domain/lessonWords';
 import { addDaysToDateOnly } from '../../../shared/domain/dates/dateOnly';
 import { addToHistory, guessCategory, MerchantHistory, RecordType } from './categoryGuessing';
-import { amountGapOf, assignClosest, Closeness, closenessOf, Edge, MATCH_WINDOW, OperationMoment, postedLaterOf } from './operationMatching';
+import { amountGapOf, assignClosest, Closeness, closenessOf, Edge, isPostedAtNight, MATCH_WINDOW, OperationMoment, postedLaterOf } from './operationMatching';
 import { ImportedTarget, statementSourceOf } from './statementLedger';
 import { StatementOperation, StatementOperationKind } from './statementOperation';
 import {
@@ -24,8 +24,8 @@ export interface ReviewData {
   /** The user's rules «магазин → категория» (roadmap №4), `merchantKey` → category id; empty without any. */
   merchantRules?: ReadonlyMap<string, string>;
   links: ReadonlyMap<string, ImportedTarget>;
-  /** Record id → the sources of the operations the ledger links to it (`linkedRecordSources`); none — empty. */
-  linkedSources?: ReadonlyMap<string, ReadonlySet<string>>;
+  /** Record id → the external ids of the operations the ledger links to it (`linkedRecordOperations`); none — empty. */
+  linkedOperations?: ReadonlyMap<string, ReadonlySet<string>>;
 }
 
 /** Rows that may be a move between accounts: found among moves before records. */
@@ -75,14 +75,17 @@ export function reviewStatement(request: StatementReviewRequest, data: ReviewDat
   const foreign = open(rows, decisions).filter(row => inForeignMoney(row.operation));
   for (const row of foreign) decisions.set(row.index, { group: 'skip', reason: 'foreign_amount' });
   matchMoves(open(rows, decisions), decisions, data.moves, used);
-  const linked = data.linkedSources ?? new Map<string, ReadonlySet<string>>();
+  const linked = data.linkedOperations ?? new Map<string, ReadonlySet<string>>();
   const history = matchRecords(open(rows, decisions), decisions, data.records, used, linked);
+  matchReplacedRows(rows, decisions, data, used, linked);
   matchForeignByMerchant(foreign, decisions, data.records, used, linked);
   pairTransfers(open(rows, decisions), decisions);
   const context = {
     categories: data.categories, learnedMerchants: data.learnedMerchants, merchantRules: data.merchantRules ?? new Map(), history,
   };
-  for (const row of open(rows, decisions)) decisions.set(row.index, decide(row, data.accounts, context));
+  const undecided = open(rows, decisions);
+  for (const row of undecided) decisions.set(row.index, decide(row, data.accounts, context));
+  askAboutPostings(rows, undecided, decisions, data, used, linked);
 
   return collect(rows, decisions);
 }
@@ -259,16 +262,134 @@ function matchMoves(rows: readonly Row[], decisions: Map<number, Decision>, move
   }
 }
 
-type LinkedSources = ReadonlyMap<string, ReadonlySet<string>>;
+type LinkedOperations = ReadonlyMap<string, ReadonlySet<string>>;
 
 /**
  * A record an earlier load linked to another operation of the same kind of file: a Payme row is never the record of
  * another Payme row, a TBC row — of another TBC row (17.12.2026: Payme's gas payment of the 17th found the one of the
  * 15th by the posting rule, «уже есть», and was never written). A record a TBC row wrote is still found by its Payme
- * copy: that is the same purchase in another file.
+ * copy: that is the same purchase in another file. The posting that replaced the other row is `matchReplacedRows`'s.
  */
-function linkedFromSameFile(linked: LinkedSources, record: Transaction, row: Row): boolean {
-  return Boolean(record.id && linked.get(record.id)?.has(statementSourceOf(row.operation.externalId)));
+function linkedFromSameFile(linked: LinkedOperations, record: Transaction, row: Row): boolean {
+  return linksOfSource(linked, record, row).length > 0;
+}
+
+/** The operations of the row's kind of file (`payme`, `tbc`…) the ledger links to the record. */
+function linksOfSource(linked: LinkedOperations, record: Transaction, row: Row): string[] {
+  const source = statementSourceOf(row.operation.externalId);
+  return [...(linked.get(record.id ?? '') ?? [])].filter(externalId => statementSourceOf(externalId) === source);
+}
+
+/**
+ * How close a record of another row is to a row that may be its posting; null when it cannot be. Only a row of the night
+ * (`isPostedAtNight`) is a posting: two purchases of the same amount paid by day are two (#986). A record written at the
+ * moment of its payment, hours after the row, is a later one.
+ */
+function postingClosenessOf(row: Row, record: Transaction): Closeness | null {
+  if (row.operation.source === 'receipt' || !isPostedAtNight(row.operation.occurredAt)) return null;
+  const written = record.createdAt ? Date.parse(record.createdAt) : NaN;
+  const atPayment = record.source === APPLE_PAY_SOURCE || FROM_THE_BANK.has(record.source ?? '');
+  if (atPayment && written - row.moment.ms > MATCH_WINDOW.afterMs) return null;
+  const moment = { date: record.date, createdAt: record.createdAt ?? null };
+  return closenessOf(row.moment, moment) ?? postedLaterOf(row.moment, moment, MATCH_WINDOW.replacedRowDays);
+}
+
+/**
+ * Pairs rows with the records of rows this statement does not hold, closest first. A row the ledger holds, whose record
+ * the user deleted, takes its record too: it was the second copy of that purchase (#990), and the record left must not
+ * close the next purchase of the same amount.
+ */
+function assignPostings(
+  rows: readonly Row[], open: ReadonlySet<number>, data: ReviewData, used: Used, linked: LinkedOperations,
+  fits: (record: Transaction, row: Row) => boolean,
+): Map<number, Edge> {
+  const live = new Set(data.records.map(record => record.id));
+  const candidates = new Map<string, Transaction[]>();
+  for (const record of data.records) {
+    if (!record.id || used.records.has(record.id) || !linked.has(record.id)) continue;
+    const key = recordKey(record.accountId, record.type, record.currency ?? 'UZS', record.amountMinor);
+    candidates.set(key, [...(candidates.get(key) ?? []), record]);
+  }
+  const edges: Edge[] = [];
+  for (const row of rows) {
+    const link = data.links.get(row.operation.externalId);
+    if (!open.has(row.index) && !(link?.kind === 'record' && !live.has(link.targetId))) continue;
+    for (const record of keysOf(row).flatMap(key => candidates.get(key) ?? [])) {
+      if (!linkedFromSameFile(linked, record, row) || !fits(record, row)) continue;
+      const closeness = postingClosenessOf(row, record);
+      if (closeness) edges.push({ operation: row.index, candidate: record.id!, closeness });
+    }
+  }
+  return assignClosest(edges);
+}
+
+/** The first day of each account's rows, by the kind of file: `<source>\u0000<account>`. */
+function firstDays(rows: readonly Row[]): (row: Row) => string {
+  const keyOf = (row: Row) => `${statementSourceOf(row.operation.externalId)}\u0000${row.account?.id}`;
+  const days = new Map<string, string>();
+  for (const row of rows) {
+    const known = days.get(keyOf(row));
+    if (!known || row.moment.day < known) days.set(keyOf(row), row.moment.day);
+  }
+  return row => days.get(keyOf(row)) ?? row.moment.day;
+}
+
+/**
+ * Postings of purchases an earlier load wrote (#990). Payme shows a TBC card's purchase at its own time first and, 1–5
+ * days later, moves it to the night of its posting: the row has a new external id, the old one is gone. When the
+ * statement holds the day of a record and none of the rows linked to it, its row was replaced, and the night's row is
+ * that purchase: `already`, linked by the commit under the new id. As many rows leave as come, so an equal purchase of
+ * those days is still left new. After `matchRecords`: a record no row is linked to goes first.
+ */
+function matchReplacedRows(
+  rows: readonly Row[], decisions: Map<number, Decision>, data: ReviewData, used: Used, linked: LinkedOperations,
+): void {
+  const firstDayOf = firstDays(rows);
+  const undecided = new Set(open(rows, decisions).map(row => row.index));
+  const held = (record: Transaction, row: Row) => record.date.slice(0, 10) >= firstDayOf(row);
+  const byId = new Map(data.records.map(record => [record.id, record]));
+  const rowOf = indexOf(rows);
+  for (const [index, edge] of assignPostings(rows, undecided, data, used, linked, held)) {
+    used.records.add(edge.candidate);
+    if (!undecided.has(index)) continue;
+    decisions.set(index, {
+      group: 'already', accountId: rowOf(index).account?.id ?? null,
+      match: { kind: 'record', id: edge.candidate, source: byId.get(edge.candidate)?.source ?? null, by: by(edge.closeness) },
+    });
+  }
+}
+
+/**
+ * A night's row about to be written, when a record of the same amount is dated before the statement begins (#990): its
+ * row may have been replaced by this one, or may stand in the days the file does not hold. The two cannot be told apart
+ * here, so the user is asked. A record with two rows already has its posting, and one written from a night's row is
+ * dated by it: neither is asked about.
+ */
+function askAboutPostings(
+  rows: readonly Row[], undecided: readonly Row[], decisions: Map<number, Decision>, data: ReviewData, used: Used, linked: LinkedOperations,
+): void {
+  const written = new Map(undecided.flatMap(row => {
+    const decision = decisions.get(row.index)!;
+    const writes = decision.group === 'new' || (decision.group === 'ask' && decision.reason === 'no_category');
+    return writes ? [[row.index, decision] as const] : [];
+  }));
+  const firstDayOf = firstDays(rows);
+  const mayBeReplaced = (record: Transaction, row: Row) => record.date.slice(0, 10) < firstDayOf(row)
+    && linksOfSource(linked, record, row).length === 1 && !writtenFromPosting(record);
+  for (const [index] of assignPostings(rows, new Set(written.keys()), data, used, linked, mayBeReplaced)) {
+    const decision = written.get(index);
+    if (!decision) continue;
+    decisions.set(index, { group: 'ask', accountId: decision.accountId, reason: 'maybe_bank_copy', category: decision.category });
+  }
+}
+
+/** The rows give Tashkent time, UTC+5 all year. */
+const TASHKENT_OFFSET_MS = 5 * 60 * 60 * 1000;
+
+/** A record a statement wrote keeps the moment of its row (`createdAt`): at night, that row was a posting already. */
+function writtenFromPosting(record: Transaction): boolean {
+  if (record.source !== STATEMENT_SOURCE || !record.createdAt) return false;
+  return isPostedAtNight(new Date(Date.parse(record.createdAt) + TASHKENT_OFFSET_MS).toISOString());
 }
 
 const typeOf = (operation: StatementOperation): RecordType => (operation.direction === 'debit' ? 'expense' : 'income');
@@ -297,7 +418,7 @@ function keysOf(row: Row): string[] {
  * of categories by merchant for the guess: the user's records, plus each row found here under the bank's own name.
  */
 function matchRecords(
-  rows: readonly Row[], decisions: Map<number, Decision>, records: readonly Transaction[], used: Used, linked: LinkedSources,
+  rows: readonly Row[], decisions: Map<number, Decision>, records: readonly Transaction[], used: Used, linked: LinkedOperations,
 ): MerchantHistory {
   const candidates = new Map<string, Transaction[]>();
   for (const record of records) {
@@ -347,7 +468,7 @@ function paidLater(row: Row, record: Transaction): boolean {
  * (#972: «hostingercom» 155,76 in Payme, 1,9 млн сум from TBC). The closest day goes first; without one, it stays left out.
  */
 function matchForeignByMerchant(
-  rows: readonly Row[], decisions: Map<number, Decision>, records: readonly Transaction[], used: Used, linked: LinkedSources,
+  rows: readonly Row[], decisions: Map<number, Decision>, records: readonly Transaction[], used: Used, linked: LinkedOperations,
 ): void {
   for (const row of rows) {
     const key = merchantKey(row.operation.merchant);

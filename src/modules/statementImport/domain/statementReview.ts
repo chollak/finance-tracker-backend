@@ -83,7 +83,8 @@ export interface TransferItem {
  * - `unknown_kind` — a row the parser could not name, or a kind that does not fit its direction;
  * - `maybe_bank_copy` — a Payme row of a card with its bank statement loaded, dated within the statement's days or a few
  *   days around them, with no bank row of its own: the posting of a purchase the statement does not hold, or a purchase
- *   of its own.
+ *   of its own; or a row of the night that may be the posting of a purchase an earlier load wrote, dated before the
+ *   statement begins (#990).
  */
 export type AskReason =
   | 'card_transfer' | 'no_category' | 'no_account' | 'no_counterpart' | 'currency' | 'unknown_kind' | 'maybe_bank_copy';

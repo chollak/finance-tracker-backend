@@ -15,6 +15,8 @@ import { MatchedBy } from './statementReview';
  *   dated that many days before it at most; a Payme row without one, that close to the bank statement's days, is asked.
  * - `recordPostingDays` — how many days before a row dated by its posting the record of its purchase may be (#645):
  *   five, since a Visa purchase of Saturday is posted on Wednesday (#972, a real statement of December 2026).
+ * - `replacedRowDays` — the same for a record whose own row left the statement, replaced by its posting (#990): a few
+ *   days more, since the row that is gone already says the bank dated the purchase anew.
  */
 export const MATCH_WINDOW = {
   beforeMs: 15 * 60 * 1000,
@@ -22,6 +24,7 @@ export const MATCH_WINDOW = {
   pairMs: 10 * 60 * 1000,
   postingDays: 3,
   recordPostingDays: 5,
+  replacedRowDays: 7,
 } as const;
 
 /**
@@ -96,13 +99,24 @@ export function closenessOf(operation: OperationMoment, candidate: CandidateMome
 }
 
 /**
- * A record dated before the operation by 1 to `MATCH_WINDOW.recordPostingDays` days, whenever it was written (#645): the
+ * Whether the row is dated by a posting (#990): Payme moves a TBC card's purchase from its own time to the night the bank
+ * posted it — 23:56–01:07 in the statements of December 2026.
+ */
+export function isPostedAtNight(occurredAt: string): boolean {
+  const time = occurredAt.slice(11, 16);
+  return time >= '23:30' || time < '02:00';
+}
+
+/**
+ * A record dated before the operation by 1 to `days` (`MATCH_WINDOW.recordPostingDays`) days, whenever it was written (#645): the
  * purchase of that day the bank posted later, recorded by Apple Pay at the moment of the purchase or entered afterwards
  * for its day. Only for what `closenessOf` does not find; the closer day goes first, then the closer moment of writing.
  */
-export function postedLaterOf(operation: OperationMoment, candidate: CandidateMoment): Closeness | null {
+export function postedLaterOf(
+  operation: OperationMoment, candidate: CandidateMoment, days: number = MATCH_WINDOW.recordPostingDays,
+): Closeness | null {
   const daysBefore = daysBetween(operation.day, candidate.date.slice(0, 10));
-  if (!(daysBefore >= 1 && daysBefore <= MATCH_WINDOW.recordPostingDays)) return null;
+  if (!(daysBefore >= 1 && daysBefore <= days)) return null;
   const written = candidate.createdAt ? Date.parse(candidate.createdAt) : NaN;
   const writtenGap = Number.isNaN(written) ? DAY_MS - 1 : Math.min(Math.abs(written - operation.ms), DAY_MS - 1);
   return { by: 'day', gapMs: (daysBefore - 1) * DAY_MS + writtenGap, postedLater: true };

@@ -49,7 +49,7 @@ describe('POST /api/statements/review (#625)', () => {
     const module = StatementImportModule.create({ review: sources });
     // No database here: nothing was written by an earlier commit (#626)
     jest.spyOn(module.getImportLedger(), 'findImported').mockResolvedValue(new Map());
-    jest.spyOn(module.getImportLedger() as Required<StatementImportLedger>, 'linkedRecordSources').mockResolvedValue(new Map());
+    jest.spyOn(module.getImportLedger() as Required<StatementImportLedger>, 'linkedRecordOperations').mockResolvedValue(new Map());
     server = await startTestServer({ '/statements': createStatementRoutes(module, userModule) });
   });
 
