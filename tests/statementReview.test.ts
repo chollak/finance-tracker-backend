@@ -167,13 +167,86 @@ describe('reviewStatement (#625)', () => {
         const payme = () => op({ source: 'payme', externalId: 'payme:abc:1', occurredAt: '2026-11-23T09:36:00+05:00' });
         const earlier = record('r1', { source: 'statement' });
         const fromPayme = reviewStatement({ operations: [payme()], cards: CARDS },
-          data({ records: [earlier], linkedSources: new Map([['r1', new Set(['payme'])]]) }));
+          data({ records: [earlier], linkedOperations: new Map([['r1', new Set(['payme:old:1'])]]) }));
         expect(fromPayme.already).toEqual([]);
         expect(fromPayme.new).toHaveLength(1);
         // A record a TBC row wrote is still the same purchase for its Payme copy
         const fromTbc = reviewStatement({ operations: [payme()], cards: CARDS },
-          data({ records: [earlier], linkedSources: new Map([['r1', new Set(['tbc'])]]) }));
+          data({ records: [earlier], linkedOperations: new Map([['r1', new Set(['tbc:1'])]]) }));
         expect(fromTbc.already[0]?.match.id).toBe('r1');
+      });
+
+      describe('the posting that replaced the row an earlier load wrote (#990)', () => {
+        const payme = (id: string, occurredAt: string, extra: Partial<StatementOperation> = {}) =>
+          op({ source: 'payme', externalId: `payme:${id}:1`, occurredAt, ...extra });
+        /** A row of another amount that shows the statement holds the day of the purchase. */
+        const start = () => payme('start', '2026-11-20T09:00:00+05:00', { amountMinor: 100000 });
+        const startRecord = record('r0', { amountMinor: 100000, date: '2026-11-20' });
+        const night = () => payme('night', '2026-11-23T00:16:00+05:00');
+        const old = (id = 'r1') => [id, new Set([`payme:old-${id}:1`])] as const;
+        const review = (operations: StatementOperation[], extra: Partial<ReviewData>) => reviewStatement({ operations, cards: CARDS }, data({
+          ...extra, records: [startRecord, ...(extra.records ?? [])],
+          links: new Map([['payme:start:1', { kind: 'record', targetId: 'r0' }], ...(extra.links ?? [])]),
+        }));
+        const found = (result: ReturnType<typeof review>) => result.already.filter(item => item.match.by !== 'external_id').map(item => item.match.id);
+
+        it.each(['apple_pay', 'statement'] as const)('is the purchase written as %s: its old row is gone', source => {
+          const result = review([start(), night()], { records: [record('r1', { source })], linkedOperations: new Map([old()]) });
+          expect(found(result)).toEqual(['r1']);
+          expect(result.new).toEqual([]);
+        });
+
+        it('up to seven days after the purchase, not eight', () => {
+          const early = payme('early', '2026-11-10T09:00:00+05:00', { amountMinor: 100000 });
+          const on = (day: string) => review([start(), early, night()], {
+            records: [record('r1', { date: day, createdAt: at(`${day}T10:01:00+05:00`) })], linkedOperations: new Map([old()]),
+          });
+          expect(found(on('2026-11-16'))).toContain('r1');
+          expect(found(on('2026-11-15'))).not.toContain('r1');
+        });
+
+        it('not while the old row is still in the statement: two purchases', () => {
+          const result = review([start(), payme('old-r1', '2026-11-21T10:00:00+05:00'), night()], {
+            records: [record('r1')], links: new Map([['payme:old-r1:1', { kind: 'record', targetId: 'r1' }]]), linkedOperations: new Map([old()]),
+          });
+          expect(found(result)).toEqual([]);
+          expect(result.new).toHaveLength(1);
+        });
+
+        it('never a purchase dated by day: the gas of the 17th is not the gas of the 15th (#986)', () => {
+          const result = review([start(), payme('day', '2026-11-23T09:36:00+05:00')], { records: [record('r1')], linkedOperations: new Map([old()]) });
+          expect(found(result)).toEqual([]);
+          expect(result.new).toHaveLength(1);
+        });
+
+        it('closes one row by one record, and leaves the next equal purchase new', () => {
+          const result = review([start(), night(), payme('next', '2026-11-24T00:16:00+05:00')], { records: [record('r1')], linkedOperations: new Map([old()]) });
+          expect(result.already.find(item => item.match.id === 'r1')?.operation.externalId).toBe('payme:night:1');
+          expect(result.new.map(item => item.operation.externalId)).toEqual(['payme:next:1']);
+        });
+
+        it('a second copy the user deleted keeps the purchase it repeated: the next one is new', () => {
+          const result = review([start(), night(), payme('next', '2026-11-24T00:16:00+05:00')], {
+            records: [record('r1')], links: new Map([['payme:night:1', { kind: 'record', targetId: 'deleted' }]]), linkedOperations: new Map([old()]),
+          });
+          expect(found(result)).toEqual([]);
+          expect(result.new.map(item => item.operation.externalId)).toEqual(['payme:next:1']);
+        });
+
+        describe('when the statement begins after the purchase', () => {
+          it('asks: the old row may be replaced or only out of the file', () => {
+            const result = review([night()], { records: [record('r1')], linkedOperations: new Map([old()]) });
+            expect(result.new).toEqual([]);
+            expect(result.ask).toEqual([expect.objectContaining({ reason: 'maybe_bank_copy', accountId: 'a-tbc', category: expect.anything() })]);
+          });
+
+          it('does not ask when the record has its posting already', () => {
+            const twice = review([night()], { records: [record('r1')], linkedOperations: new Map([['r1', new Set(['payme:a:1', 'payme:b:1'])]]) });
+            expect(twice.new).toHaveLength(1);
+            const posted = record('r1', { source: 'statement', createdAt: at('2026-11-21T00:20:00+05:00') });
+            expect(review([night()], { records: [posted], linkedOperations: new Map([old()]) }).new).toHaveLength(1);
+          });
+        });
       });
 
       it('finds a record entered later for the day of the purchase (backdated)', () => {

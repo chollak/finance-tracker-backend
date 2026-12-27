@@ -5,6 +5,8 @@ import { CommitStatementUseCase } from '../src/modules/statementImport/applicati
 import { createStatementRoutes } from '../src/modules/statementImport/presentation/statementController';
 import { statementClientId } from '../src/modules/statementImport/domain/statementCommit';
 import { reviewStatement } from '../src/modules/statementImport/domain/reviewStatement';
+import { StatementOperation } from '../src/modules/statementImport/domain/statementOperation';
+import { merchantKey } from '../src/modules/voiceProcessing/domain/lessonWords';
 import { UserModule } from '../src/modules/user/userModule';
 import { SqliteUserRepository } from '../src/modules/user/infrastructure/persistence/SqliteUserRepository';
 import { SqliteUserSettingsRepository } from '../src/modules/user/infrastructure/persistence/SqliteUserSettingsRepository';
@@ -130,6 +132,49 @@ describe('statement commit (#626)', () => {
     expect(await count('statement_imports')).toBe(6);
     // Another user's ledger is their own
     expect((await module.getImportLedger().findImported('user-2', ['tbc:4000000001'])).size).toBe(0);
+  });
+
+  it('a purchase Payme moved to the night of its posting is written once, load after load (#990)', async () => {
+    const tbc = await card();
+    const cafe = await category('cafe');
+    const row = (id: string, occurredAt: string, merchant = 'DEMO CAFE'): StatementOperation => ({
+      source: 'payme', externalId: `payme:${id.repeat(20)}:1`, cardLast4: '0001', occurredAt, amountMinor: sum(17000), currency: 'UZS',
+      direction: 'debit', kind: 'purchase', merchant, pending: false, status: 'completed', statusLabel: '',
+    });
+    /** Review and «Записать», as the app does: new rows as records, «уже есть» as matched pairs. */
+    const load = async (operations: StatementOperation[]) => {
+      const ledger = module.getImportLedger();
+      const review = reviewStatement({ operations, cards: [{ cardLast4: '0001', accountId: tbc.id }] }, {
+        accounts: await accounts.getBook().listForUser('user-1'), records: await records.repository.findByUserId('user-1'), moves: [],
+        categories: await records.catalog.listForUser('user-1'), learnedMerchants: new Map([[merchantKey('DEMO CAFE'), 'cafe']]),
+        links: await ledger.findImported('user-1', operations.map(operation => operation.externalId)),
+        linkedOperations: await ledger.linkedRecordOperations!('user-1'),
+      });
+      const by = review.already.map(item => item.match.by);
+      // Nothing to write: the app only closes
+      if (review.new.length === 0 && by.every(found => found === 'external_id')) return { written: 0, by };
+      const result = await commit.execute({ userId: 'user-1', body: {
+        records: review.new.map(({ operation }) => ({
+          externalId: operation.externalId, type: 'expense', amountMinor: operation.amountMinor, accountId: tbc.id, categoryId: cafe,
+          occurredAt: operation.occurredAt, merchant: operation.merchant,
+        })),
+        moves: [],
+        matched: review.already.filter(item => item.match.by !== 'external_id')
+          .map(({ operation, match }) => ({ externalId: operation.externalId, kind: match.kind, targetId: match.id })),
+      } });
+      if (!result.success) throw result.error;
+      return { written: review.new.length, by };
+    };
+    const first = row('a', '2026-11-08T10:00:00+05:00');
+    const paid = row('b', '2026-11-10T14:00:00+05:00');
+    const posted = row('c', '2026-11-13T00:20:00+05:00');
+
+    expect(await load([first, paid])).toEqual({ written: 2, by: [] });
+    expect(await load([first, posted])).toEqual({ written: 0, by: ['external_id', 'day'] });
+    expect(await load([first, posted])).toEqual({ written: 0, by: ['external_id', 'external_id'] });
+    // An equal purchase of the next days is another one
+    expect(await load([first, posted, row('d', '2026-11-14T00:20:00+05:00')])).toEqual({ written: 1, by: ['external_id', 'external_id'] });
+    expect(await count('transactions')).toBe(3);
   });
 
   it('a second commit of the same writes nothing and answers the same items as repeats', async () => {
@@ -606,8 +651,8 @@ describe('statement commit (#626)', () => {
       expect(all).toHaveLength(1);
       expect(all[0]).toMatchObject({ amountMinor: sum(31000), merchant: 'YTT DEMO SHOP', categoryId: shopping, needsReview: false });
       // The review leaves it out for other TBC rows from now on (17.12.2026)
-      const linked = await module.getImportLedger().linkedRecordSources!('user-1');
-      expect(linked.get(pending)).toEqual(new Set(['tbc']));
+      const linked = await module.getImportLedger().linkedRecordOperations!('user-1');
+      expect([...linked.get(pending)!]).toEqual([expect.stringMatching(/^tbc:/)]);
     });
 
     it('the closest of two purchases takes it, the other is written new', async () => {

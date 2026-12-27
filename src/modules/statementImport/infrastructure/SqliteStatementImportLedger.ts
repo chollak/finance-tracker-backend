@@ -1,7 +1,7 @@
 import { DataSource, In, Repository } from 'typeorm';
 import { AppDataSource } from '../../../shared/infrastructure/database/database.config';
 import { StatementImport } from '../../../shared/infrastructure/database/entities/StatementImport';
-import { ImportedTarget, StatementImportLedger, isImportKind, statementSourceOf } from '../domain/statementLedger';
+import { ImportedTarget, StatementImportLedger, isImportKind } from '../domain/statementLedger';
 
 /** SQLite takes at most 32 766 parameters in a statement; a statement of a year is a few thousand operations. */
 export const LOOKUP_CHUNK = 500;
@@ -20,17 +20,17 @@ export class SqliteStatementImportLedger implements StatementImportLedger {
     return findImportedIn(this.dataSource.getRepository(StatementImport), userId, externalIds);
   }
 
-  async linkedRecordSources(userId: string): Promise<Map<string, Set<string>>> {
+  async linkedRecordOperations(userId: string): Promise<Map<string, Set<string>>> {
     const rows = await this.dataSource.getRepository(StatementImport).find({
       select: { externalId: true, targetId: true }, where: { userId, kind: 'record' },
     });
-    const sources = new Map<string, Set<string>>();
+    const operations = new Map<string, Set<string>>();
     for (const row of rows) {
-      const known = sources.get(row.targetId) ?? new Set<string>();
-      known.add(statementSourceOf(row.externalId));
-      sources.set(row.targetId, known);
+      const known = operations.get(row.targetId) ?? new Set<string>();
+      known.add(row.externalId);
+      operations.set(row.targetId, known);
     }
-    return sources;
+    return operations;
   }
 }
 
